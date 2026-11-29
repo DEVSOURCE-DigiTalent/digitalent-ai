@@ -71,6 +71,14 @@ describe('owner overview helpers', () => {
     expect(todoItems({ pendingInvites: 0, people: [progress.people[0]], courses: wheel })).toEqual([]);
   });
 
+  it('a draft never stands for the published course of its cell', () => {
+    const wheel = courseWheel([
+      course('AI-OFFICE', 1, 3, { status: 'DRAFT', hasLicense: true }),
+      course('M1-A', 1, 3, { status: 'PUBLISHED' }),
+    ]);
+    expect(wheel.map((c) => [c.code, c.owned])).toEqual([['M1-A', false]]);
+  });
+
   it('says when in plain words', () => {
     const now = new Date(2026, 10, 20, 15);
     expect(whenText(new Date(2026, 10, 20, 8).toISOString(), now)).toBe('Hôm nay');
