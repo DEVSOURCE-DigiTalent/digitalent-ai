@@ -23,7 +23,7 @@ const survey = (stage: string) => ({
 
 vi.mock('@/hooks/use-trial-program', () => ({
   useTrialProgram: () => ({ data: program.current }),
-  useInviteTrialParticipants: () => ({ isPending: false }),
+  useInviteTrialParticipantsStepwise: () => ({ isPending: false, progress: null }),
   useSubmitTrialRequest: () => ({ isPending: false, mutate: vi.fn(), mutateAsync: vi.fn() }),
   useResendTrialInvitation: () => ({ isPending: false, mutate: vi.fn() }),
 }));

@@ -1,5 +1,7 @@
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useCurrentUser } from './use-current-user';
+import { inviteInSequence, type InviteProgress } from '../lib/trial-invite-sequence';
 import { SKILL_GAPS_KEY } from './use-skill-gaps';
 import { memberService } from '../services/member.service';
 import { refreshSessionTokens } from '../services/api-client';
@@ -40,14 +42,26 @@ export function useTrialProgram(options: { poll?: boolean } = {}) {
   });
 }
 
-export function useInviteTrialParticipants() {
+/**
+ * Mời từng người một (trưởng phòng trước) để trang hiện được tiến độ thật: `progress` = số người máy chủ đã trả lời
+ * trên tổng số, null khi chưa gửi. Lỗi giữa chừng → InviteInterruptedError kèm những người đã mời xong.
+ */
+export function useInviteTrialParticipantsStepwise() {
   const client = useQueryClient();
-  return useMutation({
-    mutationFn: (input: TrialParticipantRow[] | { rows: TrialParticipantRow[]; testDeadline: string }) => trialProgramService.invite(Array.isArray(input) ? input : input.rows, Array.isArray(input) ? undefined : input.testDeadline).then((r) => r.data.data!),
+  const [progress, setProgress] = useState<InviteProgress | null>(null);
+  const mutation = useMutation({
+    mutationFn: ({ rows, testDeadline }: { rows: TrialParticipantRow[]; testDeadline?: string }) =>
+      inviteInSequence(
+        rows,
+        (row) => trialProgramService.invite([row], testDeadline).then((r) => r.data.data!),
+        setProgress,
+      ),
+    // progress is kept after the end (each run starts again from 0): the page may still have a last step to show
     onSettled: () => Promise.all([
       TRIAL_PROGRAM_KEYS.owner, ['members'], ['departments'], ['job-positions'],
     ].map((queryKey) => client.invalidateQueries({ queryKey }))),
   });
+  return { ...mutation, progress };
 }
 
 /** Gửi lại email mời (link kích hoạt mới) cho nhân viên chưa kích hoạt — dùng chung API mời thành viên. */

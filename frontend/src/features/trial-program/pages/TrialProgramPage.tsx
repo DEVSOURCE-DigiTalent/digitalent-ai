@@ -22,7 +22,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import {
-  useInviteTrialParticipants,
+  useInviteTrialParticipantsStepwise,
   useResendTrialInvitation,
   useSubmitTrialRequest,
   useTrialProgram,
@@ -43,6 +43,8 @@ import { clearSurveyDraft, readSurveyDraft, saveSurveyDraft, SURVEY_EXPECTATION_
 import { PageLoading } from '@/components/shared/LoadingState';
 import { PULSE_TOKENS } from '@/features/organization/owner-theme';
 import { ParticipantsEditor } from '../components/ParticipantsEditor';
+import { InviteProgressBar } from '../components/InviteProgressBar';
+import { InviteInterruptedError } from '@/lib/trial-invite-sequence';
 import { normalizeDeadlineTime, TrialDeadlinePicker } from '../components/TrialDeadlinePicker';
 import { TrialDisclosure } from '../components/TrialDisclosure';
 import { OwnerFilterSelect } from '@/features/organization/components/OwnerFilterSelect';
@@ -329,7 +331,9 @@ function SetupView({ program, rows, onRowsChange, step, onStepChange, onFinishLi
   useUiLanguage();
   const [schedule, setSchedule] = useState(defaultSchedule);
   const [result, setResult] = useState<TrialInviteResult | null>(null);
-  const invite = useInviteTrialParticipants();
+  /** This click sends invitations: the progress bar replaces the summary until the survey is open. */
+  const [sending, setSending] = useState(false);
+  const invite = useInviteTrialParticipantsStepwise();
   const request = useSubmitTrialRequest();
   const filled = rows.filter((r) => !isRowEmpty(r));
   const invalidCount = filled.filter((r) => rowError(r) !== null).length;
@@ -340,8 +344,16 @@ function SetupView({ program, rows, onRowsChange, step, onStepChange, onFinishLi
   const nobody = existing + filled.length === 0;
   const listHint = nobody ? 'Nhập ít nhất 1 người để tiếp tục.' : invalid ? `${invalidCount} dòng còn thiếu thông tin.` : null;
 
+  /** Rows the server did not invite (refused or not reached) stay in the list; the rest leave it. */
+  const keepNotInvited = (outcome: TrialInviteResult) => {
+    const invitedEmails = new Set(outcome.invited.map((r) => r.email.toLowerCase()));
+    const left = filled.filter((r) => !invitedEmails.has(r.email.trim().toLowerCase()));
+    onRowsChange(left.length ? left : emptyRows(1));
+  };
+
   const submit = async () => {
     if (busy || invalid || scheduleError || nobody) return;
+    setSending(filled.length > 0);
     try {
       let invited = 0;
       if (filled.length > 0) {
@@ -349,9 +361,7 @@ function SetupView({ program, rows, onRowsChange, step, onStepChange, onFinishLi
         setResult(outcome);
         onInvited(outcome);
         invited = outcome.invited.length;
-        const rejected = new Set(outcome.rejected.map((r) => r.email.toLowerCase()));
-        const rejectedRows = filled.filter((r) => rejected.has(r.email.trim().toLowerCase()));
-        onRowsChange(rejectedRows.length ? rejectedRows : emptyRows(1));
+        keepNotInvited(outcome);
         if (outcome.rejected.length) {
           onStepChange(0);
           toast.warning(`Đã mời ${outcome.invited.length} người. Sửa các dòng chưa hợp lệ rồi gửi lại.`);
@@ -363,7 +373,17 @@ function SetupView({ program, rows, onRowsChange, step, onStepChange, onFinishLi
       onSent();
       toast.success('Đã gửi lời mời. Nhân viên có thể bắt đầu làm bài.');
     } catch (err) {
+      if (err instanceof InviteInterruptedError) {
+        // Stopped part-way: those already invited are kept, the others stay in the list to send again
+        setResult(err.partial);
+        onInvited(err.partial);
+        keepNotInvited(err.partial);
+        toast.error(`Đã mời ${err.partial.invited.length}/${filled.length} người. ${apiErrorMessage(err.reason, 'Chưa gửi được.')} Bấm gửi để mời những người còn lại.`);
+        return;
+      }
       toast.error(apiErrorMessage(err, 'Chưa gửi được.'));
+    } finally {
+      setSending(false);
     }
   };
 
@@ -403,15 +423,19 @@ function SetupView({ program, rows, onRowsChange, step, onStepChange, onFinishLi
           {canSetExpectation && <Link to={SURVEY_EXPECTATION_PATH}>{translateUi('Đổi')}</Link>}
         </p>
       )}
-      <p className="trial-send-summary" aria-live="polite">
-        <Send size={16} aria-hidden="true" />
-        <span>
-          {filled.length > 0
-            ? <>{translateUi('Gửi email mời tới')} <strong>{filled.length} {translateUi('người')}</strong></>
-            : <><strong>{existing} {translateUi('người')}</strong> {translateUi('đã được mời')}</>}
-          {deadline && <> · {translateUi('làm bài đến')} <strong>{formatWhen(deadline)}</strong></>}
-        </span>
-      </p>
+      {sending && invite.progress ? (
+        <InviteProgressBar progress={invite.progress} closing={request.isPending ? 'running' : 'waiting'} />
+      ) : (
+        <p className="trial-send-summary" aria-live="polite">
+          <Send size={16} aria-hidden="true" />
+          <span>
+            {filled.length > 0
+              ? <>{translateUi('Gửi email mời tới')} <strong>{filled.length} {translateUi('người')}</strong></>
+              : <><strong>{existing} {translateUi('người')}</strong> {translateUi('đã được mời')}</>}
+            {deadline && <> · {translateUi('làm bài đến')} <strong>{formatWhen(deadline)}</strong></>}
+          </span>
+        </p>
+      )}
       <div className="trial-setup-footer">
         <button type="button" className="trial-secondary-button mr-auto" disabled={busy} onClick={() => onStepChange(0)}>{translateUi('Quay lại danh sách')}</button>
         {scheduleError && <p role="status">{translateUi(scheduleError)}</p>}
@@ -742,19 +766,30 @@ function AddParticipants({ program, onDone }: { program: TrialProgram; onDone: (
   useUiLanguage();
   const [rows, setRows] = useState<TrialParticipantRow[]>(emptyRows(1));
   const [result, setResult] = useState<TrialInviteResult | null>(null);
-  const invite = useInviteTrialParticipants();
+  const invite = useInviteTrialParticipantsStepwise();
   const filled = rows.filter((r) => !isRowEmpty(r));
+  /** Rows the server did not invite (refused or not reached) stay in the list. */
+  const keepNotInvited = (outcome: TrialInviteResult) => {
+    setResult(outcome);
+    const invitedEmails = new Set(outcome.invited.map((r) => r.email.toLowerCase()));
+    const left = filled.filter((r) => !invitedEmails.has(r.email.trim().toLowerCase()));
+    setRows(left.length ? left : emptyRows(1));
+  };
   const send = () =>
-    invite.mutate(filled, {
+    invite.mutate({ rows: filled }, {
       onSuccess: (outcome) => {
-        setResult(outcome);
-        const rejected = new Set(outcome.rejected.map((r) => r.email.toLowerCase()));
-        const left = filled.filter((r) => rejected.has(r.email.trim().toLowerCase()));
-        setRows(left.length ? left : emptyRows(1));
+        keepNotInvited(outcome);
         if (outcome.invited.length) toast.success(`Đã mời ${outcome.invited.length} người`);
         if (!outcome.rejected.length && !outcome.invited.some((i) => i.debugLink)) onDone();
       },
-      onError: (err) => toast.error(apiErrorMessage(err, 'Chưa mời được.')),
+      onError: (err) => {
+        if (err instanceof InviteInterruptedError) {
+          keepNotInvited(err.partial);
+          toast.error(`Đã mời ${err.partial.invited.length}/${filled.length} người. ${apiErrorMessage(err.reason, 'Chưa mời được.')}`);
+          return;
+        }
+        toast.error(apiErrorMessage(err, 'Chưa mời được.'));
+      },
     });
 
   return (
@@ -762,6 +797,7 @@ function AddParticipants({ program, onDone }: { program: TrialProgram; onDone: (
       <h3 className="text-sm font-bold text-slate-900">{translateUi('Mời thêm người làm bài')}</h3>
       <ParticipantsEditor rows={rows} onChange={setRows} departments={program.departments} />
       <InviteResult result={result} />
+      {invite.isPending && invite.progress && <InviteProgressBar progress={invite.progress} />}
       <div className="flex justify-end">
         <button
           type="button"
