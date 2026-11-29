@@ -75,12 +75,14 @@ public class RefreshTokenUseCase : IUseCase<RefreshTokenUseCaseInput, RefreshTok
 
         if (user.IsLockedAt(now))
         {
-            throw new ForbiddenException("Account is locked.");
+            throw new ForbiddenException("Tài khoản đang bị khóa.");
         }
 
-        if (user.Status != Statuses.User.Active)
+        // A temporary lock that has run out (still LOCKED, LockedUntil in the past) counts as active, as on login
+        // and in IPermissionService.IsAccountUsableAsync; only a deactivated account loses its session here.
+        if (user.Status == Statuses.User.Inactive)
         {
-            throw new UnauthorizedException("User account is inactive.");
+            throw new UnauthorizedException("Tài khoản đã ngừng hoạt động.");
         }
 
         // Tổ chức bị quản trị nền tảng tạm khóa → không cấp phiên mới

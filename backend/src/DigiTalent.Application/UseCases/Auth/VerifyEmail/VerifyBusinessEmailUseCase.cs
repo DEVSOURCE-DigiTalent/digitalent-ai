@@ -80,9 +80,14 @@ public class VerifyBusinessEmailUseCase : IUseCase<VerifyBusinessEmailInput, Ver
         token.UsedAt = now;
         token.UpdatedAt = now;
 
-        // Kích hoạt tài khoản
+        // Verifying the e-mail does not re-open an account a platform admin locked or its organization deactivated
+        if (user.IsLockedAt(now))
+            throw new ForbiddenException("Tài khoản đang bị khóa. Vui lòng liên hệ quản trị viên DigiTalent.");
+        if (user.Status == Statuses.User.Inactive)
+            throw new ForbiddenException("Tài khoản đã ngừng hoạt động. Vui lòng liên hệ doanh nghiệp của bạn.");
+
+        // Xác minh email và đăng nhập luôn (RegisterSuccessfulLogin chỉ gỡ khóa tạm đã hết hạn)
         user.EmailVerifiedAt = now;
-        user.Status = Statuses.User.Active;
         user.RegisterSuccessfulLogin(now);
         user.UpdatedAt = now;
 
