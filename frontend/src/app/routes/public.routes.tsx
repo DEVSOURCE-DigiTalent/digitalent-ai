@@ -5,6 +5,7 @@ import { PortalSelectorPage, RootRoute } from '../../features/portal/PortalSelec
 import { LoginPage } from '../../features/auth/pages/LoginPage';
 import { ForbiddenPage } from '../../features/auth/pages/ForbiddenPage';
 import { lazyPage } from './lazy-page';
+import { USE_MOCK } from '../../services/mock/mock-config';
 import { PulsePublicLoadingScreen } from '../../features/public/components/loading/PulsePublicLoadingScreen';
 
 const CareerCatalogPage = lazyPage(() => import('../../features/public/career-catalog/CareerCatalogPage'), 'CareerCatalogPage');
@@ -64,7 +65,9 @@ export const publicRoutes: RouteObject[] = [
   { path: '/business/login', element: <LegacyLoginRedirect /> },
   { path: '/individual/login', element: <LegacyLoginRedirect /> },
   { path: '/register', element: <Navigate to="/business/try" replace /> },
-  { path: '/business/register', element: withPublicFallback(<BusinessRegisterPage />) },
+  // The paid sign-up (plan → account → QR payment → contract → setup) exists only in the mock layer: the backend has
+  // no /enterprise-registrations. With the real API an organization starts with the trial and buys courses there.
+  { path: '/business/register', element: USE_MOCK ? withPublicFallback(<BusinessRegisterPage />) : <Navigate to="/business/try" replace /> },
   { path: '/business/verify-email', element: withPublicFallback(<BusinessVerifyEmailPage />) },
   { path: '/individual/register', element: <Navigate to="/business/try" replace /> },
   { path: '/individual/register/verify', element: withPublicFallback(<IndividualVerifyPage />) },

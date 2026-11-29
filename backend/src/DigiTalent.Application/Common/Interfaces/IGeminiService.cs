@@ -51,6 +51,14 @@ public interface IGeminiService
         Task.FromResult<ModuleContentSuggestionOutput?>(null);
 
     /// <summary>
+    /// The same suggestion piece by piece: each lesson page or question as soon as the AI has written it, then the note.
+    /// Nothing when no key is configured or the AI did not answer. The default waits for the whole answer.
+    /// </summary>
+    IAsyncEnumerable<ModuleSuggestionPiece> StreamModuleContentAsync(
+        ModuleContentAiRequest request, CancellationToken cancellationToken = default) =>
+        ModuleSuggestionPieces.FromWholeAsync(SuggestModuleContentAsync(request, cancellationToken));
+
+    /// <summary>
     /// Checks one module's lessons and questions against those requirements (met / partial / missing per requirement,
     /// issues, question problems). Null when no key is configured or the AI did not answer — never a made-up result.
     /// </summary>

@@ -1,3 +1,4 @@
+using DigiTalent.Application.Common;
 using DigiTalent.Application.Common.Exceptions;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.Common.UseCases;
@@ -59,8 +60,11 @@ public class ResetPasswordUseCase : IUseCase<ResetPasswordInput, bool>
         if (string.IsNullOrWhiteSpace(input.Token))
             throw new BadRequestException("Token không hợp lệ.", "token", "INVALID_TOKEN");
 
-        if (string.IsNullOrWhiteSpace(input.Password) || input.Password.Length < 8)
-            throw new BadRequestException("Mật khẩu phải có ít nhất 8 ký tự.", "password", "PASSWORD_TOO_SHORT");
+        if (string.IsNullOrWhiteSpace(input.Password) || !PasswordPolicy.HasValidLength(input.Password))
+            throw new BadRequestException(PasswordPolicy.LengthMessage, "password",
+                input.Password?.Length > PasswordPolicy.MaxLength ? "PASSWORD_TOO_LONG" : "PASSWORD_TOO_SHORT");
+        if (PasswordPolicy.IsCommon(input.Password))
+            throw new BadRequestException(PasswordPolicy.CommonMessage, "password", "PASSWORD_TOO_COMMON");
 
         var rawToken = input.Token.Trim();
         var tokenHash = PasswordResetTokenHasher.Hash(rawToken);
@@ -85,23 +89,20 @@ public class ResetPasswordUseCase : IUseCase<ResetPasswordInput, bool>
         user.PasswordHash = _passwordHasher.Hash(input.Password);
         user.UpdatedAt = now;
         user.FailedLoginCount = 0;
-        if (user.Status == Statuses.User.Locked)
+        // Only the temporary lock from wrong passwords (LockedUntil set) is lifted. A lock set by a platform admin
+        // (LOCKED, LockedUntil = null) and an account deactivated by its organization (INACTIVE) stay as they are:
+        // a reset link proves who owns the mailbox, not that the account may be used again.
+        if (user.Status == Statuses.User.Locked && user.LockedUntil != null)
         {
             user.Status = Statuses.User.Active;
             user.LockedUntil = null;
         }
 
-        // Đánh dấu token đã dùng và cập nhật Status nếu tài khoản chưa verify
         tokenRecord.UsedAt = now;
         tokenRecord.UpdatedAt = now;
 
-        // Nếu user chưa verify email (trường hợp reset trước khi verify) → cũng activate
-        if (user.EmailVerifiedAt == null)
-        {
-            user.EmailVerifiedAt = now;
-            if (user.Status == Statuses.User.Inactive)
-                user.Status = Statuses.User.Active;
-        }
+        // Opening the link proves the mailbox: an e-mail not verified yet counts as verified now
+        user.EmailVerifiedAt ??= now;
 
         // Thu hồi toàn bộ refresh token cũ để bảo vệ tài khoản
         var activeTokens = await _context.RefreshTokens

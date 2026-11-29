@@ -1,7 +1,9 @@
-import { AlertTriangle, CheckCircle2, CircleDashed, CircleHelp, Loader2, Plus, ShieldCheck, Sparkles, Wand2, XCircle } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CircleDashed, CircleHelp, Loader2, ShieldCheck, Sparkles, Wand2, XCircle } from 'lucide-react';
 import type { ContentOutcomeStatus, ModuleContentCheck, PageReviewStatus } from '@/services/content-ai.service';
 import type { CatalogBlock } from '@/services/platform-catalog.service';
 import type { ModuleAi } from './use-module-ai';
+import { SuggestionBoard } from './suggestion-build/SuggestionBoard';
+import { pageTitle } from './suggestion-build/page-title';
 import './module-ai-panel.css';
 
 export { moduleAiInput, textPages, useModuleAi } from './use-module-ai';
@@ -32,11 +34,6 @@ const ISSUE: Record<string, string> = {
   THIEU_VI_DU: 'Thiếu ví dụ',
   KHO_HIEU: 'Khó hiểu',
 };
-
-/** The AI sometimes numbers its pages ("Trang 4: …"); the builder numbers them itself. */
-function pageTitle(title: string): string {
-  return title.replace(/^\s*trang\s*\d+\s*[:.\-–]\s*/i, '').trim();
-}
 
 /**
  * "Trợ lý soạn nội dung theo Thông tư 02" at the top of a module (admin catalog draft and company R&D draft alike):
@@ -74,7 +71,8 @@ export function ModuleAiPanel({ ai, editable, moduleId }: { ai: ModuleAi; editab
         </div>
       </header>
 
-      {busy && <p className="ai-panel__wait" role="status">AI đang đọc mô-đun và yêu cầu của Thông tư… thường mất 10–40 giây.</p>}
+      {busy === 'check' && <p className="ai-panel__wait" role="status">AI đang đọc mô-đun và yêu cầu của Thông tư… thường mất 10–40 giây.</p>}
+
 
       {check && (
         <div className="ai-result" aria-label="Kết quả kiểm tra">
@@ -129,44 +127,8 @@ export function ModuleAiPanel({ ai, editable, moduleId }: { ai: ModuleAi; editab
         </div>
       )}
 
-      {suggestion && (
-        <details className="ai-details ai-suggestions" open aria-label="Gợi ý của AI">
-          <summary>Gợi ý của AI: {suggestion.lessons.length} trang · {suggestion.questions.length} câu hỏi</summary>
-          {suggestion.note && <p className="ai-note">{suggestion.note}</p>}
-          {suggestion.lessons.map((lesson, n) => {
-            const key = `l${n}`;
-            return (
-              <article key={key} className="ai-suggest">
-                <div className="ai-suggest__head">
-                  <h4>Trang gợi ý: {pageTitle(lesson.title) || `Trang ${n + 1}`}</h4>
-                  <button type="button" className="btn btn-ghost btn-small" disabled={!editable || ai.added.has(key)} onClick={() => void ai.addLesson(key, lesson.html)}>
-                    <Plus size={14} aria-hidden="true" />{ai.added.has(key) ? 'Đã thêm' : 'Thêm thành trang mới'}
-                  </button>
-                </div>
-                {/* The server cleaned this HTML with the same sanitizer as the TEXT blocks. */}
-                <div className="ai-html" dangerouslySetInnerHTML={{ __html: lesson.html }} />
-              </article>
-            );
-          })}
-          {suggestion.questions.length > 0 && (
-            <ol className="ai-questions">
-              {suggestion.questions.map((q, n) => {
-                const key = `q${n}`;
-                return (
-                  <li key={key}>
-                    <p>{q.text}</p>
-                    <ul>{q.options.map((o, i) => <li key={i} data-correct={o.isCorrect || undefined}>{String.fromCharCode(65 + i)}. {o.text}{o.isCorrect ? ' ✓' : ''}</li>)}</ul>
-                    {q.explanation && <small>{q.explanation}</small>}
-                    <button type="button" className="btn btn-ghost btn-small" disabled={!editable || ai.added.has(key)} onClick={() => void ai.addQuestion(key, q)}>
-                      <Plus size={14} aria-hidden="true" />{ai.added.has(key) ? 'Đã thêm' : 'Thêm vào câu hỏi ôn tập'}
-                    </button>
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-        </details>
-      )}
+      {/* Streamed: each page and question is written in place as soon as the AI has it */}
+      {(busy === 'suggest' || suggestion) && <SuggestionBoard ai={ai} editable={editable} streaming={busy === 'suggest'} />}
     </section>
   );
 }

@@ -1,0 +1,98 @@
+/*
+ * "Gợi ý của AI" written in place (SuggestionBoard): the real pages and questions are built where they stay, under
+ * three named cursors — teal writer (frame + title), violet editor (text), amber question maker. Same light builder
+ * look as module-ai-panel.css.
+ */
+.ai-board { position: relative; }
+.ai-board > * + * { margin-top: 10px; }
+
+.ai-board__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: #eef2ff;
+  color: #3448cf;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.ai-board__toolbar { display: flex; justify-content: flex-end; }
+.ai-board__toolbar .btn { display: inline-flex; align-items: center; gap: 6px; }
+
+/* Typed text: blocks wait until their first character, the caret follows the writing */
+.ai-board [data-type-wait] { display: none !important; }
+.ai-build-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.05em;
+  margin-left: 1px;
+  vertical-align: -0.15em;
+  background: #7c6cf0;
+  animation: ai-build-blink 1s steps(1) infinite;
+}
+@keyframes ai-build-blink { 50% { opacity: 0; } }
+
+/* A page being built: its frame is dragged out, dashed until the page is done */
+.ai-suggest[data-building] {
+  border: 1.5px dashed #0f8f84;
+  background: #fff;
+  clip-path: inset(0 calc((1 - var(--reveal, 1)) * 100%) calc((1 - var(--reveal, 1)) * 100%) 0 round 10px);
+}
+.ai-questions > li[data-building] {
+  margin-left: -6px;
+  padding: 6px;
+  border: 1.5px dashed #d99a06;
+  border-radius: 8px;
+  background: #fffdf7;
+}
+.ai-questions ul li { transition: color .2s; }
+
+/* What the AI is writing now */
+.ai-suggest--pending { border-style: dashed; background: #fafbfe; }
+.ai-suggest--pending .ai-suggest__head h4 { color: #5b6a86; }
+.ai-suggest--pending .ai-suggest__head span { color: #3448cf; font-size: 12px; font-weight: 600; }
+.ai-pending-lines { display: grid; gap: 7px; margin-top: 10px; }
+.ai-pending-lines span {
+  height: 8px;
+  border-radius: 99px;
+  background: linear-gradient(90deg, #e8ecf5 0%, #f4f6fb 40%, #e8ecf5 80%);
+  background-size: 200% 100%;
+  animation: ai-build-wait 1.4s ease-in-out infinite;
+}
+.ai-pending-lines span:nth-child(1) { width: 92%; }
+.ai-pending-lines span:nth-child(2) { width: 78%; }
+.ai-pending-lines span:nth-child(3) { width: 54%; }
+@keyframes ai-build-wait { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.ai-question--pending { color: #3448cf; font-weight: 600; list-style-type: decimal; }
+
+/* Cursors: the tip of the arrow is the point */
+.ai-board__cursors { position: absolute; inset: 0; z-index: 3; pointer-events: none; }
+.ai-board__cursor { position: absolute; top: 0; left: 0; opacity: 0; transition: opacity .5s ease; will-change: transform; }
+.ai-board__cursor svg { display: block; fill: var(--cursor); stroke: #fff; stroke-width: 1.2; filter: drop-shadow(0 1px 1px #0003); transition: transform .12s ease; }
+.ai-board__cursor[data-pressing] svg { transform: scale(.86); }
+.ai-board__name {
+  position: absolute;
+  top: 16px;
+  left: 12px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  background: var(--cursor);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 2px 6px -2px #0004;
+}
+
+@media (max-width: 560px) {
+  .ai-board__live { margin-left: 0; }
+  .ai-board__cursor svg { width: 12px; height: 15px; }
+  .ai-board__name { top: 12px; left: 9px; padding: 1px 5px; font-size: 9.5px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-build-caret, .ai-pending-lines span { animation: none; }
+}
