@@ -2,10 +2,12 @@ import { useEffect, useRef } from 'react';
 import { Send } from 'lucide-react';
 import { translateUi, useUiLanguage } from '@/lib/i18n';
 import { progressPercent, timeLeftText, type InviteProgress } from '@/lib/trial-invite-sequence';
+import { MailRoute } from './MailRoute';
 
 /**
- * Tiến độ gửi lời mời khảo sát: số người đã gửi, phần trăm và thời gian còn lại ước tính. `closing` = bước cuối sau khi
- * mời xong (mở khảo sát với hạn nộp): tính thêm một bước, thanh chỉ chạm 100% khi bước đó xong.
+ * Tiến độ gửi lời mời khảo sát: số người đã gửi, phần trăm, thời gian còn lại ước tính và vòng phát thư của bưu tá
+ * (MailRoute). `closing` = bước cuối sau khi mời xong (mở khảo sát với hạn nộp): tính thêm một bước, thanh chỉ chạm
+ * 100% khi bước đó xong.
  */
 export function InviteProgressBar({ progress, closing }: {
   progress: InviteProgress;
@@ -25,6 +27,7 @@ export function InviteProgressBar({ progress, closing }: {
     ? translateUi('Đang mở khảo sát…')
     : translateUi(`Đang gửi lời mời · ${done}/${total} người`);
   const timeLeft = closing === 'running' ? null : timeLeftText(progress);
+  const returned = (progress.outcomes ?? []).filter((outcome) => outcome === 'returned').length;
 
   return (
     <div
@@ -41,12 +44,12 @@ export function InviteProgressBar({ progress, closing }: {
         <Send size={16} aria-hidden="true" />
         <span className="trial-send-progress__label">{label}</span>
         {timeLeft && <span className="trial-send-progress__eta">{translateUi(timeLeft)}</span>}
+        {returned > 0 && (
+          <span className="trial-send-progress__returned">{translateUi(`${returned} thư bị trả lại`)}</span>
+        )}
         <strong className="trial-send-progress__pct">{percent}%</strong>
       </div>
-      <div className="trial-send-progress__track" aria-hidden="true">
-        {/* a sliver from the start so the bar is seen moving before the first e-mail is out */}
-        <span style={{ width: `${Math.max(percent, 4)}%` }} />
-      </div>
+      <MailRoute progress={progress} closing={closing} />
     </div>
   );
 }

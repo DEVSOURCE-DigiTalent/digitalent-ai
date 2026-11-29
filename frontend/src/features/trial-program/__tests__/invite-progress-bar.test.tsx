@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { InviteProgressBar } from '../components/InviteProgressBar';
+import { mailboxCount, mailboxOf, mailboxStates } from '@/lib/mail-route';
 
 afterEach(cleanup);
 
@@ -29,5 +30,45 @@ describe('invitation progress bar', () => {
     render(<InviteProgressBar progress={{ done: 1, total: 4, elapsedMs: 1000 }} />);
 
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '25');
+  });
+
+  it('names who the postman is delivering to and counts the letters that came back', () => {
+    render(
+      <InviteProgressBar
+        progress={{
+          done: 2,
+          total: 5,
+          elapsedMs: 4000,
+          current: { fullName: 'Lê Thu Hà', department: 'Kế toán', position: 'Kế toán' },
+          outcomes: ['sent', 'returned'],
+        }}
+        closing="waiting"
+      />,
+    );
+
+    const bar = screen.getByRole('progressbar');
+    expect(bar).toHaveTextContent('1 thư bị trả lại');
+    expect(bar).toHaveTextContent('Lê Thu Hà');
+    // two answered mailboxes, the second one returned, three still waiting
+    const boxes = bar.querySelectorAll('.tmr-box');
+    expect([...boxes].map((box) => box.getAttribute('data-state')))
+      .toEqual(['sent', 'returned', 'waiting', 'waiting', 'waiting']);
+  });
+});
+
+describe("the postman's street", () => {
+  it('gives everyone a mailbox while the street is long enough, else groups people', () => {
+    expect(mailboxCount(12, 800)).toBe(12);
+    expect(mailboxCount(30, 300)).toBe(6);
+    expect(mailboxCount(3, 0)).toBe(3);
+    expect(mailboxCount(0, 800)).toBe(0);
+    expect(mailboxOf(29, 30, 6)).toBe(5);
+    expect(mailboxOf(4, 30, 6)).toBe(0);
+  });
+
+  it('marks a group delivered only once everyone in it is answered, returned if any letter came back', () => {
+    // 6 people in 3 mailboxes of 2
+    expect(mailboxStates(3, 6, 3, ['sent', 'sent', 'sent'])).toEqual(['sent', 'waiting', 'waiting']);
+    expect(mailboxStates(4, 6, 3, ['sent', 'sent', 'returned', 'sent'])).toEqual(['sent', 'returned', 'waiting']);
   });
 });
