@@ -13,7 +13,7 @@ namespace DigiTalent.Application.UseCases.Organization.Invitations;
 /// </summary>
 public class GetInvitationUseCase : IUseCase<GetInvitationUseCaseInput, GetInvitationUseCaseOutput>
 {
-    public const string InvalidLinkMessage = "The invitation link is invalid or has expired.";
+    public const string InvalidLinkMessage = "Liên kết mời không hợp lệ hoặc đã hết hạn.";
 
     private readonly IApplicationDbContext _context;
 
