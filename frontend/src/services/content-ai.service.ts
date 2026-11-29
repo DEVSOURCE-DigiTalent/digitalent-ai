@@ -1,5 +1,6 @@
 import apiClient from './api-client';
 import type { ApiResponse } from '@/types/api';
+import { readServerEvents, type ServerEvent } from '@/lib/server-events';
 
 /**
  * AI help of the course builder (`/content-ai`), shared by the platform admin (catalog draft) and the company R&D
@@ -82,9 +83,92 @@ async function unwrap<T>(request: Promise<{ data: ApiResponse<T> }>): Promise<T>
 // The AI reads the module and the Circular's requirements: give it longer than the default request timeout.
 const AI_TIMEOUT = 120_000;
 
+type SuggestedLesson = ModuleContentSuggestion['lessons'][number];
+type SuggestedQuestion = ModuleContentSuggestion['questions'][number];
+
+/** What the streamed suggestion sends, in order: the requirements, each page and question as written, the note. */
+export type SuggestionPiece =
+  | { kind: 'start'; competencies: ContentAiCompetency[] }
+  | { kind: 'lesson'; index: number; lesson: SuggestedLesson }
+  | { kind: 'question'; index: number; question: SuggestedQuestion }
+  | { kind: 'note'; note?: string | null; model?: string | null }
+  | { kind: 'done' };
+
+/** The AI stopped while streaming; `partial` = some pieces had arrived and stay usable. */
+export class SuggestionStreamError extends Error {
+  readonly code: string;
+  readonly partial: boolean;
+  constructor(message: string, code: string, partial: boolean) {
+    super(message);
+    this.name = 'SuggestionStreamError';
+    this.code = code;
+    this.partial = partial;
+  }
+}
+
+function toPiece({ event, data }: ServerEvent): SuggestionPiece | { kind: 'error'; code: string; message: string } | null {
+  const body = JSON.parse(data) as Record<string, unknown>;
+  switch (event) {
+    case 'start': return { kind: 'start', competencies: (body.competencies as ContentAiCompetency[]) ?? [] };
+    case 'lesson': return { kind: 'lesson', index: Number(body.index), lesson: body.lesson as SuggestedLesson };
+    case 'question': return { kind: 'question', index: Number(body.index), question: body.question as SuggestedQuestion };
+    case 'note': return { kind: 'note', note: body.note as string | null, model: body.model as string | null };
+    case 'done': return { kind: 'done' };
+    case 'error': return { kind: 'error', code: String(body.code ?? 'AI_UNAVAILABLE'), message: String(body.message ?? '') };
+    default: return null;
+  }
+}
+
+/** A refused request (400/403 JSON) read as text: give it back its parsed body for the usual error messages. */
+function parseErrorBody(error: unknown): unknown {
+  const response = (error as { response?: { data?: unknown } })?.response;
+  if (response && typeof response.data === 'string') {
+    try { response.data = JSON.parse(response.data); } catch { /* not JSON: keep the text */ }
+  }
+  return error;
+}
+
 export const contentAiService = {
   suggest: (input: ModuleContentAiInput) =>
     unwrap<ModuleContentSuggestion>(apiClient.post('/content-ai/module/suggest', input, { timeout: AI_TIMEOUT })),
+  /**
+   * The suggestion streamed (`/content-ai/module/suggest/stream`): `onPiece` gets each page and question as soon as the
+   * AI has written it. Resolves once the server is done; a stop part-way rejects with SuggestionStreamError.
+   */
+  suggestStream: async (input: ModuleContentAiInput, onPiece: (piece: SuggestionPiece) => void): Promise<void> => {
+    let read = 0;
+    let pieces = 0;
+    let stopped: { code: string; message: string } | null = null;
+    const take = (text: string) => {
+      const { events, next } = readServerEvents(text, read);
+      read = next;
+      for (const event of events) {
+        const piece = toPiece(event);
+        if (!piece) continue;
+        if (piece.kind === 'error') { stopped = piece; continue; }
+        if (piece.kind === 'lesson' || piece.kind === 'question') pieces++;
+        onPiece(piece);
+      }
+    };
+    try {
+      const response = await apiClient.post<string>('/content-ai/module/suggest/stream', input, {
+        timeout: 150_000,
+        responseType: 'text',
+        headers: { Accept: 'text/event-stream' },
+        transformResponse: (data: unknown) => data,
+        // The browser hands over the text received so far while the answer streams in
+        onDownloadProgress: (progress) => {
+          const text = (progress.event?.target as XMLHttpRequest | undefined)?.responseText;
+          if (typeof text === 'string') take(text);
+        },
+      });
+      take(typeof response.data === 'string' ? response.data : '');
+    } catch (error) {
+      throw parseErrorBody(error);
+    }
+    const end = stopped as { code: string; message: string } | null;
+    if (end) throw new SuggestionStreamError(end.message || 'AI chưa trả lời được, thử lại sau ít phút.', end.code, pieces > 0);
+  },
   check: (input: ModuleContentAiInput) =>
     unwrap<ModuleContentCheck>(apiClient.post('/content-ai/module/check', input, { timeout: AI_TIMEOUT })),
   /** Rewrites one page (1-based among the text pages sent), fixing the notes; nothing is saved. */
