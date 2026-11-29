@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { contentAiService, type ModuleContentCheck } from '@/services/content-ai.service';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { contentAiService, type ModuleContentCheck, type SuggestionPiece } from '@/services/content-ai.service';
 import type { CatalogCourseDetail, CatalogModule } from '@/services/platform-catalog.service';
 import { CourseBuilderServiceContext, type CourseBuilderService } from './course-builder-service';
 import { BlockAiNote, ModuleAiPanel, QuestionAiFlag, moduleAiInput, useModuleAi } from './ModuleAiPanel';
@@ -95,17 +95,74 @@ describe('ModuleAiPanel', () => {
     expect(await screen.findByText(/Đã thay trang bằng bản AI/)).toBeInTheDocument();
   });
 
+  it('writes the suggestion in place as each page and question arrives', async () => {
+    let finish: () => void = () => {};
+    let send: (piece: SuggestionPiece) => void = () => {};
+    vi.spyOn(contentAiService, 'suggestStream').mockImplementation((_input, onPiece) => {
+      send = onPiece;
+      return new Promise<void>((resolve) => { finish = resolve; });
+    });
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Gợi ý bằng AI' }));
+
+    const box = await screen.findByLabelText('Gợi ý của AI');
+    expect(box).toHaveTextContent('AI đang viết trang 1');
+    expect(within(box).getByText('Trang gợi ý 1')).toBeInTheDocument();
+    expect(screen.queryByText(/thường mất 10–40 giây/)).not.toBeInTheDocument();
+
+    act(() => {
+      send({ kind: 'start', competencies: [competency] });
+      send({ kind: 'lesson', index: 0, lesson: { title: 'Trang 1: Chọn công cụ', html: '<p>Nội dung thật</p>' } });
+    });
+    expect(await within(box).findByText('Nội dung thật')).toBeInTheDocument();
+    expect(within(box).getByText('Chọn công cụ')).toBeInTheDocument();
+    expect(box).toHaveTextContent('Gợi ý của AI: 1 trang · 0 câu hỏi');
+    expect(box).toHaveTextContent('AI đang viết trang 2');
+
+    act(() => {
+      send({ kind: 'question', index: 0, question: { text: 'Câu thật?', options: [{ text: 'Đúng', isCorrect: true }, { text: 'Sai', isCorrect: false }] } });
+      send({ kind: 'note', note: 'Bám mức cơ bản.' });
+      finish();
+    });
+    expect(await within(box).findByText('Câu thật?')).toBeInTheDocument();
+    await waitFor(() => expect(box).not.toHaveTextContent('AI đang viết'));
+    expect(within(box).getByText('Bám mức cơ bản.')).toBeInTheDocument();
+    expect(within(box).queryByText(/Trang gợi ý \d/)).not.toBeInTheDocument();
+  });
+
+  it('falls back to the whole suggestion when the server cannot stream', async () => {
+    vi.spyOn(contentAiService, 'suggestStream').mockRejectedValue({ response: { status: 404 } });
+    const whole = vi.spyOn(contentAiService, 'suggest').mockResolvedValue({
+      competencies: [competency], lessons: [{ title: 'Trang cũ', html: '<p>Cả gợi ý</p>' }], questions: [],
+    });
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Gợi ý bằng AI' }));
+
+    expect(await screen.findByText('Cả gợi ý')).toBeInTheDocument();
+    expect(whole).toHaveBeenCalled();
+  });
+
+  it('keeps the short waiting line for the check', async () => {
+    vi.spyOn(contentAiService, 'check').mockReturnValue(new Promise(() => {}));
+    renderPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra theo Thông tư' }));
+    expect(await screen.findByText(/thường mất 10–40 giây/)).toBeInTheDocument();
+    expect(screen.queryByLabelText('Gợi ý của AI')).not.toBeInTheDocument();
+  });
+
   it('adds a suggested question to the module only when the author asks', async () => {
-    vi.spyOn(contentAiService, 'suggest').mockResolvedValue({
-      competencies: [competency], lessons: [],
-      questions: [{ text: 'Câu gợi ý?', options: [{ text: 'Đúng', isCorrect: true }, { text: 'Sai', isCorrect: false }], explanation: 'Vì…' }],
+    vi.spyOn(contentAiService, 'suggestStream').mockImplementation(async (_input, onPiece) => {
+      onPiece({ kind: 'start', competencies: [competency] });
+      onPiece({ kind: 'question', index: 0, question: { text: 'Câu gợi ý?', options: [{ text: 'Đúng', isCorrect: true }, { text: 'Sai', isCorrect: false }], explanation: 'Vì…' } });
+      onPiece({ kind: 'done' });
     });
     const addQuestion = vi.fn().mockResolvedValue(course);
     renderPanel({ addQuestion });
     fireEvent.click(screen.getByRole('button', { name: 'Gợi ý bằng AI' }));
     const result = await screen.findByLabelText('Gợi ý của AI');
+    const add = await within(result).findByRole('button', { name: 'Thêm vào câu hỏi ôn tập' });
     expect(addQuestion).not.toHaveBeenCalled();
-    fireEvent.click(within(result).getByRole('button', { name: 'Thêm vào câu hỏi ôn tập' }));
+    fireEvent.click(add);
     await waitFor(() => expect(addQuestion).toHaveBeenCalledWith(1, 'c1', 'm2', {
       text: 'Câu gợi ý?', explanation: 'Vì…', options: [{ text: 'Đúng', isCorrect: true }, { text: 'Sai', isCorrect: false }],
     }));
