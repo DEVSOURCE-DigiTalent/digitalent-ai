@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -555,7 +556,82 @@ public sealed class GeminiService : IGeminiService
     {
         if (!IsConfigured) return null;
 
-        // 4 pages and 10 questions (a whole review quiz) per call; the author asks again for more.
+        try
+        {
+            var (text, usedModel) = await GenerateJsonAsync(SuggestionPrompt(request), cancellationToken);
+            if (string.IsNullOrWhiteSpace(text)) return null;
+            var parsed = JsonSerializer.Deserialize<SuggestionResponse>(TrimCodeFences(text), JsonOptions);
+            if (parsed == null) return null;
+
+            return new ModuleContentSuggestionOutput
+            {
+                Lessons = (parsed.Lessons ?? new List<SuggestionLesson>()).Select(ToLesson).OfType<SuggestedLessonDto>().ToList(),
+                Questions = (parsed.Questions ?? new List<SuggestionQuestion>()).Select(ToQuestion).OfType<SuggestedQuestionDto>().ToList(),
+                Note = parsed.Note?.Trim(),
+                Model = usedModel ?? _model,
+            };
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Gemini module content suggestion failed.");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// The suggestion through streamGenerateContent: Gemini writes the JSON answer bit by bit, and each lesson page or
+    /// question is handed on as soon as its object is complete (<see cref="StreamingJsonItems"/>), then the note. When
+    /// nothing could be picked out while streaming, the whole answer is read at the end. Errors are thrown to the caller,
+    /// which tells the builder (the stream has started by then).
+    /// </summary>
+    public async IAsyncEnumerable<ModuleSuggestionPiece> StreamModuleContentAsync(
+        ModuleContentAiRequest request, [EnumeratorCancellation] CancellationToken cancellationToken = default)
+    {
+        if (!IsConfigured) yield break;
+
+        // The whole answer usually takes about a minute; never hold the request longer than the proxy does (150 s)
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(140));
+        var (response, usedModel) = await OpenStreamAsync(SuggestionPrompt(request), deadline.Token);
+        if (response == null) yield break;
+
+        using (response)
+        {
+            var items = new StreamingJsonItems("lessons", "questions");
+            var lessons = 0;
+            var questions = 0;
+            await using var body = await response.Content.ReadAsStreamAsync(deadline.Token);
+            using var reader = new StreamReader(body);
+            while (await reader.ReadLineAsync(deadline.Token) is { } line)
+            {
+                if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+                var chunk = StreamChunkText(line[5..]);
+                if (chunk.Length == 0) continue;
+                foreach (var (array, json) in items.Append(chunk))
+                {
+                    if (array == "lessons" && ToLesson(TryDeserialize<SuggestionLesson>(json)) is { } lesson)
+                        yield return new ModuleSuggestionPiece { Kind = ModuleSuggestionPieceKind.Lesson, Index = lessons++, Lesson = lesson };
+                    else if (array == "questions" && ToQuestion(TryDeserialize<SuggestionQuestion>(json)) is { } question)
+                        yield return new ModuleSuggestionPiece { Kind = ModuleSuggestionPieceKind.Question, Index = questions++, Question = question };
+                }
+            }
+
+            var whole = TryDeserialize<SuggestionResponse>(TrimCodeFences(items.Text));
+            if (lessons + questions == 0 && whole != null)
+            {
+                foreach (var lesson in (whole.Lessons ?? new()).Select(ToLesson).OfType<SuggestedLessonDto>())
+                    yield return new ModuleSuggestionPiece { Kind = ModuleSuggestionPieceKind.Lesson, Index = lessons++, Lesson = lesson };
+                foreach (var question in (whole.Questions ?? new()).Select(ToQuestion).OfType<SuggestedQuestionDto>())
+                    yield return new ModuleSuggestionPiece { Kind = ModuleSuggestionPieceKind.Question, Index = questions++, Question = question };
+            }
+            if (lessons + questions > 0)
+                yield return new ModuleSuggestionPiece { Kind = ModuleSuggestionPieceKind.Note, Note = whole?.Note?.Trim(), Model = usedModel ?? _model };
+        }
+    }
+
+    /// <summary>4 pages and 10 questions (a whole review quiz) per call; the author asks again for more.</summary>
+    private static string SuggestionPrompt(ModuleContentAiRequest request)
+    {
         const int pageCount = 4;
         const int questionCount = 10;
         var prompt =
@@ -575,40 +651,31 @@ public sealed class GeminiService : IGeminiService
             + "\"questions\":[{\"text\":\"...\",\"options\":[{\"text\":\"...\",\"isCorrect\":true}],\"explanation\":\"...\",\"outcomeId\":\"1.1-b3-2\"}],"
             + "\"note\":\"1–2 câu lưu ý cho người soạn\"}. Trả lời bằng tiếng Việt.";
 
-        try
-        {
-            var (text, usedModel) = await GenerateJsonAsync(prompt, cancellationToken);
-            if (string.IsNullOrWhiteSpace(text)) return null;
-            var parsed = JsonSerializer.Deserialize<SuggestionResponse>(TrimCodeFences(text), JsonOptions);
-            if (parsed == null) return null;
+        return prompt;
+    }
 
-            return new ModuleContentSuggestionOutput
+    private static SuggestedLessonDto? ToLesson(SuggestionLesson? lesson) =>
+        lesson == null || string.IsNullOrWhiteSpace(lesson.Html)
+            ? null
+            : new SuggestedLessonDto { Title = lesson.Title?.Trim() ?? "", Html = lesson.Html.Trim() };
+
+    /// <summary>Only well-formed questions: 2–5 options, exactly one correct.</summary>
+    private static SuggestedQuestionDto? ToQuestion(SuggestionQuestion? q) =>
+        q == null || string.IsNullOrWhiteSpace(q.Text) || q.Options is not { Count: >= 2 and <= 5 }
+            || !q.Options.All(o => !string.IsNullOrWhiteSpace(o.Text)) || q.Options.Count(o => o.IsCorrect) != 1
+            ? null
+            : new SuggestedQuestionDto
             {
-                Lessons = (parsed.Lessons ?? new List<SuggestionLesson>())
-                    .Where(l => !string.IsNullOrWhiteSpace(l.Html))
-                    .Select(l => new SuggestedLessonDto { Title = l.Title?.Trim() ?? "", Html = l.Html!.Trim() })
-                    .ToList(),
-                // Keep only well-formed questions: 2–5 options, exactly one correct.
-                Questions = (parsed.Questions ?? new List<SuggestionQuestion>())
-                    .Where(q => !string.IsNullOrWhiteSpace(q.Text) && q.Options is { Count: >= 2 and <= 5 }
-                                && q.Options.All(o => !string.IsNullOrWhiteSpace(o.Text)) && q.Options.Count(o => o.IsCorrect) == 1)
-                    .Select(q => new SuggestedQuestionDto
-                    {
-                        Text = q.Text!.Trim(),
-                        Options = q.Options!.Select(o => new ModuleContentOptionInput { Text = o.Text!.Trim(), IsCorrect = o.IsCorrect }).ToList(),
-                        Explanation = q.Explanation?.Trim(),
-                        OutcomeId = q.OutcomeId?.Trim(),
-                    })
-                    .ToList(),
-                Note = parsed.Note?.Trim(),
-                Model = usedModel ?? _model,
+                Text = q.Text.Trim(),
+                Options = q.Options.Select(o => new ModuleContentOptionInput { Text = o.Text!.Trim(), IsCorrect = o.IsCorrect }).ToList(),
+                Explanation = q.Explanation?.Trim(),
+                OutcomeId = q.OutcomeId?.Trim(),
             };
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Gemini module content suggestion failed.");
-            return null;
-        }
+
+    private static T? TryDeserialize<T>(string json) where T : class
+    {
+        try { return JsonSerializer.Deserialize<T>(json, JsonOptions); }
+        catch (JsonException) { return null; }
     }
 
     public async Task<ModuleContentCheckOutput?> CheckModuleContentAsync(
@@ -758,20 +825,7 @@ public sealed class GeminiService : IGeminiService
     /// <summary>Gọi generateContent (trả JSON), thử lại khi 429/503 và chuyển model dự phòng nếu model chính không khả dụng. Khóa gửi qua header.</summary>
     private async Task<(string? Text, string? Model)> GenerateJsonAsync(string prompt, CancellationToken cancellationToken)
     {
-        var request = new GeminiRequest
-        {
-            Contents = new[]
-            {
-                new GeminiContent
-                {
-                    Parts = new[] { new GeminiPart { Text = prompt } }
-                }
-            },
-            GenerationConfig = new GeminiGenerationConfig
-            {
-                ResponseMimeType = "application/json"
-            }
-        };
+        var request = JsonRequest(prompt);
 
         foreach (var model in _models)
         {
@@ -811,6 +865,71 @@ public sealed class GeminiService : IGeminiService
         }
 
         return (null, null);
+    }
+
+    /// <summary>A generateContent body asking for JSON (object: the request type is local to this file).</summary>
+    private static object JsonRequest(string prompt) => new GeminiRequest
+    {
+        Contents = new[] { new GeminiContent { Parts = new[] { new GeminiPart { Text = prompt } } } },
+        GenerationConfig = new GeminiGenerationConfig { ResponseMimeType = "application/json" },
+    };
+
+    /// <summary>
+    /// Opens streamGenerateContent (server-sent events) on the first model that answers, with the same retries and
+    /// fallback models as <see cref="GenerateJsonAsync"/>. The caller reads and disposes the response.
+    /// </summary>
+    private async Task<(HttpResponseMessage? Response, string? Model)> OpenStreamAsync(string prompt, CancellationToken cancellationToken)
+    {
+        var request = JsonRequest(prompt);
+        foreach (var model in _models)
+        {
+            var url = "https://generativelanguage.googleapis.com/v1beta/models/" + Uri.EscapeDataString(model) + ":streamGenerateContent?alt=sse";
+            for (var attempt = 0; attempt < 2; attempt++)
+            {
+                using var message = new HttpRequestMessage(HttpMethod.Post, url) { Content = JsonContent.Create(request) };
+                message.Headers.Add("x-goog-api-key", _apiKey);
+                var response = await _http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+                if (response.IsSuccessStatusCode) return (response, model);
+
+                var status = (int)response.StatusCode;
+                var body = await response.Content.ReadAsStringAsync(cancellationToken);
+                response.Dispose();
+                _logger.LogWarning("Gemini stream model {Model} attempt {Attempt} returned {Status}: {Body}", model, attempt + 1, status, body);
+                if (status is 400 or 404) break;
+                if (status is 401 or 403) return (null, null);
+                if (status is 429 or 503 && attempt == 0)
+                {
+                    await Task.Delay(1200, cancellationToken);
+                    continue;
+                }
+                break;
+            }
+        }
+        return (null, null);
+    }
+
+    /// <summary>The text of one streamed chunk (a GenerateContentResponse), thoughts left out.</summary>
+    private static string StreamChunkText(string data)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(data);
+            if (!doc.RootElement.TryGetProperty("candidates", out var candidates) || candidates.ValueKind != JsonValueKind.Array
+                || candidates.GetArrayLength() == 0) return "";
+            if (!candidates[0].TryGetProperty("content", out var content) || !content.TryGetProperty("parts", out var parts)
+                || parts.ValueKind != JsonValueKind.Array) return "";
+            var text = new StringBuilder();
+            foreach (var part in parts.EnumerateArray())
+            {
+                if (part.TryGetProperty("thought", out var thought) && thought.ValueKind == JsonValueKind.True) continue;
+                if (part.TryGetProperty("text", out var t) && t.ValueKind == JsonValueKind.String) text.Append(t.GetString());
+            }
+            return text.ToString();
+        }
+        catch (JsonException)
+        {
+            return "";
+        }
     }
 
     private static string TrimCodeFences(string text)

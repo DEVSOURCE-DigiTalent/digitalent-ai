@@ -100,6 +100,57 @@ public class ModuleContentSuggestionOutput
     public string? Model { get; set; }
 }
 
+public static class ModuleSuggestionPieceKind
+{
+    public const string Lesson = "lesson";
+    public const string Question = "question";
+
+    /// <summary>The last piece: the AI's note for the author and the model that answered.</summary>
+    public const string Note = "note";
+}
+
+/// <summary>
+/// One piece of a streamed suggestion (POST /content-ai/module/suggest/stream): a lesson page or a question, sent to
+/// the builder as soon as the AI has written it, then the note. Index = position among the pieces of its kind.
+/// </summary>
+public class ModuleSuggestionPiece
+{
+    public string Kind { get; set; } = string.Empty;
+    public int Index { get; set; }
+    public SuggestedLessonDto? Lesson { get; set; }
+    public SuggestedQuestionDto? Question { get; set; }
+    public string? Note { get; set; }
+    public string? Model { get; set; }
+}
+
+/// <summary>A streamed suggestion: the requirements it follows (known at once) and the pieces as they come.</summary>
+public class ModuleSuggestionStream
+{
+    public List<ContentAiCompetencyDto> Competencies { get; set; } = new();
+    public IAsyncEnumerable<ModuleSuggestionPiece> Pieces { get; set; } = ModuleSuggestionPieces.None();
+}
+
+/// <summary>Pieces of a whole suggestion, for a model service that cannot stream.</summary>
+public static class ModuleSuggestionPieces
+{
+    public static async IAsyncEnumerable<ModuleSuggestionPiece> None()
+    {
+        await Task.CompletedTask;
+        yield break;
+    }
+
+    public static async IAsyncEnumerable<ModuleSuggestionPiece> FromWholeAsync(Task<ModuleContentSuggestionOutput?> whole)
+    {
+        var output = await whole;
+        if (output == null) yield break;
+        for (var i = 0; i < output.Lessons.Count; i++)
+            yield return new ModuleSuggestionPiece { Kind = ModuleSuggestionPieceKind.Lesson, Index = i, Lesson = output.Lessons[i] };
+        for (var i = 0; i < output.Questions.Count; i++)
+            yield return new ModuleSuggestionPiece { Kind = ModuleSuggestionPieceKind.Question, Index = i, Question = output.Questions[i] };
+        yield return new ModuleSuggestionPiece { Kind = ModuleSuggestionPieceKind.Note, Note = output.Note, Model = output.Model };
+    }
+}
+
 public static class ContentCheckVerdict
 {
     public const string Met = "DAT";
