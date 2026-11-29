@@ -85,7 +85,9 @@ const domainOf = (course: Pick<CourseListItem, 'code' | 'categoryName'>) => {
 /** The 18 standard courses as (domain, level) cells: owned = Basic (free) or bought (licence / purchase). */
 export function courseWheel(items: CourseListItem[]): WheelCourse[] {
   const cells = new Map<string, WheelCourse>();
-  for (const course of items) {
+  // The published course takes its cell first: a draft of the same domain × level never stands for it.
+  const published = [...items].sort((a, b) => Number(a.status !== 'PUBLISHED') - Number(b.status !== 'PUBLISHED'));
+  for (const course of published) {
     const domain = domainOf(course);
     if (!domain || course.level < 1 || course.level > 3) continue;
     const key = `${domain}-${course.level}`;

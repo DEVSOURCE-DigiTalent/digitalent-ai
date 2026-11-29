@@ -55,6 +55,8 @@ const DOMAIN_LABELS = ['Khai thác dữ liệu', 'Giao tiếp & hợp tác', 'S�
 const levelLabel = (level: number) => `Cấp ${level} · ${levelName(level)}`;
 const isOwnedCourse = (course: CourseListItem) => courseLevel(course) <= 1 || Boolean(course.hasLicense || course.isPurchased);
 const pickCourse = (courses: CourseListItem[]) => courses.find((course) => course.status === 'PUBLISHED') ?? courses[0];
+/** One course per wheel segment (domain × level): the published one, so a draft of the same segment is not counted twice. */
+const slotCourse = (courses: CourseListItem[]) => (courses.length > 0 ? [pickCourse(courses)] : []);
 const domainNumber = (domain: number) => String(domain).padStart(2, '0');
 
 // ── Wheel geometry ──
@@ -126,7 +128,7 @@ export function OwnerCourseCatalogPage() {
   const categories = useMemo(() => courseCategories(apiCategories), [apiCategories]);
   const { data: coursesData, isLoading, isError, refetch } = useCourseCatalog({});
   const { branches, others } = useMemo(() => buildCourseTree(categories, coursesData?.items ?? []), [categories, coursesData?.items]);
-  const allCourses = useMemo(() => branches.flatMap((branch) => branch.slots.flatMap((slot) => slot.courses)), [branches]);
+  const allCourses = useMemo(() => branches.flatMap((branch) => branch.slots.flatMap((slot) => slotCourse(slot.courses))), [branches]);
   const everyCourse = useMemo(() => allCourses.concat(others), [allCourses, others]);
   const branchOf = (course: CourseListItem) => branches.find((branch) => branch.slots.some((slot) => slot.courses.includes(course)));
 
@@ -458,7 +460,7 @@ function DomainSpotlight({ branches, branch, onPick, matches, referredId, cart, 
   others: CourseListItem[];
 }) {
   useUiLanguage();
-  const courses = branch.slots.flatMap((slot) => slot.courses);
+  const courses = branch.slots.flatMap((slot) => slotCourse(slot.courses));
   const missing = courses.filter((course) => !isOwnedCourse(course));
   const missingTotal = missing.reduce((sum, course) => sum + levelPricing(courseLevel(course), course.price).price, 0);
   const missingInCart = missing.length > 0 && missing.every((course) => cart.has(canonicalCourseCode(course.code)));
@@ -484,7 +486,7 @@ function DomainSpotlight({ branches, branch, onPick, matches, referredId, cart, 
 
       <ol className="ck-steps">
         {LEVELS.map(({ level }) => {
-          const slotCourses = branch.slots.find((slot) => slot.level === level)?.courses ?? [];
+          const slotCourses = slotCourse(branch.slots.find((slot) => slot.level === level)?.courses ?? []);
           if (slotCourses.length === 0) {
             return <li key={level} className="ck-step ck-step--none" data-level={level}><span className="ck-step__dot">{level}</span><span>{translateUi(`${levelLabel(level)} · chưa có khóa`)}</span></li>;
           }
