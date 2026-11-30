@@ -443,7 +443,7 @@ public class GetPulseFinalReviewsUseCase : IUseCase<GetPulseFinalReviewsUseCaseI
                     using var mentorDeadline = input.SubmissionId.HasValue
                         ? CancellationTokenSource.CreateLinkedTokenSource(input.RequestAborted)
                         : null;
-                    mentorDeadline?.CancelAfter(TimeSpan.FromSeconds(95));
+                    mentorDeadline?.CancelAfter(TimeSpan.FromSeconds(135));
                     var aiTasks = pendingCalls.Select(async p =>
                     {
                         var item = p.Item;
@@ -508,7 +508,8 @@ public class GetPulseFinalReviewsUseCase : IUseCase<GetPulseFinalReviewsUseCaseI
                             item.DomainName,
                             item.Tier,
                             p.Rubric,
-                            mentorDeadline?.Token ?? automaticDeadline?.Token ?? CancellationToken.None)
+                            streamResponse: mentorDeadline != null,
+                            cancellationToken: mentorDeadline?.Token ?? automaticDeadline?.Token ?? CancellationToken.None)
                             with { ReviewedAt = _clock.GetUtcNow() };
                         input.RequestAborted.ThrowIfCancellationRequested();
                         if (mentorDeadline?.IsCancellationRequested == true && evaluated.Source != PulseAiReviewStore.AiSource)

@@ -20,6 +20,7 @@ public interface IGeminiService
         string? domainName = null,
         int? tier = null,
         IReadOnlyList<PulseCriterionDto>? rubric = null,
+        bool streamResponse = false,
         CancellationToken cancellationToken = default);
 
     /// <summary>Returns a passage from the submission, an empty string for no matching passage, or null if the lookup failed.</summary>

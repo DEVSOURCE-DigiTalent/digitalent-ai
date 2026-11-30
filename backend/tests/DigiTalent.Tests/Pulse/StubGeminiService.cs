@@ -20,6 +20,7 @@ internal sealed class StubGeminiService : IGeminiService
         string? domainName = null,
         int? tier = null,
         IReadOnlyList<PulseCriterionDto>? rubric = null,
+        bool streamResponse = false,
         CancellationToken cancellationToken = default)
     {
         var domainNumber = PulseEssayRubric.ResolveDomainNumber(null, domainName);

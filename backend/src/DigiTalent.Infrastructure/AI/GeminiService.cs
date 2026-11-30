@@ -73,6 +73,7 @@ public sealed class GeminiService : IGeminiService
         string? domainName = null,
         int? tier = null,
         IReadOnlyList<PulseCriterionDto>? rubric = null,
+        bool streamResponse = false,
         CancellationToken cancellationToken = default)
     {
         var domainNumber = PulseEssayRubric.ResolveDomainNumber(null, domainName);
@@ -84,7 +85,8 @@ public sealed class GeminiService : IGeminiService
         }
 
         var prompt = EvidencePrompt(evidenceText, finalPrompt, criteria, proctoringEvents, courseContent, domainName, tier, rubric);
-        return await SendEvidenceAsync(prompt, evidenceText, finalPrompt, criteria.Count, rubric, domainNumber, tier, cancellationToken);
+        return await SendEvidenceAsync(prompt, evidenceText, finalPrompt, criteria.Count, rubric, domainNumber, tier,
+            streamResponse, cancellationToken);
     }
 
     public async Task<string?> FindEvidencePassageAsync(
@@ -259,14 +261,18 @@ public sealed class GeminiService : IGeminiService
         IReadOnlyList<PulseCriterionDto>? rubric,
         int domainNumber,
         int? tier,
+        bool streamResponse,
         CancellationToken cancellationToken)
     {
         try
         {
-            var (text, usedModel) = await GenerateJsonAsync(prompt, cancellationToken);
+            var (text, usedModel) = streamResponse
+                ? await GenerateStreamedJsonAsync(prompt, cancellationToken)
+                : await GenerateJsonAsync(prompt, cancellationToken);
             if (string.IsNullOrWhiteSpace(text))
             {
-                _logger.LogWarning("Gemini returned no answer, falling back.");
+                _logger.LogWarning("Gemini returned no essay analysis text. Streamed: {Streamed}, model: {Model}.",
+                    streamResponse, usedModel);
                 return PulseRules.AiHint(evidenceText, finalPrompt, rubric, domainNumber, tier)
                     with { AnalysisStatus = "UNAVAILABLE" };
             }
@@ -943,6 +949,24 @@ public sealed class GeminiService : IGeminiService
             }
         }
         return (null, null);
+    }
+
+    private async Task<(string? Text, string? Model)> GenerateStreamedJsonAsync(string prompt, CancellationToken cancellationToken)
+    {
+        var (response, model) = await OpenStreamAsync(prompt, cancellationToken);
+        using var message = response;
+        if (message == null) return (null, model);
+
+        await using var body = await message.Content.ReadAsStreamAsync(cancellationToken);
+        using var reader = new StreamReader(body);
+        var text = new StringBuilder();
+        while (await reader.ReadLineAsync(cancellationToken) is { } line)
+        {
+            if (line.StartsWith("data:", StringComparison.Ordinal))
+                text.Append(StreamChunkText(line[5..]));
+        }
+
+        return (text.ToString(), model);
     }
 
     /// <summary>The text of one streamed chunk (a GenerateContentResponse), thoughts left out.</summary>
