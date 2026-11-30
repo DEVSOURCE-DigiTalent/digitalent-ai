@@ -186,7 +186,7 @@ export function usePulseFinalReviews(enabledOrOptions: boolean | UsePulseFinalRe
   });
 }
 
-export function useRefreshPulseFinalAi() {
+export function useRefreshPulseFinalAi({ mentor = false } = {}) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({
@@ -200,13 +200,16 @@ export function useRefreshPulseFinalAi() {
       submissionId?: string;
       evidenceMetric?: PulseAiDetailEvidenceKey;
     }) =>
-      (evidenceMetric
-        ? pulseReviewService.getQueue(includeReviewed, organizationId, true, submissionId, undefined, evidenceMetric)
-        : pulseReviewService.getQueue(includeReviewed, organizationId, true, submissionId))
+      (mentor && submissionId
+        ? pulseReviewService.analyzeMentorSubmission(submissionId, organizationId, evidenceMetric)
+        : evidenceMetric
+          ? pulseReviewService.getQueue(includeReviewed, organizationId, true, submissionId, undefined, evidenceMetric)
+          : pulseReviewService.getQueue(includeReviewed, organizationId, true, submissionId))
         .then((r) => r.data.data!),
     onSuccess: (freshQueue, { includeReviewed = true, organizationId, submissionId }) => {
       qc.setQueryData<PulseFinalReviewQueue>(PULSE_KEYS.finalReviews(includeReviewed, organizationId), (current) => {
-        if (!current || !submissionId) return freshQueue;
+        if (!current) return mentor && submissionId ? undefined : freshQueue;
+        if (!submissionId) return freshQueue;
         const freshItem = freshQueue.items.find((item) => item.submissionId === submissionId);
         const freshHint = freshItem?.aiHint;
         if (!freshItem || !freshHint) return current;

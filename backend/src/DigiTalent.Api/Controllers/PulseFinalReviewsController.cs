@@ -46,6 +46,28 @@ public class PulseFinalReviewsController : ControllerBase
         return Ok(ApiResponse<GetPulseFinalReviewsUseCaseOutput>.Ok(result));
     }
 
+    // Dùng cùng đường proxy có timeout dành cho AI như tính năng soạn bài.
+    [HttpPost("/api/v1/content-ai/final-reviews/{submissionId:guid}/analyze")]
+    [HasPermission(Permissions.Trial.Review)]
+    public async Task<ActionResult<ApiResponse<GetPulseFinalReviewsUseCaseOutput>>> Analyze(
+        Guid submissionId,
+        [FromServices] IUseCase<GetPulseFinalReviewsUseCaseInput, GetPulseFinalReviewsUseCaseOutput> useCase,
+        CancellationToken cancellationToken,
+        [FromQuery] Guid? organizationId = null,
+        [FromQuery] string? evidenceMetric = null)
+    {
+        var result = await useCase.ExecuteAsync(new GetPulseFinalReviewsUseCaseInput
+        {
+            OrganizationId = organizationId,
+            SubmissionId = submissionId,
+            RefreshAi = true,
+            RefreshSubmissionId = submissionId,
+            EvidenceMetric = evidenceMetric,
+            RequestAborted = cancellationToken,
+        });
+        return Ok(ApiResponse<GetPulseFinalReviewsUseCaseOutput>.Ok(result));
+    }
+
     // POST api/v1/pulse/final-reviews/{submissionId}/decision — { decision: PASSED | NOT_YET, reason }
     [HttpPost("{submissionId:guid}/decision")]
     [HasPermission(Permissions.Task.Evaluate, Permissions.Trial.Review)]
