@@ -20,6 +20,7 @@ import { LoadError, PageSkeleton } from '../components/ui';
 import { pad2, pulseErrorMessage } from '../lib/labels';
 import { PULSE_PATHS } from '../lib/paths';
 import { contentSwitch, contentSwitchText } from '../lib/content-switch';
+import { reviewText } from '../lib/research-review';
 import '@/features/platform/pulse-catalog.css';
 import '../pulse-skip-test.css';
 
@@ -66,8 +67,9 @@ function CourseView({ detail }: { detail: PulseCourseDetail }) {
   const preAssessmentPath = PULSE_PATHS.preAssessment(course.courseId);
   const formattedTitle = toSentenceCase(course.title);
 
-  // Trạng thái hành động
-  const canPreAssess = course.preStatus === 'REQUIRED' || detail.nextAction === 'PRE_ASSESSMENT';
+  // Trạng thái hành động. A course just bought waits for the company's R&D: nothing to do until it opens.
+  const inReview = Boolean(course.reviewOpensAt) && !approved;
+  const canPreAssess = !inReview && (course.preStatus === 'REQUIRED' || detail.nextAction === 'PRE_ASSESSMENT');
   const isPrePending = course.preStatus === 'PENDING' || detail.nextAction === 'PRE_REVIEW';
   const isFinalReady = detail.nextAction === 'FINAL' || (!approved && passed === modules.length && modules.length > 0);
   // Bài kiểm tra vượt học: đạt thì mọi mô-đun tính là đã qua và bài cuối khóa mở.
@@ -168,6 +170,14 @@ function CourseView({ detail }: { detail: PulseCourseDetail }) {
                     </Link>
                   )}
                 </div>
+              </div>
+            ) : inReview ? (
+              <div className="pu-c-action-waiting">
+                <div className="pu-c-act-head">
+                  <span className="pu-c-act-kicker">Trạng thái</span>
+                  <span className="pu-c-act-badge waiting">Chờ R&D duyệt</span>
+                </div>
+                <p className="pu-c-action-text">{reviewText(course.reviewOpensAt)} Bạn xem trước được đề cương bên dưới.</p>
               </div>
             ) : canPreAssess ? (
               <div className="pu-c-action-pretest">

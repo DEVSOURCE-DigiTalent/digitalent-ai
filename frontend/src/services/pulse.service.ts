@@ -21,6 +21,7 @@ export type PulseBlockReason =
   | 'PRE_ASSESSMENT_REQUIRED'
   | 'PRE_ASSESSMENT_PENDING'
   | 'PURCHASE_REQUIRED'
+  | 'RND_REVIEW_PENDING'
   | 'PREVIOUS_MODULE_REQUIRED'
   | 'SLIDES_NOT_VIEWED'
   | 'REVIEW_REQUIRED'
@@ -37,6 +38,7 @@ export type PulseSlotStatus =
   | 'RETRY_WAIT'
   | 'NEEDS_SUPPORT'
   | 'PURCHASE_NEEDED'
+  | 'RND_REVIEW'
   | 'AFTER_PRIOR_LEVEL'
   | 'ABOVE_CEILING'
   | 'OUTSIDE_PATH'
@@ -142,6 +144,8 @@ export interface PulseCourseSummary {
   contentSwitchAt?: string | null;
   /** Minor change: on that day the employee goes on with the new content and keeps the progress (major: starts again). */
   contentSwitchKeepsProgress?: boolean;
+  /** Just bought, the company's R&D reviews it before employees learn it: the day it opens at the latest (ISO). */
+  reviewOpensAt?: string | null;
   code: string;
   title: string;
   categoryId: string;

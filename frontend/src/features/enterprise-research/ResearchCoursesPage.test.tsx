@@ -194,3 +194,37 @@ it('applies every edited course at once, asking only the change size and the tim
     graceDays: 30,
   })));
 });
+
+function serveWaiting(access: Partial<typeof ACCESS> = {}) {
+  const course = { courseId: 'inter-1', code: 'M1-I', tier: 2, title: 'Phân tích dữ liệu', modules: ['Nguồn dữ liệu'], draft: null, applied: null,
+    reviewOpensAt: '2026-12-07T08:00:00Z' };
+  vi.mocked(apiClient.get).mockImplementation(async (path) => ({
+    data: {
+      data: path.endsWith('/access') ? { ...ACCESS, ...access }
+        : path.endsWith('/editor') ? { course: { ...detail(), courseId: 'inter-1', code: 'M1-I', level: 2 }, revision: 1, hasDraft: false, hasApplied: false, problems: [] }
+        : [course],
+    },
+  }));
+}
+
+it('lets R&D approve a course just bought with the standard content', async () => {
+  serveWaiting();
+  vi.mocked(apiClient.post).mockResolvedValue({ data: { data: true } });
+  renderPage();
+
+  expect(await screen.findByText(/1 khóa vừa mua chờ R&D duyệt: M1-I \(mở muộn nhất 07\/12\)/)).toBeInTheDocument();
+  expect(screen.getByText('Chờ duyệt · mở muộn nhất 07/12')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Duyệt, dùng bản chuẩn' }));
+
+  await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/enterprise/rnd/courses/inter-1/review/approve'));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Duyệt, dùng bản chuẩn' })).toBeNull());
+  expect(screen.queryByText(/chờ R&D duyệt/)).toBeNull();
+});
+
+it('shows the owner of a company with R&D which bought courses wait, without the approve button', async () => {
+  serveWaiting({ canEdit: false });
+  renderPage();
+
+  expect(await screen.findByText(/1 khóa vừa mua chờ R&D duyệt/)).toHaveTextContent('bấm Mở ngay');
+  expect(screen.queryByRole('button', { name: 'Duyệt, dùng bản chuẩn' })).toBeNull();
+});

@@ -25,7 +25,8 @@ import '@/features/platform/pulse-admin-shell.css';
 import '@/features/platform/pulse-admin-polish.css';
 import '@/features/platform/pulse-admin-owner-look.css';
 import '@/features/pulse-employee/pulse-lesson.css';
-import { hasUnappliedDraft, useResearchAccess, useResearchCourses, useResearchPreview, useSaveResearchCourse, type ResearchCourse } from './research-api';
+import { hasUnappliedDraft, useApproveResearchReview, useResearchAccess, useResearchCourses, useResearchPreview, useSaveResearchCourse, type ResearchCourse } from './research-api';
+import { vietnamDay } from '@/lib/vietnam-day';
 import { useResearchAuthoring } from './research-authoring';
 
 const smallButton = 'btn btn-outline btn-small inline-flex items-center gap-1.5';
@@ -58,6 +59,8 @@ export function ResearchCoursesPage() {
   // A company with R&D: the R&D accounts edit and apply, the owner only views.
   const readOnly = open && access.data?.canEdit !== true;
   const drafts = (courses.data ?? []).filter(hasUnappliedDraft);
+  // Courses just bought that wait for R&D before employees learn them.
+  const waiting = (courses.data ?? []).filter((course) => course.reviewOpensAt);
 
   return (
     <div className="pulse-ui pa-console !min-h-0">
@@ -89,6 +92,14 @@ export function ResearchCoursesPage() {
               Muốn tự sửa thì tắt R&D trong Cài đặt tổ chức.
             </p>
           )}
+          {waiting.length > 0 && (
+            <p className="notice warning" role="status" style={{ margin: '0 0 12px' }}>
+              {waiting.length} khóa vừa mua chờ R&D duyệt: {waiting.map((course) => `${course.code} (mở muộn nhất ${openDay(course.reviewOpensAt)})`).join(', ')}.
+              {readOnly
+                ? ' Nhân viên học được khi R&D duyệt hoặc áp dụng bản doanh nghiệp; muốn mở ngay thì vào trang khóa học và bấm Mở ngay.'
+                : ' Duyệt để dùng bản chuẩn, hoặc sửa rồi Áp dụng cho doanh nghiệp. Quá hạn, khóa tự mở bản chuẩn cho nhân viên.'}
+            </p>
+          )}
           {!readOnly && drafts.length > 0 && (
             <p className="notice" role="status" style={{ margin: '0 0 12px' }}>
               Còn {drafts.length} khóa có bản nháp chưa áp dụng: {drafts.map((course) => course.code).join(', ')}. Nhân viên chỉ thấy
@@ -104,7 +115,7 @@ export function ResearchCoursesPage() {
               <select className="pa-cb-input max-w-full sm:max-w-[300px]" style={{ width: 'auto' }} aria-label="Chọn khóa học R&D" value={selected.code}
                 onChange={(event) => setParams({ course: event.target.value })}>
                 {courses.data?.map((course) => (
-                  <option key={course.code} value={course.code}>{course.code} · {course.title}{hasUnappliedDraft(course) ? ' · Bản nháp' : ''}</option>
+                  <option key={course.code} value={course.code}>{course.code} · {course.title}{course.reviewOpensAt ? ' · Chờ duyệt' : ''}{hasUnappliedDraft(course) ? ' · Bản nháp' : ''}</option>
                 ))}
               </select>
               {settingsLink}
@@ -133,6 +144,16 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
   };
   const [busy, setBusy] = useState(false);
   const save = useSaveResearchCourse();
+  const approve = useApproveResearchReview();
+  const approveReview = async () => {
+    if (approve.isPending) return;
+    try {
+      await approve.mutateAsync(course.courseId);
+      toast.success(`Đã duyệt. Nhân viên học được khóa ${course.code} với bản chuẩn.`);
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Không duyệt được khóa học.'));
+    }
+  };
   const authoring = useResearchAuthoring(course.courseId);
   const builder = authoring.data?.course;
   const modules = builder ? builder.modules.map((module) => module.title) : course.modules;
@@ -225,16 +246,25 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
     <>
       <CourseBuilderHeader
         title={course.title} code={course.code} level={course.tier}
-        status={<span className={hasDraft || !hasApplied ? 'pa-cb-version-draft-badge' : 'pa-cb-version-current-badge'}>
-          {hasDraft && <Sparkles size={12} aria-hidden="true" />}
-          {status}
-        </span>}
+        status={<>
+          <span className={hasDraft || !hasApplied ? 'pa-cb-version-draft-badge' : 'pa-cb-version-current-badge'}>
+            {hasDraft && <Sparkles size={12} aria-hidden="true" />}
+            {status}
+          </span>
+          {course.reviewOpensAt && <span className="pa-cb-version-draft-badge">Chờ duyệt · mở muộn nhất {openDay(course.reviewOpensAt)}</span>}
+        </>}
         subtitle={<p className="pa-ov-subtitle" style={{ margin: 0 }}>R&D doanh nghiệp · {modules.length} mô đun</p>}
         actions={<>
           {actions}
           <button type="button" className={smallButton} onClick={() => setPreviewIndex(typeof section === 'number' ? section : 0)}
             disabled={modules.length === 0}><Eye size={14} /> Xem thử như nhân viên</button>
           {!readOnly && <>
+            {course.reviewOpensAt && (
+              <button type="button" className={smallButton} disabled={approve.isPending || busy} onClick={() => void approveReview()}
+                title="Nhân viên học khóa này với bản chuẩn DigiTalent; R&D vẫn sửa và áp dụng bản doanh nghiệp sau được.">
+                {approve.isPending ? 'Đang duyệt…' : 'Duyệt, dùng bản chuẩn'}
+              </button>
+            )}
             {hasDraft && <button type="button" className={smallButton} disabled={busy || !builder} onClick={() => setEditorAction('discard')}>Bỏ bản nháp</button>}
             {hasApplied && <button type="button" className={smallButton} disabled={busy || !builder} onClick={() => openEditorAction('unpublish')}>Gỡ bản doanh nghiệp</button>}
             <button type="button" className="btn btn-primary btn-small inline-flex items-center gap-1.5" disabled={busy || !builder}
@@ -401,4 +431,10 @@ function EditorActionDialog({ action, busy, problems, hasDraft, hasApplied, grac
         </>}
     </Modal>
   );
+}
+
+/** dd/MM (Vietnam time) of the day a course waiting for R&D opens by itself. */
+function openDay(at: string | null | undefined): string {
+  const when = at ? new Date(at) : null;
+  return when && !Number.isNaN(when.getTime()) ? vietnamDay(when) : '';
 }

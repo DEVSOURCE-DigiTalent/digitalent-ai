@@ -111,6 +111,19 @@ export function useCancelAssignment() {
 }
 
 /** Buys a paid course for the whole organization (OW-23). */
+/** The owner opens a bought course waiting for R&D at once (standard content; R&D may still apply its version later). */
+export function useOpenCourseReview() {
+  const refresh = useRefreshLearningData();
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: async (courseId: string) => (await assignmentService.openReview(courseId)).data.data!,
+    onSuccess: async () => {
+      await refresh();
+      await queryClient.invalidateQueries({ queryKey: ['enterprise-rnd'] });
+    },
+  });
+}
+
 export function usePurchaseCourse() {
   const refresh = useRefreshLearningData();
   const refreshSession = useRefreshSession();

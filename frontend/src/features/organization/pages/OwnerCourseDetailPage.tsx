@@ -4,7 +4,10 @@ import { translateUi, useUiLanguage } from '@/lib/i18n';
 import { useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Layers, ShieldCheck, BookOpen, Clock3 } from 'lucide-react';
-import { useCourse, useAssignments, useCourseCatalog } from '@/hooks/use-assignments';
+import { useCourse, useAssignments, useCourseCatalog, useOpenCourseReview } from '@/hooks/use-assignments';
+import { vietnamDay } from '@/lib/vietnam-day';
+import { apiErrorMessage } from '@/lib/utils';
+import { toast } from 'sonner';
 import { useCompetencyCategories } from '@/hooks/use-competencies';
 import {
   courseCategories,
@@ -44,6 +47,7 @@ export function OwnerCourseDetailPage() {
     Boolean(course?.id),
   );
   const { data: catalog } = useCourseCatalog({});
+  const openReview = useOpenCourseReview();
 
   if (isLoading) {
     return <div className="po-owner -m-4 md:-m-6 min-h-screen" style={PULSE_TOKENS}><PageLoading label={translateUi("Đang tải chi tiết khóa học")} variant="detail" /></div>;
@@ -93,6 +97,17 @@ export function OwnerCourseDetailPage() {
 
   // A paid course is bought once for the whole organization; once bought, every employee may learn it.
   const hasLicense = isBasic || Boolean(course.hasLicense) || Boolean(course.isPurchased);
+  // Bought by a company whose R&D is in charge: employees learn it once R&D approves it (or on this day at the latest).
+  const reviewDay = hasLicense && course.reviewOpensAt ? vietnamDay(new Date(course.reviewOpensAt)) : null;
+  const openNow = async () => {
+    if (openReview.isPending) return;
+    try {
+      await openReview.mutateAsync(course.id);
+      toast.success(translateUi('Đã mở khóa học cho nhân viên với bản chuẩn.'));
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Không mở được khóa học.'));
+    }
+  };
   const pricing = levelPricing(level, course.price);
   // An Advanced course is bought with the Intermediate course of its domain when the company does not have it.
   const lowerCode = boughtWithCode(course.code);
@@ -136,7 +151,7 @@ export function OwnerCourseDetailPage() {
               className="inline-block size-[6px] rounded-full"
               style={{ background: 'var(--po-coral)' }}
             />
-            {isBasic ? 'Nền tảng cơ bản · Miễn phí' : hasLicense ? translateUi(`${tierLabel} · Đã mua cho cả doanh nghiệp`) : translateUi(`${tierLabel} · Cần mua khóa học`)}
+            {isBasic ? 'Nền tảng cơ bản · Miễn phí' : hasLicense ? translateUi(reviewDay ? `${tierLabel} · Đã mua · chờ R&D duyệt` : `${tierLabel} · Đã mua cho cả doanh nghiệp`) : translateUi(`${tierLabel} · Cần mua khóa học`)}
           </span>
 
           <h1>
@@ -179,6 +194,26 @@ export function OwnerCourseDetailPage() {
             }}
           >
             <b>{translateUi("Mở miễn phí.")}</b>{translateUi(" Nhân viên có thể bắt đầu học ngay.")}</div>
+        ) : reviewDay ? (
+          <div
+            className="rounded-[11px] border p-4 text-xs mb-4 flex flex-wrap items-center justify-between gap-3"
+            role="status"
+            style={{ borderColor: '#fcd34d', background: '#fffbeb', color: '#92400e' }}
+          >
+            <span>
+              <b>{translateUi('Đã mua, chờ R&D duyệt.')}</b>
+              {translateUi(` R&D của công ty kiểm tra nội dung (dùng bản chuẩn hoặc sửa rồi áp dụng). Nhân viên học được khi R&D duyệt, muộn nhất ngày ${reviewDay}.`)}
+            </span>
+            <button
+              type="button"
+              onClick={() => void openNow()}
+              disabled={openReview.isPending}
+              className="rounded-[9px] border px-3 py-1.5 text-xs font-bold"
+              style={{ borderColor: '#f59e0b', background: '#fff', color: '#92400e' }}
+            >
+              {openReview.isPending ? translateUi('Đang mở…') : translateUi('Mở ngay cho nhân viên')}
+            </button>
+          </div>
         ) : hasLicense ? (
           <div
             className="rounded-[11px] border p-4 text-xs mb-4"
