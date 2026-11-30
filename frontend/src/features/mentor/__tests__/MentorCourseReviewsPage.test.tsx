@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import apiClient from '@/services/api-client';
 import {
   mentorEnterpriseService,
   pulseReviewService,
@@ -103,6 +104,23 @@ function renderWorkbenchRoutes(initialPath = '/mentor/course-reviews') {
 describe('MentorReviewWorkbench Split View (Phương án 1)', () => {
   beforeEach(() => {
     vi.restoreAllMocks();
+  });
+
+  it('uses the AI route and a separate timeout for a targeted analysis', async () => {
+    const post = vi.spyOn(apiClient, 'post').mockResolvedValue({ data: { data: { items: [] } } });
+    const get = vi.spyOn(apiClient, 'get').mockResolvedValue({ data: { data: { items: [] } } });
+
+    await pulseReviewService.analyzeMentorSubmission('sub-1', 'org-1', 'depth');
+    await pulseReviewService.getQueue(false, 'org-1', true, 'sub-1');
+
+    expect(post).toHaveBeenCalledWith('/content-ai/final-reviews/sub-1/analyze', null, {
+      params: { organizationId: 'org-1', evidenceMetric: 'depth' },
+      timeout: 145_000,
+    });
+    expect(get).toHaveBeenCalledOnce();
+    expect(get).toHaveBeenCalledWith('/pulse/final-reviews', {
+      params: { organizationId: 'org-1', refreshAi: true, refreshSubmissionId: 'sub-1' },
+    });
   });
 
   it('shows multiple AI annotations, switches the active passage, and labels missing evidence', async () => {
@@ -788,7 +806,10 @@ describe('MentorReviewWorkbench Split View (Phương án 1)', () => {
       ],
     };
 
-    const getQueueSpy = vi.spyOn(pulseReviewService, 'getQueue').mockResolvedValue({
+    vi.spyOn(pulseReviewService, 'getQueue').mockResolvedValue({
+      data: { success: true, message: 'OK', data: queue },
+    } as never);
+    const analyzeSpy = vi.spyOn(pulseReviewService, 'analyzeMentorSubmission').mockResolvedValue({
       data: { success: true, message: 'OK', data: queue },
     } as never);
 
@@ -826,7 +847,7 @@ describe('MentorReviewWorkbench Split View (Phương án 1)', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Trắc nghiệm/i }));
     const fallbackQueue = structuredClone(queue);
     fallbackQueue.items[0].aiHint = { source: 'KEYWORD_FALLBACK', checks: [], summary: '' };
-    getQueueSpy.mockResolvedValueOnce({
+    analyzeSpy.mockResolvedValueOnce({
       data: { success: true, message: 'OK', data: fallbackQueue },
     } as never);
     const depth = within(aiSection).getByRole('button', { name: 'Xem dẫn chứng: Chiều sâu và minh chứng' });
@@ -839,7 +860,7 @@ describe('MentorReviewWorkbench Split View (Phương án 1)', () => {
     refreshedQueue.items[0].aiHint!.detail!.evidence!.depth = 'phát hiện 3 dòng trùng lặp cần làm sạch';
     let completeLookup!: () => void;
     const lookup = new Promise<void>((resolve) => { completeLookup = resolve; });
-    getQueueSpy.mockImplementationOnce(async () => {
+    analyzeSpy.mockImplementationOnce(async () => {
       await lookup;
       return { data: { success: true, message: 'OK', data: refreshedQueue } } as never;
     });
@@ -848,9 +869,9 @@ describe('MentorReviewWorkbench Split View (Phương án 1)', () => {
     expect(screen.getByRole('tab', { name: /Tự luận/i })).toHaveAttribute('aria-selected', 'true');
     expect(await screen.findByText('AI đang tìm đoạn liên quan trong bài làm…')).toBeInTheDocument();
     fireEvent.click(depth);
-    expect(getQueueSpy.mock.calls.filter((call) => call[2])).toEqual([
-      [true, undefined, true, 'sub-gemini', undefined, 'depth'],
-      [true, undefined, true, 'sub-gemini', undefined, 'depth'],
+    expect(analyzeSpy.mock.calls).toEqual([
+      ['sub-gemini', undefined, 'depth'],
+      ['sub-gemini', undefined, 'depth'],
     ]);
     completeLookup();
     expect(await screen.findByText('phát hiện 3 dòng trùng lặp cần làm sạch', { selector: 'mark' })).toBeInTheDocument();
@@ -861,11 +882,11 @@ describe('MentorReviewWorkbench Split View (Phương án 1)', () => {
     expect(screen.queryByText('phát hiện 3 dòng trùng lặp cần làm sạch', { selector: 'mark' })).not.toBeInTheDocument();
     fireEvent.click(depth);
     expect(screen.getByText('phát hiện 3 dòng trùng lặp cần làm sạch', { selector: 'mark' })).toBeInTheDocument();
-    expect(getQueueSpy.mock.calls.filter((call) => call[2])).toHaveLength(2);
+    expect(analyzeSpy).toHaveBeenCalledTimes(2);
 
     const criterionQueue = structuredClone(refreshedQueue);
     criterionQueue.items[0].aiHint!.criterionEvidence![2] = 'tôi kiểm tra lại công thức tổng theo khu vực';
-    getQueueSpy.mockResolvedValueOnce({
+    analyzeSpy.mockResolvedValueOnce({
       data: { success: true, message: 'OK', data: criterionQueue },
     } as never);
     fireEvent.click(screen.getByRole('button', { name: 'Kết luận có căn cứ' }));
@@ -875,7 +896,7 @@ describe('MentorReviewWorkbench Split View (Phương án 1)', () => {
     // Refresh analysis button triggers cache-bypass query
     fireEvent.click(within(aiSection).getByRole('button', { name: /Phân tích lại/i }));
     await waitFor(() => {
-      expect(getQueueSpy.mock.calls.filter((call) => call[2])).toHaveLength(4);
+      expect(analyzeSpy).toHaveBeenCalledTimes(4);
     });
 
     // Rate each rubric criterion individually

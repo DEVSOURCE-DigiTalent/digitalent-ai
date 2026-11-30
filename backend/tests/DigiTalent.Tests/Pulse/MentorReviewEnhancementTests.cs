@@ -275,6 +275,7 @@ public class MentorReviewEnhancementTests
         var evidenceRequest = new GetPulseFinalReviewsUseCaseInput
         {
             RefreshAi = true,
+            SubmissionId = submitted.SubmissionId,
             RefreshSubmissionId = submitted.SubmissionId,
             EvidenceMetric = "depth",
         };
@@ -299,6 +300,27 @@ public class MentorReviewEnhancementTests
         });
         fallbackGemini.CallCount.Should().Be(3);
         failedRefresh.Items.Single().AiHint!.Source.Should().Be("GEMINI");
+
+        var otherCode = targetCode == "M1-F" ? "M4-F" : "M1-F";
+        var otherCourse = await world.OpenForLearningAsync(employee, otherCode);
+        await world.PassAllModulesAsync(employee, otherCourse.CourseId);
+        await world.SubmitFinalAsync(employee, otherCourse.CourseId);
+
+        var targetedRefresh = await ucReal.ExecuteAsync(new GetPulseFinalReviewsUseCaseInput
+        {
+            RefreshAi = true,
+            SubmissionId = submitted.SubmissionId,
+            RefreshSubmissionId = submitted.SubmissionId,
+        });
+        targetedRefresh.Items.Should().ContainSingle().Which.SubmissionId.Should().Be(submitted.SubmissionId);
+        realGemini.CallCount.Should().Be(3);
+
+        var queue = await ucReal.ExecuteAsync(new GetPulseFinalReviewsUseCaseInput
+        {
+            SkipAi = true,
+        });
+        queue.Items.Should().HaveCount(2);
+        realGemini.CallCount.Should().Be(3);
     }
 
     [Fact]

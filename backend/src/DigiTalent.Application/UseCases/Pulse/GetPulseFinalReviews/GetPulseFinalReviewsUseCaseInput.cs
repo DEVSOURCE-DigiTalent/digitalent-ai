@@ -11,7 +11,10 @@ public class GetPulseFinalReviewsUseCaseInput
     public bool RefreshAi { get; set; }
     /// <summary>Chỉ định 1 bài cụ thể khi RefreshAi = true (để trống = làm mới toàn bộ bài PENDING).</summary>
     public Guid? RefreshSubmissionId { get; set; }
+    /// <summary>Chỉ tải bài cuối khóa này, bao gồm các lần nộp trước để xác định trạng thái.</summary>
+    public Guid? SubmissionId { get; set; }
     public string? EvidenceMetric { get; set; }
+    public CancellationToken RequestAborted { get; set; }
     /// <summary>Tùy chọn phân trang (1-based) để tránh tải toàn bộ hàng chờ lớn cùng lúc.</summary>
     public int? Page { get; set; }
     public int? PageSize { get; set; }

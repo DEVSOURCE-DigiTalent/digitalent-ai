@@ -8,6 +8,7 @@ namespace DigiTalent.Tests.Authorization;
 public class MentorAccessTests
 {
     private const string Role = Roles.Mentor;
+    private const string FinalReviewAnalysisRoute = "api/v1/content-ai/final-reviews/{submissionId:guid}/analyze";
 
     [Theory]
     [InlineData("GET", "api/v1/mentor/trials")] // MT-01 doanh nghiệp được phân công
@@ -16,6 +17,7 @@ public class MentorAccessTests
     [InlineData("POST", "api/v1/mentor/trials/{organizationId:guid}/assessments/{assessmentId:guid}/ai-review")] // MT-02 gợi ý AI
     [InlineData("POST", "api/v1/mentor/trials/{organizationId:guid}/publish")] // MT-02 công bố bảng năng lực
     [InlineData("GET", "api/v1/pulse/final-reviews")] // MT-03 bài cuối khóa cần chấm
+    [InlineData("POST", FinalReviewAnalysisRoute)] // MT-03 phân tích bài cuối khóa
     [InlineData("POST", "api/v1/pulse/final-reviews/{submissionId:guid}/decision")] // MT-03 quyết định bài cuối khóa
     [InlineData("POST", "api/v1/pulse/final-reviews/pre-assessments/{preAssessmentId:guid}/decision")] // MT-03 quyết định bài đầu vào
     [InlineData("GET", "api/v1/auth/me")] // Phiên đăng nhập
@@ -34,6 +36,7 @@ public class MentorAccessTests
     [InlineData("GET", "api/v1/me/pulse/overview")] // cổng nhân viên
     [InlineData("POST", "api/v1/me/trial-assessment")] // làm bài đánh giá thay nhân viên
     [InlineData("POST", "api/v1/submissions/{id:guid}/evaluate")] // chấm nhiệm vụ thực tế
+    [InlineData("POST", "api/v1/content-ai/module/suggest/stream")] // soạn khóa học
     public void Cannot_call(string verb, string route) =>
         EndpointCatalog.RoleCanCall(Role, verb, route).Should().BeFalse();
 
@@ -42,8 +45,19 @@ public class MentorAccessTests
     {
         var shared = new[] { "api/v1/auth/", "api/v1/account/", "api/v1/notifications", "api/v1/me/dashboard" };
         var grading = new[] { "api/v1/mentor/", "api/v1/pulse/final-reviews" };
+        var finalReviewAnalysis = EndpointCatalog.Find("POST", FinalReviewAnalysisRoute);
         EndpointCatalog.All.Where(e => e.Permissions.Count > 0 && EndpointCatalog.RoleCanCall(Role, e))
+            .Where(e => e != finalReviewAnalysis)
             .Where(e => !shared.Concat(grading).Any(prefix => e.Route.StartsWith(prefix))).Select(e => e.ToString())
+            .Should().BeEmpty();
+    }
+
+    [Fact]
+    public void Only_mentors_can_analyze_a_course_final()
+    {
+        var endpoint = EndpointCatalog.Find("POST", FinalReviewAnalysisRoute);
+        endpoint.Permissions.Should().Equal(Permissions.Trial.Review);
+        RolePermissions.Defaults.Keys.Where(role => role != Role && EndpointCatalog.RoleCanCall(role, endpoint))
             .Should().BeEmpty();
     }
 

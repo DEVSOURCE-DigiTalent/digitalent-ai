@@ -628,7 +628,7 @@ export interface PulseAiHint {
   criterionEvidence?: (string | null)[] | null;
   annotations?: PulseEssayAnnotation[] | null;
   criterionScores?: (number | null)[] | null;
-  analysisStatus?: 'NOT_CONFIGURED' | 'UNAVAILABLE' | 'INVALID_RESPONSE' | 'SCORES_MISSING' | 'PROMPT_COPY' | null;
+  analysisStatus?: 'NOT_CONFIGURED' | 'UNAVAILABLE' | 'TIMEOUT' | 'INVALID_RESPONSE' | 'SCORES_MISSING' | 'PROMPT_COPY' | null;
   evidenceLookupStatus?: 'NOT_CONFIGURED' | 'UNAVAILABLE' | null;
   source?: 'GEMINI' | 'KEYWORD_FALLBACK';
   model?: string | null;
@@ -870,6 +870,12 @@ export const pulseReviewService = {
       params: Object.keys(params).length > 0 ? params : undefined,
     });
   },
+  analyzeMentorSubmission: (submissionId: string, organizationId?: string, evidenceMetric?: PulseAiDetailEvidenceKey) =>
+    apiClient.post<ApiResponse<PulseFinalReviewQueue>>(
+      `/content-ai/final-reviews/${submissionId}/analyze`,
+      null,
+      { params: { organizationId, evidenceMetric }, timeout: 145_000 },
+    ),
   decide: (
     submissionId: string,
     decision: PulseDecision,
