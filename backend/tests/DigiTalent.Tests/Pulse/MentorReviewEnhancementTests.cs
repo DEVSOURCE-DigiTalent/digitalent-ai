@@ -1,7 +1,10 @@
 using System.Net;
 using System.Text;
+using DigiTalent.Api.Common;
+using DigiTalent.Api.Controllers;
 using DigiTalent.Application.Common.Authorization;
 using DigiTalent.Application.Common.Interfaces;
+using DigiTalent.Application.Common.UseCases;
 using DigiTalent.Application.UseCases.Learning.Content;
 using DigiTalent.Application.UseCases.Pulse;
 using DigiTalent.Domain.Constants;
@@ -13,6 +16,7 @@ using DigiTalent.Infrastructure.Content;
 using DigiTalent.Infrastructure.Persistence;
 using DigiTalent.Infrastructure.Persistence.Seed;
 using FluentAssertions;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -81,8 +85,10 @@ public class MentorReviewEnhancementTests
         custom.Criteria.Should().Equal("Số liệu chính xác", "Bước làm rõ ràng");
     }
 
-    [Fact]
-    public async Task GeminiService_EvaluatesEvidenceWithCriterionNotes_AndFailsOverOnNotFound()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task GeminiService_EvaluatesEvidenceWithCriterionNotes_AndFailsOverOnNotFound(bool streamResponse)
     {
         var jsonPayload = """
             ```json
@@ -119,10 +125,13 @@ public class MentorReviewEnhancementTests
             }
             ```
             """;
-        var geminiBody = System.Text.Json.JsonSerializer.Serialize(new
+        static string GeminiChunk(string text, bool thought = false) => System.Text.Json.JsonSerializer.Serialize(new
         {
-            candidates = new[] { new { content = new { parts = new[] { new { text = jsonPayload } } } } },
+            candidates = new[] { new { content = new { parts = new[] { new { text, thought } } } } },
         });
+        var geminiBody = streamResponse
+            ? $"data: {GeminiChunk("Internal reasoning", thought: true)}\n\ndata: {GeminiChunk(jsonPayload[..30])}\n\ndata: {GeminiChunk(jsonPayload[30..])}\n\n"
+            : GeminiChunk(jsonPayload);
 
         var handler = new RecordingHttpHandler(
             (HttpStatusCode.NotFound, """{"error":{"message":"model missing"}}"""),
@@ -143,11 +152,13 @@ public class MentorReviewEnhancementTests
         var result = await service.EvaluateEvidenceAsync(
             "Tôi lấy báo cáo doanh thu Q3 từ CRM và đề xuất kiểm tra định kỳ hàng tuần.",
             "<p>Nêu nguồn, thao tác kiểm tra và bước tiếp theo.</p>",
-            new[] { "Nguồn có thể truy vết", "Hành động có thể kiểm tra", "Kết luận có căn cứ" });
+            new[] { "Nguồn có thể truy vết", "Hành động có thể kiểm tra", "Kết luận có căn cứ" },
+            streamResponse: streamResponse);
 
+        var operation = streamResponse ? "streamGenerateContent" : "generateContent";
         handler.RequestedPaths.Should().Equal(
-            "/v1beta/models/gemini-primary-test:generateContent",
-            "/v1beta/models/gemini-backup-test:generateContent");
+            $"/v1beta/models/gemini-primary-test:{operation}",
+            $"/v1beta/models/gemini-backup-test:{operation}");
         result.Source.Should().Be("GEMINI");
         result.Model.Should().Be("gemini-backup-test");
         result.Checks.Should().Equal(true, false, true);
@@ -165,6 +176,44 @@ public class MentorReviewEnhancementTests
             "Có đề xuất rà soát dữ liệu tuần tới.");
         result.Detail.Should().NotBeNull();
         result.Detail!.DepthScore.Should().Be(52);
+    }
+
+    [Theory]
+    [InlineData("UNAVAILABLE", "KEYWORD_FALLBACK", 503)]
+    [InlineData("UNAVAILABLE", "GEMINI", 503)] // kết quả lưu từ lần trước
+    [InlineData("NOT_CONFIGURED", "KEYWORD_FALLBACK", 503)]
+    [InlineData("TIMEOUT", "KEYWORD_FALLBACK", 504)]
+    [InlineData("INVALID_RESPONSE", "KEYWORD_FALLBACK", 502)]
+    [InlineData("SCORES_MISSING", "GEMINI", 200)]
+    [InlineData(null, "GEMINI", 200)]
+    public async Task Analyze_ReturnsTheAiOutcomeInsteadOfSuccessForFallback(string? analysisStatus, string source, int statusCode)
+    {
+        var submissionId = Guid.NewGuid();
+        var queue = new GetPulseFinalReviewsUseCaseOutput
+        {
+            Items =
+            [
+                new PulseFinalReviewItemDto
+                {
+                    SubmissionId = submissionId,
+                    AiHint = new PulseAiHintDto([], "Nhận xét") { AnalysisStatus = analysisStatus, Source = source },
+                },
+            ],
+        };
+        var useCase = new Mock<IUseCase<GetPulseFinalReviewsUseCaseInput, GetPulseFinalReviewsUseCaseOutput>>();
+        useCase.Setup(u => u.ExecuteAsync(It.Is<GetPulseFinalReviewsUseCaseInput>(i => i.SubmissionId == submissionId)))
+            .ReturnsAsync(queue);
+
+        var response = await new PulseFinalReviewsController().Analyze(submissionId, useCase.Object, CancellationToken.None);
+
+        var result = Assert.IsAssignableFrom<ObjectResult>(response.Result);
+        result.StatusCode.Should().Be(statusCode);
+        var payload = Assert.IsType<ApiResponse<GetPulseFinalReviewsUseCaseOutput>>(result.Value);
+        payload.Success.Should().Be(statusCode == 200);
+        if (payload.Success)
+            payload.Data.Should().BeSameAs(queue);
+        else
+            payload.Errors.Should().ContainSingle().Which.Message.Should().Be(analysisStatus);
     }
 
     [Fact]
@@ -642,6 +691,7 @@ public class MentorReviewEnhancementTests
             string? domainName = null,
             int? tier = null,
             IReadOnlyList<PulseCriterionDto>? rubric = null,
+            bool streamResponse = false,
             CancellationToken cancellationToken = default)
         {
             CallCount++;
