@@ -212,13 +212,34 @@ it('lets R&D approve a course just bought with the standard content', async () =
   vi.mocked(apiClient.post).mockResolvedValue({ data: { data: true } });
   renderPage();
 
-  expect(await screen.findByText(/1 khóa vừa mua chờ R&D duyệt: M1-I \(mở muộn nhất 07\/12\)/)).toBeInTheDocument();
+  expect(await screen.findByText(/1 khóa vừa mua chờ R&D duyệt/)).toHaveTextContent('1 khóa vừa mua chờ R&D duyệt: M1-I (mở muộn nhất 07/12)');
   expect(screen.getByText('Chờ duyệt · mở muộn nhất 07/12')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Duyệt, dùng bản chuẩn' }));
 
   await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/enterprise/rnd/courses/inter-1/review/approve'));
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Duyệt, dùng bản chuẩn' })).toBeNull());
   expect(screen.queryByText(/chờ R&D duyệt/)).toBeNull();
+});
+
+it('opens on the course waiting for R&D and switches to the other one from the notice', async () => {
+  const list = [
+    { courseId: 'basic-1', code: 'M1-F', tier: 1, title: 'Khai thác dữ liệu', modules: ['Nguồn dữ liệu'], draft: null, applied: null },
+    { courseId: 'inter-3', code: 'M3-I', tier: 2, title: 'Nội dung số', modules: ['Kịch bản'], draft: null, applied: null, reviewOpensAt: '2026-12-07T08:00:00Z' },
+    { courseId: 'inter-4', code: 'M4-I', tier: 2, title: 'An toàn số', modules: ['Mật khẩu'], draft: null, applied: null, reviewOpensAt: '2026-12-07T08:00:00Z' },
+  ];
+  vi.mocked(apiClient.get).mockImplementation(async (path) => ({
+    data: {
+      data: path.endsWith('/access') ? ACCESS
+        : path.endsWith('/editor') ? { course: detail(), revision: 1, hasDraft: false, hasApplied: false, problems: [] }
+        : list,
+    },
+  }));
+  renderPage();
+
+  expect(await screen.findByRole('heading', { name: 'Nội dung số' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Duyệt, dùng bản chuẩn' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'M4-I (mở muộn nhất 07/12)' }));
+  expect(await screen.findByRole('heading', { name: 'An toàn số' })).toBeInTheDocument();
 });
 
 it('shows the owner of a company with R&D which bought courses wait, without the approve button', async () => {

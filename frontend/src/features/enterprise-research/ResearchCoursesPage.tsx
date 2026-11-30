@@ -52,15 +52,15 @@ export function ResearchCoursesPage() {
   const [params, setParams] = useSearchParams();
   // A course is picked by its code: applying the company version gives the course a new revision (a new id).
   const wanted = params.get('course');
-  const selected = courses.data?.find((course) => course.code === wanted || course.courseId === wanted) ?? courses.data?.[0];
+  // Courses just bought that wait for R&D before employees learn them; the page opens on the first one.
+  const waiting = (courses.data ?? []).filter((course) => course.reviewOpensAt);
+  const selected = courses.data?.find((course) => course.code === wanted || course.courseId === wanted) ?? waiting[0] ?? courses.data?.[0];
   const settingsLink = isOwner && <Link className={smallButton} to="/enterprise/settings"><Settings size={14} /> Cài đặt R&D</Link>;
   const requesting = access.isPending || (open && courses.isPending);
   const failed = access.isError || (open && courses.isError);
   // A company with R&D: the R&D accounts edit and apply, the owner only views.
   const readOnly = open && access.data?.canEdit !== true;
   const drafts = (courses.data ?? []).filter(hasUnappliedDraft);
-  // Courses just bought that wait for R&D before employees learn them.
-  const waiting = (courses.data ?? []).filter((course) => course.reviewOpensAt);
 
   return (
     <div className="pulse-ui pa-console !min-h-0">
@@ -94,10 +94,20 @@ export function ResearchCoursesPage() {
           )}
           {waiting.length > 0 && (
             <p className="notice warning" role="status" style={{ margin: '0 0 12px' }}>
-              {waiting.length} khóa vừa mua chờ R&D duyệt: {waiting.map((course) => `${course.code} (mở muộn nhất ${openDay(course.reviewOpensAt)})`).join(', ')}.
+              {waiting.length} khóa vừa mua chờ R&D duyệt:{' '}
+              {waiting.map((course, index) => (
+                <span key={course.code}>
+                  {index > 0 && ', '}
+                  {course.code === selected.code
+                    ? <b>{course.code} (mở muộn nhất {openDay(course.reviewOpensAt)})</b>
+                    : <button type="button" className="font-semibold underline" onClick={() => setParams({ course: course.code })}>
+                      {course.code} (mở muộn nhất {openDay(course.reviewOpensAt)})
+                    </button>}
+                </span>
+              ))}.
               {readOnly
                 ? ' Nhân viên học được khi R&D duyệt hoặc áp dụng bản doanh nghiệp; muốn mở ngay thì vào trang khóa học và bấm Mở ngay.'
-                : ' Duyệt để dùng bản chuẩn, hoặc sửa rồi Áp dụng cho doanh nghiệp. Quá hạn, khóa tự mở bản chuẩn cho nhân viên.'}
+                : ' Bấm "Duyệt, dùng bản chuẩn" ở đầu khóa, hoặc sửa rồi Áp dụng cho doanh nghiệp. Quá hạn, khóa tự mở bản chuẩn cho nhân viên.'}
             </p>
           )}
           {!readOnly && drafts.length > 0 && (
