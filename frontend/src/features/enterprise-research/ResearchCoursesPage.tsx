@@ -1,5 +1,5 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowRight, BookOpen, CheckCircle2, Eye, GraduationCap, Layers, Lock, Plus, Settings, ShoppingCart, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { ArrowRight, BookOpen, CheckCircle2, Clock, Eye, GraduationCap, Layers, Lock, Plus, Settings, ShoppingCart, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Modal } from '@/components/shared/Modal';
@@ -122,7 +122,7 @@ export function ResearchCoursesPage() {
             courses={courses.data ?? []}
             readOnly={readOnly}
             actions={<>
-              <select className="pa-cb-input max-w-full sm:max-w-[300px]" style={{ width: 'auto' }} aria-label="Chọn khóa học R&D" value={selected.code}
+              <select className="pa-cb-input max-w-full sm:max-w-[440px]" style={{ width: 'auto' }} aria-label="Chọn khóa học R&D" value={selected.code}
                 onChange={(event) => setParams({ course: event.target.value })}>
                 {courses.data?.map((course) => (
                   <option key={course.code} value={course.code}>{course.code} · {course.title}{course.reviewOpensAt ? ' · Chờ duyệt' : ''}{hasUnappliedDraft(course) ? ' · Bản nháp' : ''}</option>
@@ -175,6 +175,11 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
   const hasDraft = Boolean(authoring.data?.hasDraft || course.draft);
   const status = hasApplied ? (hasDraft ? 'Bản doanh nghiệp · có thay đổi chưa áp dụng' : 'Đang dùng bản doanh nghiệp')
     : hasDraft ? 'Bản nháp chưa áp dụng' : 'Đang dùng bản chuẩn';
+  // Edited = a saved draft or information typed and not saved yet. A course waiting for R&D and not edited only needs
+  // approving; once edited, only applying makes sense (approving would publish the standard content instead).
+  const saved = course.draft ?? course.applied ?? EMPTY;
+  const edited = hasDraft || content.title !== saved.title || content.objective !== saved.objective || content.practice !== saved.practice;
+  const approveOnly = Boolean(course.reviewOpensAt) && !edited;
   const objective = content.objective.trim();
   // The same rules as a DigiTalent publication; the objective is checked here because the form is not saved yet.
   const problems = [
@@ -256,12 +261,16 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
     <>
       <CourseBuilderHeader
         title={course.title} code={course.code} level={course.tier}
+        stacked
         status={<>
-          <span className={hasDraft || !hasApplied ? 'pa-cb-version-draft-badge' : 'pa-cb-version-current-badge'}>
-            {hasDraft && <Sparkles size={12} aria-hidden="true" />}
-            {status}
-          </span>
-          {course.reviewOpensAt && <span className="pa-cb-version-draft-badge">Chờ duyệt · mở muộn nhất {openDay(course.reviewOpensAt)}</span>}
+          {/* A course waiting for R&D and not edited still uses the standard content: one badge says both. */}
+          {!approveOnly && (
+            <span className={hasDraft || !hasApplied ? 'pa-cb-version-draft-badge' : 'pa-cb-version-current-badge'}>
+              {hasDraft && <Sparkles size={12} aria-hidden="true" />}
+              {status}
+            </span>
+          )}
+          {course.reviewOpensAt && <span className="pa-cb-review-badge"><Clock size={12} aria-hidden="true" />Chờ duyệt · mở muộn nhất {openDay(course.reviewOpensAt)}</span>}
         </>}
         subtitle={<p className="pa-ov-subtitle" style={{ margin: 0 }}>R&D doanh nghiệp · {modules.length} mô đun</p>}
         actions={<>
@@ -269,18 +278,20 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
           <button type="button" className={smallButton} onClick={() => setPreviewIndex(typeof section === 'number' ? section : 0)}
             disabled={modules.length === 0}><Eye size={14} /> Xem thử như nhân viên</button>
           {!readOnly && <>
-            {course.reviewOpensAt && (
-              <button type="button" className={smallButton} disabled={approve.isPending || busy} onClick={() => void approveReview()}
-                title="Nhân viên học khóa này với bản chuẩn DigiTalent; R&D vẫn sửa và áp dụng bản doanh nghiệp sau được.">
-                {approve.isPending ? 'Đang duyệt…' : 'Duyệt, dùng bản chuẩn'}
-              </button>
-            )}
             {hasDraft && <button type="button" className={smallButton} disabled={busy || !builder} onClick={() => setEditorAction('discard')}>Bỏ bản nháp</button>}
             {hasApplied && <button type="button" className={smallButton} disabled={busy || !builder} onClick={() => openEditorAction('unpublish')}>Gỡ bản doanh nghiệp</button>}
-            <button type="button" className="btn btn-primary btn-small inline-flex items-center gap-1.5" disabled={busy || !builder}
-              onClick={() => openEditorAction('apply')}>
-              <CheckCircle2 size={14} aria-hidden="true" /> Áp dụng cho doanh nghiệp
-            </button>
+            {approveOnly ? (
+              <button type="button" className="btn btn-primary btn-small inline-flex items-center gap-1.5" disabled={approve.isPending || busy}
+                onClick={() => void approveReview()}
+                title="Nhân viên học khóa này với bản chuẩn DigiTalent. Muốn dùng bản của công ty thì sửa nội dung trước, nút sẽ đổi thành Áp dụng.">
+                <CheckCircle2 size={14} aria-hidden="true" /> {approve.isPending ? 'Đang duyệt…' : 'Duyệt, dùng bản chuẩn'}
+              </button>
+            ) : (
+              <button type="button" className="btn btn-primary btn-small inline-flex items-center gap-1.5" disabled={busy || !builder}
+                onClick={() => openEditorAction('apply')}>
+                <CheckCircle2 size={14} aria-hidden="true" /> Áp dụng cho doanh nghiệp
+              </button>
+            )}
           </>}
         </>}
       />

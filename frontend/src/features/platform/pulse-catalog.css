@@ -315,3 +315,11 @@
   .pulse-ui .pa-cap-times { grid-column: 2 / -1; flex-wrap: wrap; }
   .pulse-ui .pa-cap-text { grid-column: 1 / 3; }
 }
+
+/* Builder header with the actions on their own row (R&D page): same place for every course */
+.pulse-ui.pa-console .pa-ov-header.pa-ov-header--stacked { flex-direction: column; flex-wrap: nowrap; align-items: stretch; gap: 12px; }
+.pulse-ui.pa-console .pa-ov-header.pa-ov-header--stacked > * { min-width: 0; }
+.pulse-ui.pa-console .pa-ov-header.pa-ov-header--stacked .pa-ov-actions { justify-content: flex-start; }
+/* A bought course waiting for the company's R&D */
+.pulse-ui.pa-console .pa-cb-review-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 9px; border-radius: 6px;
+  border: 1px solid #f5c26b; background: #fff7e6; color: #8a4b00; font-size: 12px; font-weight: 700; }
