@@ -326,7 +326,7 @@ function StationCourseCard({
   const isDone = course.approved || course.slotStatus === 'COMPLETED';
   const isInProgress = course.slotStatus === 'IN_PROGRESS';
   const isPreTest = course.slotStatus === 'PRE_ASSESSMENT' || course.canStartPreAssessment;
-  const isWaiting = course.slotStatus === 'PRE_REVIEW' || course.slotStatus === 'IN_REVIEW';
+  const isWaiting = course.slotStatus === 'PRE_REVIEW' || course.slotStatus === 'IN_REVIEW' || course.slotStatus === 'RND_REVIEW';
   const isPurchaseNeeded = course.slotStatus === 'PURCHASE_NEEDED';
   const isLocked = course.slotStatus === 'AFTER_PRIOR_LEVEL' || course.zone === 'ABOVE_CEILING';
   const beyond = isBeyond(course);

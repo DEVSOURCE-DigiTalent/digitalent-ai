@@ -164,8 +164,8 @@ export function useResearchAuthoring(courseId: string) {
        * New learners learn and take the tests on the draft (or the content in use) from now on; those half-way through
        * get graceDays (0 = at once) to finish the old content.
        */
-      apply: (info: ResearchCourseContent, graceDays: number, majorChange = false) => publish(async (state) =>
-        (await apiClient.post<{ data: State }>(`${base}/apply`, { revision: state.revision, info, graceDays, majorChange })).data.data).then(async (saved) => {
+      apply: (info: ResearchCourseContent, graceDays: number) => publish(async (state) =>
+        (await apiClient.post<{ data: State }>(`${base}/apply`, { revision: state.revision, info, graceDays })).data.data).then(async (saved) => {
         await changed();
         return saved;
       }),
@@ -173,10 +173,10 @@ export function useResearchAuthoring(courseId: string) {
        * Applies this course together with other edited ones in one go (all or nothing); each employee gets one notification
        * listing every course. `others` = the other courses' ids and editor revisions (from the course list).
        */
-      applyMany: (info: ResearchCourseContent, others: { courseId: string; revision: number }[], graceDays: number, majorChange = false) =>
+      applyMany: (info: ResearchCourseContent, others: { courseId: string; revision: number }[], graceDays: number) =>
         publish(async (state) => {
           await apiClient.post('/enterprise/rnd/apply', {
-            courses: [{ courseId, revision: state.revision, info }, ...others], graceDays, majorChange,
+            courses: [{ courseId, revision: state.revision, info }, ...others], graceDays,
           });
           // Each course got a new revision (a new id): the page picks it again by code once the list is reloaded.
           return { ...state, revision: state.revision + 1, hasDraft: false, hasApplied: true, problems: [] };
@@ -185,8 +185,8 @@ export function useResearchAuthoring(courseId: string) {
           return saved;
         }),
       /** Employees go back to the standard content (after graceDays for those half-way); the company version becomes the draft. */
-      removeApplied: (graceDays: number, majorChange = false) => publish(async (state) => (await apiClient.delete<{ data: State }>(`${base}/apply`, {
-        params: { revision: state.revision, graceDays, majorChange },
+      removeApplied: (graceDays: number) => publish(async (state) => (await apiClient.delete<{ data: State }>(`${base}/apply`, {
+        params: { revision: state.revision, graceDays },
       })).data.data).then(async (saved) => {
         await changed();
         return saved;

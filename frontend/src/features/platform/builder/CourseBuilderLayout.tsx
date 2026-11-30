@@ -26,7 +26,7 @@ export function CourseCodeBadge({ code }: { code: string }) {
   return <span className="pa-rp-version-badge" style={{ fontFamily: 'monospace', fontWeight: 700 }}>{code}</span>;
 }
 
-export function CourseBuilderHeader({ title, code, level, levelName, status, subtitle, actions }: {
+export function CourseBuilderHeader({ title, code, level, levelName, status, subtitle, actions, stacked }: {
   title: string;
   code: string;
   level: number;
@@ -34,10 +34,12 @@ export function CourseBuilderHeader({ title, code, level, levelName, status, sub
   status: ReactNode;
   subtitle: ReactNode;
   actions: ReactNode;
+  /** Actions on their own row under the title, so they stay in place whatever the title and badges. */
+  stacked?: boolean;
 }) {
   useUiLanguage();
   return (
-    <header className="pa-ov-header">
+    <header className={stacked ? 'pa-ov-header pa-ov-header--stacked' : 'pa-ov-header'}>
       <div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <h1 aria-label={title}>{translateUi(title) || translateUi('Khóa học mới')}</h1>

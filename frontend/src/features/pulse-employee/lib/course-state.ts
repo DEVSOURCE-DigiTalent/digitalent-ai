@@ -1,6 +1,7 @@
 import type { PulseCourseSummary } from '@/services/pulse.service';
 import { formatDate } from '@/lib/utils';
 import { SLOT_LABELS, levelName, slotTone } from './labels';
+import { reviewText } from './research-review';
 
 /** Màu của ô / nút trạng thái khóa: khóa học vượt chưa mở và khóa chưa mua có kiểu riêng. */
 export function courseTone(course: PulseCourseSummary): string {
@@ -62,6 +63,8 @@ export function courseStatusText(course: PulseCourseSummary, courses: PulseCours
       return 'Người hướng dẫn sẽ sắp xếp hỗ trợ trước khi lộ trình tiếp tục.';
     case 'PURCHASE_NEEDED':
       return 'Cần học khóa này. Doanh nghiệp chưa mua khóa có phí này; bạn xem trước được đề cương.';
+    case 'RND_REVIEW':
+      return reviewText(course.reviewOpensAt);
     case 'AFTER_PRIOR_LEVEL':
       return `${optional}Mở khi bạn đạt ${prior ? `khóa ${levelName(prior.tier)} "${prior.title}"` : 'khóa cấp trước'}. Khóa này cũng bắt đầu bằng bài đánh giá trước khi học.`;
     case 'ABOVE_CEILING':

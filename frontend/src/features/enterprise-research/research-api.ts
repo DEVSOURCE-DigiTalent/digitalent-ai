@@ -28,6 +28,8 @@ export interface ResearchCourse extends ResearchCourseVersion {
   editorRevision?: number;
   learnersInProgress?: number;
   learnersFinished?: number;
+  /** Just bought: waits for R&D (approve the standard content or apply the company version); opens by itself that day (ISO). */
+  reviewOpensAt?: string | null;
 }
 
 /** Edited and not applied: content or information. */
@@ -99,6 +101,21 @@ export function useResearchCourses(enabled: boolean) {
     queryKey: researchKeys.courses(userId),
     queryFn: async () => (await apiClient.get<{ data: ResearchCourse[] }>(`${resource}/courses`)).data.data,
     enabled: enabled && Boolean(userId),
+  });
+}
+
+/** R&D approves a course just bought with the standard content: employees learn it from now on. */
+export function useApproveResearchReview() {
+  const userId = useCurrentUser((state) => state.user?.id);
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (courseId: string) =>
+      (await apiClient.post<{ data: boolean }>(`${resource}/courses/${courseId}/review/approve`)).data.data,
+    onSuccess: (_, courseId) => {
+      client.setQueryData<ResearchCourse[]>(researchKeys.courses(userId), (courses) => courses?.map((course) =>
+        course.courseId === courseId ? { ...course, reviewOpensAt: null } : course,
+      ));
+    },
   });
 }
 

@@ -88,6 +88,7 @@
 .ck-hub__meta { color: var(--ck-muted); font-size: 6.4cqi; }
 .ck-hub__status { display: inline-flex; align-items: center; gap: 4px; font-size: 7.2cqi; font-weight: 800; }
 .ck-hub__status[data-tone=owned] { color: #0b6b62; }
+.ck-hub__status[data-tone=review] { color: #b45309; }
 .ck-hub__status[data-tone=buy] { color: var(--ck-buy); }
 .ck-hub__hint { display: none; color: var(--ck-muted); font-size: 6cqi; font-weight: 700; }
 @media (hover: none) { .ck-hub__hint { display: block; } }
@@ -131,6 +132,7 @@
 .ck-step__meta em { margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: #f0f2f6; color: #66748d; font-style: normal; font-weight: 700; }
 .ck-step__status { display: inline-flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 12.5px; font-weight: 800; }
 .ck-step__status[data-tone=owned] { color: #0b6b62; }
+.ck-step__status[data-tone=review] { color: #b45309; }
 .ck-step__status[data-tone=buy] { position: absolute; left: 13px; bottom: 12px; color: var(--ck-buy); }
 .ck-step__cart { position: absolute; right: 10px; bottom: 8px; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 10px; border: 1px solid #ddb35c; border-radius: 8px; background: #fff; color: #7a4f00; font-size: 12.5px; font-weight: 800; cursor: pointer; }
 .ck-step__cart:hover { background: #fff1d2; }

@@ -24,6 +24,8 @@ export interface CourseListItem {
   price?: number;
   /** The organization bought this paid course (once, for every employee). */
   isPurchased?: boolean;
+  /** Bought, waiting for the company's R&D before employees learn it: the day it opens at the latest (ISO). */
+  reviewOpensAt?: string | null;
   /** Every employee may learn it: a free Basic course or a paid course the organization bought. */
   hasLicense?: boolean;
 }
@@ -46,6 +48,8 @@ export interface CourseDetailDto {
   /** Price of the course for the whole organization (0 for Basic). */
   price?: number;
   isPurchased?: boolean;
+  /** Bought, waiting for the company's R&D before employees learn it: the day it opens at the latest (ISO). */
+  reviewOpensAt?: string | null;
   hasLicense?: boolean;
   modules: {
     id: string;
@@ -147,6 +151,8 @@ export interface PurchaseCourseResult {
   checkoutUrl?: string;
   qrCode?: string;
   createdAt?: string;
+  /** The company's R&D reviews the bought courses first: the day they open to employees at the latest (ISO). */
+  reviewOpensAt?: string | null;
 }
 
 /** Standard course catalog and course assignments (spec LCA-12, LCA-13). */
@@ -163,4 +169,6 @@ export const assignmentService = {
   cancel: (id: string, reason?: string) => apiClient.delete<ApiResponse<{ id: string }>>(`/course-assignments/${id}`, { data: { reason } }),
   purchase: (courseId: string, note?: string) =>
     apiClient.post<ApiResponse<PurchaseCourseResult>>(`/courses/${courseId}/purchase`, { courseId, note }),
+  /** The owner opens a bought course that waits for R&D at once, with the standard content. */
+  openReview: (courseId: string) => apiClient.post<ApiResponse<boolean>>(`/enterprise/rnd/courses/${courseId}/review/open`),
 };

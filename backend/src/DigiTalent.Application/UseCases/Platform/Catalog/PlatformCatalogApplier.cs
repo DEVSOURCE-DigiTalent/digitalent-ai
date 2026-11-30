@@ -139,17 +139,16 @@ public sealed class PlatformCatalogApplier(IApplicationDbContext context)
     /// <param name="graceDays">How long employees learning a changed course may finish its old content (0 = at once,
     /// see <see cref="DigiTalent.Application.UseCases.Learning.CourseUpdates.CourseRelearn"/>).</param>
     public async Task<List<PlatformCatalogApplyChange>> ApplyAsync(
-        Guid organizationId, int fromVersionNo, PlatformCatalogVersion target, Guid? authorId, DateTimeOffset now, int graceDays = 0,
-        bool relearnFinished = false)
+        Guid organizationId, int fromVersionNo, PlatformCatalogVersion target, Guid? authorId, DateTimeOffset now, int graceDays = 0)
     {
         var changes = await PlanAsync(fromVersionNo, target.VersionNo);
         if (changes.Count > 0)
         {
             await new PlatformLearningPublisher(context).PublishAsync(
                 target.Id, authorId, now, organizationId, onlyCourseIds: changes.Select(c => c.CourseId).ToList(), reapply: true);
-            // Finished courses are kept; whoever is learning one moves to the new content at once or after the grace.
+            // Everyone learns a changed course again: at once, or after the grace for whoever is half-way.
             await DigiTalent.Application.UseCases.Learning.CourseUpdates.CourseRelearn.ApplyAsync(
-                context, organizationId, changes.Select(c => c.Code).ToList(), graceDays, now, relearnFinished);
+                context, organizationId, changes.Select(c => c.Code).ToList(), graceDays, now);
         }
 
         await SetAsync(organizationId, target.VersionNo, authorId);

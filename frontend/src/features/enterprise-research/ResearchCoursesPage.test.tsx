@@ -77,7 +77,7 @@ it('saves the information as a draft and applies the company version with one bu
   const dialog = await screen.findByRole('dialog');
   expect(within(dialog).getByRole('radio', { name: /30 ngày/ })).toBeChecked();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Áp dụng' }));
-  await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/enterprise/rnd/courses/basic-1/apply', { revision: 3, info: content, graceDays: 30, majorChange: false }));
+  await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/enterprise/rnd/courses/basic-1/apply', { revision: 3, info: content, graceDays: 30 }));
   await screen.findByText('Đang dùng bản doanh nghiệp');
   expect(screen.getByRole('button', { name: 'Gỡ bản doanh nghiệp' })).toBeInTheDocument();
 });
@@ -186,11 +186,80 @@ it('applies every edited course at once, asking only the change size and the tim
   const dialog = await screen.findByRole('dialog', { name: 'Áp dụng cho doanh nghiệp?' });
   expect(dialog).toHaveTextContent('Áp dụng cùng lúc 2 khóa đã sửa: M1-F, M2-F.');
   expect(within(dialog).queryByRole('checkbox')).toBeNull();
-  expect(within(dialog).getByRole('radio', { name: /Nhỏ/ })).toBeChecked();
+  expect(within(dialog).queryByRole('radio', { name: /Nhỏ|Lớn/ })).toBeNull();
   expect(within(dialog).getByRole('radio', { name: /30 ngày/ })).toBeChecked();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Áp dụng' }));
   await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/enterprise/rnd/apply', expect.objectContaining({
     courses: [expect.objectContaining({ courseId: 'basic-1', revision: 3 }), { courseId: 'basic-2', revision: 5 }],
-    graceDays: 30, majorChange: false,
+    graceDays: 30,
   })));
+});
+
+function serveWaiting(access: Partial<typeof ACCESS> = {}) {
+  const course = { courseId: 'inter-1', code: 'M1-I', tier: 2, title: 'Phân tích dữ liệu', modules: ['Nguồn dữ liệu'], draft: null, applied: null,
+    reviewOpensAt: '2026-12-07T08:00:00Z' };
+  vi.mocked(apiClient.get).mockImplementation(async (path) => ({
+    data: {
+      data: path.endsWith('/access') ? { ...ACCESS, ...access }
+        : path.endsWith('/editor') ? { course: { ...detail(), courseId: 'inter-1', code: 'M1-I', level: 2 }, revision: 1, hasDraft: false, hasApplied: false, problems: [] }
+        : [course],
+    },
+  }));
+}
+
+it('lets R&D approve a course just bought with the standard content', async () => {
+  serveWaiting();
+  vi.mocked(apiClient.post).mockResolvedValue({ data: { data: true } });
+  renderPage();
+
+  expect(await screen.findByText(/1 khóa vừa mua chờ R&D duyệt/)).toHaveTextContent('1 khóa vừa mua chờ R&D duyệt: M1-I (mở muộn nhất 07/12)');
+  expect(screen.getByText('Chờ duyệt · mở muộn nhất 07/12')).toBeInTheDocument();
+  // Not edited: approving is the only main action, no second button to press by mistake.
+  expect(screen.queryByRole('button', { name: /Áp dụng cho doanh nghiệp/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Duyệt, dùng bản chuẩn' }));
+
+  await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/enterprise/rnd/courses/inter-1/review/approve'));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Duyệt, dùng bản chuẩn' })).toBeNull());
+  expect(screen.queryByText(/chờ R&D duyệt/)).toBeNull();
+});
+
+it('opens on the course waiting for R&D and switches to the other one from the notice', async () => {
+  const list = [
+    { courseId: 'basic-1', code: 'M1-F', tier: 1, title: 'Khai thác dữ liệu', modules: ['Nguồn dữ liệu'], draft: null, applied: null },
+    { courseId: 'inter-3', code: 'M3-I', tier: 2, title: 'Nội dung số', modules: ['Kịch bản'], draft: null, applied: null, reviewOpensAt: '2026-12-07T08:00:00Z' },
+    { courseId: 'inter-4', code: 'M4-I', tier: 2, title: 'An toàn số', modules: ['Mật khẩu'], draft: null, applied: null, reviewOpensAt: '2026-12-07T08:00:00Z' },
+  ];
+  vi.mocked(apiClient.get).mockImplementation(async (path) => ({
+    data: {
+      data: path.endsWith('/access') ? ACCESS
+        : path.endsWith('/editor') ? { course: detail(), revision: 1, hasDraft: false, hasApplied: false, problems: [] }
+        : list,
+    },
+  }));
+  renderPage();
+
+  expect(await screen.findByRole('heading', { name: 'Nội dung số' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Duyệt, dùng bản chuẩn' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'M4-I (mở muộn nhất 07/12)' }));
+  expect(await screen.findByRole('heading', { name: 'An toàn số' })).toBeInTheDocument();
+});
+
+it('turns the approve button into Apply once R&D edits a course waiting for review', async () => {
+  serveWaiting();
+  renderPage();
+
+  expect(await screen.findByRole('button', { name: 'Duyệt, dùng bản chuẩn' })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Mục tiêu học tập của doanh nghiệp' }), { target: { value: 'Áp dụng vào quy trình của công ty' } });
+
+  expect(screen.queryByRole('button', { name: 'Duyệt, dùng bản chuẩn' })).toBeNull();
+  expect(screen.getByRole('button', { name: /Áp dụng cho doanh nghiệp/ })).toBeInTheDocument();
+  expect(screen.getByText('Chờ duyệt · mở muộn nhất 07/12')).toBeInTheDocument();
+});
+
+it('shows the owner of a company with R&D which bought courses wait, without the approve button', async () => {
+  serveWaiting({ canEdit: false });
+  renderPage();
+
+  expect(await screen.findByText(/1 khóa vừa mua chờ R&D duyệt/)).toHaveTextContent('bấm Mở ngay');
+  expect(screen.queryByRole('button', { name: 'Duyệt, dùng bản chuẩn' })).toBeNull();
 });

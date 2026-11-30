@@ -102,6 +102,7 @@ public class GetCourseByIdUseCase : IUseCase<GetCourseByIdUseCaseInput, CourseDe
             .Select(ca => ca.EmployeeId).Distinct().CountAsync();
 
         var hasLicense = calculatedLevel == 1 || isPurchased;
+        var review = isPurchased ? await Organization.Research.ResearchReview.PendingAsync(_context, organizationId) : null;
 
         return new CourseDetailDto
         {
@@ -124,6 +125,7 @@ public class GetCourseByIdUseCase : IUseCase<GetCourseByIdUseCaseInput, CourseDe
             CreatedAt = course.CreatedAt,
             Price = await CourseOwnership.PriceAsync(_context, course.Code),
             IsPurchased = isPurchased,
+            ReviewOpensAt = review != null && review.TryGetValue(CourseCodes.Canonical(course.Code), out var opensAt) ? opensAt : null,
             AssignedCount = assignedCount,
             HasLicense = hasLicense,
             Modules = modules

@@ -11,16 +11,13 @@ using Microsoft.EntityFrameworkCore;
 namespace DigiTalent.Application.UseCases.Organization.Research;
 
 /// <summary>What R&D applies: the course content of its draft (or the content in use) and the course information form.</summary>
-/// <param name="GraceDays">0 = employees learning the course move to the new content at once; 7 / 14 / 30 = they may finish the old one first.</param>
-/// <param name="MajorChange">The old content is wrong now: employees who finished the course learn it again (new certificate).</param>
-public sealed record ResearchApplyInput(int Revision, ResearchCourseContent? Info, int GraceDays = CourseRelearn.DefaultGraceDays,
-    bool MajorChange = false);
+/// <param name="GraceDays">0 = employees learning the course start the new content at once; 7 / 14 / 30 = they may finish the old one first.</param>
+public sealed record ResearchApplyInput(int Revision, ResearchCourseContent? Info, int GraceDays = CourseRelearn.DefaultGraceDays);
 
 /// <summary>One course of a multi-course apply: the editor revision seen, and the information form when it is open on screen.</summary>
 public sealed record ResearchApplyCourse(Guid CourseId, int Revision, ResearchCourseContent? Info = null);
 
-public sealed record ResearchApplyManyInput(List<ResearchApplyCourse> Courses, int GraceDays = CourseRelearn.DefaultGraceDays,
-    bool MajorChange = false);
+public sealed record ResearchApplyManyInput(List<ResearchApplyCourse> Courses, int GraceDays = CourseRelearn.DefaultGraceDays);
 
 /// <summary>Canonical codes of the courses applied.</summary>
 public sealed record ResearchApplyManyResult(IReadOnlyList<string> Applied);
@@ -51,7 +48,8 @@ public sealed partial class EnterpriseResearch
                 throw new BadRequestException("Chưa áp dụng được: " + string.Join(" ", prepared.Problems.Take(3))
                     + (prepared.Problems.Count > 3 ? $" (và {prepared.Problems.Count - 3} mục khác)" : ""));
             result = await WriteApplyAsync(orgId, prepared);
-            await CourseRelearn.ApplyAsync(context, orgId, new[] { prepared.Source.Code }, input.GraceDays, Now(), input.MajorChange);
+            await CourseRelearn.ApplyAsync(context, orgId, new[] { prepared.Source.Code }, input.GraceDays, Now());
+            await ResearchReview.CloseAsync(context, orgId, new[] { prepared.Source.Code });
             await context.SaveChangesAsync();
         });
         return result!;
@@ -86,7 +84,8 @@ public sealed partial class EnterpriseResearch
                 await WriteApplyAsync(orgId, course);
                 applied.Add(CourseCodes.Canonical(course.Source.Code));
             }
-            await CourseRelearn.ApplyAsync(context, orgId, prepared.Select(p => p.Source.Code).ToList(), input.GraceDays, Now(), input.MajorChange);
+            await CourseRelearn.ApplyAsync(context, orgId, prepared.Select(p => p.Source.Code).ToList(), input.GraceDays, Now());
+            await ResearchReview.CloseAsync(context, orgId, prepared.Select(p => p.Source.Code).ToList());
             await context.SaveChangesAsync();
         });
         return new ResearchApplyManyResult(applied);
@@ -134,8 +133,7 @@ public sealed partial class EnterpriseResearch
 
     /// <summary>Employees go back to the standard content (a new revision too); R&D keeps its version as a draft.</summary>
     public async Task<ResearchAuthoringVersion> RemoveCompanyVersionAsync(Guid courseId, int revision,
-        PlatformCourseContentReader reader, IHtmlContentSanitizer sanitizer, int graceDays = CourseRelearn.DefaultGraceDays,
-        bool majorChange = false)
+        PlatformCourseContentReader reader, IHtmlContentSanitizer sanitizer, int graceDays = CourseRelearn.DefaultGraceDays)
     {
         CourseRelearn.EnsureGraceDays(graceDays);
         var code = "";
@@ -155,7 +153,7 @@ public sealed partial class EnterpriseResearch
             // The publisher releases the company version (applied -> draft) for the course it writes.
             await new PlatformLearningPublisher(context).PublishAsync(origin.VersionId, currentUser.UserId, Now(), orgId,
                 onlyCourseIds: new[] { origin.PlatformCourseId }, reapply: true);
-            await CourseRelearn.ApplyAsync(context, orgId, new[] { origin.Code }, graceDays, Now(), majorChange);
+            await CourseRelearn.ApplyAsync(context, orgId, new[] { origin.Code }, graceDays, Now());
             await context.SaveChangesAsync();
         });
         // The course now has a new revision (a new id).

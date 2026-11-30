@@ -57,10 +57,10 @@ public class CourseUpdatesTests
         public Task<CourseUpdatesOutput> ReadAsync() =>
             new GetCourseUpdatesUseCase(Context, User(OwnerId, Company)).ExecuteAsync(new GetCourseUpdatesUseCaseInput());
 
-        public async Task<CourseUpdatesOutput> ApplyAsync(int versionNo, int graceDays = 0, bool majorChange = false)
+        public async Task<CourseUpdatesOutput> ApplyAsync(int versionNo, int graceDays = 0)
         {
             var output = await new ApplyCourseUpdateUseCase(Context, User(OwnerId, Company), TimeProvider.System, _audit)
-                .ExecuteAsync(new ApplyCourseUpdateUseCaseInput { VersionNo = versionNo, GraceDays = graceDays, MajorChange = majorChange });
+                .ExecuteAsync(new ApplyCourseUpdateUseCaseInput { VersionNo = versionNo, GraceDays = graceDays });
             Context.ChangeTracker.Clear();
             return output;
         }
@@ -190,7 +190,7 @@ public class CourseUpdatesTests
     }
 
     [Fact]
-    public async Task A_minor_change_at_once_moves_learners_to_the_new_content_with_their_progress_and_keeps_finished_courses()
+    public async Task Applying_at_once_makes_everyone_learn_the_changed_course_again_and_leaves_the_other_courses_alone()
     {
         await using var world = await CreateWorldAsync();
         var started = await world.LatestAsync(world.Company, "M1-F");
@@ -232,11 +232,9 @@ public class CourseUpdatesTests
         newest.SupersedesCourseId.Should().Be(started.Id);
 
         var enrollments = await world.Context.Enrollments.AsNoTracking().ToDictionaryAsync(e => e.Id);
-        enrollments[learning.Id].Status.Should().Be(Statuses.Enrollment.InProgress, "thay đổi nhỏ: học tiếp");
-        enrollments[learning.Id].CourseId.Should().Be(newest.Id, "trên nội dung mới");
-        enrollments[waiting.Id].CourseId.Should().Be(newest.Id);
-        enrollments[waiting.Id].Status.Should().Be(Statuses.Enrollment.InProgress, "bài chờ chấm vẫn của lượt học");
-        enrollments[passed.Id].Status.Should().Be(Statuses.Enrollment.Completed, "đã học xong thì giữ kết quả");
+        enrollments[learning.Id].Status.Should().Be(Statuses.Enrollment.Cancelled, "áp dụng ngay: học lại từ đầu nội dung mới");
+        enrollments[waiting.Id].Status.Should().Be(Statuses.Enrollment.Cancelled, "bài chờ chấm rời hàng chờ, học lại nội dung mới");
+        enrollments[passed.Id].Status.Should().Be(Statuses.Enrollment.Cancelled, "đã học xong cũng học lại để lấy chứng nhận mới");
 
         enrollments[untouched.Id].Status.Should().Be(Statuses.Enrollment.InProgress, "khóa không đổi thì không ảnh hưởng");
         (await world.Context.CourseFinalSubmissions.AsNoTracking().SingleAsync(s => s.Id == certificate.Id)).Decision
@@ -248,7 +246,7 @@ public class CourseUpdatesTests
     }
 
     [Fact]
-    public async Task A_grace_lets_learners_finish_the_old_content_with_reminders_then_moves_whoever_has_not()
+    public async Task A_grace_lets_learners_finish_the_old_content_with_reminders_then_restarts_whoever_has_not()
     {
         await using var world = await CreateWorldAsync();
         var started = await world.LatestAsync(world.Company, "M1-F");
@@ -272,22 +270,25 @@ public class CourseUpdatesTests
         var applied = DateTimeOffset.UtcNow;
         await world.ApplyAsync(v2, graceDays: 30);
 
-        // Nobody is moved yet; the grace is written; every employee gets one notification saying what it means for them.
+        // Whoever is half-way keeps going until the day; whoever finished learns the course again at once; the grace is
+        // written; every employee gets one notification saying what it means for them.
         var enrollments = await world.Context.Enrollments.AsNoTracking().ToDictionaryAsync(e => e.Id);
         enrollments[learning.Id].Status.Should().Be(Statuses.Enrollment.InProgress);
         enrollments[waiting.Id].Status.Should().Be(Statuses.Enrollment.InProgress);
-        enrollments[passed.Id].Status.Should().Be(Statuses.Enrollment.Completed);
+        enrollments[passed.Id].Status.Should().Be(Statuses.Enrollment.Cancelled);
         var switchAt = (await CourseRelearn.GraceEndsAsync(world.Context, world.Company))["M1-F"];
         switchAt.Should().BeCloseTo(applied.AddDays(30), TimeSpan.FromMinutes(1));
         var day = CourseRelearn.Day(switchAt);
         var toAn = (await world.NotificationsAsync(anUser)).Should().ContainSingle().Subject;
-        toAn.Title.Should().Be("Cập nhật nhỏ 1 khóa học");
+        toAn.Title.Should().Be("Cập nhật 1 khóa học");
+        toAn.Type.Should().Be(CourseRelearn.NotificationType);
         var today = CourseRelearn.Day(applied);
-        var general = $"Công ty vừa cập nhật nhỏ 1 khóa học (M1-F bản 2), áp dụng từ ngày {today}. Đây là thay đổi nhỏ, ai đã học xong không cần học lại. "
-            + $"Ai đang học dở hãy học xong trước ngày {day} để giữ kết quả; chưa xong thì học tiếp trên nội dung mới, tiến trình được giữ.";
+        var general = $"Công ty vừa cập nhật 1 khóa học (M1-F bản 2), áp dụng từ ngày {today}. "
+            + "Ai đã học xong các khóa này học lại nội dung mới để lấy chứng nhận mới; chứng nhận cũ vẫn giữ. "
+            + $"Ai đang học dở hãy học xong trước ngày {day} để giữ kết quả; sau hạn học lại từ đầu nội dung mới.";
         toAn.Message.Should().Be(general, "một thông báo chung cho mọi người");
         (await world.NotificationsAsync(chiUser)).Should().ContainSingle().Which.Message.Should().Be(general);
-        (await world.NotificationsAsync(dungUser)).Should().ContainSingle().Which.Title.Should().Be("Cập nhật nhỏ 1 khóa học");
+        (await world.NotificationsAsync(dungUser)).Should().ContainSingle().Which.Title.Should().Be("Cập nhật 1 khóa học");
 
         // 7 days and 1 day before: one reminder each, only to those still on the old content.
         (await CourseRelearn.ProcessGraceAsync(world.Context, applied.AddDays(10))).Should().Be(0);
@@ -299,17 +300,16 @@ public class CourseUpdatesTests
         reminders.Select(n => n.Title).Should().Equal("Còn 7 ngày để học xong khóa M1-F bản 2", "Còn 1 ngày để học xong khóa M1-F bản 2");
         (await world.NotificationsAsync(chiUser)).Should().HaveCount(1, "người đã học xong không bị nhắc");
 
-        // The day comes (minor change): An goes on with the new content, progress kept; the final of Binh waits for the mentor.
+        // The day comes: An starts the new content again; the final of Binh waits for the mentor.
         await CourseRelearn.ProcessGraceAsync(world.Context, applied.AddDays(30.1));
         world.Context.ChangeTracker.Clear();
         enrollments = await world.Context.Enrollments.AsNoTracking().ToDictionaryAsync(e => e.Id);
-        var newest = await world.LatestAsync(world.Company, "M1-F");
-        enrollments[learning.Id].Status.Should().Be(Statuses.Enrollment.InProgress);
-        enrollments[learning.Id].CourseId.Should().Be(newest.Id);
-        enrollments[waiting.Id].CourseId.Should().Be(started.Id, "bài chờ chấm được chấm xong đã");
+        enrollments[learning.Id].Status.Should().Be(Statuses.Enrollment.Cancelled);
+        enrollments[waiting.Id].Status.Should().Be(Statuses.Enrollment.InProgress, "bài chờ chấm được chấm xong đã");
+        enrollments[waiting.Id].CourseId.Should().Be(started.Id);
         var moved = (await world.NotificationsAsync(anUser)).Last();
-        moved.Type.Should().Be(CourseRelearn.UpdatedNotificationType);
-        moved.Message.Should().Contain("Tiến trình của bạn được giữ");
+        moved.Type.Should().Be(CourseRelearn.NotificationType);
+        moved.Message.Should().Contain("Bạn học lại từ đầu nội dung mới");
         (await CourseRelearn.GraceEndsAsync(world.Context, world.Company)).Should().ContainKey("M1-F");
 
         // The mentor passes Binh: the course is kept and the grace is closed.
@@ -322,11 +322,11 @@ public class CourseUpdatesTests
         world.Context.ChangeTracker.Clear();
         (await world.Context.Enrollments.AsNoTracking().SingleAsync(e => e.Id == waiting.Id)).Status.Should().Be(Statuses.Enrollment.Completed);
         (await CourseRelearn.GraceEndsAsync(world.Context, world.Company)).Should().BeEmpty();
-        (await world.NotificationsAsync(binhUser)).Should().NotContain(n => n.Type == CourseRelearn.NotificationType);
+        (await world.NotificationsAsync(binhUser)).Should().NotContain(n => n.Title == "Khóa học đã chuyển sang nội dung mới");
     }
 
     [Fact]
-    public async Task A_major_change_makes_whoever_finished_the_changed_course_learn_it_again_for_a_new_certificate()
+    public async Task Whoever_finished_the_changed_course_learns_it_again_for_a_new_certificate()
     {
         await using var world = await CreateWorldAsync();
         var basic = await world.LatestAsync(world.Company, "M1-F");
@@ -353,19 +353,19 @@ public class CourseUpdatesTests
         world.Context.ChangeTracker.Clear();
         var v2 = await world.PublishEditAsync("M1-F", "M1-F bản 2");
 
-        await world.ApplyAsync(v2, graceDays: 0, majorChange: true);
+        await world.ApplyAsync(v2, graceDays: 0);
 
         var enrollments = await world.Context.Enrollments.AsNoTracking().ToDictionaryAsync(e => e.Id);
-        enrollments[learningBasic.Id].Status.Should().Be(Statuses.Enrollment.Cancelled, "thay đổi lớn, áp dụng ngay: học lại từ đầu");
-        enrollments[finishedBasic.Id].Status.Should().Be(Statuses.Enrollment.Cancelled, "thay đổi lớn: học lại khóa bị sửa");
+        enrollments[learningBasic.Id].Status.Should().Be(Statuses.Enrollment.Cancelled, "áp dụng ngay: học lại từ đầu");
+        enrollments[finishedBasic.Id].Status.Should().Be(Statuses.Enrollment.Cancelled, "học lại khóa bị sửa");
         enrollments[finishedIntermediate.Id].Status.Should().Be(Statuses.Enrollment.Completed, "khóa không bị sửa giữ nguyên");
         (await world.Context.CourseFinalSubmissions.AsNoTracking().SingleAsync(s => s.Id == certificate.Id)).Decision
             .Should().Be(Statuses.FinalSubmissionDecision.Passed, "chứng nhận cũ vẫn giữ");
         var notice = (await world.NotificationsAsync(anUser)).Should().ContainSingle().Subject;
         notice.Type.Should().Be(CourseRelearn.NotificationType);
-        notice.Title.Should().Be("Cập nhật lớn 1 khóa học");
-        notice.Message.Should().Be($"Công ty vừa cập nhật lớn 1 khóa học (M1-F bản 2), áp dụng từ ngày {CourseRelearn.Day(DateTimeOffset.UtcNow)}. "
-            + "Nội dung cũ không còn đúng nên ai đã học xong các khóa này cần học lại để lấy chứng nhận mới; chứng nhận cũ vẫn giữ. "
+        notice.Title.Should().Be("Cập nhật 1 khóa học");
+        notice.Message.Should().Be($"Công ty vừa cập nhật 1 khóa học (M1-F bản 2), áp dụng từ ngày {CourseRelearn.Day(DateTimeOffset.UtcNow)}. "
+            + "Ai đã học xong các khóa này học lại nội dung mới để lấy chứng nhận mới; chứng nhận cũ vẫn giữ. "
             + "Ai đang học dở học lại từ đầu theo nội dung mới.");
     }
 
@@ -386,7 +386,7 @@ public class CourseUpdatesTests
         await CourseRelearn.ProcessGraceAsync(world.Context, applied.AddDays(6.5));
         world.Context.ChangeTracker.Clear();
         (await world.NotificationsAsync(anUser)).Select(n => n.Type)
-            .Should().Equal(CourseRelearn.UpdatedNotificationType, CourseRelearn.ReminderNotificationType);
+            .Should().Equal(CourseRelearn.NotificationType, CourseRelearn.ReminderNotificationType);
     }
 
     [Fact]
