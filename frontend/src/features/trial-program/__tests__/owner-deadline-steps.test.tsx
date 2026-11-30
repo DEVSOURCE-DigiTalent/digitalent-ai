@@ -11,7 +11,7 @@ const { program, setupProgram } = vi.hoisted(() => ({
 }));
 vi.mock('@/hooks/use-trial-program', () => ({
   useTrialProgram: () => ({ data: program.current ?? setupProgram }),
-  useInviteTrialParticipants: () => ({ isPending: false }),
+  useInviteTrialParticipantsStepwise: () => ({ isPending: false, progress: null }),
   useSubmitTrialRequest: () => ({ isPending: false, mutateAsync: submit }),
   useResendTrialInvitation: () => ({ isPending: false, mutate: vi.fn() }),
 }));

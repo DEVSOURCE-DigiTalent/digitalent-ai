@@ -107,7 +107,9 @@ export function MainLayout({ portal, sidebarConfig, isUnpaid = false, children }
           {unpaidBanner}
         </div>
         <main id="main-content" className="flex-1 bg-ent-bg text-ent-fg">
-          <div className="p-4 md:p-6">
+          {/* pb-24: room under the last action for the floating assistant button and guide checklist (bottom-right),
+              which otherwise sit on it — on a phone even at the end of the page */}
+          <div className="p-4 pb-24 md:p-6 md:pb-24">
             {useOwnerShell ? <div className="owner-route-stage" key={pathname}>{children ?? <Outlet />}</div> : children ?? <Outlet />}
           </div>
         </main>

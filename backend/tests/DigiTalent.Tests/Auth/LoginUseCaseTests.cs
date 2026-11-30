@@ -58,7 +58,7 @@ public class LoginUseCaseTests
         var input = new LoginUseCaseInput { Email = "inactive@test.com", Password = "password" };
 
         var action = async () => await useCase.ExecuteAsync(input);
-        await action.Should().ThrowAsync<ForbiddenException>().WithMessage("Account is inactive.");
+        await action.Should().ThrowAsync<ForbiddenException>().WithMessage("Tài khoản đã ngừng hoạt động*");
     }
 
     [Fact]
@@ -92,7 +92,7 @@ public class LoginUseCaseTests
         var input = new LoginUseCaseInput { Email = email, Password = "wrong_pwd" };
 
         var action = async () => await useCase.ExecuteAsync(input);
-        await action.Should().ThrowAsync<UnauthorizedException>().WithMessage("*Invalid email or password*");
+        await action.Should().ThrowAsync<UnauthorizedException>().WithMessage("Email hoặc mật khẩu không đúng.");
 
         var updated = await context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == user.Id);
         updated!.FailedLoginCount.Should().Be(1);

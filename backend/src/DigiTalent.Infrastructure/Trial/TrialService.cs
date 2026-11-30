@@ -55,17 +55,19 @@ public sealed partial class TrialService
 
     public async Task<TrialRegistrationDto> RegisterAsync(TrialRegistrationRequest request)
     {
-        if (!Readiness().CanRegister) throw new ForbiddenException("Enterprise trial registration is unavailable until email, content and data policy are ready.");
+        if (!Readiness().CanRegister) throw new ForbiddenException("Đăng ký dùng thử đang tạm đóng. Vui lòng thử lại sau hoặc liên hệ DigiTalent.");
         var email = NormalizeEmail(request.Email);
         Password(request.Password);
-        if (!request.AcceptedTerms) throw new BadRequestException("Accept the terms and data policy before registration.");
-        var orgName = Text(request.OrganizationName, 200, "Organization name");
-        var ownerName = Text(request.OwnerName, 200, "Owner name");
-        var industry = Text(request.Industry, 60, "Industry");
-        var size = Text(request.Size, 40, "Size");
-        var goal = Text(request.Goal, 60, "Goal");
-        if (await db.Users.AnyAsync(x => x.Email == email) || await db.TrialRegistrations.AnyAsync(x => x.Email == email))
-            throw new ConflictException("A registration for this email already exists. Check the verification email or contact support.");
+        if (!request.AcceptedTerms) throw new BadRequestException("Vui lòng đồng ý điều khoản dùng thử và chính sách dữ liệu trước khi đăng ký.");
+        var orgName = Text(request.OrganizationName, 200, "tên doanh nghiệp");
+        var ownerName = Text(request.OwnerName, 200, "tên người liên hệ");
+        var industry = Text(request.Industry, 60, "ngành");
+        var size = Text(request.Size, 40, "quy mô");
+        var goal = Text(request.Goal, 60, "mục tiêu");
+        if (await db.Users.AnyAsync(x => x.Email == email) || await db.TrialRegistrations.AnyAsync(x => x.Email == email && x.UsedAt != null))
+            throw new ConflictException("Email này đã có tài khoản. Hãy đăng nhập.");
+        if (await db.TrialRegistrations.AnyAsync(x => x.Email == email))
+            throw new ConflictException("Email này đã đăng ký và đang chờ xác minh. Hãy chọn \"Nhập mã xác minh\" để nhập mã hoặc gửi lại mã.");
         var token = Token();
         var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
         var registration = new TrialRegistration
@@ -92,7 +94,7 @@ public sealed partial class TrialService
 
     public async Task<TrialRegistrationDto> ResendVerificationAsync(string address)
     {
-        if (!Readiness().CanRegister) throw new ForbiddenException("Enterprise trial registration is currently unavailable.");
+        if (!Readiness().CanRegister) throw new ForbiddenException("Đăng ký dùng thử đang tạm đóng. Vui lòng thử lại sau hoặc liên hệ DigiTalent.");
         var email = NormalizeEmail(address);
         var registration = await db.TrialRegistrations.SingleOrDefaultAsync(x => x.Email == email);
         // The public response does not confirm whether an email has a pending registration.
@@ -138,17 +140,17 @@ public sealed partial class TrialService
 
     public async Task<TrialAccountDto> VerifyAsync(string token)
     {
-        if (!Readiness().CanRegister) throw new ForbiddenException("Enterprise trial registration is currently unavailable.");
+        if (!Readiness().CanRegister) throw new ForbiddenException("Đăng ký dùng thử đang tạm đóng. Vui lòng thử lại sau hoặc liên hệ DigiTalent.");
         var hash = TokenHash(token);
         var registration = await db.TrialRegistrations.SingleOrDefaultAsync(x => x.TokenHash == hash);
         if (registration == null || registration.UsedAt != null || Now >= registration.ExpiresAt)
-            throw new BadRequestException("This verification link is invalid, expired or already used.");
+            throw new BadRequestException("Liên kết xác minh không hợp lệ, đã hết hạn hoặc đã được dùng. Nếu đã xác minh, hãy đăng nhập.");
         return await CompleteVerificationAsync(registration);
     }
 
     private async Task<TrialAccountDto> CompleteVerificationAsync(TrialRegistration registration)
     {
-        if (await db.Users.AnyAsync(x => x.Email == registration.Email)) throw new ConflictException("This email is already registered.");
+        if (await db.Users.AnyAsync(x => x.Email == registration.Email)) throw new ConflictException("Email này đã có tài khoản. Hãy đăng nhập.");
         var organization = new Organization { Code = "TRIAL-" + Guid.NewGuid().ToString("N"), Name = registration.OrganizationName };
         var owner = new User { Email = registration.Email, DisplayName = registration.OwnerName, PasswordHash = registration.PasswordHash, OrganizationId = organization.Id, EmailVerifiedAt = Now };
         db.Organizations.Add(organization); db.Users.Add(owner);
@@ -191,7 +193,7 @@ public sealed partial class TrialService
         var eligible = Catalog().SingleOrDefault(x => x.CatalogKey == request.CatalogKey);
         if (eligible is not { Eligible: true }) throw new BadRequestException("This position has no approved trial bundle.");
         var bundle = catalog.Bundles.Single(x => x.CatalogKey == request.CatalogKey);
-        var department = new Department { OrganizationId = trial.OrganizationId, Code = "TRIAL", Name = Text(request.DepartmentName, 200, "Department name") };
+        var department = new Department { OrganizationId = trial.OrganizationId, Code = "TRIAL", Name = Text(request.DepartmentName, 200, "tên phòng ban") };
         var position = new JobPosition { OrganizationId = trial.OrganizationId, Code = "TRIAL", Name = bundle.Name, Description = "Trial standard: " + bundle.RequirementVersion };
         db.Departments.Add(department); db.JobPositions.Add(position);
         trial.DepartmentId = department.Id; trial.PositionId = position.Id; trial.BundleJson = Json(bundle);
@@ -221,7 +223,7 @@ public sealed partial class TrialService
         var invitation = new TrialInvitation
         {
             OrganizationId = trial.OrganizationId, DepartmentId = trial.DepartmentId.Value, PositionId = trial.PositionId.Value,
-            Name = Text(request.Name, 200, "Participant name"), Email = email, Role = request.Role, TokenHash = Hash(token),
+            Name = Text(request.Name, 200, "tên người tham gia"), Email = email, Role = request.Role, TokenHash = Hash(token),
             SentAt = Now, ExpiresAt = Now.AddHours(Policy(trial).InvitationHours), SendCount = 1
         };
         db.TrialInvitations.Add(invitation);
@@ -253,11 +255,11 @@ public sealed partial class TrialService
         var hash = TokenHash(request.Token);
         var invitation = await db.TrialInvitations.SingleOrDefaultAsync(x => x.TokenHash == hash);
         if (invitation == null || invitation.AcceptedAt != null || invitation.SendFailed || Now >= invitation.ExpiresAt)
-            throw new BadRequestException("This invitation is invalid, expired or already used.");
+            throw new BadRequestException("Lời mời không hợp lệ, đã hết hạn hoặc đã được dùng.");
         var trial = await db.TrialWorkspaces.SingleOrDefaultAsync(x => x.OrganizationId == invitation.OrganizationId);
         TrialPolicy.EnsureWritable(trial, Now);
         if (trial!.DepartmentId != invitation.DepartmentId || trial.PositionId != invitation.PositionId) throw new ForbiddenException("Invitation scope no longer matches the trial.");
-        if (await db.Users.AnyAsync(x => x.Email == invitation.Email)) throw new ConflictException("An account already exists for this email.");
+        if (await db.Users.AnyAsync(x => x.Email == invitation.Email)) throw new ConflictException("Email này đã có tài khoản. Hãy đăng nhập.");
         var user = new User { OrganizationId = invitation.OrganizationId, Email = invitation.Email, DisplayName = invitation.Name,
             PasswordHash = passwords.Hash(request.Password), EmailVerifiedAt = Now };
         var employee = new Employee { OrganizationId = invitation.OrganizationId, DepartmentId = invitation.DepartmentId, JobPositionId = invitation.PositionId,
@@ -292,24 +294,24 @@ public sealed partial class TrialService
     {
         var normalized = value?.Trim().ToLowerInvariant() ?? "";
         if (normalized.Length > 255 || !MailAddress.TryCreate(normalized, out var address) || address.Address != normalized)
-            throw new BadRequestException("Enter a valid email address.");
+            throw new BadRequestException("Email chưa đúng định dạng.");
         return normalized;
     }
     private static void Password(string password)
     {
         if (string.IsNullOrWhiteSpace(password) || password.Length < 8 || password.Length > 72)
-            throw new BadRequestException("Password must contain 8 to 72 characters.");
+            throw new BadRequestException("Mật khẩu phải từ 8 đến 72 ký tự.");
     }
     private static string Text(string value, int max, string name)
     {
-        if (string.IsNullOrWhiteSpace(value) || value.Trim().Length > max) throw new BadRequestException(name + " is required and must fit the allowed length.");
+        if (string.IsNullOrWhiteSpace(value) || value.Trim().Length > max) throw new BadRequestException($"Vui lòng nhập {name} (tối đa {max} ký tự).");
         return value.Trim();
     }
     private static string Token() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32)).ToLowerInvariant();
     private static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
     private static string TokenHash(string token)
     {
-        if (string.IsNullOrWhiteSpace(token) || token.Length != 64 || token.Any(c => !Uri.IsHexDigit(c))) throw new BadRequestException("Invalid link token.");
+        if (string.IsNullOrWhiteSpace(token) || token.Length != 64 || token.Any(c => !Uri.IsHexDigit(c))) throw new BadRequestException("Liên kết không hợp lệ.");
         return Hash(token);
     }
     private string? DevelopmentLink(string kind, string token) => options.DevelopmentEnvironment && mail.IsDevelopmentCapture

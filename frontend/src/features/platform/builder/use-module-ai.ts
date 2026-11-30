@@ -1,7 +1,8 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   contentAiService,
+  SuggestionStreamError,
   type ModuleContentAiInput,
   type ModuleContentCheck,
   type ModuleContentSuggestion,
@@ -44,9 +45,14 @@ export function useModuleAi(course: CatalogCourseDetail, module: CatalogModule, 
   const [suggestion, setSuggestion] = useState<ModuleContentSuggestion | null>(null);
   const [added, setAdded] = useState<Set<string>>(new Set());
   const [rewrites, setRewrites] = useState<Map<string, PageRewrite>>(new Map());
+  /** Bumped by each suggestion and by a module change: pieces of an older run are dropped. */
+  const suggestRun = useRef(0);
 
   // Another module: start clean.
   useEffect(() => {
+    // A suggestion still streaming for the previous module is dropped, and with it its busy state
+    suggestRun.current++;
+    setBusy((b) => (b === 'suggest' ? null : b));
     setCheck(null);
     setPageOf(new Map());
     setQuestionFlags(new Map());
@@ -72,15 +78,44 @@ export function useModuleAi(course: CatalogCourseDetail, module: CatalogModule, 
     }
   };
 
+  /**
+   * Streamed: the suggestion box opens at once and each page and question is added as soon as the AI has written it.
+   * A server without the stream (404/405) gets the whole suggestion at the end, as before.
+   */
   const runSuggest = async () => {
+    const run = ++suggestRun.current;
+    const mine = () => run === suggestRun.current;
     setBusy('suggest');
+    setSuggestion(null);
+    setAdded(new Set());
+    let pieces = 0;
     try {
-      setSuggestion(await contentAiService.suggest(moduleAiInput(course, module)));
-      setAdded(new Set());
+      await contentAiService.suggestStream(moduleAiInput(course, module), (piece) => {
+        if (!mine()) return;
+        if (piece.kind === 'start') setSuggestion({ competencies: piece.competencies, lessons: [], questions: [], note: null });
+        else if (piece.kind === 'lesson') {
+          pieces++;
+          setSuggestion((s) => s && { ...s, lessons: [...s.lessons, piece.lesson] });
+        } else if (piece.kind === 'question') {
+          pieces++;
+          setSuggestion((s) => s && { ...s, questions: [...s.questions, piece.question] });
+        } else if (piece.kind === 'note') setSuggestion((s) => s && { ...s, note: piece.note, model: piece.model });
+      });
     } catch (err) {
-      toast.error(errorMessage(err));
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      if (mine() && pieces === 0 && (status === 404 || status === 405)) {
+        try {
+          const whole = await contentAiService.suggest(moduleAiInput(course, module));
+          if (mine()) setSuggestion(whole);
+        } catch (fallback) {
+          toast.error(errorMessage(fallback));
+        }
+      } else if (mine()) {
+        toast.error(err instanceof SuggestionStreamError ? err.message : errorMessage(err));
+        if (pieces === 0) setSuggestion(null);
+      }
     } finally {
-      setBusy(null);
+      if (mine()) setBusy(null);
     }
   };
 

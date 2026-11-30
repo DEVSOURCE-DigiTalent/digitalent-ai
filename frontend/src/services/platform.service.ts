@@ -306,8 +306,12 @@ export const platformService = {
   // Shared Account & Security (SHR-01, SHR-02)
   getProfile: () => apiClient.get<ApiResponse<UserProfileDto>>('/account/profile'),
   updateProfile: (data: Partial<UserProfileDto>) => apiClient.put<ApiResponse<UserProfileDto>>('/account/profile', data),
+  /** Sends this browser's refresh token so the server keeps this session and signs out every other one. */
   changePassword: (data: { currentPassword: string; newPassword: string }) =>
-    apiClient.post<ApiResponse<null>>('/account/change-password', data),
+    apiClient.post<ApiResponse<null>>('/account/change-password', {
+      ...data,
+      refreshToken: localStorage.getItem('refreshToken') ?? undefined,
+    }),
   getLoginHistory: () => apiClient.get<ApiResponse<LoginHistoryEntry[]>>('/account/login-history'),
 
   // Shared Notifications (SHR-03)

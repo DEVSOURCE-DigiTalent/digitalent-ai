@@ -121,6 +121,15 @@
 .trial-tool-button.is-active { border-color: #137b84; background: #e8f6f4; color: #0f5f66; }
 .trial-send-summary { display: flex; align-items: center; gap: 10px; margin: 0; padding: 12px 16px; border: 1px solid #cfe5e2; border-radius: 14px; background: #f1f9f7; color: #21474f; font-size: 14px; }
 .trial-send-summary svg { flex-shrink: 0; color: #137b84; }
+/* Gửi lời mời: thay dòng tóm tắt ở cùng chỗ; phần đã gửi dùng màu của nút chính, ánh sáng chạy qua để thấy vẫn đang gửi */
+.trial-send-progress { display: grid; gap: 10px; scroll-margin-bottom: 104px; padding: 12px 16px 14px; border: 1px solid #cfe5e2; border-radius: 14px; background: #f1f9f7; color: #21474f; font-size: 14px; }
+.trial-send-progress__head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
+.trial-send-progress__head svg { flex-shrink: 0; color: #137b84; }
+.trial-send-progress__label { font-weight: 650; }
+.trial-send-progress__eta { color: #557378; font-size: 13px; }
+.trial-send-progress__pct { margin-left: auto; color: #0f5f66; font-size: 15px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.trial-send-progress__returned { padding: 1px 8px; border-radius: 99px; background: #fde8e6; color: #b3372d; font-size: 12px; font-weight: 650; }
+.trial-send-progress { padding-bottom: 6px; }
 
 /* ── Tiến độ làm bài ── */
 /* Tiến độ + chú thích trong một thanh tiến độ liền: nhãn và số người nằm trên đoạn của nhóm; bấm một nhóm để lọc danh sách. */

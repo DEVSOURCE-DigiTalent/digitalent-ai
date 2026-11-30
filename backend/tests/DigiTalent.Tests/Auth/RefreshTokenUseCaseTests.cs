@@ -177,7 +177,7 @@ public class RefreshTokenUseCaseTests
         var act = async () => await useCase.ExecuteAsync(new RefreshTokenUseCaseInput { RefreshToken = "raw-token" });
 
         await act.Should().ThrowAsync<ForbiddenException>()
-            .WithMessage("*locked*");
+            .WithMessage("*bị khóa*");
     }
 
     [Fact]

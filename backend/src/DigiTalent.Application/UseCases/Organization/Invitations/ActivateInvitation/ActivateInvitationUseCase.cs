@@ -57,12 +57,12 @@ public class ActivateInvitationUseCase : IUseCase<ActivateInvitationUseCaseInput
         // 2. Rules that need the invitation
         if (string.Equals(input.Password.Trim(), invitation.Email, StringComparison.OrdinalIgnoreCase))
         {
-            throw new BadRequestException("The password must not be the e-mail address.", "password", "PASSWORD_SAME_AS_EMAIL");
+            throw new BadRequestException("Mật khẩu không được trùng với email.", "password", "PASSWORD_SAME_AS_EMAIL");
         }
 
         if (await _context.Users.AnyAsync(u => u.Email == invitation.Email))
         {
-            throw new ConflictException("An account with this e-mail already exists.");
+            throw new ConflictException("Email này đã có tài khoản. Hãy đăng nhập hoặc dùng chức năng quên mật khẩu.");
         }
 
         var roleCode = await _context.Roles.Where(r => r.Id == invitation.RoleId).Select(r => r.Code).SingleAsync();

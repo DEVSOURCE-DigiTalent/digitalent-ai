@@ -72,6 +72,16 @@ describe('OwnerCourseCatalogPage', () => {
     expect(screen.queryByText(/Giao khóa học|người đang học|người chờ mua/)).toBeNull();
   });
 
+  it('a draft in the segment of a published course is neither counted nor listed', () => {
+    const draft = { ...course('three-draft', 'A3-I', 'Nội dung (bản nháp)'), level: 2, status: 'DRAFT', hasLicense: true } as CourseListItem;
+    renderCatalog('/enterprise/courses', [draft, ...courses]);
+    expect(hub()).toHaveTextContent('2/3');
+    expect(hub()).toHaveTextContent('Thêm cả 1 khóa vào giỏ');
+    fireEvent.click(screen.getByRole('button', { name: /^Lĩnh vực 03/ }));
+    expect(within(spotlight()).getByRole('link', { name: /Nội dung chuyên nghiệp/ })).toBeInTheDocument();
+    expect(within(spotlight()).queryByText(/bản nháp/)).toBeNull();
+  });
+
   it('"Chưa mua" dims what is owned instead of hiding it', () => {
     renderCatalog();
     fireEvent.click(within(screen.getByRole('group', { name: 'Trạng thái' })).getByRole('button', { name: /Chưa mua/ }));

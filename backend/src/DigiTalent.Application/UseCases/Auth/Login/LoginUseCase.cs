@@ -13,7 +13,7 @@ namespace DigiTalent.Application.UseCases.Auth;
 /// </summary>
 public class LoginUseCase : IUseCase<LoginUseCaseInput, LoginUseCaseOutput>
 {
-    private const string InvalidCredentialsMessage = "Invalid email or password.";
+    private const string InvalidCredentialsMessage = "Email hoặc mật khẩu không đúng.";
     private const int MaxConcurrencyRetries = 3;
 
     private readonly IApplicationDbContext _context;
@@ -65,7 +65,9 @@ public class LoginUseCase : IUseCase<LoginUseCaseInput, LoginUseCaseOutput>
         // 2. Đang bị khóa → từ chối trước khi kiểm tra mật khẩu (chống dò mật khẩu)
         if (user.IsLockedAt(now))
         {
-            throw new ForbiddenException("Account is locked. Please try again later or contact the administrator.");
+            throw new ForbiddenException(user.LockedUntil == null
+                ? "Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên DigiTalent."
+                : $"Tài khoản tạm khóa do nhập sai mật khẩu nhiều lần. Vui lòng thử lại sau {LoginPolicy.LockoutMinutes} phút hoặc đặt lại mật khẩu.");
         }
 
         // 3. Sai mật khẩu → tăng bộ đếm ngay trong database (có thể bị khóa) rồi báo 401
@@ -78,7 +80,7 @@ public class LoginUseCase : IUseCase<LoginUseCaseInput, LoginUseCaseOutput>
         // 4. Tài khoản bị vô hiệu hóa
         if (user.Status == Statuses.User.Inactive)
         {
-            throw new ForbiddenException("Account is inactive.");
+            throw new ForbiddenException("Tài khoản đã ngừng hoạt động. Vui lòng liên hệ doanh nghiệp của bạn.");
         }
 
         // 4b. Tổ chức bị quản trị nền tảng tạm khóa → thành viên không đăng nhập được

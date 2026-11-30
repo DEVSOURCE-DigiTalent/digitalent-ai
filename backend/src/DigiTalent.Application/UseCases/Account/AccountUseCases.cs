@@ -1,3 +1,4 @@
+using DigiTalent.Application.Common;
 using DigiTalent.Application.Common.Exceptions;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.Common.UseCases;
@@ -28,6 +29,12 @@ public class ChangePasswordInput
 {
     public string CurrentPassword { get; set; } = string.Empty;
     public string NewPassword { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Refresh token of the session making the change (optional). It stays valid so this browser keeps working;
+    /// every other session of the account is signed out.
+    /// </summary>
+    public string? RefreshToken { get; set; }
 }
 
 public class LoginHistoryItem
@@ -124,19 +131,24 @@ public class ChangePasswordUseCase : IUseCase<ChangePasswordInput, bool>
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUser _currentUser;
     private readonly IPasswordHasher _hasher;
+    private readonly IJwtTokenService _jwtTokenService;
 
-    public ChangePasswordUseCase(IApplicationDbContext context, ICurrentUser currentUser, IPasswordHasher hasher)
+    public ChangePasswordUseCase(IApplicationDbContext context, ICurrentUser currentUser, IPasswordHasher hasher,
+        IJwtTokenService jwtTokenService)
     {
         _context = context;
         _currentUser = currentUser;
         _hasher = hasher;
+        _jwtTokenService = jwtTokenService;
     }
 
     public async Task<bool> ExecuteAsync(ChangePasswordInput input)
     {
         var userId = _currentUser.UserId ?? throw new UnauthorizedException("Chưa đăng nhập.");
-        if (string.IsNullOrEmpty(input.NewPassword) || input.NewPassword.Length < 8 || input.NewPassword.Length > 128)
+        if (!PasswordPolicy.HasValidLength(input.NewPassword))
             throw new BadRequestException("Mật khẩu mới phải từ 8 đến 128 ký tự.", "newPassword", "PASSWORD_LENGTH");
+        if (PasswordPolicy.IsCommon(input.NewPassword))
+            throw new BadRequestException(PasswordPolicy.CommonMessage, "newPassword", "PASSWORD_TOO_COMMON");
 
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId)
             ?? throw new NotFoundException("Không tìm thấy tài khoản.");
@@ -150,9 +162,13 @@ public class ChangePasswordUseCase : IUseCase<ChangePasswordInput, bool>
         user.PasswordHash = _hasher.Hash(input.NewPassword);
         user.UpdatedAt = now;
 
+        // Sign out every other session; the one making the change (its refresh token sent by the client) stays
+        var keptHash = string.IsNullOrWhiteSpace(input.RefreshToken)
+            ? null
+            : _jwtTokenService.HashRefreshToken(input.RefreshToken);
         var activeTokens = await _context.RefreshTokens
             .Where(t => t.UserId == userId && t.RevokedAt == null).ToListAsync();
-        foreach (var token in activeTokens) token.RevokedAt = now;
+        foreach (var token in activeTokens.Where(t => t.TokenHash != keptHash)) token.RevokedAt = now;
 
         await _context.SaveChangesAsync();
         return true;
