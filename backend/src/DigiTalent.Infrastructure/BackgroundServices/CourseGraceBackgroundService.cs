@@ -34,6 +34,8 @@ public sealed class CourseGraceBackgroundService(IServiceProvider services, Time
                 var context = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
                 var handled = await CourseRelearn.ProcessGraceAsync(context, time.GetUtcNow());
                 if (handled > 0) logger.LogInformation("Course grace: {Count} enrollments reminded or moved to new content.", handled);
+                var reviewed = await DigiTalent.Application.UseCases.Organization.Research.ResearchReview.ProcessAsync(context, time.GetUtcNow());
+                if (reviewed > 0) logger.LogInformation("R&D review: {Count} courses reminded or opened.", reviewed);
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {

@@ -83,6 +83,8 @@ public class PulseCourseSummaryDto
     public DateTimeOffset? ContentSwitchAt { get; set; }
     /// <summary>On that day a minor change keeps the employee's progress on the new content; a major one starts it again.</summary>
     public bool ContentSwitchKeepsProgress { get; set; }
+    /// <summary>Khóa vừa mua chờ R&amp;D duyệt: ngày mở muộn nhất (null = không chờ).</summary>
+    public DateTimeOffset? ReviewOpensAt { get; set; }
     public string Code { get; set; } = string.Empty;
     public string Title { get; set; } = string.Empty;
     public Guid CategoryId { get; set; }
@@ -268,6 +270,7 @@ public static class PulseMapping
         CourseId = c.Course.CourseId,
         ContentSwitchAt = c.ContentSwitchAt,
         ContentSwitchKeepsProgress = c.ContentSwitchKeepsProgress,
+        ReviewOpensAt = c.ReviewOpensAt,
         Code = CourseCodes.Canonical(c.Course.Code),
         Title = c.Course.Title,
         CategoryId = c.Course.CategoryId,

@@ -83,6 +83,24 @@ public sealed class EnterpriseResearchController(EnterpriseResearch research) : 
         [FromQuery] int graceDays = CourseRelearn.DefaultGraceDays) =>
         ApiResponse<ResearchAuthoringVersion>.Ok(await research.RemoveCompanyVersionAsync(id, revision, reader, sanitizer, graceDays));
 
+    /// <summary>R&amp;D approves a course just bought with the standard content: employees may learn it now.</summary>
+    [HttpPost("courses/{id:guid}/review/approve")]
+    [HasPermission(Permissions.Research.ManageCourses)]
+    public async Task<ApiResponse<bool>> ApproveReview(Guid id)
+    {
+        await research.ApproveReviewAsync(id);
+        return ApiResponse<bool>.Ok(true);
+    }
+
+    /// <summary>The owner opens a course waiting for R&amp;D at once, with the standard content.</summary>
+    [HttpPost("courses/{id:guid}/review/open")]
+    [HasPermission(Permissions.Learning.Create)]
+    public async Task<ApiResponse<bool>> OpenReview(Guid id)
+    {
+        await research.OpenReviewAsync(id);
+        return ApiResponse<bool>.Ok(true);
+    }
+
     [HttpPost("courses/{id:guid}/editor/assets")]
     [HasPermission(Permissions.Research.ManageCourses)]
     [RequestSizeLimit(510L * 1024 * 1024)]

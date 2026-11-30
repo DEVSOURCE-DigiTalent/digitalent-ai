@@ -49,6 +49,7 @@ public sealed partial class EnterpriseResearch
                     + (prepared.Problems.Count > 3 ? $" (và {prepared.Problems.Count - 3} mục khác)" : ""));
             result = await WriteApplyAsync(orgId, prepared);
             await CourseRelearn.ApplyAsync(context, orgId, new[] { prepared.Source.Code }, input.GraceDays, Now());
+            await ResearchReview.CloseAsync(context, orgId, new[] { prepared.Source.Code });
             await context.SaveChangesAsync();
         });
         return result!;
@@ -84,6 +85,7 @@ public sealed partial class EnterpriseResearch
                 applied.Add(CourseCodes.Canonical(course.Source.Code));
             }
             await CourseRelearn.ApplyAsync(context, orgId, prepared.Select(p => p.Source.Code).ToList(), input.GraceDays, Now());
+            await ResearchReview.CloseAsync(context, orgId, prepared.Select(p => p.Source.Code).ToList());
             await context.SaveChangesAsync();
         });
         return new ResearchApplyManyResult(applied);
