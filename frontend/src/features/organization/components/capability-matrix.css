@@ -41,6 +41,10 @@
 .cx-tile__status svg { flex: none; }
 .cx-tile__note { display: block; max-width: 100%; overflow: hidden; font-size: 12.5px; font-weight: 500; opacity: .92; text-overflow: ellipsis; white-space: nowrap; }
 .cx-root .cc-cell.route .cx-tile__note { color: #e3fbf5; }
+/* Bought, waiting for R&D: still the owned colour, with an amber ring and status */
+.cx-root .cc-cell.route[data-review] { box-shadow: inset 0 0 0 2px #fbbf24; }
+.cx-root .cc-cell.route[data-review] .cx-tile__status { color: #fef3c7; }
+.cc-legend i.route.review { box-shadow: inset 0 0 0 2px #fbbf24; }
 .cx-root .cc-cell.is-locked { color: #5f7480; }
 .cx-root .cc-cell.is-locked .cx-tile__status { color: #4c6270; }
 .cx-root .cc-cell.is-locked .cx-tile__note { color: #6f8591; }

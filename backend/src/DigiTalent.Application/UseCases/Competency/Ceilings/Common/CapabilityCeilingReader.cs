@@ -107,6 +107,7 @@ public class CapabilityCeilingReader
         if (companyPositions.Count == 0) companyPositions = standard;
         // Khóa có phí doanh nghiệp đã mua (hoặc được cấp) và giá bán hiện tại của từng khóa chuẩn
         var unlockedCodes = await CourseOwnership.PurchasedCodesAsync(_context, organizationId);
+        var review = await Organization.Research.ResearchReview.PendingAsync(_context, organizationId);
         var prices = (await _context.PlatformCourses.AsNoTracking()
                 .Where(pc => pc.PublishedAt != null)
                 .Select(pc => new { pc.Code, pc.Price })
@@ -159,7 +160,8 @@ public class CapabilityCeilingReader
                     Competencies = course != null && competenciesByCourse.TryGetValue(course.CourseId, out var taught)
                         ? taught : new List<CeilingCourseCompetencyDto>(),
                     IsUnlocked = isUnlocked,
-                    Price = price
+                    Price = price,
+                    ReviewOpensAt = isUnlocked && level > 1 && review.TryGetValue(expectedCanonical, out var opensAt) ? opensAt : null,
                 };
             }).ToList();
 

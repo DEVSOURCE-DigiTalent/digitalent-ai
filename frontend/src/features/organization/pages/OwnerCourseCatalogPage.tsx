@@ -2,10 +2,11 @@ import { useTrialLock } from '@/hooks/use-trial-lock';
 import { canonicalCourseCode, courseCodeKey } from '@/features/courses/course-code';
 import { leavingWith, withBoughtWith } from '@/features/courses/course-bundle';
 import { translateUi, useUiLanguage } from '@/lib/i18n';
+import { vietnamDay } from '@/lib/vietnam-day';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowRight, BookOpen, Check, ChevronRight, Lock, Plus, ShoppingCart, Sparkles, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, ChevronRight, Clock, Lock, Plus, ShoppingCart, Sparkles, X } from 'lucide-react';
 import { useCourseCatalog } from '@/hooks/use-assignments';
 import { useCompetencyCategories } from '@/hooks/use-competencies';
 import { courseCategories } from '@/features/courses/course-catalog';
@@ -287,11 +288,22 @@ function toCartItem(course: CourseListItem): CartItem {
   return { code: canonicalCourseCode(course.code), title: course.title, level, price: levelPricing(level, course.price).price };
 }
 
+/** Bought by a company whose R&D is in charge: dd/MM of the day employees may learn it at the latest. */
+function reviewDay(course: CourseListItem): string | null {
+  const when = course.reviewOpensAt ? new Date(course.reviewOpensAt) : null;
+  return when && !Number.isNaN(when.getTime()) ? vietnamDay(when) : null;
+}
+
 function statusText(course: CourseListItem) {
   const level = courseLevel(course);
   if (level <= 1) return 'Miễn phí';
+  const waiting = reviewDay(course);
+  if (isOwnedCourse(course) && waiting) return `Chờ R&D duyệt · mở ${waiting}`;
   return isOwnedCourse(course) ? 'Đã mua' : levelPricing(level, course.price).badge;
 }
+
+/** Tone of a status line: owned, bought but waiting for R&D, or to buy. */
+const statusTone = (course: CourseListItem) => !isOwnedCourse(course) ? 'buy' : reviewDay(course) ? 'review' : 'owned';
 
 /** The wheel itself: slices = domains, rings = levels; a segment is a link to its course. */
 function CourseWheel({ branches, matches, previewId, referredId, spotDomain, onPreview, onSpot, onOpen }: {
@@ -409,7 +421,7 @@ function CourseWheel({ branches, matches, previewId, referredId, spotDomain, onP
                   />
                   <g className="ck-seg__label" transform={`translate(${lx} ${ly}) rotate(${turn})`} style={{ color: owned ? '#ffffff' : mix(color, '#14233a', 0.35) }} aria-hidden="true">
                     <text className="ck-seg__text" x={0} y={-2} textAnchor="middle">{levelName(level)}</text>
-                    {owned ? <Check x={-7} y={4} size={14} strokeWidth={3} /> : (
+                    {owned && reviewDay(course) ? <Clock x={-7} y={4} size={14} strokeWidth={3} /> : owned ? <Check x={-7} y={4} size={14} strokeWidth={3} /> : (
                       <>
                         <Lock x={-25} y={5} size={12} strokeWidth={2.5} />
                         <text className="ck-seg__sub" x={7} y={16} textAnchor="middle">{shortPrice(levelPricing(level, course.price).price)}</text>
@@ -436,8 +448,8 @@ function HubPreview({ course, inCart }: { course: CourseListItem; inCart: boolea
       <span className="ck-hub__level" data-level={level}>{translateUi(levelLabel(level))}</span>
       <strong className="ck-hub__title">{translateUi(course.title)}</strong>
       <span className="ck-hub__meta">{[translateUi(`${course.modules} học phần`), duration].filter(Boolean).join(' · ')}</span>
-      <span className="ck-hub__status" data-tone={owned ? 'owned' : 'buy'}>
-        {owned ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
+      <span className="ck-hub__status" data-tone={statusTone(course)}>
+        {statusTone(course) === 'review' ? <Clock size={13} aria-hidden="true" /> : owned ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
         {translateUi(inCart ? 'Trong giỏ' : statusText(course))}
       </span>
       <span className="ck-hub__hint">{translateUi('Chạm lần nữa để mở')}</span>
@@ -550,8 +562,8 @@ function SpotStep({ course, domain, dim, referred, inCart, onToggleCart }: {
           {[translateUi(`${course.modules} học phần`), duration].filter(Boolean).join(' · ')}
           {course.status === 'DRAFT' && <em>{translateUi('Nháp')}</em>}
         </span>
-        <span className="ck-step__status" data-tone={owned ? 'owned' : 'buy'}>
-          {owned ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}{translateUi(statusText(course))}
+        <span className="ck-step__status" data-tone={statusTone(course)}>
+          {statusTone(course) === 'review' ? <Clock size={13} aria-hidden="true" /> : owned ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}{translateUi(statusText(course))}
         </span>
       </Link>
       {!owned && (

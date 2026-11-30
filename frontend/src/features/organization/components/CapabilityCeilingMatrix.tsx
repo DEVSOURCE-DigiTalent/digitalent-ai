@@ -3,12 +3,13 @@ import { boughtWithCode, leavingWith } from '@/features/courses/course-bundle';
 import { backState } from '@/lib/back-target';
 import { courseCodeKey } from '@/features/courses/course-code';
 import { translateUi, useUiLanguage } from '@/lib/i18n';
+import { vietnamDay } from '@/lib/vietnam-day';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
-  ArrowRight, BookOpenCheck, BrainCircuit, Check, ChevronDown, Compass, Database, Flag, Info, Layers3,
+  ArrowRight, BookOpenCheck, BrainCircuit, Check, ChevronDown, Clock, Compass, Database, Flag, Info, Layers3,
   Lightbulb, Loader2, Lock, MessagesSquare, PenTool, RotateCcw, ShieldCheck, ShoppingCart, Sparkles, Target, Users, X,
 } from 'lucide-react';
 import { useCapabilityCeilings, useUpdatePositionCeilings } from '@/hooks/use-capability-ceilings';
@@ -389,6 +390,9 @@ export function CapabilityCeilingMatrix() {
           <div className="cc-legend" aria-label={translateUi('Chú giải trạng thái khóa học')}>
             <span className="cc-legend__title">{translateUi('Trạng thái')}</span>
             <span className="cc-legend__chip"><i className="route" />{translateUi('Đã có · nhân viên học được')}</span>
+            {matrix.domains.some((domain) => domain.courses.some((course) => course.reviewOpensAt)) && (
+              <span className="cc-legend__chip"><i className="route review" />{translateUi('Đã mua · chờ R&D duyệt')}</span>
+            )}
             <span className="cc-legend__chip"><i className="locked" />{translateUi('Chưa mua')}</span>
             <span className="cc-legend__chip cc-legend__chip--cart"><i className="cart" />{translateUi('Đã chọn vào giỏ')}</span>
           </div>
@@ -546,12 +550,24 @@ function CourseCell({ domain, course, inCart, usedBy, positionCount, canBuy, onT
       : usedBy.length === positionCount ? translateUi('Mọi vị trí')
       : usedBy.length === 0 ? translateUi('Chưa vị trí nào')
       : translateUi(`${usedBy.length}/${positionCount} vị trí`);
+    // Bought by a company whose R&D is in charge: employees learn it once R&D approves it (or on that day at the latest).
+    const reviewDay = openDay(course.reviewOpensAt);
     return (
       <div className="cc-purchase-cell cc-course-cell">
-        <button type="button" className="cc-cell route cx-tile" data-level={course.level} aria-label={translateUi(`Xem khóa ${code}`)}
+        <button type="button" className="cc-cell route cx-tile" data-level={course.level} data-review={reviewDay ? true : undefined}
+          aria-label={translateUi(reviewDay ? `Xem khóa ${code}, đã mua, chờ R&D duyệt tới ${reviewDay}` : `Xem khóa ${code}`)}
           title={`${course.code ?? ''} · ${course.title ?? ''}`.trim()} onClick={onInspect}>
-          <span className="cx-tile__status"><Check size={16} aria-hidden="true" />{translateUi(course.level === 1 ? 'Miễn phí' : 'Đã mua')}</span>
-          <span className="cx-tile__note" title={usedBy.map((d) => d.name).join(', ')}>{translateUi('Dùng ở: ')}{users}</span>
+          {reviewDay ? (
+            <>
+              <span className="cx-tile__status"><Clock size={16} aria-hidden="true" />{translateUi('Chờ R&D duyệt')}</span>
+              <span className="cx-tile__note">{translateUi(`Đã mua · mở muộn nhất ${reviewDay}`)}</span>
+            </>
+          ) : (
+            <>
+              <span className="cx-tile__status"><Check size={16} aria-hidden="true" />{translateUi(course.level === 1 ? 'Miễn phí' : 'Đã mua')}</span>
+              <span className="cx-tile__note" title={usedBy.map((d) => d.name).join(', ')}>{translateUi('Dùng ở: ')}{users}</span>
+            </>
+          )}
         </button>
       </div>
     );
@@ -646,4 +662,10 @@ function MatrixHeader({ badge, onGuide }: { badge?: string; onGuide: () => void 
       </div>
     </div>
   );
+}
+
+/** dd/MM (Vietnam time) of the day a course waiting for R&D opens to employees; null when it does not wait. */
+function openDay(at: string | null | undefined): string | null {
+  const when = at ? new Date(at) : null;
+  return when && !Number.isNaN(when.getTime()) ? vietnamDay(when) : null;
 }

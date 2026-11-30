@@ -50,6 +50,9 @@ public class ResearchReviewTests
         (await start.Should().ThrowAsync<BadRequestException>()).Which.Message.Should().Contain("R&D đang duyệt");
         (await company.Research.ListAsync()).Single(c => c.Code == "M2-I").ReviewOpensAt.Should().Be(bought.ReviewOpensAt);
         (await company.OwnerCoursesAsync()).Single(c => c.Code == "M2-I").ReviewOpensAt.Should().Be(bought.ReviewOpensAt);
+        var ceilings = await new DigiTalent.Application.UseCases.Competency.Ceilings.CapabilityCeilingReader(
+            company.World.Context, new PulseCatalogReader(company.World.Context)).ReadAsync<DigiTalent.Application.UseCases.Competency.Ceilings.GetCapabilityCeilingsUseCaseOutput>(company.OrganizationId);
+        ceilings.Domains.SelectMany(d => d.Courses).Single(c => c.Code == "M2-I").ReviewOpensAt.Should().Be(bought.ReviewOpensAt);
 
         // The owner only views while R&D is in charge.
         await Assert.ThrowsAsync<ForbiddenException>(() => company.OwnerResearch.ApproveReviewAsync(course.CourseId));
