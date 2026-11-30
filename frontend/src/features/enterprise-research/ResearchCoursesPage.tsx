@@ -4,7 +4,6 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Modal } from '@/components/shared/Modal';
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/features/onboarding/components/styles';
-import { ChangeSizeChoice } from '@/components/shared/ChangeSizeChoice';
 import { GraceDaysChoice } from '@/components/shared/GraceDaysChoice';
 import { DEFAULT_GRACE_DAYS, switchDay, type GraceDays } from '@/lib/grace-days';
 import { CourseUpdateBanner } from '@/features/organization/components/CourseUpdateBanner';
@@ -126,12 +125,10 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
   const [previewIndex, setPreviewIndex] = useState<number>();
   const [editorAction, setEditorAction] = useState<EditorAction>();
   const [graceDays, setGraceDays] = useState<GraceDays>(DEFAULT_GRACE_DAYS);
-  const [majorChange, setMajorChange] = useState(false);
   // Every other edited course is applied together with this one.
   const otherDrafts = courses.filter((other) => other.code !== course.code && hasUnappliedDraft(other));
   const openEditorAction = (action: EditorAction) => {
     setGraceDays(DEFAULT_GRACE_DAYS);
-    setMajorChange(false);
     setEditorAction(action);
   };
   const [busy, setBusy] = useState(false);
@@ -174,24 +171,24 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
         const others = otherDrafts;
         if (others.length > 0) {
           await authoring.applyMany(content, others.map((other) => ({ courseId: other.courseId, revision: other.editorRevision ?? 0 })),
-            graceDays, majorChange);
+            graceDays);
         } else {
-          await authoring.apply(content, graceDays, majorChange);
+          await authoring.apply(content, graceDays);
         }
         const count = others.length + 1;
         toast.success(graceDays > 0
           ? `Đã áp dụng ${count} khóa. Người đang học có tới ${switchDay(graceDays)} để học xong bản cũ.`
-          : `Đã áp dụng ${count} khóa. Người đang học chuyển sang nội dung mới ngay.`);
+          : `Đã áp dụng ${count} khóa. Người đang học học lại từ đầu nội dung mới.`);
       } else if (action === 'discard') {
         await authoring.discardDraft();
         setContent(course.applied ?? EMPTY);
         go('info');
         toast.success('Đã bỏ các thay đổi chưa áp dụng.');
       } else {
-        await authoring.removeApplied(graceDays, majorChange);
+        await authoring.removeApplied(graceDays);
         toast.success(graceDays > 0
           ? `Đã gỡ bản doanh nghiệp. Người đang học có tới ${switchDay(graceDays)} để học xong bản này.`
-          : 'Đã gỡ bản doanh nghiệp. Người đang học chuyển sang nội dung chuẩn ngay.');
+          : 'Đã gỡ bản doanh nghiệp. Người đang học học lại từ đầu nội dung chuẩn.');
       }
       setEditorAction(undefined);
     } catch (error) {
@@ -348,7 +345,7 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
         </Modal>
       )}
       {editorAction && <EditorActionDialog action={editorAction} busy={busy} problems={problems} hasDraft={hasDraft} hasApplied={hasApplied}
-        graceDays={graceDays} onGraceDays={setGraceDays} majorChange={majorChange} onMajorChange={setMajorChange}
+        graceDays={graceDays} onGraceDays={setGraceDays}
         current={course} otherDrafts={otherDrafts}
         onCancel={() => !busy && setEditorAction(undefined)} onConfirm={() => void runEditorAction(editorAction)}
         onFix={(target) => { setEditorAction(undefined); go(target); }} />}
@@ -356,20 +353,17 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
   );
 }
 
-function EditorActionDialog({ action, busy, problems, hasDraft, hasApplied, graceDays, onGraceDays, majorChange, onMajorChange,
+function EditorActionDialog({ action, busy, problems, hasDraft, hasApplied, graceDays, onGraceDays,
   current, otherDrafts, onCancel, onConfirm, onFix }: {
   action: EditorAction; busy: boolean; problems: string[]; hasDraft: boolean; hasApplied: boolean;
-  graceDays: GraceDays; onGraceDays: (days: GraceDays) => void; majorChange: boolean; onMajorChange: (major: boolean) => void;
+  graceDays: GraceDays; onGraceDays: (days: GraceDays) => void;
   current: ResearchCourse; otherDrafts: ResearchCourse[];
   onCancel: () => void; onConfirm: () => void; onFix: (target: Section) => void;
 }) {
   const blocked = action === 'apply' && problems.length > 0;
-  // Both are always chosen: the change size for people who finished (and the notification), the time for people learning.
+  // Everyone learns a changed course again: the only choice is how long people half-way may finish the old content.
   const involved = action === 'apply' ? [current, ...otherDrafts] : [current];
-  const choices = <>
-    <ChangeSizeChoice major={majorChange} onChange={onMajorChange} disabled={busy} />
-    <GraceDaysChoice value={graceDays} onChange={onGraceDays} disabled={busy} major={majorChange} />
-  </>;
+  const choices = <GraceDaysChoice value={graceDays} onChange={onGraceDays} disabled={busy} />;
   const title = blocked ? 'Chưa áp dụng được'
     : action === 'apply' ? 'Áp dụng cho doanh nghiệp?' : action === 'discard' ? 'Bỏ bản nháp?' : 'Gỡ bản doanh nghiệp?';
   const what = hasDraft ? 'bản nháp đang soạn' : hasApplied ? 'bản doanh nghiệp đang dùng' : 'nội dung chuẩn';

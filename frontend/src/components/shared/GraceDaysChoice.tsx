@@ -6,12 +6,10 @@ interface GraceDaysChoiceProps {
   value: GraceDays;
   onChange: (days: GraceDays) => void;
   disabled?: boolean;
-  /** Major change: whoever has not finished starts again; minor: they go on with the new content, progress kept. */
-  major?: boolean;
 }
 
 /** The choice in the "apply new content" dialogs (course updates, R&D apply / remove). */
-export function GraceDaysChoice({ value, onChange, disabled, major = false }: GraceDaysChoiceProps) {
+export function GraceDaysChoice({ value, onChange, disabled }: GraceDaysChoiceProps) {
   useUiLanguage();
   const name = useId();
   return (
@@ -32,12 +30,8 @@ export function GraceDaysChoice({ value, onChange, disabled, major = false }: Gr
             </span>
             <span className="block text-xs text-ent-fg-2">
               {days === 0
-                ? major
-                  ? translateUi('Người đang học học lại từ đầu bản mới ngay.')
-                  : translateUi('Người đang học chuyển ngay sang bản mới, giữ nguyên tiến trình.')
-                : major
-                  ? translateUi(`Đổi vào ${switchDay(days)}. Học xong trước hạn thì giữ kết quả, sau hạn học lại từ đầu.`)
-                  : translateUi(`Đổi vào ${switchDay(days)}. Học xong trước hạn thì giữ kết quả, chưa xong thì học tiếp trên bản mới, giữ tiến trình.`)}
+                ? translateUi('Người đang học học lại từ đầu bản mới ngay.')
+                : translateUi(`Đổi vào ${switchDay(days)}. Học xong trước hạn thì giữ kết quả, sau hạn học lại từ đầu.`)}
             </span>
           </span>
         </label>

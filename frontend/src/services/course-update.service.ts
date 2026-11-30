@@ -54,10 +54,12 @@ async function unwrap<T>(request: Promise<{ data: ApiResponse<T> }>): Promise<T>
 
 export const courseUpdateService = {
   get: () => unwrap<CourseUpdates>(apiClient.get('/course-updates')),
-  /** graceDays: 0 = employees learning a changed course move to the new content at once; 7 / 14 / 30 = days to finish the old one. */
-  /** majorChange: the old content is wrong now, employees who finished a changed course learn it again. */
-  apply: (versionNo: number, graceDays: number, majorChange = false) =>
-    unwrap<CourseUpdates>(apiClient.post('/course-updates/apply', { versionNo, graceDays, majorChange })),
+  /**
+   * Everyone learns a changed course again. graceDays: 0 = employees learning it start the new content at once;
+   * 7 / 14 / 30 = days to finish the old one first.
+   */
+  apply: (versionNo: number, graceDays: number) =>
+    unwrap<CourseUpdates>(apiClient.post('/course-updates/apply', { versionNo, graceDays })),
   keep: (versionNo: number, reason: string) =>
     unwrap<CourseUpdates>(apiClient.post('/course-updates/keep', { versionNo, reason })),
 };

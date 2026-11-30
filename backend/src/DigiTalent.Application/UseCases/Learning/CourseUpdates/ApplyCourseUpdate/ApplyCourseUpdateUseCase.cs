@@ -41,7 +41,7 @@ public class ApplyCourseUpdateUseCase : IUseCase<ApplyCourseUpdateUseCaseInput, 
         var changes = new List<PlatformCatalogApplyChange>();
         await _context.ExecuteInTransactionAsync(async () =>
         {
-            changes = await applier.ApplyAsync(organizationId, applied, latest, _currentUser.UserId, _time.GetUtcNow(), input.GraceDays, input.MajorChange);
+            changes = await applier.ApplyAsync(organizationId, applied, latest, _currentUser.UserId, _time.GetUtcNow(), input.GraceDays);
             await _context.SaveChangesAsync();
         });
 
@@ -50,7 +50,7 @@ public class ApplyCourseUpdateUseCase : IUseCase<ApplyCourseUpdateUseCaseInput, 
             "organizations",
             organizationId,
             new { versionNo = applied },
-            new { versionNo = latest.VersionNo, courses = changes.Select(c => c.Code).ToList(), graceDays = input.GraceDays, majorChange = input.MajorChange },
+            new { versionNo = latest.VersionNo, courses = changes.Select(c => c.Code).ToList(), graceDays = input.GraceDays },
             $"{organization.Name} · v{applied} → v{latest.VersionNo}");
 
         return await CourseUpdateReader.ReadAsync(_context, organizationId, _currentUser.UserId);

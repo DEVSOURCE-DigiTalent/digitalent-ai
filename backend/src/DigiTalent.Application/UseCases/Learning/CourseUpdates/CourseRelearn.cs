@@ -10,17 +10,17 @@ namespace DigiTalent.Application.UseCases.Learning.CourseUpdates;
 
 /// <summary>
 /// What employees keep when a course gets new content in their company — a DigiTalent version applied to it, or the
-/// company's R&amp;D applying (or removing) its own content. The new revision is what everyone starts from now on; for the
-/// enrollments on the old content:
-///   - finished (COMPLETED): a minor change (default) keeps them — the level and certificate the course gave still count;
-///     a major change (<c>relearnFinished</c>: the old content is wrong now) cancels them at once — they learn the course
-///     again for a new certificate, the old certificate stays (the other courses, e.g. higher levels, are untouched);
+/// company's R&amp;D applying (or removing) its own content. Every change is learned again: the new revision is what everyone
+/// starts from now on, and for the enrollments on the old content:
+///   - finished (COMPLETED): cancelled at once — they learn the course again for a new certificate, the old certificate
+///     stays (the other courses, e.g. higher levels, are untouched);
 ///   - not started: cancelled, the next start opens the new content;
 ///   - in progress: the decider picks the day the content switches for them (<see cref="GraceDayChoices"/>: 0 = at once,
 ///     or 7 / 14 / 30 days during which they may finish the old content and keep the result; reminders 7 days and 1 day
-///     before, <see cref="ProcessGraceAsync"/> runs hourly). On that day a minor change moves them to the new content with
-///     their progress (pages read and review quizzes passed carry over by position); a major change makes them start again
-///     (the enrollment is cancelled, kept as history; a final waiting for a mentor leaves the queue).
+///     before, <see cref="ProcessGraceAsync"/> runs hourly). On that day they start again (the enrollment is cancelled, kept
+///     as history; a final waiting for a mentor leaves the queue).
+/// A grace written before every change became a relearn (30/11/2026) may still be a minor one (<see cref="GraceState.Major"/>
+/// false): when it ends those employees keep their progress, as they were told.
 /// Every active employee gets one notification per apply that lists the courses by what it means for them. Changes are
 /// tracked; the caller saves. The grace of a course lives in system_settings <c>course.grace.{code}</c> (no new table).
 /// </summary>
@@ -51,7 +51,7 @@ public static class CourseRelearn
     }
 
     public static async Task<Result> ApplyAsync(IApplicationDbContext context, Guid organizationId, IReadOnlyCollection<string> courseCodes,
-        int graceDays, DateTimeOffset now, bool relearnFinished = false)
+        int graceDays, DateTimeOffset now)
     {
         EnsureGraceDays(graceDays);
         var canonical = courseCodes.Select(CourseCodes.Canonical).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -69,7 +69,6 @@ public static class CourseRelearn
             .ToListAsync();
 
         var waiting = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        var moving = new List<Enrollment>();
         var byEmployee = new Dictionary<Guid, Dictionary<string, string>>();
         void Mark(Guid employeeId, string code, string what)
         {
@@ -82,42 +81,26 @@ public static class CourseRelearn
         {
             var code = CourseCodes.Canonical(row.Code);
             var status = row.Enrollment.Status;
-            if (status == Statuses.Enrollment.Completed && relearnFinished)
+            if (status == Statuses.Enrollment.Completed)
             {
                 row.Enrollment.Status = Statuses.Enrollment.Cancelled;
                 Mark(row.Enrollment.EmployeeId, code, Renew);
-            }
-            else if (status == Statuses.Enrollment.Completed)
-            {
-                Mark(row.Enrollment.EmployeeId, code, Kept);
             }
             else if (status == Statuses.Enrollment.NotStarted)
             {
                 row.Enrollment.Status = Statuses.Enrollment.Cancelled;
                 Mark(row.Enrollment.EmployeeId, code, Fresh);
             }
-            else if (switchAt is null && relearnFinished)
+            else if (switchAt is null)
             {
                 row.Enrollment.Status = Statuses.Enrollment.Cancelled;
                 Mark(row.Enrollment.EmployeeId, code, Relearn);
-            }
-            else if (switchAt is null)
-            {
-                moving.Add(row.Enrollment);
-                Mark(row.Enrollment.EmployeeId, code, Moved);
             }
             else
             {
                 waiting.Add(code);
                 Mark(row.Enrollment.EmployeeId, code, Grace);
             }
-        }
-
-        if (moving.Count > 0)
-        {
-            // The new revision must be saved to carry the progress onto its modules and pages.
-            await context.SaveChangesAsync();
-            await MoveKeepingProgressAsync(context, moving, now);
         }
 
         // The grace of each course: written when someone is still learning the old content, cleared otherwise (a new
@@ -136,7 +119,7 @@ public static class CourseRelearn
                     context.SystemSettings.Add(setting);
                 }
                 // A grace of a week or less: the apply notification already says it, only the last-day reminder is left.
-                setting.Value = JsonSerializer.Serialize(new GraceState(at, Reminded7: graceDays <= 7, Reminded1: false, Major: relearnFinished), JsonOptions);
+                setting.Value = JsonSerializer.Serialize(new GraceState(at, Reminded7: graceDays <= 7, Reminded1: false, Major: true), JsonOptions);
                 setting.Description = "Hạn học xong nội dung cũ của khóa trước khi chuyển sang nội dung mới.";
             }
             else if (setting != null)
@@ -157,15 +140,15 @@ public static class CourseRelearn
 
         // One general notice, the same for everyone concerned (no per-person lines).
         var titles = await TitlesAsync(context, organizationId, aliases);
-        var title = $"Cập nhật {(relearnFinished ? "lớn" : "nhỏ")} {canonical.Count} khóa học";
-        var message = ApplyMessage(canonical, titles, now, graceDays > 0 ? now.AddDays(graceDays) : null, relearnFinished);
+        var title = $"Cập nhật {canonical.Count} khóa học";
+        var message = ApplyMessage(canonical, titles, now, graceDays > 0 ? now.AddDays(graceDays) : null);
         foreach (var employee in employees)
         {
             if (!byEmployee.TryGetValue(employee.Id, out var courses) || courses.Count == 0) continue;
             context.Notifications.Add(new Notification
             {
                 RecipientUserId = employee.UserId,
-                Type = relearnFinished ? NotificationType : UpdatedNotificationType,
+                Type = NotificationType,
                 Title = title,
                 Message = message,
                 RelatedEntityType = "courses",
@@ -299,41 +282,33 @@ public static class CourseRelearn
     }
 
     private const string Fresh = "FRESH";
-    private const string Kept = "KEPT";
     private const string Grace = "GRACE";
     private const string Relearn = "RELEARN";
-    /// <summary>In progress, minor change at once: moved to the new content with the progress.</summary>
-    private const string Moved = "MOVED";
-    /// <summary>Finished, and the change is major: learn it again for a new certificate.</summary>
+    /// <summary>Finished: learn it again for a new certificate.</summary>
     private const string Renew = "RENEW";
 
     /// <summary>What matters most for one employee and one course when several enrollments exist.</summary>
-    private static int Rank(string what) => what switch { Relearn => 6, Renew => 5, Grace => 4, Moved => 3, Kept => 2, _ => 1 };
+    private static int Rank(string what) => what switch { Relearn => 4, Renew => 3, Grace => 2, _ => 1 };
 
     /// <summary>
-    /// The general notice everyone gets: minor or major, which courses, from which day, what people who finished and people
-    /// half-way through should do. No colon near the start: the activity page reads "course: note" there.
+    /// The general notice everyone gets: which courses, from which day, what people who finished and people half-way
+    /// through should do. No colon near the start: the activity page reads "course: note" there.
     /// </summary>
     private static string ApplyMessage(IReadOnlyList<string> codes, Dictionary<string, string> titles, DateTimeOffset now,
-        DateTimeOffset? switchAt, bool major)
+        DateTimeOffset? switchAt)
     {
         var names = string.Join(", ", codes.Select(code => titles.GetValueOrDefault(code, code)).OrderBy(name => name));
-        var head = $"Công ty vừa cập nhật {(major ? "lớn" : "nhỏ")} {codes.Count} khóa học ({names}), áp dụng từ ngày {Day(now)}.";
-        var finished = major
-            ? "Nội dung cũ không còn đúng nên ai đã học xong các khóa này cần học lại để lấy chứng nhận mới; chứng nhận cũ vẫn giữ."
-            : "Đây là thay đổi nhỏ, ai đã học xong không cần học lại.";
+        var head = $"Công ty vừa cập nhật {codes.Count} khóa học ({names}), áp dụng từ ngày {Day(now)}.";
+        const string finished = "Ai đã học xong các khóa này học lại nội dung mới để lấy chứng nhận mới; chứng nhận cũ vẫn giữ.";
         var learning = switchAt is { } until
-            ? major
-                ? $"Ai đang học dở hãy học xong trước ngày {Day(until)} để giữ kết quả; sau hạn học lại từ đầu nội dung mới."
-                : $"Ai đang học dở hãy học xong trước ngày {Day(until)} để giữ kết quả; chưa xong thì học tiếp trên nội dung mới, tiến trình được giữ."
-            : major
-                ? "Ai đang học dở học lại từ đầu theo nội dung mới."
-                : "Ai đang học dở học tiếp trên nội dung mới, tiến trình được giữ.";
+            ? $"Ai đang học dở hãy học xong trước ngày {Day(until)} để giữ kết quả; sau hạn học lại từ đầu nội dung mới."
+            : "Ai đang học dở học lại từ đầu theo nội dung mới.";
         return $"{head} {finished} {learning}";
     }
 
     /// <summary>
-    /// Moves enrollments on old content to the newest revision of their course, keeping what was done: pages read and module
+    /// For a minor grace written before 30/11/2026 only. Moves enrollments on old content to the newest revision of their
+    /// course, keeping what was done: pages read and module
     /// review quizzes passed carry over by position (module i, page j); a page or module added is still to do. The entry test
     /// and a final waiting for review belong to the enrollment and stay.
     /// </summary>

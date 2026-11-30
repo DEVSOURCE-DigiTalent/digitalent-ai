@@ -77,7 +77,7 @@ it('saves the information as a draft and applies the company version with one bu
   const dialog = await screen.findByRole('dialog');
   expect(within(dialog).getByRole('radio', { name: /30 ngày/ })).toBeChecked();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Áp dụng' }));
-  await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/enterprise/rnd/courses/basic-1/apply', { revision: 3, info: content, graceDays: 30, majorChange: false }));
+  await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/enterprise/rnd/courses/basic-1/apply', { revision: 3, info: content, graceDays: 30 }));
   await screen.findByText('Đang dùng bản doanh nghiệp');
   expect(screen.getByRole('button', { name: 'Gỡ bản doanh nghiệp' })).toBeInTheDocument();
 });
@@ -186,11 +186,11 @@ it('applies every edited course at once, asking only the change size and the tim
   const dialog = await screen.findByRole('dialog', { name: 'Áp dụng cho doanh nghiệp?' });
   expect(dialog).toHaveTextContent('Áp dụng cùng lúc 2 khóa đã sửa: M1-F, M2-F.');
   expect(within(dialog).queryByRole('checkbox')).toBeNull();
-  expect(within(dialog).getByRole('radio', { name: /Nhỏ/ })).toBeChecked();
+  expect(within(dialog).queryByRole('radio', { name: /Nhỏ|Lớn/ })).toBeNull();
   expect(within(dialog).getByRole('radio', { name: /30 ngày/ })).toBeChecked();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Áp dụng' }));
   await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/enterprise/rnd/apply', expect.objectContaining({
     courses: [expect.objectContaining({ courseId: 'basic-1', revision: 3 }), { courseId: 'basic-2', revision: 5 }],
-    graceDays: 30, majorChange: false,
+    graceDays: 30,
   })));
 });

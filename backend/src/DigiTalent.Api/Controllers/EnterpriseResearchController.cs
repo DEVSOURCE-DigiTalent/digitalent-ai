@@ -80,8 +80,8 @@ public sealed class EnterpriseResearchController(EnterpriseResearch research) : 
     [HasPermission(Permissions.Research.ManageCourses)]
     public async Task<ApiResponse<ResearchAuthoringVersion>> RemoveApplied(Guid id, [FromQuery] int revision,
         [FromServices] PlatformCourseContentReader reader, [FromServices] IHtmlContentSanitizer sanitizer,
-        [FromQuery] int graceDays = CourseRelearn.DefaultGraceDays, [FromQuery] bool majorChange = false) =>
-        ApiResponse<ResearchAuthoringVersion>.Ok(await research.RemoveCompanyVersionAsync(id, revision, reader, sanitizer, graceDays, majorChange));
+        [FromQuery] int graceDays = CourseRelearn.DefaultGraceDays) =>
+        ApiResponse<ResearchAuthoringVersion>.Ok(await research.RemoveCompanyVersionAsync(id, revision, reader, sanitizer, graceDays));
 
     [HttpPost("courses/{id:guid}/editor/assets")]
     [HasPermission(Permissions.Research.ManageCourses)]
