@@ -175,7 +175,7 @@ function CourseView({ detail }: { detail: PulseCourseDetail }) {
               <div className="pu-c-action-waiting">
                 <div className="pu-c-act-head">
                   <span className="pu-c-act-kicker">Trạng thái</span>
-                  <span className="pu-c-act-badge waiting">Chờ R&D duyệt</span>
+                  <span className="pu-c-act-badge waiting">Chờ duyệt nội dung</span>
                 </div>
                 <p className="pu-c-action-text">{reviewText(course.reviewOpensAt)} Bạn xem trước được đề cương bên dưới.</p>
               </div>

@@ -10,12 +10,13 @@ using Microsoft.EntityFrameworkCore;
 namespace DigiTalent.Application.UseCases.Organization.Research;
 
 /// <summary>
-/// A course the company has just bought waits for its R&amp;D before employees learn it — only when R&amp;D is in charge
-/// (<see cref="CourseUpdateDeciders"/>: the R&amp;D feature is on and an active account holds the RND role); without R&amp;D the
-/// course opens at once, as before. R&amp;D either approves the standard content or applies its company version; both open the
-/// course. So that nobody waits for ever, the course opens with the standard content by itself <see cref="ReviewDays"/> days
-/// after the purchase (R&amp;D is reminded one day before, the owner and R&amp;D are told when it opens), and the owner may open
-/// it at once. The wait lives in system_settings <c>rnd.review.{code}</c> (no new table); while it lasts the learner sees
+/// A course the company has just bought waits for a review before employees learn it. The reviewer is whoever customises
+/// the company's courses (<see cref="CourseUpdateDeciders"/>): the R&amp;D accounts when R&amp;D is in charge, otherwise the
+/// owner. The reviewer either approves the standard content or applies a company version ("Tùy chỉnh khóa học"); both open
+/// the course, and the owner may also open it at once from the course page. So that nobody waits for ever, the course opens
+/// with the standard content by itself <see cref="ReviewDays"/> days after the purchase (the reviewer is reminded one day
+/// before, the reviewer and the owners are told when it opens). The wait lives in system_settings <c>rnd.review.{code}</c>
+/// (no new table); while it lasts the learner sees
 /// <see cref="DigiTalent.Application.UseCases.Pulse.PulseBlockReason.ResearchReview"/> with the day the course opens at the latest.
 /// </summary>
 public static class ResearchReview
@@ -31,8 +32,8 @@ public static class ResearchReview
     public sealed record State(DateTimeOffset PurchasedAt, DateTimeOffset OpensAt, bool Reminded = false);
 
     /// <summary>
-    /// Starts the review of courses the company has just bought when R&amp;D is in charge and tells every R&amp;D account;
-    /// returns the day the courses open at the latest, or null when they open at once. Changes are tracked; the caller saves.
+    /// Starts the review of the paid courses the company has just bought and tells the reviewers (R&amp;D, else the owner);
+    /// returns the day the courses open at the latest, or null when nothing waits. Changes are tracked; the caller saves.
     /// </summary>
     public static async Task<DateTimeOffset?> StartAsync(IApplicationDbContext context, Guid organizationId,
         IReadOnlyCollection<string> courseCodes, DateTimeOffset now)
@@ -40,7 +41,7 @@ public static class ResearchReview
         var deciders = await CourseUpdateDeciders.ForAsync(context, organizationId);
         var codes = courseCodes.Where(CourseOwnership.IsPaid).Select(CourseCodes.Canonical)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        if (deciders.DecidedBy != CourseUpdateDeciders.Research || codes.Count == 0) return null;
+        if (codes.Count == 0) return null;
 
         var opensAt = now.AddDays(ReviewDays);
         var keys = codes.Select(code => Prefix + code).ToList();
@@ -65,9 +66,11 @@ public static class ResearchReview
             {
                 RecipientUserId = userId,
                 Type = RequestType,
-                Title = $"Khóa mới mua cần R&D duyệt: {names}",
-                Message = $"Công ty vừa mua {names}. Duyệt dùng bản chuẩn hoặc sửa rồi áp dụng bản doanh nghiệp trước ngày "
-                          + $"{CourseRelearn.Day(opensAt)}; quá hạn khóa tự mở bản chuẩn cho nhân viên.",
+                Title = deciders.DecidedBy == CourseUpdateDeciders.Research
+                    ? $"Khóa mới mua cần R&D duyệt: {names}"
+                    : $"Khóa mới mua cần bạn duyệt: {names}",
+                Message = $"Công ty vừa mua {names}. Vào Tùy chỉnh khóa học: duyệt dùng bản chuẩn, hoặc sửa rồi áp dụng bản doanh nghiệp "
+                          + $"trước ngày {CourseRelearn.Day(opensAt)}; quá hạn khóa tự mở bản chuẩn cho nhân viên.",
                 RelatedEntityType = "courses",
             });
         }
@@ -97,7 +100,7 @@ public static class ResearchReview
         return settings.Count > 0;
     }
 
-    /// <summary>Hourly: reminds R&amp;D one day before the end of the wait, then opens the course with the standard content.</summary>
+    /// <summary>Hourly: reminds the reviewers one day before the end of the wait, then opens the course with the standard content.</summary>
     public static async Task<int> ProcessAsync(IApplicationDbContext context, DateTimeOffset now)
     {
         var settings = await context.SystemSettings
@@ -116,32 +119,31 @@ public static class ResearchReview
             }
 
             var names = await NamesAsync(context, organizationId, new[] { code });
-            var research = (await CourseUpdateDeciders.ForAsync(context, organizationId)) is { DecidedBy: CourseUpdateDeciders.Research } d
-                ? d.UserIds : Array.Empty<Guid>();
+            var reviewers = (await CourseUpdateDeciders.ForAsync(context, organizationId)).UserIds;
             if (now >= state.OpensAt)
             {
                 context.SystemSettings.Remove(setting);
-                foreach (var userId in research.Concat(await OwnersAsync(context, organizationId)).Distinct())
+                foreach (var userId in reviewers.Concat(await OwnersAsync(context, organizationId)).Distinct())
                     context.Notifications.Add(new Notification
                     {
                         RecipientUserId = userId,
                         Type = OpenedType,
                         Title = $"Khóa {names} đã mở cho nhân viên",
-                        Message = $"R&D chưa duyệt khóa {names} trong {ReviewDays} ngày nên khóa đã tự mở bản chuẩn DigiTalent cho nhân viên. "
-                                  + "R&D vẫn có thể sửa và áp dụng bản doanh nghiệp sau.",
+                        Message = $"Khóa {names} chưa được duyệt trong {ReviewDays} ngày nên đã tự mở bản chuẩn DigiTalent cho nhân viên. "
+                                  + "Vẫn có thể sửa và áp dụng bản doanh nghiệp sau ở Tùy chỉnh khóa học.",
                         RelatedEntityType = "courses",
                     });
                 handled++;
             }
             else if (!state.Reminded && state.OpensAt - now <= TimeSpan.FromDays(1))
             {
-                foreach (var userId in research)
+                foreach (var userId in reviewers)
                     context.Notifications.Add(new Notification
                     {
                         RecipientUserId = userId,
                         Type = ReminderType,
                         Title = $"Còn 1 ngày để duyệt khóa {names}",
-                        Message = $"Khóa {names} tự mở bản chuẩn cho nhân viên ngày {CourseRelearn.Day(state.OpensAt)} nếu R&D chưa duyệt.",
+                        Message = $"Khóa {names} tự mở bản chuẩn cho nhân viên ngày {CourseRelearn.Day(state.OpensAt)} nếu chưa được duyệt.",
                         RelatedEntityType = "courses",
                     });
                 setting.Value = JsonSerializer.Serialize(state with { Reminded = true }, JsonOptions);

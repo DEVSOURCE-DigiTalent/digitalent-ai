@@ -212,7 +212,7 @@ it('lets R&D approve a course just bought with the standard content', async () =
   vi.mocked(apiClient.post).mockResolvedValue({ data: { data: true } });
   renderPage();
 
-  expect(await screen.findByText(/1 khóa vừa mua chờ R&D duyệt/)).toHaveTextContent('1 khóa vừa mua chờ R&D duyệt: M1-I (mở muộn nhất 07/12)');
+  expect(await screen.findByText(/1 khóa vừa mua chờ duyệt/)).toHaveTextContent('1 khóa vừa mua chờ duyệt: M1-I (mở muộn nhất 07/12)');
   expect(screen.getByText('Chờ duyệt · mở muộn nhất 07/12')).toBeInTheDocument();
   // Not edited: approving is the only main action, no second button to press by mistake.
   expect(screen.queryByRole('button', { name: /Áp dụng cho doanh nghiệp/ })).toBeNull();
@@ -220,7 +220,7 @@ it('lets R&D approve a course just bought with the standard content', async () =
 
   await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/enterprise/rnd/courses/inter-1/review/approve'));
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Duyệt, dùng bản chuẩn' })).toBeNull());
-  expect(screen.queryByText(/chờ R&D duyệt/)).toBeNull();
+  expect(screen.queryByText(/vừa mua chờ duyệt/)).toBeNull();
 });
 
 it('opens on the course waiting for R&D and switches to the other one from the notice', async () => {
@@ -260,6 +260,6 @@ it('shows the owner of a company with R&D which bought courses wait, without the
   serveWaiting({ canEdit: false });
   renderPage();
 
-  expect(await screen.findByText(/1 khóa vừa mua chờ R&D duyệt/)).toHaveTextContent('bấm Mở ngay');
+  expect(await screen.findByText(/1 khóa vừa mua chờ duyệt/)).toHaveTextContent('bấm Mở ngay');
   expect(screen.queryByRole('button', { name: 'Duyệt, dùng bản chuẩn' })).toBeNull();
 });

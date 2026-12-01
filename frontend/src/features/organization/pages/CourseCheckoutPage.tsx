@@ -227,7 +227,7 @@ export function CourseCheckoutPage() {
     totalAmount: number;
     checkoutUrl?: string;
     qrCode?: string;
-    /** The company's R&D reviews the courses before employees learn them, until this day at the latest (ISO). */
+    /** The company reviews the courses (R&D, else the owner) before employees learn them, until this day at the latest (ISO). */
     reviewOpensAt?: string | null;
   } | null>(null);
 
@@ -405,7 +405,7 @@ export function CourseCheckoutPage() {
               <div className="flex justify-between">
                 <span className="text-slate-500">{translateUi("Khóa học đã mua:")}</span>
                 <span className="font-bold text-slate-900">{cartItems.length}{paymentResult?.reviewOpensAt
-                  ? translateUi(` khóa · chờ R&D duyệt, mở muộn nhất ${vietnamDay(new Date(paymentResult.reviewOpensAt))}`)
+                  ? translateUi(` khóa · chờ duyệt nội dung, mở muộn nhất ${vietnamDay(new Date(paymentResult.reviewOpensAt))}`)
                   : translateUi(" khóa · mọi nhân viên đều học được")}</span>
               </div>
               <div className="flex justify-between">
