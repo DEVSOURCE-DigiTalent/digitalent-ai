@@ -160,6 +160,54 @@ export interface LearningActivity {
   recent: { employeeId: string; employeeName: string; courseTitle: string; domainNumber: number | null; level: number | null; completedAt: string }[];
 }
 
+/** Where one employee is in one course: final approved, final submitted, started, or nothing opened yet. */
+export type CourseProgressStage = 'COMPLETED' | 'REVIEW' | 'LEARNING' | 'NOT_STARTED';
+
+/** One of the 18 standard courses. Counts are over the people whose position requires it (`required`). */
+export interface CourseProgressCourse {
+  /** The current revision, for `/enterprise/courses/{id}`. */
+  courseId: string;
+  code: string;
+  title: string;
+  domainNumber: number;
+  /** 1 Cơ bản (free), 2 Trung cấp, 3 Nâng cao. */
+  level: number;
+  /** Basic, or bought by the company. A course not owned has no learner rows. */
+  owned: boolean;
+  required: number;
+  completed: number;
+  review: number;
+  learning: number;
+  notStarted: number;
+  /** Average share of modules passed (0–100) of the people learning. */
+  learningProgress: number;
+  /** People learning or done with it although their position does not require it. */
+  beyond: number;
+}
+
+export interface CourseProgressLearner {
+  employeeId: string;
+  name: string;
+  positionId: string | null;
+  positionName: string | null;
+  courseCode: string;
+  stage: CourseProgressStage;
+  /** Share of modules passed, 100 once completed. */
+  progressPercent: number;
+  /** The course is on the path of the person's position. */
+  required: boolean;
+  /** Last page opened, start or completion. */
+  lastActivityAt: string | null;
+}
+
+/** GET /intelligence/reports/course-progress: how far people are in the courses the company has (OW-01, OW-21). */
+export interface CourseProgress {
+  employees: number;
+  courses: CourseProgressCourse[];
+  /** One row per employee × owned course they must learn or have opened. */
+  learners: CourseProgressLearner[];
+}
+
 /** Skill gap analytics, recommendation review and the capability dashboard (spec LCA-01, LCA-10, LCA-11). */
 export const analyticsService = {
   getOverview: (params: AnalyticsFilter & { groupBy: 'department' | 'position' | 'grade' }) =>
@@ -179,4 +227,5 @@ export const analyticsService = {
     apiClient.get<ApiResponse<ReportsOverviewDto>>('/intelligence/reports/overview', { params }),
   getLearningActivity: (weeks = 8) =>
     apiClient.get<ApiResponse<LearningActivity>>('/intelligence/reports/learning-activity', { params: { weeks } }),
+  getCourseProgress: () => apiClient.get<ApiResponse<CourseProgress>>('/intelligence/reports/course-progress'),
 };

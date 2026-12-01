@@ -295,6 +295,53 @@ route('GET', '/intelligence/reports/learning-activity', (context) => context.upd
   };
 }), { permission: P.DASHBOARD_HR_COMPANY_READ });
 
+// ── How far people are in each course the company has (OW-01 Tổng quan, OW-21 Khoảng trống năng lực) ──
+// The real API counts the people whose position requires a course; the mock has no position levels, so a course
+// assigned to someone (or opened) stands for "must learn it".
+
+const STAGE_OF: Record<string, 'COMPLETED' | 'REVIEW' | 'LEARNING' | 'NOT_STARTED'> = {
+  COMPLETED: 'COMPLETED', READY_FOR_ASSESSMENT: 'REVIEW', IN_PROGRESS: 'LEARNING', NOT_STARTED: 'NOT_STARTED',
+};
+
+route('GET', '/intelligence/reports/course-progress', (context) => context.update((data) => {
+  const employees = employeesInScope({ org: () => data, session: context.session }).filter((employee) => employee.status === 'ACTIVE');
+  const byId = new Map(employees.map((employee) => [employee.id, employee]));
+  const learners = data.assignments
+    .filter((row) => byId.has(row.employeeId) && row.status !== 'CANCELLED' && COURSE_BY_ID.has(row.courseId))
+    .map((row) => {
+      const employee = byId.get(row.employeeId)!;
+      const stage = STAGE_OF[row.status] ?? 'NOT_STARTED';
+      return {
+        employeeId: employee.id,
+        name: employee.fullName,
+        positionId: employee.jobPositionId ?? null,
+        positionName: data.positions.find((position) => position.id === employee.jobPositionId)?.name ?? null,
+        courseCode: COURSE_BY_ID.get(row.courseId)!.code,
+        stage,
+        progressPercent: stage === 'COMPLETED' ? 100 : Math.round(row.progressPercent),
+        required: true,
+        lastActivityAt: row.completedAt ?? row.startedAt ?? null,
+      };
+    });
+  const courses = COURSES.filter((course) => course.status === 'PUBLISHED').map((course) => {
+    const rows = learners.filter((learner) => learner.courseCode === course.code);
+    const learning = rows.filter((learner) => learner.stage === 'LEARNING');
+    const owned = course.level === 1 || Boolean(data.courseOrders?.includes(course.id));
+    return {
+      courseId: course.id, code: course.code, title: course.title,
+      domainNumber: CATEGORY_BY_ID.get(course.categoryId)?.sortOrder ?? 0, level: course.level, owned,
+      required: rows.length,
+      completed: rows.filter((learner) => learner.stage === 'COMPLETED').length,
+      review: rows.filter((learner) => learner.stage === 'REVIEW').length,
+      learning: learning.length,
+      notStarted: rows.filter((learner) => learner.stage === 'NOT_STARTED').length,
+      learningProgress: learning.length ? Math.round(learning.reduce((sum, learner) => sum + learner.progressPercent, 0) / learning.length) : 0,
+      beyond: 0,
+    };
+  });
+  return { employees: employees.length, courses, learners: learners.filter((learner) => courses.find((c) => c.code === learner.courseCode)?.owned) };
+}), { permission: P.DASHBOARD_HR_COMPANY_READ });
+
 // ── Overall Reports & Analytics (spec OW-40) ──
 
 route('GET', '/intelligence/reports/overview', (context) => context.update((data) => {
