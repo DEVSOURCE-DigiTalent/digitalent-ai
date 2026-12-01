@@ -85,9 +85,9 @@ public class EnterpriseResearchTests
         await rndApi.SaveAsync(applied.CourseId, content with { Title = "Bản nháp mới" });
         var course = await learner.GetCourse.ExecuteAsync(new GetPulseCourseUseCaseInput { CourseId = applied.CourseId });
         course.EnterpriseContent.Should().Be(content);
-        // employee@ passed M2-F before: the result, and the content it was passed on, are kept.
-        course.Course.Title.Should().NotBe("Khóa học nội bộ");
-        course.NextAction.Should().Be("DONE");
+        // employee@ passed M2-F before: the changed course is learned again on the company content (the certificate stays).
+        course.Course.Title.Should().Be("Khóa học nội bộ");
+        course.NextAction.Should().NotBe("DONE");
         (await rndApi.ListAsync()).Single(c => c.Code == "M2-F").Title.Should().Be("Khóa học nội bộ", "new learners start on it");
 
         // R&D switched off (the company no longer has R&D): the R&D accounts are locked out and the owner takes over.
@@ -214,30 +214,20 @@ public class EnterpriseResearchTests
         titles.Should().Contain(title => title.StartsWith("AAAA") && title.EndsWith("…"));
         (await context.Assessments.AnyAsync(a => a.CourseId == revision.Id && a.IsFinal)).Should().BeTrue();
 
-        // A minor change applied at once: whoever was learning goes on with the new content (progress kept); a finished course is kept.
-        var moved = await context.Enrollments.AsNoTracking().SingleAsync(e => e.Id == learningRow.Id);
-        moved.Status.Should().Be(Statuses.Enrollment.InProgress);
-        moved.CourseId.Should().Be(revision.Id);
-        // The progress carried over by position onto R&D's module 1: page 1 read (R&D's new page), review quiz passed.
-        var newModule = await context.CourseModules.AsNoTracking().Where(m => m.CourseId == revision.Id).OrderBy(m => m.SortOrder).FirstAsync();
-        var newPage = await context.Lessons.AsNoTracking().Where(l => l.ModuleId == newModule.Id).OrderBy(l => l.SortOrder).FirstAsync();
-        var newQuiz = await context.Assessments.AsNoTracking().Where(a => a.ModuleId == newModule.Id && !a.IsFinal).Select(a => a.Id).FirstAsync();
-        (await context.LessonProgresses.AnyAsync(p => p.EnrollmentId == learningRow.Id && p.LessonId == newPage.Id
-            && p.Status == Statuses.LessonProgress.Completed)).Should().BeTrue();
-        (await context.AssessmentAttempts.AnyAsync(a => a.EnrollmentId == learningRow.Id && a.AssessmentId == newQuiz && a.Passed == true))
-            .Should().BeTrue();
-        (await context.Enrollments.AsNoTracking().SingleAsync(e => e.Id == finished.Id)).Status.Should().Be(Statuses.Enrollment.Completed);
+        // Applied at once: whoever was learning or had finished the course learns it again on the new content.
+        (await context.Enrollments.AsNoTracking().SingleAsync(e => e.Id == learningRow.Id)).Status.Should().Be(Statuses.Enrollment.Cancelled);
+        (await context.Enrollments.AsNoTracking().SingleAsync(e => e.Id == finished.Id)).Status.Should().Be(Statuses.Enrollment.Cancelled);
         var learner = await world.AsAsync(PulseTestWorld.EmployeeEmail);
         var course = await learner.GetCourse.ExecuteAsync(new GetPulseCourseUseCaseInput { CourseId = revision.Id });
         course.Modules[0].Title.Should().Be("Báo cáo theo mẫu công ty");
         (await EnterpriseResearch.CompanyVersionCodesAsync(context, organizationId, ["M2-F"])).Should().Contain("M2-F");
 
-        // Work sent from a page of the old content says the course moved on, progress kept (not "module not found").
+        // Work sent from a page of the old content says the course started again (not "module not found").
         var stale = () => learner.SubmitQuiz.ExecuteAsync(new SubmitPulseModuleQuizUseCaseInput
         {
             CourseId = standard.CourseId, ModuleId = Guid.NewGuid(), Answers = [],
         });
-        (await stale.Should().ThrowAsync<ConflictException>()).WithMessage(PulseCourseWorkspace.MovedMessage);
+        (await stale.Should().ThrowAsync<ConflictException>()).WithMessage(PulseCourseWorkspace.RelearnMessage);
 
         // The competency survey keeps measuring with DigiTalent's standard revision, not R&D's.
         var catalog = new PulseCatalogReader(context);
@@ -311,7 +301,7 @@ public class EnterpriseResearchTests
         course.Course.CourseId.Should().Be(standard.CourseId);
         course.Modules[0].Title.Should().NotBe("Bản mới của công ty");
         course.Course.ContentSwitchAt.Should().BeCloseTo(world.Clock.GetUtcNow().AddDays(14), TimeSpan.FromMinutes(1));
-        course.Course.ContentSwitchKeepsProgress.Should().BeTrue("a minor change keeps the progress on that day");
+        course.Course.ContentSwitchKeepsProgress.Should().BeFalse("every change is learned again from that day");
         (await context.Enrollments.AsNoTracking().SingleAsync(e => e.Id == row.Id)).Status.Should().Be(Statuses.Enrollment.InProgress);
 
         // 14 days: the 7-day reminder comes a week later, not at once.
@@ -376,10 +366,10 @@ public class EnterpriseResearchTests
 
         // One notification for employee@, one line per course: what changed and what it means for them.
         var notice = await context.Notifications.AsNoTracking()
-            .Where(n => n.RecipientUserId == employeeUser.Id && n.Type == Application.UseCases.Learning.CourseUpdates.CourseRelearn.UpdatedNotificationType)
+            .Where(n => n.RecipientUserId == employeeUser.Id && n.Type == Application.UseCases.Learning.CourseUpdates.CourseRelearn.NotificationType)
             .SingleAsync();
-        notice.Title.Should().Be("Cập nhật nhỏ 2 khóa học");
-        notice.Message.Should().StartWith("Công ty vừa cập nhật nhỏ 2 khóa học (Giao tiếp số cơ bản nơi công sở, Tạo lập nội dung số cơ bản), áp dụng từ ngày ")
+        notice.Title.Should().Be("Cập nhật 2 khóa học");
+        notice.Message.Should().StartWith("Công ty vừa cập nhật 2 khóa học (Giao tiếp số cơ bản nơi công sở, Tạo lập nội dung số cơ bản), áp dụng từ ngày ")
             .And.Contain("Ai đang học dở hãy học xong trước ngày")
             .And.NotContain("Bạn đang học dở", "thông báo chung, không nói riêng từng người");
         (await context.Enrollments.AsNoTracking().SingleAsync(e => e.Id == learning.Id)).Status.Should().Be(Statuses.Enrollment.InProgress);

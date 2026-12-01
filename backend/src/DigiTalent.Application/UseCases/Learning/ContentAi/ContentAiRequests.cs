@@ -1,14 +1,16 @@
 using DigiTalent.Application.Common;
 using DigiTalent.Application.Common.Exceptions;
 using DigiTalent.Application.Common.Interfaces;
+using DigiTalent.Application.UseCases.Platform.Circulars;
 using FluentValidation;
 
 namespace DigiTalent.Application.UseCases.Learning.ContentAi;
 
 /// <summary>
-/// Turns a module of the course builder into what the AI is given: the course code gives the domain and the level
-/// (F = Cơ bản → bậc 1–2, I = Trung cấp → bậc 3–4, A = Nâng cao → bậc 5–6), module k teaches competency domain.k
-/// (or the competency given), and only the requirements of those two levels are sent — never the whole Circular.
+/// Turns a module of the course builder into what the AI is given, with the circular chosen for the scan: the course
+/// code gives the domain and the level (F = Cơ bản, I = Trung cấp, A = Nâng cao), the circular says which of its bậc
+/// that level covers (Circular 02: 1–2, 3–4, 5–6), module k teaches competency domain.k (or the competency given), and
+/// only the requirements of those bậc are sent — never the whole circular.
 /// </summary>
 public static class ContentAiRequests
 {
@@ -22,19 +24,26 @@ public static class ContentAiRequests
     public const int MaxTextLength = 60_000;
 
     public static (ModuleContentAiRequest Request, List<ContentAiCompetencyDto> Competencies) Build(
-        ModuleContentAiInput input, ITt02Framework framework, IHtmlContentSanitizer sanitizer)
+        ModuleContentAiInput input, CircularFramework framework, IHtmlContentSanitizer sanitizer)
     {
         var code = CourseCodes.Canonical(input.CourseCode).ToUpperInvariant();
         if (code.Length != 4 || code[0] != 'M' || code[1] is < '1' or > '6' || code[2] != '-' || code[3] is not ('F' or 'I' or 'A'))
         {
             throw new BadRequestException(
-                "Chỉ gợi ý và kiểm tra được 18 khóa chuẩn theo Thông tư 02 (mã M1-F … M6-A).", "courseCode", "COURSE_NOT_STANDARD");
+                "Chỉ gợi ý và kiểm tra được 18 khóa chuẩn (mã M1-F … M6-A).", "courseCode", "COURSE_NOT_STANDARD");
         }
 
         var domain = code[1] - '0';
         var level = code[3] switch { 'F' => 1, 'I' => 2, _ => 3 };
+        if (!framework.HasDomain(domain))
+        {
+            throw new BadRequestException(
+                $"{framework.Name} không có miền {domain}, nên chưa kiểm tra được khóa {code}. Chọn thông tư khác để AI quét.",
+                "circularId", "CIRCULAR_DOMAIN_MISSING");
+        }
+        var bacs = framework.BacsOf(level);
         var competencies = Resolve(input, framework, domain);
-        var dtos = competencies.Select(c => ToDto(c, level)).ToList();
+        var dtos = competencies.Select(c => ToDto(c, level, bacs)).ToList();
 
         // Every page keeps its place (page n = the n-th page sent), so the AI's per-page review maps back to the block.
         var lessons = input.Lessons
@@ -52,9 +61,9 @@ public static class ContentAiRequests
             .ToList();
 
         var request = new ModuleContentAiRequest(
-            code, level, ITt02Framework.LevelName(level), framework.DomainName(domain),
+            code, level, CircularFramework.LevelName(level), framework.DomainName(domain),
             string.IsNullOrWhiteSpace(input.ModuleTitle) ? $"Mô-đun {input.ModuleIndex + 1}" : input.ModuleTitle.Trim(),
-            competencies, lessons, questions);
+            competencies, lessons, questions, framework.Name, bacs);
         return (request, dtos);
     }
 
@@ -74,15 +83,21 @@ public static class ContentAiRequests
         return cleaned.Trim();
     }
 
+    /// <summary>"3–4" for consecutive bậc, "3, 5" otherwise.</summary>
+    public static string BacLabel(IReadOnlyList<int> bacs) =>
+        bacs.Count == 0 ? ""
+        : bacs.Count > 1 && bacs[^1] - bacs[0] == bacs.Count - 1 ? $"{bacs[0]}–{bacs[^1]}"
+        : string.Join(", ", bacs);
+
     /// <summary>Stable id of one requirement: "{competency}-b{bậc}-{n}".</summary>
     public static string OutcomeId(string competency, int bac, int index) => $"{competency}-b{bac}-{index + 1}";
 
-    private static IReadOnlyList<Tt02Competency> Resolve(ModuleContentAiInput input, ITt02Framework framework, int domain)
+    private static IReadOnlyList<CircularCompetency> Resolve(ModuleContentAiInput input, CircularFramework framework, int domain)
     {
         if (!string.IsNullOrWhiteSpace(input.CompetencyCode))
         {
             var chosen = framework.Find(input.CompetencyCode)
-                         ?? throw new BadRequestException("Không có năng lực thành phần này trong Thông tư 02.", "competencyCode", "COMPETENCY_UNKNOWN");
+                         ?? throw new BadRequestException($"Không có năng lực thành phần này trong {framework.Name}.", "competencyCode", "COMPETENCY_UNKNOWN");
             if (chosen.Domain != domain)
             {
                 throw new BadRequestException("Năng lực này không thuộc miền của khóa học.", "competencyCode", "COMPETENCY_OTHER_DOMAIN");
@@ -96,15 +111,15 @@ public static class ContentAiRequests
         return standard != null ? new[] { standard } : framework.OfDomain(domain);
     }
 
-    private static ContentAiCompetencyDto ToDto(Tt02Competency competency, int level)
+    private static ContentAiCompetencyDto ToDto(CircularCompetency competency, int level, IReadOnlyList<int> bacs)
     {
-        var levels = competency.ForSystemLevel(level);
+        var levels = competency.LevelsFor(bacs);
         return new ContentAiCompetencyDto
         {
             Code = competency.Code,
             Name = competency.Name,
-            LevelName = ITt02Framework.LevelName(level),
-            Bac = $"{level * 2 - 1}–{level * 2}",
+            LevelName = CircularFramework.LevelName(level),
+            Bac = BacLabel(bacs),
             Outcomes = levels
                 .SelectMany(l => l.Outcomes.Select((text, i) => new ContentAiOutcomeDto { Id = OutcomeId(competency.Code, l.Bac, i), Bac = l.Bac, Text = text }))
                 .ToList(),

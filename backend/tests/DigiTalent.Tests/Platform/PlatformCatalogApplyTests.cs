@@ -160,8 +160,7 @@ public class PlatformCatalogApplyTests
         restored.Title.Should().Be(v1Title);
         restored.SupersedesCourseId.Should().Be(learning.Id);
         var learner = await world.Context.Enrollments.AsNoTracking().SingleAsync(e => e.Id == enrollment.Id);
-        learner.CourseId.Should().Be(restored.Id, "thay đổi nhỏ (mặc định): người đang học học tiếp trên nội dung mới");
-        learner.Status.Should().Be(Statuses.Enrollment.InProgress, "tiến trình được giữ");
+        learner.Status.Should().Be(Statuses.Enrollment.Cancelled, "nội dung đổi: người đang học học lại từ đầu nội dung mới");
 
         await world.ApplyAsync(world.OrgA, v2);
         var forward = await world.LatestAsync(world.OrgA, "M1-F");

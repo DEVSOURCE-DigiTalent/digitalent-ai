@@ -1313,7 +1313,7 @@ function MentorReviewDetailPane({
 }: MentorReviewDetailPaneProps) {
   const decideFinalMutation = useDecidePulseFinal();
   const recordSupportMutation = useRecordPulseSupport();
-  const refreshAiMutation = useRefreshPulseFinalAi();
+  const refreshAiMutation = useRefreshPulseFinalAi({ mentor: true });
 
   const latestAttempt = activeItem.attempts?.[activeItem.attempts.length - 1];
   const [activeEvidenceTab, setActiveEvidenceTab] = useState<EvidenceTab>('ESSAY');
@@ -1500,6 +1500,8 @@ function MentorReviewDetailPane({
       if (forEvidence) return;
       if (freshHint?.analysisStatus === 'NOT_CONFIGURED') {
         toast.error('Backend chưa nhận được khóa Gemini. Kiểm tra cấu hình của tiến trình backend.');
+      } else if (freshHint?.analysisStatus === 'TIMEOUT') {
+        toast.error('Gemini mất quá nhiều thời gian để phân tích bài này. Kết quả đã lưu vẫn được giữ nếu có.');
       } else if (freshHint?.analysisStatus === 'UNAVAILABLE') {
         toast.error('Gemini chưa trả kết quả. Phân tích đã lưu vẫn được giữ nếu có.');
       } else if (freshHint?.analysisStatus === 'INVALID_RESPONSE') {

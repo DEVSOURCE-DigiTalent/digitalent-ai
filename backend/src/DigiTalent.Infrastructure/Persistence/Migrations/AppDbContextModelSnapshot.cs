@@ -4278,6 +4278,139 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PlatformCircular", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid?>("BasedOnId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("based_on_id");
+
+                    b.Property<string>("ChangeNote")
+                        .HasColumnType("text")
+                        .HasColumnName("change_note");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("content");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("DocumentNumber")
+                        .IsRequired()
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("document_number");
+
+                    b.Property<DateOnly?>("EffectiveOn")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_on");
+
+                    b.Property<bool>("IsDefault")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("is_default");
+
+                    b.Property<DateOnly?>("IssuedOn")
+                        .HasColumnType("date")
+                        .HasColumnName("issued_on");
+
+                    b.Property<string>("Issuer")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("issuer");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<Guid?>("PublishedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("published_by_user_id");
+
+                    b.Property<int>("Revision")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("revision");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by_user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_platform_circulars");
+
+                    b.HasIndex("BasedOnId")
+                        .HasDatabaseName("ix_platform_circulars_based_on_id");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_platform_circulars_created_by_user_id");
+
+                    b.HasIndex("DocumentNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_platform_circulars_document_number")
+                        .HasFilter("status <> 'ARCHIVED'");
+
+                    b.HasIndex("IsDefault")
+                        .IsUnique()
+                        .HasDatabaseName("ux_platform_circulars_default")
+                        .HasFilter("is_default");
+
+                    b.HasIndex("PublishedByUserId")
+                        .HasDatabaseName("ix_platform_circulars_published_by_user_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_platform_circulars_status");
+
+                    b.HasIndex("UpdatedByUserId")
+                        .HasDatabaseName("ix_platform_circulars_updated_by_user_id");
+
+                    b.ToTable("platform_circulars", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_platform_circulars_based_on", "based_on_id IS NULL OR based_on_id <> id");
+
+                            t.HasCheckConstraint("ck_platform_circulars_content", "jsonb_typeof(content) = 'object'");
+
+                            t.HasCheckConstraint("ck_platform_circulars_default", "NOT is_default OR status = 'PUBLISHED'");
+
+                            t.HasCheckConstraint("ck_platform_circulars_effective", "issued_on IS NULL OR effective_on IS NULL OR effective_on >= issued_on");
+
+                            t.HasCheckConstraint("ck_platform_circulars_published", "status <> 'PUBLISHED' OR published_at IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_platform_circulars_revision", "revision >= 1");
+
+                            t.HasCheckConstraint("ck_platform_circulars_status", "status IN ('DRAFT','PUBLISHED','ARCHIVED')");
+                        });
+                });
+
             modelBuilder.Entity("DigiTalent.Domain.Entities.PlatformCourse", b =>
                 {
                     b.Property<Guid>("Id")
@@ -8289,6 +8422,10 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(5000)")
                         .HasColumnName("description");
 
+                    b.Property<int?>("LearningContentRating")
+                        .HasColumnType("integer")
+                        .HasColumnName("learning_content_rating");
+
                     b.Property<Guid?>("OrganizationId")
                         .HasColumnType("uuid")
                         .HasColumnName("organization_id");
@@ -8301,6 +8438,10 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                     b.Property<int?>("Rating")
                         .HasColumnType("integer")
                         .HasColumnName("rating");
+
+                    b.Property<int?>("ReportingRating")
+                        .HasColumnType("integer")
+                        .HasColumnName("reporting_rating");
 
                     b.Property<DateTimeOffset?>("ResolvedAt")
                         .HasColumnType("timestamp with time zone")
@@ -8335,6 +8476,10 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("UpdatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("updated_at");
+
+                    b.Property<int?>("UsabilityRating")
+                        .HasColumnType("integer")
+                        .HasColumnName("usability_rating");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid")
@@ -9511,6 +9656,33 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasForeignKey("PublishedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_platform_catalog_versions_users_published_by_user_id");
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PlatformCircular", b =>
+                {
+                    b.HasOne("DigiTalent.Domain.Entities.PlatformCircular", null)
+                        .WithMany()
+                        .HasForeignKey("BasedOnId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_platform_circulars_platform_circulars_based_on_id");
+
+                    b.HasOne("DigiTalent.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_platform_circulars_users_created_by_user_id");
+
+                    b.HasOne("DigiTalent.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("PublishedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_platform_circulars_users_published_by_user_id");
+
+                    b.HasOne("DigiTalent.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_platform_circulars_users_updated_by_user_id");
                 });
 
             modelBuilder.Entity("DigiTalent.Domain.Entities.PlatformCourse", b =>

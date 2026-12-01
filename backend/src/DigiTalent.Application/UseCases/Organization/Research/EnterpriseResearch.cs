@@ -19,7 +19,8 @@ public sealed record ResearchCourseVersion(ResearchCourseContent? Draft, Researc
 /// <param name="LearnersFinished">Employees who finished it.</param>
 public sealed record ResearchCourseItem(Guid CourseId, string Code, string Title, string? Description, int Tier,
     IReadOnlyList<string> Modules, ResearchCourseContent? Draft, ResearchCourseContent? Applied,
-    bool HasContentDraft = false, int EditorRevision = 0, int LearnersInProgress = 0, int LearnersFinished = 0);
+    bool HasContentDraft = false, int EditorRevision = 0, int LearnersInProgress = 0, int LearnersFinished = 0,
+    DateTimeOffset? ReviewPendingSince = null);
 public sealed record ResearchModulePreview(Guid Id, string Title, IReadOnlyList<PulseSlideDto> Lessons);
 
 public sealed partial class EnterpriseResearch(IApplicationDbContext context, ICurrentUser currentUser, PulseCatalogReader catalog,
@@ -88,6 +89,7 @@ public sealed partial class EnterpriseResearch(IApplicationDbContext context, IC
                               where course.OrganizationId == orgId && enrollment.Status != Statuses.Enrollment.Cancelled
                               select new { course.Code, Done = enrollment.Status == Statuses.Enrollment.Completed })
             .ToListAsync();
+        var review = await ResearchReview.PendingAsync(context, orgId);
         return courses.Select(course =>
         {
             var version = ReadVersion(settings.GetValueOrDefault(Key(course.Code)));
@@ -99,8 +101,32 @@ public sealed partial class EnterpriseResearch(IApplicationDbContext context, IC
             return new ResearchCourseItem(course.CourseId, canonical, course.Title,
                 course.Description, course.Tier, modules.Where(m => m.CourseId == course.CourseId).Select(m => m.Title).ToList(),
                 version.Draft, version.Applied, editor.Draft is not null, editor.Revision,
-                ofCourse.Count(l => !l.Done), ofCourse.Count(l => l.Done));
+                ofCourse.Count(l => !l.Done), ofCourse.Count(l => l.Done),
+                review.TryGetValue(canonical, out var since) ? since : null);
         }).ToList();
+    }
+
+    /// <summary>R&amp;D approves a course just bought with the standard content: employees learn it from now on.</summary>
+    public async Task ApproveReviewAsync(Guid courseId)
+    {
+        var orgId = await RequireAccessAsync(write: true);
+        var course = (await AllowedCoursesAsync(orgId)).FirstOrDefault(c => c.CourseId == courseId)
+            ?? throw new NotFoundException("Khóa học không thuộc danh mục R&D của doanh nghiệp.");
+        if (!await ResearchReview.CloseAsync(context, orgId, new[] { course.Code }))
+            throw new BadRequestException("Khóa học này không chờ duyệt.", "courseId", "RND_REVIEW_NOT_PENDING");
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>The owner opens a course that waits for R&amp;D at once, with the standard content (R&amp;D may still apply its version later).</summary>
+    public async Task OpenReviewAsync(Guid courseId)
+    {
+        var orgId = currentUser.GetRequiredOrganizationId();
+        var code = await context.Courses.AsNoTracking()
+            .Where(c => c.Id == courseId && c.OrganizationId == orgId).Select(c => c.Code).FirstOrDefaultAsync()
+            ?? throw new NotFoundException("Không tìm thấy khóa học.");
+        if (!await ResearchReview.CloseAsync(context, orgId, new[] { code }))
+            throw new BadRequestException("Khóa học này không chờ R&D duyệt.", "courseId", "RND_REVIEW_NOT_PENDING");
+        await context.SaveChangesAsync();
     }
 
     public async Task<IReadOnlyList<ResearchModulePreview>> PreviewAsync(Guid courseId, IPlatformAssetUrlSigner signer)

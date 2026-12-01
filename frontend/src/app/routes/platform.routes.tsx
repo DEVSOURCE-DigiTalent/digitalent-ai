@@ -11,6 +11,7 @@ const SecuritySettingsPage = lazyPage(() => import('../../features/account/pages
 const NotificationsPage = lazyPage(() => import('../../features/notifications/pages/NotificationsPage'), 'NotificationsPage');
 const PlatformOverviewPage = lazyPage(() => import('../../features/platform/console/PlatformOverviewPage'), 'PlatformOverviewPage');
 const PlatformFrameworkPage = lazyPage(() => import('../../features/platform/console/PlatformFrameworkPage'), 'PlatformFrameworkPage');
+const CircularsPage = lazyPage(() => import('../../features/platform/circulars/CircularsPage'), 'CircularsPage');
 const SignDictionaryPage = lazyPage(() => import('../../features/platform/sign-dictionary/SignDictionaryPage'), 'SignDictionaryPage');
 const PlatformReferencePositionsPage = lazyPage(() => import('../../features/platform/console/PlatformReferencePositions'), 'PlatformReferencePositionsPage');
 const PlatformVersionsPage = lazyPage(() => import('../../features/platform/console/PlatformVersionsPage'), 'PlatformVersionsPage');
@@ -41,6 +42,7 @@ const PLATFORM_PAGES: PageRegistry = {
   'PA-02': PlatformFrameworkPage,
   'PA-13': PlatformReferencePositionsPage,
   'PA-18': SignDictionaryPage,
+  'PA-19': CircularsPage,
   'PA-03': PlatformVersionsPage,
   'PA-12': PlatformVersionsPage,
   'PA-04': PlatformCourseBuilderPage,

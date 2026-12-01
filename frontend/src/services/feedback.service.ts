@@ -1,7 +1,16 @@
 import apiClient from './api-client';
 import type { ApiResponse, PagedList } from '@/types/api';
 
-export interface FeedbackItem {
+export const FEEDBACK_CRITERIA = [
+  { key: 'usabilityRating', label: 'Mức độ dễ sử dụng' },
+  { key: 'learningContentRating', label: 'Chất lượng nội dung học' },
+  { key: 'reportingRating', label: 'Theo dõi và báo cáo' },
+] as const;
+
+export type FeedbackCriterionKey = (typeof FEEDBACK_CRITERIA)[number]['key'];
+type FeedbackCriteriaRatings = Partial<Record<FeedbackCriterionKey, number | null>>;
+
+export interface FeedbackItem extends FeedbackCriteriaRatings {
   id: string;
   type: 'BUG' | 'FEEDBACK' | 'SUGGESTION';
   title: string;
@@ -18,7 +27,7 @@ export interface FeedbackItem {
   organizationName?: string | null;
 }
 
-export interface CreateFeedbackInput {
+export interface CreateFeedbackInput extends FeedbackCriteriaRatings {
   type: string;
   title: string;
   description: string;

@@ -73,6 +73,8 @@ public sealed class PulseCourseState
     public DateTimeOffset? ContentSwitchAt { get; init; }
     /// <summary>A minor change: on <see cref="ContentSwitchAt"/> the employee goes on with the new content and keeps the progress.</summary>
     public bool ContentSwitchKeepsProgress { get; init; }
+    /// <summary>A course just bought that waits for the company's review (R&amp;D, else the owner): when it was bought (null = not waiting).</summary>
+    public DateTimeOffset? ReviewPendingSince { get; init; }
     public bool Approved { get; init; }
     /// <summary>PRE_ASSESSMENT | FINAL | LEGACY khi đã được công nhận.</summary>
     public string? ApprovedVia { get; init; }
@@ -433,6 +435,8 @@ public class PulseLearnerReader
         // A paid course is open to every employee once the organization bought it (or Platform Admin granted it).
         var unlockedCodes = await CourseOwnership.PurchasedCodesAsync(_context, organizationId);
         bool IsUnlocked(string code) => unlockedCodes.Contains(CourseCodes.Canonical(code));
+        // A course just bought waits for the company's review (R&D, else the owner) before employees learn it.
+        var reviewPending = await Organization.Research.ResearchReview.PendingAsync(_context, organizationId);
 
         var hasPosition = placement.HasValue;
         var now = Now;
@@ -478,10 +482,13 @@ public class PulseLearnerReader
                     : PulseCourseAccess.Preview;
                 // Changes to the roadmap apply to new learning. Keep existing in-progress courses usable.
                 var enforceRoadmap = !started;
+                DateTimeOffset? reviewPendingSince = course.Tier > 1 && enrollment == null
+                    && reviewPending.TryGetValue(CourseCodes.Canonical(course.Code), out var since) ? since : null;
                 var block = enforceRoadmap && !hasPosition && !awaitingFramework ? PulseBlockReason.NoPosition
                     : enforceRoadmap && zone == PulseCourseZone.OutsidePath ? PulseBlockReason.OutsidePath
                     : enforceRoadmap && zone == PulseCourseZone.AboveCeiling ? PulseBlockReason.AboveCeiling
                     : enforceRoadmap && !prereqApproved ? PulseBlockReason.PriorLevelRequired
+                    : reviewPendingSince != null ? PulseBlockReason.ResearchReview
                     : preStatus == PulsePreStatus.Required ? PulseBlockReason.PreAssessmentRequired
                     : preStatus == PulsePreStatus.Pending ? PulseBlockReason.PreAssessmentPending
                     : course.Tier > 1 && enrollment == null && !purchased ? PulseBlockReason.PurchaseRequired
@@ -501,6 +508,7 @@ public class PulseLearnerReader
                     : enforceRoadmap && zone == PulseCourseZone.OutsidePath ? PulseSlotStatus.OutsidePath
                     : enforceRoadmap && zone == PulseCourseZone.AboveCeiling ? PulseSlotStatus.AboveCeiling
                     : enforceRoadmap && !prereqApproved ? PulseSlotStatus.AfterPriorLevel
+                    : reviewPendingSince != null ? PulseSlotStatus.ResearchReview
                     : preStatus == PulsePreStatus.Required ? PulseSlotStatus.PreAssessment
                     : preStatus == PulsePreStatus.Pending ? PulseSlotStatus.PreReview
                     : finalStatus == PulseFinalStatus.Pending ? PulseSlotStatus.InReview
@@ -519,6 +527,7 @@ public class PulseLearnerReader
                     Enrollment = enrollment,
                     ContentSwitchAt = OldContentGrace(enrollment, course.Code)?.SwitchAt,
                     ContentSwitchKeepsProgress = OldContentGrace(enrollment, course.Code) is { Major: false },
+                    ReviewPendingSince = reviewPendingSince,
                     Approved = approved,
                     ApprovedVia = approvedVia,
                     PrereqApproved = prereqApproved,

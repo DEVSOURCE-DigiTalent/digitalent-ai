@@ -228,6 +228,9 @@ public class PlatformAdminTests
         overview.ConversionRate.Should().Be(50);
         overview.PurchaseCount.Should().Be(1);
         overview.Revenue.Should().Be(course.Price);
+        overview.TopBuyingOrganizations.Should().ContainSingle().Which.Id.Should().Be(paid.Id);
+        overview.OrganizationsWithNoPurchasedCourseStarted.Should().ContainSingle().Which.Id.Should().Be(paid.Id);
+        overview.OrganizationsWithNoPurchasedCourseStartedCount.Should().Be(1);
         overview.CourseCount.Should().Be(18);
         overview.CurrentVersionNo.Should().Be(1);
         overview.FrameworkCount.Should().Be(1);
@@ -340,6 +343,7 @@ public class PlatformAdminTests
         context.Employees.AddRange(employees);
         var courses = new[] { "M1-F", "M2-F", "M1-I", "AI-OFFICE" }
             .ToDictionary(code => code, code => new Course { OrganizationId = organization.Id, Code = code, Title = code, Status = "PUBLISHED" });
+        courses["M1-I"].Code = "A1-I";
         context.Courses.AddRange(courses.Values);
         void Enroll(Employee employee, string code, string status) =>
             context.Enrollments.Add(new Enrollment { EmployeeId = employee.Id, CourseId = courses[code].Id, Status = status });
@@ -349,6 +353,8 @@ public class PlatformAdminTests
         Enroll(employees[0], "M1-I", Statuses.Enrollment.NotStarted);
         Enroll(employees[2], "M1-I", Statuses.Enrollment.Cancelled); // cancelled: not taking part
         Enroll(employees[2], "AI-OFFICE", Statuses.Enrollment.InProgress); // not a platform course
+        var paidCourse = await context.PlatformCourses.SingleAsync(c => c.Code == "M1-I");
+        context.CourseOrders.Add(new CourseOrder { OrganizationId = organization.Id, CourseId = paidCourse.Id, Amount = paidCourse.Price });
         await context.SaveChangesAsync();
 
         var list = await new GetPlatformOrganizationsUseCase(context).ExecuteAsync(new GetPlatformOrganizationsUseCaseInput());
@@ -358,6 +364,15 @@ public class PlatformAdminTests
         item.SeatLimit.Should().Be(50);
         item.CoursesInUseByLevel.Should().Equal(2, 1, 0);
         item.ParticipantCount.Should().Be(2);
+        item.PurchasedCoursesStarted.Should().Be(0);
+
+        var organizations = new GetPlatformOrganizationsUseCase(context);
+        var notStarted = new GetPlatformOrganizationsUseCaseInput { PurchasedNotStarted = true };
+        (await organizations.ExecuteAsync(notStarted)).Items.Should().ContainSingle().Which.Id.Should().Be(organization.Id);
+        var paidEnrollment = await context.Enrollments.SingleAsync(e => e.CourseId == courses["M1-I"].Id && e.EmployeeId == employees[0].Id);
+        paidEnrollment.Status = Statuses.Enrollment.InProgress;
+        await context.SaveChangesAsync();
+        (await organizations.ExecuteAsync(notStarted)).Items.Should().BeEmpty();
 
         var detail = await new GetPlatformOrganizationDetailUseCase(context).ExecuteAsync(new GetPlatformOrganizationDetailUseCaseInput { Id = organization.Id });
         detail.CoursesInUse.Select(c => (c.CourseCode, c.Participants, c.Completed)).Should().Equal(("M1-F", 2, 1), ("M2-F", 1, 0), ("M1-I", 1, 0));

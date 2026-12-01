@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { HubConnectionBuilder, LogLevel } from '@microsoft/signalr';
+import { HubConnectionBuilder, LogLevel, type HubConnection } from '@microsoft/signalr';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { useCurrentUser } from './use-current-user';
@@ -33,25 +33,33 @@ export function useNotificationHub() {
   useEffect(() => {
     if (!isAuthenticated) return;
 
-    const connection = new HubConnectionBuilder()
-      .withUrl(notificationHubUrl(), { accessTokenFactory: () => localStorage.getItem('accessToken') ?? '' })
-      .withAutomaticReconnect()
-      .configureLogging(LogLevel.Warning)
-      .build();
+    let disposed = false;
+    let connection: HubConnection | undefined;
 
-    connection.on(RECEIVE_NOTIFICATION, (notification: HubNotification) => {
-      toast.info(notification.title, { description: notification.message });
-      if (notification.type === 'SKILL_GAP_UPDATED') {
-        void invalidateSkillGapViews(queryClient);
-      }
+    // StrictMode can clean up the initial effect before this microtask runs.
+    queueMicrotask(() => {
+      if (disposed) return;
+
+      connection = new HubConnectionBuilder()
+        .withUrl(notificationHubUrl(), { accessTokenFactory: () => localStorage.getItem('accessToken') ?? '' })
+        .withAutomaticReconnect()
+        .configureLogging(LogLevel.Warning)
+        .build();
+
+      connection.on(RECEIVE_NOTIFICATION, (notification: HubNotification) => {
+        toast.info(notification.title, { description: notification.message });
+        if (notification.type === 'SKILL_GAP_UPDATED') {
+          void invalidateSkillGapViews(queryClient);
+        }
+      });
+
+      void connection.start().catch(() => undefined);
     });
 
-    // Lỗi kết nối đã được SignalR ghi ở mức Warning; ứng dụng vẫn chạy bình thường không có realtime
-    connection.start().catch(() => undefined);
-
     return () => {
-      connection.off(RECEIVE_NOTIFICATION);
-      void connection.stop();
+      disposed = true;
+      connection?.off(RECEIVE_NOTIFICATION);
+      void connection?.stop();
     };
   }, [isAuthenticated, queryClient]);
 }

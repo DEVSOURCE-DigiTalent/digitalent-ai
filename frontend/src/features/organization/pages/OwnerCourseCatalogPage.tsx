@@ -5,7 +5,7 @@ import { translateUi, useUiLanguage } from '@/lib/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowRight, BookOpen, Check, ChevronRight, Lock, Plus, ShoppingCart, Sparkles, X } from 'lucide-react';
+import { ArrowRight, BookOpen, Check, ChevronRight, Clock, Lock, Plus, ShoppingCart, Sparkles, X } from 'lucide-react';
 import { useCourseCatalog } from '@/hooks/use-assignments';
 import { useCompetencyCategories } from '@/hooks/use-competencies';
 import { courseCategories } from '@/features/courses/course-catalog';
@@ -308,11 +308,18 @@ function toCartItem(course: CourseListItem): CartItem {
   return { code: canonicalCourseCode(course.code), title: course.title, level, price: levelPricing(level, course.price).price };
 }
 
+/** Bought and waiting for the company's review (R&D, else the owner): employees learn it once approved. */
+const waitsForReview = (course: CourseListItem) => isOwnedCourse(course) && Boolean(course.reviewPendingSince);
+
 function statusText(course: CourseListItem) {
   const level = courseLevel(course);
   if (level <= 1) return 'Miễn phí';
+  if (waitsForReview(course)) return 'Chờ duyệt';
   return isOwnedCourse(course) ? 'Đã mua' : levelPricing(level, course.price).badge;
 }
+
+/** Tone of a status line: owned, bought but waiting for R&D, or to buy. */
+const statusTone = (course: CourseListItem) => !isOwnedCourse(course) ? 'buy' : waitsForReview(course) ? 'review' : 'owned';
 
 /** The wheel itself: slices = domains, rings = levels; a segment is a link to its course. */
 function CourseWheel({ branches, matches, previewId, referredId, spotDomain, suggested, onPreview, onSpot, onOpen }: {
@@ -435,7 +442,7 @@ function CourseWheel({ branches, matches, previewId, referredId, spotDomain, sug
                   />
                   <g className="ck-seg__label" transform={`translate(${lx} ${ly}) rotate(${turn})`} style={{ color: owned ? '#ffffff' : mix(color, '#14233a', 0.35) }} aria-hidden="true">
                     <text className="ck-seg__text" x={0} y={-2} textAnchor="middle">{levelName(level)}</text>
-                    {owned ? <Check x={-7} y={4} size={14} strokeWidth={3} /> : (
+                    {waitsForReview(course) ? <Clock x={-7} y={4} size={14} strokeWidth={3} /> : owned ? <Check x={-7} y={4} size={14} strokeWidth={3} /> : (
                       <>
                         <Lock x={-25} y={5} size={12} strokeWidth={2.5} />
                         <text className="ck-seg__sub" x={7} y={16} textAnchor="middle">{shortPrice(levelPricing(level, course.price).price)}</text>
@@ -468,8 +475,8 @@ function HubPreview({ course, inCart, suggestion }: { course: CourseListItem; in
       <span className="ck-hub__level" data-level={level}>{translateUi(levelLabel(level))}</span>
       <strong className="ck-hub__title">{translateUi(course.title)}</strong>
       <span className="ck-hub__meta">{[translateUi(`${course.modules} học phần`), duration].filter(Boolean).join(' · ')}</span>
-      <span className="ck-hub__status" data-tone={owned ? 'owned' : 'buy'}>
-        {owned ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
+      <span className="ck-hub__status" data-tone={statusTone(course)}>
+        {statusTone(course) === 'review' ? <Clock size={13} aria-hidden="true" /> : owned ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
         {translateUi(inCart ? 'Trong giỏ' : statusText(course))}
       </span>
       {suggestion && !owned && <SuggestionTag suggestion={suggestion} />}
@@ -586,8 +593,8 @@ function SpotStep({ course, domain, dim, referred, inCart, onToggleCart, suggest
           {[translateUi(`${course.modules} học phần`), duration].filter(Boolean).join(' · ')}
           {course.status === 'DRAFT' && <em>{translateUi('Nháp')}</em>}
         </span>
-        <span className="ck-step__status" data-tone={owned ? 'owned' : 'buy'}>
-          {owned ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}{translateUi(statusText(course))}
+        <span className="ck-step__status" data-tone={statusTone(course)}>
+          {statusTone(course) === 'review' ? <Clock size={13} aria-hidden="true" /> : owned ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}{translateUi(statusText(course))}
         </span>
         {suggestion && <SuggestionTag suggestion={suggestion} />}
       </Link>

@@ -21,6 +21,7 @@ export type PulseBlockReason =
   | 'PRE_ASSESSMENT_REQUIRED'
   | 'PRE_ASSESSMENT_PENDING'
   | 'PURCHASE_REQUIRED'
+  | 'RND_REVIEW_PENDING'
   | 'PREVIOUS_MODULE_REQUIRED'
   | 'SLIDES_NOT_VIEWED'
   | 'REVIEW_REQUIRED'
@@ -37,6 +38,7 @@ export type PulseSlotStatus =
   | 'RETRY_WAIT'
   | 'NEEDS_SUPPORT'
   | 'PURCHASE_NEEDED'
+  | 'RND_REVIEW'
   | 'AFTER_PRIOR_LEVEL'
   | 'ABOVE_CEILING'
   | 'OUTSIDE_PATH'
@@ -142,6 +144,8 @@ export interface PulseCourseSummary {
   contentSwitchAt?: string | null;
   /** Minor change: on that day the employee goes on with the new content and keeps the progress (major: starts again). */
   contentSwitchKeepsProgress?: boolean;
+  /** Just bought, the company reviews it (R&D, else the owner) before employees learn it: when it was bought (ISO). */
+  reviewPendingSince?: string | null;
   code: string;
   title: string;
   categoryId: string;
@@ -624,7 +628,7 @@ export interface PulseAiHint {
   criterionEvidence?: (string | null)[] | null;
   annotations?: PulseEssayAnnotation[] | null;
   criterionScores?: (number | null)[] | null;
-  analysisStatus?: 'NOT_CONFIGURED' | 'UNAVAILABLE' | 'INVALID_RESPONSE' | 'SCORES_MISSING' | 'PROMPT_COPY' | null;
+  analysisStatus?: 'NOT_CONFIGURED' | 'UNAVAILABLE' | 'TIMEOUT' | 'INVALID_RESPONSE' | 'SCORES_MISSING' | 'PROMPT_COPY' | null;
   evidenceLookupStatus?: 'NOT_CONFIGURED' | 'UNAVAILABLE' | null;
   source?: 'GEMINI' | 'KEYWORD_FALLBACK';
   model?: string | null;
@@ -866,6 +870,12 @@ export const pulseReviewService = {
       params: Object.keys(params).length > 0 ? params : undefined,
     });
   },
+  analyzeMentorSubmission: (submissionId: string, organizationId?: string, evidenceMetric?: PulseAiDetailEvidenceKey) =>
+    apiClient.post<ApiResponse<PulseFinalReviewQueue>>(
+      `/content-ai/final-reviews/${submissionId}/analyze`,
+      null,
+      { params: { organizationId, evidenceMetric }, timeout: 145_000 },
+    ),
   decide: (
     submissionId: string,
     decision: PulseDecision,

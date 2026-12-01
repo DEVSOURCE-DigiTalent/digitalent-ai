@@ -48,6 +48,7 @@ export const SLOT_LABELS: Record<PulseSlotStatus, string> = {
   RETRY_WAIT: 'Chờ mở lần nộp cuối',
   NEEDS_SUPPORT: 'Cần hỗ trợ',
   PURCHASE_NEEDED: 'Chờ doanh nghiệp mua khóa',
+  RND_REVIEW: 'Chờ duyệt nội dung',
   AFTER_PRIOR_LEVEL: 'Chưa mở',
   ABOVE_CEILING: 'Chưa mua',
   OUTSIDE_PATH: 'Ngoài lộ trình',
@@ -58,7 +59,7 @@ export const SLOT_LABELS: Record<PulseSlotStatus, string> = {
 export const slotTone = (status: PulseSlotStatus): 'passed' | 'ready' | 'review' | 'learning' | 'final' | 'fail' | 'locked' | 'beyond' =>
   status === 'COMPLETED' ? 'passed'
     : status === 'PRE_ASSESSMENT' ? 'ready'
-    : status === 'PRE_REVIEW' || status === 'IN_REVIEW' ? 'review'
+    : status === 'PRE_REVIEW' || status === 'IN_REVIEW' || status === 'RND_REVIEW' ? 'review'
     : status === 'IN_PROGRESS' ? 'learning'
     : status === 'FINAL_READY' || status === 'RETRY_WAIT' ? 'final'
     : status === 'TO_LEARN' || status === 'NEEDS_SUPPORT' || status === 'PURCHASE_NEEDED' ? 'fail'
@@ -101,6 +102,7 @@ export const BLOCK_MESSAGES: Record<PulseBlockReason, string> = {
   PRE_ASSESSMENT_REQUIRED: 'Bạn cần làm bài kiểm tra đầu vào (trắc nghiệm, tự chấm, một lần) trước khi học khóa này. Đạt 80% thì bỏ qua phần học và mở bài đánh giá cuối khóa; chưa đạt thì học tuần tự từng mô-đun. Bạn vẫn đọc được nội dung, nhưng tiến độ chỉ được ghi sau bài kiểm tra.',
   PRE_ASSESSMENT_PENDING: 'Bài đánh giá đầu vào đang chờ chuyên gia đánh giá. Nếu chưa đạt, khóa sẽ mở để bạn tiếp tục đào tạo.',
   PURCHASE_REQUIRED: 'Doanh nghiệp chưa mua khóa học có phí này. Bạn xem được đề cương và trang mẫu đầu tiên trước.',
+  RND_REVIEW_PENDING: 'Doanh nghiệp vừa mua khóa này và đang duyệt nội dung trước khi mở cho nhân viên.',
   PREVIOUS_MODULE_REQUIRED: 'Hãy đạt câu hỏi ôn tập của mô đun trước để mở câu hỏi của mô đun này.',
   SLIDES_NOT_VIEWED: 'Đọc hết các trang nội dung để mở câu hỏi ôn tập.',
   REVIEW_REQUIRED: 'Mở lại trang nội dung của câu chưa đúng để làm lần tiếp theo.',

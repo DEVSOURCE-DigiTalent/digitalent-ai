@@ -6,21 +6,21 @@ namespace DigiTalent.Application.UseCases.Learning.ContentAi;
 
 /// <summary>
 /// "Kiểm tra theo Thông tư" in the course builder: Gemini checks the module's lessons and review questions against
-/// each requirement of its competency at the course level (Circular 02/2025) and lists issues and fixes. The answer
+/// each requirement of its competency at the course level (in the circular chosen for the scan) and lists issues and fixes. The answer
 /// only advises the author; a requirement the AI skipped stays UNCHECKED rather than being guessed.
 /// </summary>
 public class CheckModuleContentUseCase : IUseCase<CheckModuleContentUseCaseInput, ModuleContentCheckOutput>
 {
     private readonly IGeminiService _gemini;
-    private readonly ITt02Framework _framework;
+    private readonly IContentAiCircularSource _circulars;
     private readonly IHtmlContentSanitizer _sanitizer;
     private readonly ContentAiAccess _access;
 
-    public CheckModuleContentUseCase(IGeminiService gemini, ITt02Framework framework, IHtmlContentSanitizer sanitizer, ContentAiAccess access)
+    public CheckModuleContentUseCase(IGeminiService gemini, IContentAiCircularSource circulars, IHtmlContentSanitizer sanitizer, ContentAiAccess access)
     {
         _access = access;
         _gemini = gemini;
-        _framework = framework;
+        _circulars = circulars;
         _sanitizer = sanitizer;
     }
 
@@ -32,7 +32,8 @@ public class CheckModuleContentUseCase : IUseCase<CheckModuleContentUseCaseInput
             throw new BadRequestException("Chưa cấu hình khóa AI (Gemini).", "ai", "AI_NOT_CONFIGURED");
         }
 
-        var (request, competencies) = ContentAiRequests.Build(input, _framework, _sanitizer);
+        var framework = await _circulars.ResolveAsync(input.CircularId);
+        var (request, competencies) = ContentAiRequests.Build(input, framework, _sanitizer);
         if (!ContentAiRequests.HasText(request) && request.Questions.Count == 0)
         {
             throw new BadRequestException("Mô-đun chưa có nội dung để kiểm tra.", "lessons", "NOTHING_TO_CHECK");
@@ -91,6 +92,7 @@ public class CheckModuleContentUseCase : IUseCase<CheckModuleContentUseCaseInput
             ContentCheckVerdict.NotMet => ContentCheckVerdict.NotMet,
             _ => ContentCheckVerdict.NeedsWork,
         };
+        result.Circular = ContentAiCircularDto.From(framework);
         result.Competencies = competencies;
         return result;
     }

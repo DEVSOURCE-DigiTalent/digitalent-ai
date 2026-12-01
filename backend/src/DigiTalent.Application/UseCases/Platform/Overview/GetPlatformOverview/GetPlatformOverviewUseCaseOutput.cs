@@ -50,6 +50,9 @@ public class GetPlatformOverviewUseCaseOutput
     /// <summary>Employees of every company who learned something in the last 30 days, and their companies.</summary>
     public int ActiveLearners30d { get; set; }
     public int ActiveOrganizations30d { get; set; }
+    public List<PlatformOrganizationItem> TopBuyingOrganizations { get; set; } = new();
+    public List<PlatformOrganizationItem> OrganizationsWithNoPurchasedCourseStarted { get; set; } = new();
+    public int OrganizationsWithNoPurchasedCourseStartedCount { get; set; }
     public List<PlatformOrganizationItem> RecentOrganizations { get; set; } = new();
     public List<PlatformAuditLogItem> RecentActivity { get; set; } = new();
 }

@@ -90,6 +90,8 @@ public class GetPulseFinalReviewsUseCase : IUseCase<GetPulseFinalReviewsUseCaseI
                 where enrollment.Status != Statuses.Enrollment.Cancelled
                       && (input.OrganizationId == null || employee.OrganizationId == input.OrganizationId)
                       && (input.IncludeReviewed || enrollment.Status != Statuses.Enrollment.Completed)
+                      && (input.SubmissionId == null || _context.CourseFinalSubmissions.Any(s =>
+                          s.Id == input.SubmissionId && s.EnrollmentId == enrollment.Id))
                 select new
                 {
                     Submission = submission,
@@ -103,9 +105,9 @@ public class GetPulseFinalReviewsUseCase : IUseCase<GetPulseFinalReviewsUseCaseI
                     course.Code,
                     course.Title,
                 })
-            .ToListAsync();
+            .ToListAsync(input.RequestAborted);
 
-        var preRows = input.IncludeReviewed
+        var preRows = input.IncludeReviewed && input.SubmissionId == null
             ? await (
                     from preAssessment in _context.CoursePreAssessments.AsNoTracking()
                     join employee in employees.AsNoTracking() on preAssessment.EmployeeId equals employee.Id
@@ -143,7 +145,8 @@ public class GetPulseFinalReviewsUseCase : IUseCase<GetPulseFinalReviewsUseCaseI
                     SubmittedAt = submissions[^1].SubmittedAt,
                 };
             })
-            .Where(g => statusOrder.Contains(g.Status))
+            .Where(g => statusOrder.Contains(g.Status) &&
+                        (input.SubmissionId == null || g.Submissions[^1].Id == input.SubmissionId))
             .ToList();
 
         var filteredPreRows = preRows
@@ -437,6 +440,10 @@ public class GetPulseFinalReviewsUseCase : IUseCase<GetPulseFinalReviewsUseCaseI
                 }
                 else
                 {
+                    using var mentorDeadline = input.SubmissionId.HasValue
+                        ? CancellationTokenSource.CreateLinkedTokenSource(input.RequestAborted)
+                        : null;
+                    mentorDeadline?.CancelAfter(TimeSpan.FromSeconds(135));
                     var aiTasks = pendingCalls.Select(async p =>
                     {
                         var item = p.Item;
@@ -462,7 +469,19 @@ public class GetPulseFinalReviewsUseCase : IUseCase<GetPulseFinalReviewsUseCaseI
                                 return;
                             }
 
-                            var passage = await _gemini.FindEvidencePassageAsync(p.Evidence, metric, note);
+                            string? passage;
+                            try
+                            {
+                                passage = await _gemini.FindEvidencePassageAsync(p.Evidence, metric, note,
+                                    mentorDeadline?.Token ?? CancellationToken.None);
+                            }
+                            catch (OperationCanceledException) when (mentorDeadline?.IsCancellationRequested == true &&
+                                                                      !input.RequestAborted.IsCancellationRequested)
+                            {
+                                item.AiHint = p.Saved with { EvidenceLookupStatus = "UNAVAILABLE" };
+                                return;
+                            }
+
                             if (passage == null)
                             {
                                 item.AiHint = p.Saved with { EvidenceLookupStatus = "UNAVAILABLE" };
@@ -477,10 +496,9 @@ public class GetPulseFinalReviewsUseCase : IUseCase<GetPulseFinalReviewsUseCaseI
                             return;
                         }
 
-                        using var timeoutCts = !input.RefreshAi
+                        using var automaticDeadline = !input.RefreshAi
                             ? new CancellationTokenSource(TimeSpan.FromMilliseconds(1200))
                             : null;
-                        var ct = timeoutCts?.Token ?? CancellationToken.None;
                         var evaluated = await _gemini.EvaluateEvidenceAsync(
                             p.Evidence,
                             p.Prompt,
@@ -490,7 +508,14 @@ public class GetPulseFinalReviewsUseCase : IUseCase<GetPulseFinalReviewsUseCaseI
                             item.DomainName,
                             item.Tier,
                             p.Rubric,
-                            ct) with { ReviewedAt = _clock.GetUtcNow() };
+                            streamResponse: mentorDeadline != null,
+                            cancellationToken: mentorDeadline?.Token ?? automaticDeadline?.Token ?? CancellationToken.None)
+                            with { ReviewedAt = _clock.GetUtcNow() };
+                        input.RequestAborted.ThrowIfCancellationRequested();
+                        if (mentorDeadline?.IsCancellationRequested == true && evaluated.Source != PulseAiReviewStore.AiSource)
+                        {
+                            evaluated = evaluated with { AnalysisStatus = "TIMEOUT" };
+                        }
                         if (p.Saved != null && evaluated.Source != PulseAiReviewStore.AiSource)
                         {
                             item.AiHint = p.Saved with { AnalysisStatus = evaluated.AnalysisStatus ?? "UNAVAILABLE" };

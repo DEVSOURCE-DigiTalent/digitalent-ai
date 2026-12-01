@@ -18,6 +18,7 @@ public class PlatformOrganizationItem
     public int UserCount { get; set; }
     /// <summary>Distinct paid courses the organization bought.</summary>
     public int CoursesPurchased { get; set; }
+    public int PurchasedCoursesStarted { get; set; }
     public long Revenue { get; set; }
     public bool SetupCompleted { get; set; }
     public DateTimeOffset CreatedAt { get; set; }

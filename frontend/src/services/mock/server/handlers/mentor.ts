@@ -741,6 +741,14 @@ route('GET', '/pulse/final-reviews', (ctx) => {
   return buildQueue(includeReviewed);
 }, { roles: ['MENTOR', 'PLATFORM_ADMIN', 'MANAGER'] });
 
+route('POST', '/content-ai/final-reviews/:submissionId/analyze', (ctx) => {
+  const queue = buildQueue(false);
+  const items = queue.items.filter((item) =>
+    item.submissionId === ctx.params.submissionId && item.status === 'PENDING' &&
+    (!ctx.query?.organizationId || item.organizationId === ctx.query.organizationId));
+  return { ...queue, items, pendingCount: items.length, totalCount: items.length };
+}, { roles: ['MENTOR'] });
+
 route('POST', '/pulse/final-reviews/:submissionId/decision', (ctx) => {
   const { submissionId } = ctx.params;
   const { decision, reason } = ctx.body as { decision: PulseDecision; reason: string };

@@ -1,10 +1,9 @@
 import { useId, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowRight, BookOpen, CheckCircle2, Eye, GraduationCap, Layers, Lock, Plus, Settings, ShoppingCart, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { ArrowRight, BookOpen, CheckCircle2, Clock, Eye, GraduationCap, Layers, Lock, Plus, Settings, ShoppingCart, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { Modal } from '@/components/shared/Modal';
 import { PRIMARY_BUTTON, SECONDARY_BUTTON } from '@/features/onboarding/components/styles';
-import { ChangeSizeChoice } from '@/components/shared/ChangeSizeChoice';
 import { GraceDaysChoice } from '@/components/shared/GraceDaysChoice';
 import { DEFAULT_GRACE_DAYS, switchDay, type GraceDays } from '@/lib/grace-days';
 import { CourseUpdateBanner } from '@/features/organization/components/CourseUpdateBanner';
@@ -26,7 +25,7 @@ import '@/features/platform/pulse-admin-shell.css';
 import '@/features/platform/pulse-admin-polish.css';
 import '@/features/platform/pulse-admin-owner-look.css';
 import '@/features/pulse-employee/pulse-lesson.css';
-import { hasUnappliedDraft, useResearchAccess, useResearchCourses, useResearchPreview, useSaveResearchCourse, type ResearchCourse } from './research-api';
+import { hasUnappliedDraft, useApproveResearchReview, useResearchAccess, useResearchCourses, useResearchPreview, useSaveResearchCourse, type ResearchCourse } from './research-api';
 import { useResearchAuthoring } from './research-authoring';
 
 const smallButton = 'btn btn-outline btn-small inline-flex items-center gap-1.5';
@@ -52,7 +51,9 @@ export function ResearchCoursesPage() {
   const [params, setParams] = useSearchParams();
   // A course is picked by its code: applying the company version gives the course a new revision (a new id).
   const wanted = params.get('course');
-  const selected = courses.data?.find((course) => course.code === wanted || course.courseId === wanted) ?? courses.data?.[0];
+  // Courses just bought that wait for R&D before employees learn them; the page opens on the first one.
+  const waiting = (courses.data ?? []).filter((course) => course.reviewPendingSince);
+  const selected = courses.data?.find((course) => course.code === wanted || course.courseId === wanted) ?? waiting[0] ?? courses.data?.[0];
   const settingsLink = isOwner && <Link className={smallButton} to="/enterprise/settings"><Settings size={14} /> Cài đặt R&D</Link>;
   const requesting = access.isPending || (open && courses.isPending);
   const failed = access.isError || (open && courses.isError);
@@ -90,6 +91,24 @@ export function ResearchCoursesPage() {
               Muốn tự sửa thì tắt R&D trong Cài đặt tổ chức.
             </p>
           )}
+          {waiting.length > 0 && (
+            <p className="notice warning" role="status" style={{ margin: '0 0 12px' }}>
+              {waiting.length} khóa vừa mua chờ duyệt:{' '}
+              {waiting.map((course, index) => (
+                <span key={course.code}>
+                  {index > 0 && ', '}
+                  {course.code === selected.code
+                    ? <b>{course.code}</b>
+                    : <button type="button" className="font-semibold underline" onClick={() => setParams({ course: course.code })}>
+                      {course.code}
+                    </button>}
+                </span>
+              ))}.
+              {readOnly
+                ? ' Nhân viên học được khi R&D duyệt hoặc áp dụng bản doanh nghiệp; muốn mở ngay thì vào trang khóa học và bấm Mở ngay.'
+                : ' Bấm "Duyệt, dùng bản chuẩn" ở đầu khóa, hoặc sửa rồi Áp dụng cho doanh nghiệp. Nhân viên học được sau khi duyệt.'}
+            </p>
+          )}
           {!readOnly && drafts.length > 0 && (
             <p className="notice" role="status" style={{ margin: '0 0 12px' }}>
               Còn {drafts.length} khóa có bản nháp chưa áp dụng: {drafts.map((course) => course.code).join(', ')}. Nhân viên chỉ thấy
@@ -102,10 +121,10 @@ export function ResearchCoursesPage() {
             courses={courses.data ?? []}
             readOnly={readOnly}
             actions={<>
-              <select className="pa-cb-input max-w-full sm:max-w-[300px]" style={{ width: 'auto' }} aria-label="Chọn khóa học R&D" value={selected.code}
+              <select className="pa-cb-input max-w-full sm:max-w-[440px]" style={{ width: 'auto' }} aria-label="Chọn khóa học R&D" value={selected.code}
                 onChange={(event) => setParams({ course: event.target.value })}>
                 {courses.data?.map((course) => (
-                  <option key={course.code} value={course.code}>{course.code} · {course.title}{hasUnappliedDraft(course) ? ' · Bản nháp' : ''}</option>
+                  <option key={course.code} value={course.code}>{course.code} · {course.title}{course.reviewPendingSince ? ' · Chờ duyệt' : ''}{hasUnappliedDraft(course) ? ' · Bản nháp' : ''}</option>
                 ))}
               </select>
               {settingsLink}
@@ -126,16 +145,24 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
   const [previewIndex, setPreviewIndex] = useState<number>();
   const [editorAction, setEditorAction] = useState<EditorAction>();
   const [graceDays, setGraceDays] = useState<GraceDays>(DEFAULT_GRACE_DAYS);
-  const [majorChange, setMajorChange] = useState(false);
   // Every other edited course is applied together with this one.
   const otherDrafts = courses.filter((other) => other.code !== course.code && hasUnappliedDraft(other));
   const openEditorAction = (action: EditorAction) => {
     setGraceDays(DEFAULT_GRACE_DAYS);
-    setMajorChange(false);
     setEditorAction(action);
   };
   const [busy, setBusy] = useState(false);
   const save = useSaveResearchCourse();
+  const approve = useApproveResearchReview();
+  const approveReview = async () => {
+    if (approve.isPending) return;
+    try {
+      await approve.mutateAsync(course.courseId);
+      toast.success(`Đã duyệt. Nhân viên học được khóa ${course.code} với bản chuẩn.`);
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Không duyệt được khóa học.'));
+    }
+  };
   const authoring = useResearchAuthoring(course.courseId);
   const builder = authoring.data?.course;
   const modules = builder ? builder.modules.map((module) => module.title) : course.modules;
@@ -147,6 +174,11 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
   const hasDraft = Boolean(authoring.data?.hasDraft || course.draft);
   const status = hasApplied ? (hasDraft ? 'Bản doanh nghiệp · có thay đổi chưa áp dụng' : 'Đang dùng bản doanh nghiệp')
     : hasDraft ? 'Bản nháp chưa áp dụng' : 'Đang dùng bản chuẩn';
+  // Edited = a saved draft or information typed and not saved yet. A course waiting for R&D and not edited only needs
+  // approving; once edited, only applying makes sense (approving would publish the standard content instead).
+  const saved = course.draft ?? course.applied ?? EMPTY;
+  const edited = hasDraft || content.title !== saved.title || content.objective !== saved.objective || content.practice !== saved.practice;
+  const approveOnly = Boolean(course.reviewPendingSince) && !edited;
   const objective = content.objective.trim();
   // The same rules as a DigiTalent publication; the objective is checked here because the form is not saved yet.
   const problems = [
@@ -174,24 +206,24 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
         const others = otherDrafts;
         if (others.length > 0) {
           await authoring.applyMany(content, others.map((other) => ({ courseId: other.courseId, revision: other.editorRevision ?? 0 })),
-            graceDays, majorChange);
+            graceDays);
         } else {
-          await authoring.apply(content, graceDays, majorChange);
+          await authoring.apply(content, graceDays);
         }
         const count = others.length + 1;
         toast.success(graceDays > 0
           ? `Đã áp dụng ${count} khóa. Người đang học có tới ${switchDay(graceDays)} để học xong bản cũ.`
-          : `Đã áp dụng ${count} khóa. Người đang học chuyển sang nội dung mới ngay.`);
+          : `Đã áp dụng ${count} khóa. Người đang học học lại từ đầu nội dung mới.`);
       } else if (action === 'discard') {
         await authoring.discardDraft();
         setContent(course.applied ?? EMPTY);
         go('info');
         toast.success('Đã bỏ các thay đổi chưa áp dụng.');
       } else {
-        await authoring.removeApplied(graceDays, majorChange);
+        await authoring.removeApplied(graceDays);
         toast.success(graceDays > 0
           ? `Đã gỡ bản doanh nghiệp. Người đang học có tới ${switchDay(graceDays)} để học xong bản này.`
-          : 'Đã gỡ bản doanh nghiệp. Người đang học chuyển sang nội dung chuẩn ngay.');
+          : 'Đã gỡ bản doanh nghiệp. Người đang học học lại từ đầu nội dung chuẩn.');
       }
       setEditorAction(undefined);
     } catch (error) {
@@ -228,10 +260,17 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
     <>
       <CourseBuilderHeader
         title={course.title} code={course.code} level={course.tier}
-        status={<span className={hasDraft || !hasApplied ? 'pa-cb-version-draft-badge' : 'pa-cb-version-current-badge'}>
-          {hasDraft && <Sparkles size={12} aria-hidden="true" />}
-          {status}
-        </span>}
+        stacked
+        status={<>
+          {/* A course waiting for R&D and not edited still uses the standard content: one badge says both. */}
+          {!approveOnly && (
+            <span className={hasDraft || !hasApplied ? 'pa-cb-version-draft-badge' : 'pa-cb-version-current-badge'}>
+              {hasDraft && <Sparkles size={12} aria-hidden="true" />}
+              {status}
+            </span>
+          )}
+          {course.reviewPendingSince && <span className="pa-cb-review-badge"><Clock size={12} aria-hidden="true" />Chờ duyệt</span>}
+        </>}
         subtitle={<p className="pa-ov-subtitle" style={{ margin: 0 }}>R&D doanh nghiệp · {modules.length} mô đun</p>}
         actions={<>
           {actions}
@@ -240,10 +279,18 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
           {!readOnly && <>
             {hasDraft && <button type="button" className={smallButton} disabled={busy || !builder} onClick={() => setEditorAction('discard')}>Bỏ bản nháp</button>}
             {hasApplied && <button type="button" className={smallButton} disabled={busy || !builder} onClick={() => openEditorAction('unpublish')}>Gỡ bản doanh nghiệp</button>}
-            <button type="button" className="btn btn-primary btn-small inline-flex items-center gap-1.5" disabled={busy || !builder}
-              onClick={() => openEditorAction('apply')}>
-              <CheckCircle2 size={14} aria-hidden="true" /> Áp dụng cho doanh nghiệp
-            </button>
+            {approveOnly ? (
+              <button type="button" className="btn btn-primary btn-small inline-flex items-center gap-1.5" disabled={approve.isPending || busy}
+                onClick={() => void approveReview()}
+                title="Nhân viên học khóa này với bản chuẩn DigiTalent. Muốn dùng bản của công ty thì sửa nội dung trước, nút sẽ đổi thành Áp dụng.">
+                <CheckCircle2 size={14} aria-hidden="true" /> {approve.isPending ? 'Đang duyệt…' : 'Duyệt, dùng bản chuẩn'}
+              </button>
+            ) : (
+              <button type="button" className="btn btn-primary btn-small inline-flex items-center gap-1.5" disabled={busy || !builder}
+                onClick={() => openEditorAction('apply')}>
+                <CheckCircle2 size={14} aria-hidden="true" /> Áp dụng cho doanh nghiệp
+              </button>
+            )}
           </>}
         </>}
       />
@@ -348,7 +395,7 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
         </Modal>
       )}
       {editorAction && <EditorActionDialog action={editorAction} busy={busy} problems={problems} hasDraft={hasDraft} hasApplied={hasApplied}
-        graceDays={graceDays} onGraceDays={setGraceDays} majorChange={majorChange} onMajorChange={setMajorChange}
+        graceDays={graceDays} onGraceDays={setGraceDays}
         current={course} otherDrafts={otherDrafts}
         onCancel={() => !busy && setEditorAction(undefined)} onConfirm={() => void runEditorAction(editorAction)}
         onFix={(target) => { setEditorAction(undefined); go(target); }} />}
@@ -356,20 +403,17 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
   );
 }
 
-function EditorActionDialog({ action, busy, problems, hasDraft, hasApplied, graceDays, onGraceDays, majorChange, onMajorChange,
+function EditorActionDialog({ action, busy, problems, hasDraft, hasApplied, graceDays, onGraceDays,
   current, otherDrafts, onCancel, onConfirm, onFix }: {
   action: EditorAction; busy: boolean; problems: string[]; hasDraft: boolean; hasApplied: boolean;
-  graceDays: GraceDays; onGraceDays: (days: GraceDays) => void; majorChange: boolean; onMajorChange: (major: boolean) => void;
+  graceDays: GraceDays; onGraceDays: (days: GraceDays) => void;
   current: ResearchCourse; otherDrafts: ResearchCourse[];
   onCancel: () => void; onConfirm: () => void; onFix: (target: Section) => void;
 }) {
   const blocked = action === 'apply' && problems.length > 0;
-  // Both are always chosen: the change size for people who finished (and the notification), the time for people learning.
+  // Everyone learns a changed course again: the only choice is how long people half-way may finish the old content.
   const involved = action === 'apply' ? [current, ...otherDrafts] : [current];
-  const choices = <>
-    <ChangeSizeChoice major={majorChange} onChange={onMajorChange} disabled={busy} />
-    <GraceDaysChoice value={graceDays} onChange={onGraceDays} disabled={busy} major={majorChange} />
-  </>;
+  const choices = <GraceDaysChoice value={graceDays} onChange={onGraceDays} disabled={busy} />;
   const title = blocked ? 'Chưa áp dụng được'
     : action === 'apply' ? 'Áp dụng cho doanh nghiệp?' : action === 'discard' ? 'Bỏ bản nháp?' : 'Gỡ bản doanh nghiệp?';
   const what = hasDraft ? 'bản nháp đang soạn' : hasApplied ? 'bản doanh nghiệp đang dùng' : 'nội dung chuẩn';
@@ -408,3 +452,4 @@ function EditorActionDialog({ action, busy, problems, hasDraft, hasApplied, grac
     </Modal>
   );
 }
+

@@ -35,8 +35,8 @@ export function useApplyCourseUpdate() {
   const queryClient = useQueryClient();
   const refresh = useRefresh();
   return useMutation({
-    mutationFn: ({ versionNo, graceDays, majorChange = false }: { versionNo: number; graceDays: number; majorChange?: boolean }) =>
-      courseUpdateService.apply(versionNo, graceDays, majorChange),
+    mutationFn: ({ versionNo, graceDays }: { versionNo: number; graceDays: number }) =>
+      courseUpdateService.apply(versionNo, graceDays),
     onSuccess: (data) => {
       queryClient.setQueryData(COURSE_UPDATES_KEY, data);
       return refresh();

@@ -7,6 +7,7 @@ import { capNote, levelName, pad2 } from '../lib/labels';
 import { isBeyond, meetsRequirement, remainingRequired, requirementSource, roadmapDomains, visibleCourses } from '../lib/requirement';
 import { PULSE_PATHS } from '../lib/paths';
 import { contentSwitch } from '../lib/content-switch';
+import { reviewText } from '../lib/research-review';
 import { Bar, PuLink } from './ui';
 
 export function toSentenceCase(str: string): string {
@@ -200,7 +201,7 @@ function PlanCell({
   const isDone = course.approved || course.slotStatus === 'COMPLETED';
   const isInProgress = course.slotStatus === 'IN_PROGRESS';
   const isPreTest = course.slotStatus === 'PRE_ASSESSMENT' || course.canStartPreAssessment;
-  const isWaiting = course.slotStatus === 'PRE_REVIEW' || course.slotStatus === 'IN_REVIEW';
+  const isWaiting = course.slotStatus === 'PRE_REVIEW' || course.slotStatus === 'IN_REVIEW' || course.slotStatus === 'RND_REVIEW';
   const isPurchaseNeeded = course.slotStatus === 'PURCHASE_NEEDED';
   const isLocked = course.slotStatus === 'AFTER_PRIOR_LEVEL' || course.zone === 'ABOVE_CEILING';
   const switchInfo = isDone ? null : contentSwitch(course.contentSwitchAt);
@@ -240,7 +241,8 @@ function PlanCell({
             </span>
           )}
           {isWaiting && (
-            <span className="pu-mcard-badge waiting" title="Chờ đánh giá bài kiểm tra">
+            <span className="pu-mcard-badge waiting"
+              title={course.slotStatus === 'RND_REVIEW' ? reviewText() : 'Chờ đánh giá bài kiểm tra'}>
               <Clock size={10} /> Chờ
             </span>
           )}
@@ -358,6 +360,7 @@ export function CourseAction({ course, tone = 'page' }: { course: PulseCourseSum
     case 'NEEDS_SUPPORT':
       return <PuLink to={PULSE_PATHS.final(course.courseId)} kind={secondary} small>Xem hướng hỗ trợ</PuLink>;
     case 'PURCHASE_NEEDED':
+    case 'RND_REVIEW':
       return <PuLink to={PULSE_PATHS.course(course.courseId)} kind={secondary} small>Xem đề cương</PuLink>;
     case 'COMPLETED':
       return <PuLink to={PULSE_PATHS.course(course.courseId)} kind="ghost" small>{translateUi("Xem khóa học")}</PuLink>;

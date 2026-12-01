@@ -339,6 +339,8 @@ public static class PulseBlockReason
     public const string PreAssessmentPending = "PRE_ASSESSMENT_PENDING";
     /// <summary>Khóa có phí doanh nghiệp chưa mua.</summary>
     public const string PurchaseRequired = "PURCHASE_REQUIRED";
+    /// <summary>Khóa vừa mua đang chờ doanh nghiệp duyệt nội dung (R&amp;D hoặc chủ doanh nghiệp, xem ResearchReview).</summary>
+    public const string ResearchReview = "RND_REVIEW_PENDING";
     public const string PreviousModuleRequired = "PREVIOUS_MODULE_REQUIRED";
     public const string SlidesNotViewed = "SLIDES_NOT_VIEWED";
     /// <summary>Lần làm trước chưa đạt: mở lại trang của câu chưa đúng rồi mới làm lần tiếp theo.</summary>
@@ -369,6 +371,8 @@ public static class PulseSlotStatus
 {
     /// <summary>Đã đạt (qua bài đánh giá trước khi học, bài cuối khóa hoặc luồng học trước).</summary>
     public const string Completed = "COMPLETED";
+    /// <summary>Doanh nghiệp vừa mua khóa và đang duyệt nội dung trước khi mở cho nhân viên.</summary>
+    public const string ResearchReview = "RND_REVIEW";
     /// <summary>Cần làm bài đánh giá trước khi học.</summary>
     public const string PreAssessment = "PRE_ASSESSMENT";
     /// <summary>Bài đánh giá trước khi học chờ quản lý chấm.</summary>

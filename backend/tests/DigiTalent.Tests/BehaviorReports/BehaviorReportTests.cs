@@ -38,7 +38,7 @@ public class BehaviorReportTests
         public Task<PulseAiHintDto> EvaluateEvidenceAsync(
             string evidenceText, string finalPrompt, IReadOnlyList<string> criteria, IReadOnlyList<ProctoringEventInfo>? proctoringEvents = null,
             string? courseContent = null, string? domainName = null, int? tier = null, IReadOnlyList<PulseCriterionDto>? rubric = null,
-            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+            bool streamResponse = false, CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public Task<TrialEssayAiReviewDto?> EvaluateTrialEssaysAsync(IReadOnlyList<TrialEssayAiInput> essays, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

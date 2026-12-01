@@ -4,7 +4,10 @@ import { translateUi, useUiLanguage } from '@/lib/i18n';
 import { useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Layers, ShieldCheck, BookOpen, Clock3 } from 'lucide-react';
-import { useCourse, useAssignments, useCourseCatalog } from '@/hooks/use-assignments';
+import { useCourse, useAssignments, useCourseCatalog, useOpenCourseReview } from '@/hooks/use-assignments';
+import { useResearchAccess } from '@/features/enterprise-research/research-api';
+import { apiErrorMessage } from '@/lib/utils';
+import { toast } from 'sonner';
 import { useCompetencyCategories } from '@/hooks/use-competencies';
 import {
   courseCategories,
@@ -48,6 +51,10 @@ export function OwnerCourseDetailPage() {
   const { data: catalog } = useCourseCatalog({});
   const suggestions = useCourseSuggestions();
   const suggestion = course ? suggestions.byCode.get(courseCodeKey(course.code)) : undefined;
+  const openReview = useOpenCourseReview();
+  // Who reviews a course just bought: the R&D accounts when R&D is in charge, else the owner reading this page.
+  const access = useResearchAccess();
+  const researchReviews = access.data?.inCharge === 'RND';
 
   if (isLoading) {
     return <div className="po-owner -m-4 md:-m-6 min-h-screen" style={PULSE_TOKENS}><PageLoading label={translateUi("Đang tải chi tiết khóa học")} variant="detail" /></div>;
@@ -97,6 +104,17 @@ export function OwnerCourseDetailPage() {
 
   // A paid course is bought once for the whole organization; once bought, every employee may learn it.
   const hasLicense = isBasic || Boolean(course.hasLicense) || Boolean(course.isPurchased);
+  // Bought and waiting for the company's review: employees learn it once approved.
+  const waiting = hasLicense && Boolean(course.reviewPendingSince);
+  const openNow = async () => {
+    if (openReview.isPending) return;
+    try {
+      await openReview.mutateAsync(course.id);
+      toast.success(translateUi(researchReviews ? 'Đã mở khóa học cho nhân viên với bản chuẩn.' : 'Đã duyệt. Nhân viên học được khóa này với bản chuẩn.'));
+    } catch (error) {
+      toast.error(apiErrorMessage(error, 'Không mở được khóa học.'));
+    }
+  };
   const pricing = levelPricing(level, course.price);
   // An Advanced course is bought with the Intermediate course of its domain when the company does not have it.
   const lowerCode = boughtWithCode(course.code);
@@ -140,7 +158,7 @@ export function OwnerCourseDetailPage() {
               className="inline-block size-[6px] rounded-full"
               style={{ background: 'var(--po-coral)' }}
             />
-            {isBasic ? 'Nền tảng cơ bản · Miễn phí' : hasLicense ? translateUi(`${tierLabel} · Đã mua cho cả doanh nghiệp`) : translateUi(`${tierLabel} · Cần mua khóa học`)}
+            {isBasic ? 'Nền tảng cơ bản · Miễn phí' : hasLicense ? translateUi(waiting ? `${tierLabel} · Đã mua · chờ duyệt` : `${tierLabel} · Đã mua cho cả doanh nghiệp`) : translateUi(`${tierLabel} · Cần mua khóa học`)}
           </span>
 
           <h1>
@@ -186,6 +204,48 @@ export function OwnerCourseDetailPage() {
             }}
           >
             <b>{translateUi("Mở miễn phí.")}</b>{translateUi(" Nhân viên có thể bắt đầu học ngay.")}</div>
+        ) : waiting ? (
+          <div
+            className="rounded-[11px] border p-4 text-xs mb-4 flex flex-wrap items-center justify-between gap-3"
+            role="status"
+            style={{ borderColor: '#fcd34d', background: '#fffbeb', color: '#92400e' }}
+          >
+            {researchReviews ? (
+              <span>
+                <b>{translateUi('Đã mua, chờ R&D duyệt.')}</b>
+                {translateUi(` R&D của công ty kiểm tra nội dung (dùng bản chuẩn hoặc sửa rồi áp dụng). Nhân viên học được sau khi R&D duyệt.`)}
+              </span>
+            ) : (
+              <span>
+                <b>{translateUi('Đã mua, chờ bạn duyệt.')}</b>
+                {translateUi(' Xem nội dung ở Tùy chỉnh khóa học: duyệt bản chuẩn, hoặc sửa rồi áp dụng bản của công ty. Nhân viên học được sau khi bạn duyệt.')}
+              </span>
+            )}
+            <span className="flex flex-wrap gap-2">
+              {!researchReviews && (
+                <Link
+                  to={`/enterprise/rnd/courses?course=${encodeURIComponent(canonicalCourseCode(course.code))}`}
+                  className="rounded-[9px] border px-3 py-1.5 text-xs font-bold"
+                  style={{ borderColor: '#f59e0b', background: '#fff', color: '#92400e' }}
+                >
+                  {translateUi('Xem và sửa nội dung')}
+                </Link>
+              )}
+              <button
+                type="button"
+                onClick={() => void openNow()}
+                disabled={openReview.isPending || access.isPending}
+                className="rounded-[9px] border px-3 py-1.5 text-xs font-bold"
+                style={researchReviews
+                  ? { borderColor: '#f59e0b', background: '#fff', color: '#92400e' }
+                  : { borderColor: '#b45309', background: '#b45309', color: '#fff' }}
+              >
+                {openReview.isPending
+                  ? translateUi(researchReviews ? 'Đang mở…' : 'Đang duyệt…')
+                  : translateUi(researchReviews ? 'Mở ngay cho nhân viên' : 'Duyệt, dùng bản chuẩn')}
+              </button>
+            </span>
+          </div>
         ) : hasLicense ? (
           <div
             className="rounded-[11px] border p-4 text-xs mb-4"

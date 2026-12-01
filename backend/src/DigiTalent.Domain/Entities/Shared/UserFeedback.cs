@@ -12,6 +12,9 @@ public class UserFeedback : BaseEntity
     public string? PageUrl { get; set; }
     public string Status { get; set; } = "OPEN";
     public int? Rating { get; set; }
+    public int? UsabilityRating { get; set; }
+    public int? LearningContentRating { get; set; }
+    public int? ReportingRating { get; set; }
     public List<string>? Screenshots { get; set; }
     public string? AdminNote { get; set; }
     public Guid? ResolvedByUserId { get; set; }

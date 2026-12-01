@@ -65,6 +65,8 @@ public class CeilingCourseDto
     public bool IsUnlocked { get; set; } = true;
     /// <summary>Giá mua khóa cho cả doanh nghiệp (0 với khóa Cơ bản).</summary>
     public long Price { get; set; }
+    /// <summary>Đã mua, đang chờ doanh nghiệp duyệt nội dung (R&amp;D hoặc chủ doanh nghiệp): thời điểm mua (null = không chờ).</summary>
+    public DateTimeOffset? ReviewPendingSince { get; set; }
 }
 
 public class CeilingCourseCompetencyDto

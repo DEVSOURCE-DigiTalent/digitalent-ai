@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { HubConnectionBuilder } from '@microsoft/signalr';
 import type { ReactNode } from 'react';
@@ -32,11 +32,12 @@ const builder: FakeBuilder = {
 };
 const hub = { handlers, connection };
 
-function renderHub(queryClient = new QueryClient()) {
+function renderHub(reactStrictMode = false) {
+  const queryClient = new QueryClient();
   const wrapper = ({ children }: { children: ReactNode }) => (
     <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
   );
-  return { queryClient, ...renderHook(() => useNotificationHub(), { wrapper }) };
+  return { queryClient, ...renderHook(() => useNotificationHub(), { wrapper, reactStrictMode }) };
 }
 
 function signIn(isAuthenticated: boolean) {
@@ -59,10 +60,11 @@ describe('useNotificationHub', () => {
     expect(hub.connection.start).not.toHaveBeenCalled();
   });
 
-  it('shows a toast and refreshes skill gap data on SKILL_GAP_UPDATED', () => {
+  it('shows a toast and refreshes skill gap data on SKILL_GAP_UPDATED', async () => {
     signIn(true);
     const { queryClient } = renderHub();
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    await waitFor(() => expect(hub.connection.start).toHaveBeenCalledOnce());
 
     hub.handlers.get('ReceiveNotification')!({
       title: 'Skill gap updated',
@@ -71,16 +73,16 @@ describe('useNotificationHub', () => {
       timestamp: '2026-09-29T08:00:00Z',
     });
 
-    expect(hub.connection.start).toHaveBeenCalled();
     expect(toast.info).toHaveBeenCalledWith('Skill gap updated', { description: '2 competency gap(s) remaining.' });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['skill-gaps'] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['recommendations'] });
   });
 
-  it('only shows a toast for other notification types', () => {
+  it('only shows a toast for other notification types', async () => {
     signIn(true);
     const { queryClient } = renderHub();
     const invalidate = vi.spyOn(queryClient, 'invalidateQueries');
+    await waitFor(() => expect(hub.connection.start).toHaveBeenCalledOnce());
 
     hub.handlers.get('ReceiveNotification')!({ title: 'Hi', message: 'Other', type: 'INFO', timestamp: '' });
 
@@ -88,13 +90,15 @@ describe('useNotificationHub', () => {
     expect(invalidate).not.toHaveBeenCalled();
   });
 
-  it('stops the connection on unmount', () => {
+  it('starts only the live connection in React StrictMode and stops it on unmount', async () => {
     signIn(true);
-    const { unmount } = renderHub();
+    const { unmount } = renderHub(true);
+    await waitFor(() => expect(hub.connection.start).toHaveBeenCalledOnce());
+    expect(hub.connection.stop).not.toHaveBeenCalled();
 
     unmount();
 
-    expect(hub.connection.stop).toHaveBeenCalled();
+    expect(hub.connection.stop).toHaveBeenCalledOnce();
   });
 
   it('resolves the hub URL from the API base URL', () => {

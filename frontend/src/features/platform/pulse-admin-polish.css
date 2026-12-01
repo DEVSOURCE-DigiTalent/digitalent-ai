@@ -152,6 +152,19 @@
   margin: 4px 0 0;
 }
 
+.pa-purchase-icon { display: grid; place-items: center; width: 38px; height: 38px; flex: 0 0 auto; border-radius: 11px; background: #e7f5f4; color: #14666e; }
+.pa-purchase-icon.is-waiting { background: #fff3d9; color: #8a500f; }
+.pa-purchase-list { display: grid; list-style: none; margin: 0; padding: 0 16px; }
+.pa-purchase-list li { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 12px 0; border-bottom: 1px solid #e5ebf0; }
+.pa-purchase-list li:last-child { border-bottom: 0; }
+.pa-purchase-rank { display: grid; place-items: center; flex: 0 0 26px; height: 26px; border-radius: 7px; background: #eef6f6; color: #14666e; font-size: 12px; font-weight: 700; }
+.pa-purchase-row-main { display: grid; flex: 1; gap: 6px; min-width: 0; overflow-wrap: anywhere; }
+.pa-purchase-track { height: 5px; background: #e7eef1; border-radius: 10px; overflow: hidden; }
+.pa-purchase-track span { display: block; height: 100%; border-radius: inherit; background: linear-gradient(90deg, #147581, #42b1a4); }
+.pa-purchase-value { display: grid; justify-items: end; gap: 3px; flex: 0 0 auto; font-variant-numeric: tabular-nums; }
+.pa-purchase-list small { color: #526277; font-size: 12px; }
+.pa-purchase-idle { flex: 0 0 auto; padding: 4px 8px; border-radius: 8px; background: #fff3d9; color: #8a500f; font-size: 11.5px; font-weight: 700; }
+
 .pulse-ui.pa-console .pa-attention-list {
   list-style: none;
   margin: 0;

@@ -4,7 +4,8 @@ import { readServerEvents, type ServerEvent } from '@/lib/server-events';
 
 /**
  * AI help of the course builder (`/content-ai`), shared by the platform admin (catalog draft) and the company R&D
- * (company draft): suggest a module's content and check it against Circular 02/2025. The builder sends the module.
+ * (company draft): suggest a module's content and check it against a circular (schema v3.14: the one picked in the
+ * builder, else the company's choice, else the default). The builder sends the module.
  */
 export interface ModuleContentOption {
   text: string;
@@ -17,8 +18,41 @@ export interface ModuleContentAiInput {
   moduleIndex: number;
   competencyCode?: string;
   moduleTitle?: string;
+  /** The circular to check against; omitted = the company's choice, else the default circular. */
+  circularId?: string | null;
   lessons: { title?: string; html?: string | null }[];
   questions: { text: string; options: ModuleContentOption[] }[];
+}
+
+/** The circular a suggestion or a check was made with. */
+export interface ContentAiCircular {
+  id: string;
+  /** "Thông tư 02/2025/TT-BGDĐT". */
+  name: string;
+  title: string;
+}
+
+/** A circular the AI can scan with (PUBLISHED; DRAFT only for DigiTalent staff, to try it before publishing). */
+export interface ContentAiCircularOption extends ContentAiCircular {
+  status: 'PUBLISHED' | 'DRAFT';
+  isDefault: boolean;
+  issuedOn: string | null;
+  effectiveOn: string | null;
+  changeNote: string | null;
+}
+
+export interface ContentAiCircularOptions {
+  items: ContentAiCircularOption[];
+  /** A company: its choice is saved for everyone in it. DigiTalent staff keep their pick in the browser. */
+  company: boolean;
+  /** May change the company's choice (R&D, or the owner of a company without R&D). */
+  canChoose: boolean;
+  chosenId: string | null;
+  /** The company chose a circular archived since: it scans with the default until it chooses again. */
+  chosenUnavailable: boolean;
+  defaultId: string | null;
+  /** What a scan without a circular uses. */
+  effectiveId: string | null;
 }
 
 export interface ContentAiCompetency {
@@ -31,6 +65,7 @@ export interface ContentAiCompetency {
 }
 
 export interface ModuleContentSuggestion {
+  circular?: ContentAiCircular | null;
   competencies: ContentAiCompetency[];
   lessons: { title: string; html: string }[];
   questions: { text: string; options: ModuleContentOption[]; explanation?: string | null; outcomeId?: string | null }[];
@@ -54,6 +89,7 @@ export interface PageReview {
 }
 
 export interface RewrittenPage {
+  circular?: ContentAiCircular | null;
   pageNumber: number;
   title: string;
   /** Cleaned HTML, ready to replace the page. */
@@ -64,6 +100,7 @@ export interface RewrittenPage {
 }
 
 export interface ModuleContentCheck {
+  circular?: ContentAiCircular | null;
   competencies: ContentAiCompetency[];
   pages: PageReview[];
   verdict: ContentCheckVerdict;
@@ -80,7 +117,7 @@ async function unwrap<T>(request: Promise<{ data: ApiResponse<T> }>): Promise<T>
   return response.data.data as T;
 }
 
-// The AI reads the module and the Circular's requirements: give it longer than the default request timeout.
+// The AI reads the module and the circular's requirements: give it longer than the default request timeout.
 const AI_TIMEOUT = 120_000;
 
 type SuggestedLesson = ModuleContentSuggestion['lessons'][number];
@@ -88,7 +125,7 @@ type SuggestedQuestion = ModuleContentSuggestion['questions'][number];
 
 /** What the streamed suggestion sends, in order: the requirements, each page and question as written, the note. */
 export type SuggestionPiece =
-  | { kind: 'start'; competencies: ContentAiCompetency[] }
+  | { kind: 'start'; circular?: ContentAiCircular | null; competencies: ContentAiCompetency[] }
   | { kind: 'lesson'; index: number; lesson: SuggestedLesson }
   | { kind: 'question'; index: number; question: SuggestedQuestion }
   | { kind: 'note'; note?: string | null; model?: string | null }
@@ -109,7 +146,7 @@ export class SuggestionStreamError extends Error {
 function toPiece({ event, data }: ServerEvent): SuggestionPiece | { kind: 'error'; code: string; message: string } | null {
   const body = JSON.parse(data) as Record<string, unknown>;
   switch (event) {
-    case 'start': return { kind: 'start', competencies: (body.competencies as ContentAiCompetency[]) ?? [] };
+    case 'start': return { kind: 'start', circular: (body.circular as ContentAiCircular | null) ?? null, competencies: (body.competencies as ContentAiCompetency[]) ?? [] };
     case 'lesson': return { kind: 'lesson', index: Number(body.index), lesson: body.lesson as SuggestedLesson };
     case 'question': return { kind: 'question', index: Number(body.index), question: body.question as SuggestedQuestion };
     case 'note': return { kind: 'note', note: body.note as string | null, model: body.model as string | null };
@@ -120,7 +157,7 @@ function toPiece({ event, data }: ServerEvent): SuggestionPiece | { kind: 'error
 }
 
 /** A refused request (400/403 JSON) read as text: give it back its parsed body for the usual error messages. */
-function parseErrorBody(error: unknown): unknown {
+export function parseErrorBody(error: unknown): unknown {
   const response = (error as { response?: { data?: unknown } })?.response;
   if (response && typeof response.data === 'string') {
     try { response.data = JSON.parse(response.data); } catch { /* not JSON: keep the text */ }
@@ -129,6 +166,11 @@ function parseErrorBody(error: unknown): unknown {
 }
 
 export const contentAiService = {
+  /** The circulars the AI can scan with, and the company's choice. */
+  circulars: () => unwrap<ContentAiCircularOptions>(apiClient.get('/content-ai/circulars')),
+  /** The company's choice for every course and every R&D account; null = back to the default. */
+  chooseCircular: (circularId: string | null) =>
+    unwrap<ContentAiCircularOptions>(apiClient.put('/content-ai/circular', { circularId })),
   suggest: (input: ModuleContentAiInput) =>
     unwrap<ModuleContentSuggestion>(apiClient.post('/content-ai/module/suggest', input, { timeout: AI_TIMEOUT })),
   /**

@@ -54,6 +54,7 @@ export interface PlatformOrganization {
   userCount: number;
   /** Paid courses the organization bought. */
   coursesPurchased: number;
+  purchasedCoursesStarted?: number;
   revenue: number;
   setupCompleted: boolean;
   createdAt: string;
@@ -206,6 +207,9 @@ export interface PlatformOverview {
   /** Employees of every company who learned something in the last 30 days, and their companies. */
   activeLearners30d?: number;
   activeOrganizations30d?: number;
+  topBuyingOrganizations?: PlatformOrganization[];
+  organizationsWithNoPurchasedCourseStarted?: PlatformOrganization[];
+  organizationsWithNoPurchasedCourseStartedCount?: number;
   recentOrganizations: PlatformOrganization[];
   recentActivity: PlatformAuditLog[];
 }
@@ -265,7 +269,7 @@ export const platformAdminService = {
   /** Published courses with prices and purchase counts (frameworks, versions and the builder: platform-catalog.service). */
   getCourses: () => unwrap<{ items: PlatformCourse[] }>(apiClient.get('/platform/courses')).then((r) => r.items),
 
-  getOrganizations: (query: PageQuery & { status?: string; stage?: string } = {}) =>
+  getOrganizations: (query: PageQuery & { status?: string; stage?: string; purchasedNotStarted?: boolean } = {}) =>
     unwrap<PagedList<PlatformOrganization>>(apiClient.get('/platform/organizations', { params: params(query) })),
   getOrganization: (id: string) => unwrap<PlatformOrganizationDetail>(apiClient.get(`/platform/organizations/${id}`)),
   suspendOrganization: (id: string, reason: string) =>

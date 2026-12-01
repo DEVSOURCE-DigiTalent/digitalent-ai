@@ -5,7 +5,6 @@ import { toast } from 'sonner';
 import { ArrowLeft, CheckCircle2, History, RefreshCw, ShieldCheck, Sparkles, Users } from 'lucide-react';
 import { PERMISSIONS, usePermission } from '@/hooks/use-permission';
 import { Modal, PageHeader } from '@/components/shared';
-import { ChangeSizeChoice } from '@/components/shared/ChangeSizeChoice';
 import { GraceDaysChoice } from '@/components/shared/GraceDaysChoice';
 import { DEFAULT_GRACE_DAYS, switchDay, type GraceDays } from '@/lib/grace-days';
 import { PageLoading } from '@/components/shared/LoadingState';
@@ -180,10 +179,9 @@ function ApplyDialog({ data, open, onClose }: { data: CourseUpdates; open: boole
   const passed = data.courses.reduce((sum, course) => sum + course.learnersPassed, 0);
   const companyVersions = data.courses.filter((course) => course.companyVersion).length;
   const [graceDays, setGraceDays] = useState<GraceDays>(DEFAULT_GRACE_DAYS);
-  const [majorChange, setMajorChange] = useState(false);
   const submit = async () => {
     try {
-      await apply.mutateAsync({ versionNo: data.latestVersionNo, graceDays, majorChange });
+      await apply.mutateAsync({ versionNo: data.latestVersionNo, graceDays });
       toast.success(learning > 0 && graceDays > 0
         ? translateUi(`Đã áp dụng v${data.latestVersionNo}. Người đang học có tới ${switchDay(graceDays)} để học xong bản cũ.`)
         : translateUi(`Đã áp dụng v${data.latestVersionNo} cho công ty`));
@@ -217,15 +215,13 @@ function ApplyDialog({ data, open, onClose }: { data: CourseUpdates; open: boole
         </li>
         <li>
           {passed === 0 ? translateUi('Chưa ai học xong các khóa này.')
-            : majorChange ? translateUi(`${passed} người đã học xong học lại để lấy chứng nhận mới; chứng nhận cũ vẫn giữ.`)
-            : translateUi(`${passed} người đã học xong vẫn giữ kết quả.`)}
+            : translateUi(`${passed} người đã học xong học lại để lấy chứng nhận mới; chứng nhận cũ vẫn giữ.`)}
         </li>
         {companyVersions > 0 && (
           <li>{translateUi(`${companyVersions} khóa đang dùng bản doanh nghiệp sẽ đổi sang nội dung DigiTalent mới; bản doanh nghiệp được giữ làm bản nháp để R&D xem lại.`)}</li>
         )}
       </ul>
-      <ChangeSizeChoice major={majorChange} onChange={setMajorChange} disabled={apply.isPending} />
-      <GraceDaysChoice value={graceDays} onChange={setGraceDays} disabled={apply.isPending} major={majorChange} />
+      <GraceDaysChoice value={graceDays} onChange={setGraceDays} disabled={apply.isPending} />
       <p className="mt-3 text-xs text-ent-fg-2">{translateUi('Mọi nhân viên nhận thông báo về nội dung mới.')}</p>
     </Modal>
   );

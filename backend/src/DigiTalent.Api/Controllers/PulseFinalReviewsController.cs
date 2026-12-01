@@ -46,6 +46,52 @@ public class PulseFinalReviewsController : ControllerBase
         return Ok(ApiResponse<GetPulseFinalReviewsUseCaseOutput>.Ok(result));
     }
 
+    // Dùng cùng đường proxy có timeout dành cho AI như tính năng soạn bài.
+    [HttpPost("/api/v1/content-ai/final-reviews/{submissionId:guid}/analyze")]
+    [HasPermission(Permissions.Trial.Review)]
+    public async Task<ActionResult<ApiResponse<GetPulseFinalReviewsUseCaseOutput>>> Analyze(
+        Guid submissionId,
+        [FromServices] IUseCase<GetPulseFinalReviewsUseCaseInput, GetPulseFinalReviewsUseCaseOutput> useCase,
+        CancellationToken cancellationToken,
+        [FromQuery] Guid? organizationId = null,
+        [FromQuery] string? evidenceMetric = null)
+    {
+        var result = await useCase.ExecuteAsync(new GetPulseFinalReviewsUseCaseInput
+        {
+            OrganizationId = organizationId,
+            SubmissionId = submissionId,
+            RefreshAi = true,
+            RefreshSubmissionId = submissionId,
+            EvidenceMetric = evidenceMetric,
+            RequestAborted = cancellationToken,
+        });
+
+        if (result.Items.Count == 0)
+            return NotFound(ApiResponse<GetPulseFinalReviewsUseCaseOutput>.Fail("Không tìm thấy bài nộp để phân tích."));
+
+        if (evidenceMetric == null)
+        {
+            var hint = result.Items[0].AiHint;
+            if (hint == null)
+                return Conflict(ApiResponse<GetPulseFinalReviewsUseCaseOutput>.Fail("Bài nộp này hiện không chờ phân tích."));
+
+            var analysisStatus = hint.AnalysisStatus ?? (hint.Source == "GEMINI" ? null : "UNAVAILABLE");
+            (int Status, string Message)? failure = analysisStatus switch
+            {
+                "NOT_CONFIGURED" => (StatusCodes.Status503ServiceUnavailable, "Backend chưa có khóa Gemini để phân tích bài nộp."),
+                "TIMEOUT" => (StatusCodes.Status504GatewayTimeout, "Gemini phân tích quá thời gian chờ. Kết quả đã lưu vẫn được giữ nếu có."),
+                "UNAVAILABLE" => (StatusCodes.Status503ServiceUnavailable, "Gemini chưa trả kết quả phân tích. Kết quả đã lưu vẫn được giữ nếu có."),
+                "INVALID_RESPONSE" => (StatusCodes.Status502BadGateway, "Phản hồi Gemini chưa khớp bộ tiêu chí. Kết quả đã lưu vẫn được giữ nếu có."),
+                _ => null,
+            };
+            if (failure is { } error)
+                return StatusCode(error.Status, ApiResponse<GetPulseFinalReviewsUseCaseOutput>.Fail(error.Message,
+                    [new ApiError { Field = "aiHint.analysisStatus", Message = analysisStatus! }]));
+        }
+
+        return Ok(ApiResponse<GetPulseFinalReviewsUseCaseOutput>.Ok(result));
+    }
+
     // POST api/v1/pulse/final-reviews/{submissionId}/decision — { decision: PASSED | NOT_YET, reason }
     [HttpPost("{submissionId:guid}/decision")]
     [HasPermission(Permissions.Task.Evaluate, Permissions.Trial.Review)]

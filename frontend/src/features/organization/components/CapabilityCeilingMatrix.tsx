@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import {
-  ArrowRight, BookOpenCheck, BrainCircuit, Check, ChevronDown, Compass, Database, Flag, Info, Layers3,
+  ArrowRight, BookOpenCheck, BrainCircuit, Check, ChevronDown, Clock, Compass, Database, Flag, Info, Layers3,
   Lightbulb, Loader2, Lock, MessagesSquare, PenTool, RotateCcw, ShieldCheck, ShoppingCart, Sparkles, Target, Users, X,
 } from 'lucide-react';
 import { useCapabilityCeilings, useUpdatePositionCeilings } from '@/hooks/use-capability-ceilings';
@@ -394,6 +394,9 @@ export function CapabilityCeilingMatrix() {
           <div className="cc-legend" aria-label={translateUi('Chú giải trạng thái khóa học')}>
             <span className="cc-legend__title">{translateUi('Trạng thái')}</span>
             <span className="cc-legend__chip"><i className="route" />{translateUi('Đã có · nhân viên học được')}</span>
+            {matrix.domains.some((domain) => domain.courses.some((course) => course.reviewPendingSince)) && (
+              <span className="cc-legend__chip"><i className="route review" />{translateUi('Đã mua · chờ duyệt')}</span>
+            )}
             <span className="cc-legend__chip"><i className="locked" />{translateUi('Chưa mua')}</span>
             <span className="cc-legend__chip cc-legend__chip--cart"><i className="cart" />{translateUi('Đã chọn vào giỏ')}</span>
           </div>
@@ -553,12 +556,24 @@ function CourseCell({ domain, course, inCart, suggestion, usedBy, positionCount,
       : usedBy.length === positionCount ? translateUi('Mọi vị trí')
       : usedBy.length === 0 ? translateUi('Chưa vị trí nào')
       : translateUi(`${usedBy.length}/${positionCount} vị trí`);
+    // Bought and waiting for the company's review (R&D, else the owner): employees learn it once approved.
+    const waiting = Boolean(course.reviewPendingSince);
     return (
       <div className="cc-purchase-cell cc-course-cell">
-        <button type="button" className="cc-cell route cx-tile" data-level={course.level} aria-label={translateUi(`Xem khóa ${code}`)}
+        <button type="button" className="cc-cell route cx-tile" data-level={course.level} data-review={waiting || undefined}
+          aria-label={translateUi(waiting ? `Xem khóa ${code}, đã mua, chờ duyệt` : `Xem khóa ${code}`)}
           title={`${course.code ?? ''} · ${course.title ?? ''}`.trim()} onClick={onInspect}>
-          <span className="cx-tile__status"><Check size={16} aria-hidden="true" />{translateUi(course.level === 1 ? 'Miễn phí' : 'Đã mua')}</span>
-          <span className="cx-tile__note" title={usedBy.map((d) => d.name).join(', ')}>{translateUi('Dùng ở: ')}{users}</span>
+          {waiting ? (
+            <>
+              <span className="cx-tile__status"><Clock size={16} aria-hidden="true" />{translateUi('Chờ duyệt')}</span>
+              <span className="cx-tile__note">{translateUi('Đã mua · nhân viên học được sau khi duyệt')}</span>
+            </>
+          ) : (
+            <>
+              <span className="cx-tile__status"><Check size={16} aria-hidden="true" />{translateUi(course.level === 1 ? 'Miễn phí' : 'Đã mua')}</span>
+              <span className="cx-tile__note" title={usedBy.map((d) => d.name).join(', ')}>{translateUi('Dùng ở: ')}{users}</span>
+            </>
+          )}
         </button>
       </div>
     );
@@ -655,3 +670,4 @@ function MatrixHeader({ badge, onGuide }: { badge?: string; onGuide: () => void 
     </div>
   );
 }
+

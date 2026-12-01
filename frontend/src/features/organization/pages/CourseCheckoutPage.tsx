@@ -229,6 +229,8 @@ export function CourseCheckoutPage() {
     totalAmount: number;
     checkoutUrl?: string;
     qrCode?: string;
+    /** The company reviews the courses (R&D, else the owner) before employees learn them: when the wait started (ISO). */
+    reviewPendingSince?: string | null;
   } | null>(null);
 
   // Tính toán chi phí: mỗi khóa trả một lần cho cả doanh nghiệp
@@ -297,6 +299,7 @@ export function CourseCheckoutPage() {
     try {
       // Thực thi lưu đơn và mở bản quyền trên backend
       let lastOrderId = '';
+      let reviewPendingSince: string | null = null;
       const signerNote = `[Hợp đồng điện tử: ${docHash}] Đại diện: ${customerInfo.representativeName} (${customerInfo.phone})`;
 
       // Cấp thấp trước: khóa Trung cấp được mua trước khóa Nâng cao cùng lĩnh vực; một khóa đã được mua kèm thì bỏ qua.
@@ -305,6 +308,7 @@ export function CourseCheckoutPage() {
         if (bought.has(courseCodeKey(item.canonicalCode))) continue;
         const res = await purchaseMutation.mutateAsync({ courseId: item.course.id, note: signerNote });
         lastOrderId = res.orderId;
+        reviewPendingSince = res.reviewPendingSince ?? reviewPendingSince;
         (res.purchasedCodes ?? [item.canonicalCode]).forEach((code) => bought.add(courseCodeKey(code)));
       }
 
@@ -313,6 +317,7 @@ export function CourseCheckoutPage() {
         orderId: lastOrderId,
         orderCode: generatedCode,
         totalAmount,
+        reviewPendingSince,
       });
 
       setStep('payment');
@@ -421,7 +426,9 @@ export function CourseCheckoutPage() {
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">{translateUi("Khóa học đã mua:")}</span>
-                <span className="font-bold text-slate-900">{cartItems.length}{translateUi(" khóa · mọi nhân viên đều học được")}</span>
+                <span className="font-bold text-slate-900">{cartItems.length}{paymentResult?.reviewPendingSince
+                  ? translateUi(' khóa · chờ duyệt nội dung rồi mới mở cho nhân viên')
+                  : translateUi(" khóa · mọi nhân viên đều học được")}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">{translateUi("Tổng thanh toán:")}</span>

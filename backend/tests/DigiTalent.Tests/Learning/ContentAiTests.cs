@@ -1,6 +1,7 @@
 using DigiTalent.Application.Common.Exceptions;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.UseCases.Learning.ContentAi;
+using DigiTalent.Application.UseCases.Platform.Circulars;
 using DigiTalent.Application.UseCases.Organization.Research;
 using DigiTalent.Infrastructure.AI.Frameworks;
 using DigiTalent.Infrastructure.Content;
@@ -18,7 +19,8 @@ namespace DigiTalent.Tests.Learning;
 /// </summary>
 public class ContentAiTests
 {
-    private readonly Tt02Framework _framework = new();
+    private static readonly FixedCircular Circulars = new();
+    private readonly CircularFramework _framework = Circulars.Framework;
     private readonly HtmlContentSanitizer _sanitizer = new();
 
     // DigiTalent staff (no organization) may always ask the AI.
@@ -31,7 +33,7 @@ public class ContentAiTests
         all.Should().HaveCount(24);
         all.Should().OnlyContain(c => c.Levels.Count == 8 && c.Levels.All(l => l.Outcomes.Count > 0));
         Enumerable.Range(1, 6).Select(d => _framework.OfDomain(d).Count).Should().Equal(3, 6, 4, 4, 4, 3);
-        _framework.Find("4.2")!.ForSystemLevel(2).Select(l => l.Bac).Should().Equal(3, 4);
+        _framework.Find("4.2")!.LevelsFor(_framework.BacsOf(2)).Select(l => l.Bac).Should().Equal(3, 4);
         _framework.DomainName(6).Should().Be("Ứng dụng trí tuệ nhân tạo");
     }
 
@@ -53,7 +55,7 @@ public class ContentAiTests
                 },
             });
 
-        var result = await new SuggestModuleContentUseCase(gemini.Object, _framework, _sanitizer, _staff).ExecuteAsync(new SuggestModuleContentUseCaseInput
+        var result = await new SuggestModuleContentUseCase(gemini.Object, Circulars, _sanitizer, _staff).ExecuteAsync(new SuggestModuleContentUseCaseInput
         {
             CourseCode = "A5-I", // historical alias of M5-I
             ModuleIndex = 1,
@@ -90,7 +92,7 @@ public class ContentAiTests
                 QuestionProblems = { new QuestionProblemDto { Number = 1, Problem = "Hai đáp án đúng" }, new QuestionProblemDto { Number = 9, Problem = "Không có câu này" } },
             });
 
-        var result = await new CheckModuleContentUseCase(gemini.Object, _framework, _sanitizer, _staff).ExecuteAsync(new CheckModuleContentUseCaseInput
+        var result = await new CheckModuleContentUseCase(gemini.Object, Circulars, _sanitizer, _staff).ExecuteAsync(new CheckModuleContentUseCaseInput
         {
             CourseCode = "M1-F",
             ModuleIndex = 0,
@@ -98,7 +100,7 @@ public class ContentAiTests
             Questions = { new ModuleContentQuestionInput { Text = "Câu hỏi?", Options = { new() { Text = "A", IsCorrect = true }, new() { Text = "B" } } } },
         });
 
-        var expected = _framework.Find("1.1")!.ForSystemLevel(1).Sum(l => l.Outcomes.Count);
+        var expected = _framework.Find("1.1")!.LevelsFor(_framework.BacsOf(1)).Sum(l => l.Outcomes.Count);
         result.Outcomes.Should().HaveCount(expected);
         result.Outcomes.Single(o => o.Id == "1.1-b1-1").Status.Should().Be(ContentOutcomeStatus.Met);
         result.Outcomes.Where(o => o.Id != "1.1-b1-1").Should().OnlyContain(o => o.Status == ContentOutcomeStatus.Unchecked);
@@ -128,7 +130,7 @@ public class ContentAiTests
             ModuleIndex = 0,
             Lessons = { new() { Html = "<p>Trang có chữ</p>" }, new() { Html = "<p> </p>" } },
         };
-        var check = await new CheckModuleContentUseCase(gemini.Object, _framework, _sanitizer, _staff).ExecuteAsync(input);
+        var check = await new CheckModuleContentUseCase(gemini.Object, Circulars, _sanitizer, _staff).ExecuteAsync(input);
         var page = check.Pages.Should().ContainSingle().Subject;
         page.Number.Should().Be(1);
         page.Status.Should().Be(PageReviewStatus.Problem);
@@ -139,7 +141,7 @@ public class ContentAiTests
         gemini.Setup(g => g.RewriteModulePageAsync(It.IsAny<ModuleContentAiRequest>(), It.IsAny<int>(), It.IsAny<IReadOnlyList<string>>(), It.IsAny<CancellationToken>()))
             .Callback<ModuleContentAiRequest, int, IReadOnlyList<string>, CancellationToken>((r, n, _, _) => { sent = r; pageSent = n; })
             .ReturnsAsync(new RewrittenPageOutput { Title = "Chọn kênh giao tiếp", Html = "<h3>Chọn kênh</h3><p>Ví dụ</p><img src=x onerror=alert(1)>", Covers = { "2.1-b1-2", "x" } });
-        var rewrite = new RewriteModulePageUseCase(gemini.Object, _framework, _sanitizer, _staff);
+        var rewrite = new RewriteModulePageUseCase(gemini.Object, Circulars, _sanitizer, _staff);
         var rewritten = await rewrite.ExecuteAsync(new RewriteModulePageUseCaseInput
         {
             CourseCode = "M2-F", ModuleIndex = 0, Lessons = input.Lessons, PageNumber = 1, Notes = { "Sai cách chọn kênh." },
@@ -159,21 +161,21 @@ public class ContentAiTests
     {
         var offline = new Mock<IGeminiService>();
         offline.Setup(g => g.IsConfigured).Returns(false);
-        var noKey = () => new CheckModuleContentUseCase(offline.Object, _framework, _sanitizer, _staff)
+        var noKey = () => new CheckModuleContentUseCase(offline.Object, Circulars, _sanitizer, _staff)
             .ExecuteAsync(new CheckModuleContentUseCaseInput { CourseCode = "M1-F", Lessons = { new() { Html = "<p>x</p>" } } });
         (await noKey.Should().ThrowAsync<BadRequestException>()).Which.Errors.Single().Code.Should().Be("AI_NOT_CONFIGURED");
 
         var online = new Mock<IGeminiService>();
         online.Setup(g => g.IsConfigured).Returns(true);
-        var empty = () => new CheckModuleContentUseCase(online.Object, _framework, _sanitizer, _staff)
+        var empty = () => new CheckModuleContentUseCase(online.Object, Circulars, _sanitizer, _staff)
             .ExecuteAsync(new CheckModuleContentUseCaseInput { CourseCode = "M1-F", Lessons = { new() { Html = "<p> </p>" } } });
         (await empty.Should().ThrowAsync<BadRequestException>()).Which.Errors.Single().Code.Should().Be("NOTHING_TO_CHECK");
 
-        var custom = () => new SuggestModuleContentUseCase(online.Object, _framework, _sanitizer, _staff)
+        var custom = () => new SuggestModuleContentUseCase(online.Object, Circulars, _sanitizer, _staff)
             .ExecuteAsync(new SuggestModuleContentUseCaseInput { CourseCode = "NOIBO-01" });
         (await custom.Should().ThrowAsync<BadRequestException>()).Which.Errors.Single().Code.Should().Be("COURSE_NOT_STANDARD");
 
-        var noAnswer = () => new SuggestModuleContentUseCase(online.Object, _framework, _sanitizer, _staff)
+        var noAnswer = () => new SuggestModuleContentUseCase(online.Object, Circulars, _sanitizer, _staff)
             .ExecuteAsync(new SuggestModuleContentUseCaseInput { CourseCode = "M6-A", ModuleIndex = 2 });
         (await noAnswer.Should().ThrowAsync<BadRequestException>()).Which.Errors.Single().Code.Should().Be("AI_UNAVAILABLE");
     }
@@ -202,7 +204,7 @@ public class ContentAiTests
             var current = new Mock<ICurrentUser>();
             current.SetupGet(u => u.OrganizationId).Returns(orgId);
             current.SetupGet(u => u.UserId).Returns(user.Id);
-            return () => new SuggestModuleContentUseCase(gemini.Object, _framework, _sanitizer, new ContentAiAccess(current.Object, db)).ExecuteAsync(input);
+            return () => new SuggestModuleContentUseCase(gemini.Object, Circulars, _sanitizer, new ContentAiAccess(current.Object, db)).ExecuteAsync(input);
         }
 
         // Nothing bought: locked for everyone, before any AI call.

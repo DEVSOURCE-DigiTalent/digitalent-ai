@@ -22,7 +22,7 @@ import {
   ArrowUpRight,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { feedbackService, type FeedbackItem } from '@/services/feedback.service';
+import { FEEDBACK_CRITERIA, feedbackService, type FeedbackItem } from '@/services/feedback.service';
 import { Footer, Loading, LoadError, Pager } from '@/features/platform/components/pulse-ui';
 import { formatDate, formatDateTime, formatRelativeTime, formatTime } from '@/features/platform/components/pulse-format';
 import { PlatformDrawer } from '@/features/platform/components/PlatformDrawer';
@@ -404,10 +404,15 @@ function FeedbacksTable({ type }: { type: 'FEEDBACK' | 'BUG' }) {
     const avgScore =
       ratedItems.length > 0
         ? (ratedItems.reduce((acc, curr) => acc + (curr.rating ?? 0), 0) / ratedItems.length).toFixed(1)
-        : '5.0';
+        : null;
 
     return { total: totalItems, openCount, inProgressCount, resolvedCount, closedCount, totalResolved, resolveRate, avgScore };
   }, [rawItems, totalItems]);
+
+  const criteriaSummary = FEEDBACK_CRITERIA.map(({ key, label }) => {
+    const ratings = displayedItems.map((item) => item[key]).filter((value): value is number => value != null);
+    return { key, label, count: ratings.length, average: ratings.length ? ratings.reduce((total, value) => total + value, 0) / ratings.length : null };
+  });
 
   const mutation = useMutation({
     mutationFn: () =>
@@ -458,7 +463,8 @@ function FeedbacksTable({ type }: { type: 'FEEDBACK' | 'BUG' }) {
     if (displayedItems.length === 0) return;
     const headers = isBug
       ? ['Mã sự cố', 'Thời gian', 'Người gửi', 'Email', 'Tiêu đề', 'Khu vực', 'Mô tả', 'Đường dẫn lỗi', 'Tổ chức', 'Trạng thái', 'Phản hồi admin']
-      : ['Mã phản hồi', 'Thời gian', 'Người gửi', 'Email', 'Tiêu đề', 'Mô tả', 'Đánh giá (sao)', 'Tổ chức', 'Trạng thái', 'Phản hồi admin'];
+      : ['Mã phản hồi', 'Thời gian', 'Người gửi', 'Email', 'Tiêu đề', 'Mô tả', 'Đánh giá (sao)',
+        ...FEEDBACK_CRITERIA.map(({ label }) => label), 'Tổ chức', 'Trạng thái', 'Phản hồi admin'];
 
     const rows = displayedItems.map((item) => {
       const ticketCode = getTicketCode(item, isBug);
@@ -486,6 +492,7 @@ function FeedbacksTable({ type }: { type: 'FEEDBACK' | 'BUG' }) {
         `"${(item.title ?? '').replace(/"/g, '""')}"`,
         `"${(item.description ?? '').replace(/"/g, '""')}"`,
         `"${item.rating ?? ''}"`,
+        ...FEEDBACK_CRITERIA.map(({ key }) => `"${item[key] ?? ''}"`),
         `"${(item.organizationName ?? 'Tài khoản cá nhân').replace(/"/g, '""')}"`,
         `"${FEEDBACK_STATUS[item.status]?.label ?? item.status}"`,
         `"${(item.adminNote ?? '').replace(/"/g, '""')}"`,
@@ -653,7 +660,7 @@ function FeedbacksTable({ type }: { type: 'FEEDBACK' | 'BUG' }) {
           </div>
           <div>
             <div className="pa-audit-kpi-value">
-              {isBug ? `${kpiStats.totalResolved} (${kpiStats.resolveRate}%)` : `${kpiStats.avgScore} ★`}
+              {isBug ? `${kpiStats.totalResolved} (${kpiStats.resolveRate}%)` : kpiStats.avgScore ? `${kpiStats.avgScore} ★` : '—'}
             </div>
             <div className="pa-audit-kpi-label">
               {translateUi(isBug ? 'Đã giải quyết' : 'Điểm hài lòng')}
@@ -661,6 +668,24 @@ function FeedbacksTable({ type }: { type: 'FEEDBACK' | 'BUG' }) {
           </div>
         </div>
       </div>
+
+      {!isBug && criteriaSummary.some(({ count }) => count > 0) && (
+        <section className="surface pad rounded-2xl" aria-label="Đánh giá doanh nghiệp theo tiêu chí">
+          <h2 className="text-base font-semibold text-slate-900">Đánh giá doanh nghiệp theo tiêu chí</h2>
+          <p className="mt-1 text-sm text-slate-600">Điểm trung bình từ các góp ý đang hiển thị trên trang này.</p>
+          <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+            {criteriaSummary.map(({ key, label, count, average }) => (
+              <div key={key} className="rounded-xl border border-slate-200 bg-slate-50 p-3">
+                <dt className="text-sm font-medium text-slate-800">{translateUi(label)}</dt>
+                <dd className="mt-1 flex items-baseline gap-2">
+                  <strong className="text-lg text-teal-800">{average == null ? '—' : `${average.toFixed(1)}/5`}</strong>
+                  <span className="text-xs text-slate-600">{count} đánh giá</span>
+                </dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
 
       {/* ✦ 3. KHU VỰC BẢNG DỮ LIỆU & BỘ LỌC TINH GỌN (SINGLE-ROW TOOLBAR) */}
       <section className="surface pad" style={{ borderRadius: 16, border: '1px solid #e2e8f0', background: '#fff' }}>
@@ -1240,6 +1265,21 @@ function FeedbacksTable({ type }: { type: 'FEEDBACK' | 'BUG' }) {
                 </div>
               )}
             </div>
+
+            {FEEDBACK_CRITERIA.some(({ key }) => viewingItem[key] != null) && (
+              <section className="rounded-xl border border-slate-200 bg-slate-50 p-3" aria-label="Điểm theo tiêu chí">
+                <h4 className="mb-2 text-sm font-semibold text-slate-900">Điểm theo tiêu chí</h4>
+                <dl className="grid gap-2">
+                  {FEEDBACK_CRITERIA.map(({ key, label }) => {
+                    const score = viewingItem[key];
+                    if (score == null) return null;
+                    return <div key={key} className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                      <dt className="text-slate-700">{translateUi(label)}</dt><dd><Stars count={score} showScore /></dd>
+                    </div>;
+                  })}
+                </dl>
+              </section>
+            )}
 
             {/* Đường dẫn phát sinh nếu có */}
             {viewingItem.pageUrl && (

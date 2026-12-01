@@ -22,6 +22,8 @@ export interface CeilingCourse {
   isUnlocked?: boolean;
   /** Price of the course for the whole organization (0 for Basic). */
   price?: number;
+  /** Bought, waiting for the company's review (R&D, else the owner): when it was bought (ISO). */
+  reviewPendingSince?: string | null;
 }
 
 export interface CeilingDomain {

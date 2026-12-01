@@ -1,6 +1,7 @@
 using DigiTalent.Application.Common.Exceptions;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.UseCases.Learning.ContentAi;
+using DigiTalent.Application.UseCases.Platform.Circulars;
 using DigiTalent.Infrastructure.AI;
 using DigiTalent.Infrastructure.AI.Frameworks;
 using DigiTalent.Infrastructure.Content;
@@ -16,7 +17,8 @@ namespace DigiTalent.Tests.Learning;
 /// </summary>
 public class ContentAiStreamTests
 {
-    private readonly Tt02Framework _framework = new();
+    private static readonly FixedCircular Circulars = new();
+    private readonly CircularFramework _framework = Circulars.Framework;
     private readonly HtmlContentSanitizer _sanitizer = new();
     private readonly ContentAiAccess _staff = new(Mock.Of<ICurrentUser>(), Mock.Of<IApplicationDbContext>());
 
@@ -66,7 +68,7 @@ public class ContentAiStreamTests
                 new ModuleSuggestionPiece { Kind = "question", Index = 0, Question = new() { Text = "Câu 1 [5.2-b3-1]?", OutcomeId = "9.9-b1-1", Options = { new() { Text = "A", IsCorrect = true }, new() { Text = "B" } } } },
                 new ModuleSuggestionPiece { Kind = "note", Note = "Bám mức trung cấp.", Model = "gemini-test" }));
 
-        var stream = await new StreamModuleSuggestionUseCase(gemini.Object, _framework, _sanitizer, _staff)
+        var stream = await new StreamModuleSuggestionUseCase(gemini.Object, Circulars, _sanitizer, _staff)
             .ExecuteAsync(new StreamModuleSuggestionUseCaseInput { CourseCode = "M5-I", ModuleIndex = 1, ModuleTitle = "Xác định nhu cầu" });
         var pieces = new List<ModuleSuggestionPiece>();
         await foreach (var piece in stream.Pieces) pieces.Add(piece);
@@ -88,7 +90,7 @@ public class ContentAiStreamTests
         var gemini = new Mock<IGeminiService>();
         gemini.Setup(g => g.IsConfigured).Returns(false);
 
-        var act = () => new StreamModuleSuggestionUseCase(gemini.Object, _framework, _sanitizer, _staff)
+        var act = () => new StreamModuleSuggestionUseCase(gemini.Object, Circulars, _sanitizer, _staff)
             .ExecuteAsync(new StreamModuleSuggestionUseCaseInput { CourseCode = "M5-I", ModuleIndex = 1 });
 
         (await act.Should().ThrowAsync<BadRequestException>()).Which.Errors.Should().ContainSingle(e => e.Code == "AI_NOT_CONFIGURED");

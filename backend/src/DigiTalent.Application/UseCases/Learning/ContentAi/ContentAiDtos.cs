@@ -1,4 +1,4 @@
-using DigiTalent.Application.Common.Interfaces;
+using DigiTalent.Application.UseCases.Platform.Circulars;
 
 namespace DigiTalent.Application.UseCases.Learning.ContentAi;
 
@@ -38,20 +38,42 @@ public class ModuleContentAiInput
     public string? CompetencyCode { get; set; }
 
     public string? ModuleTitle { get; set; }
+
+    /// <summary>The circular to check against; null = the company's choice, else the default circular.</summary>
+    public Guid? CircularId { get; set; }
+
     public List<ModuleContentLessonInput> Lessons { get; set; } = new();
     public List<ModuleContentQuestionInput> Questions { get; set; } = new();
 }
 
-/// <summary>What the AI service is given: the module's text and the Circular's requirements at the course level.</summary>
+/// <summary>
+/// What the AI service is given: the module's text and the requirements of the chosen circular at the course level
+/// (<paramref name="Bacs"/> = the circular's bậc of that level; <paramref name="CircularName"/> = "Thông tư 02/2025/TT-BGDĐT").
+/// </summary>
 public sealed record ModuleContentAiRequest(
     string CourseCode,
     int Level,
     string LevelName,
     string DomainName,
     string ModuleTitle,
-    IReadOnlyList<Tt02Competency> Competencies,
+    IReadOnlyList<CircularCompetency> Competencies,
     IReadOnlyList<string> Lessons,
-    IReadOnlyList<ModuleContentQuestionInput> Questions);
+    IReadOnlyList<ModuleContentQuestionInput> Questions,
+    string CircularName,
+    IReadOnlyList<int> Bacs);
+
+/// <summary>The circular a suggestion or a check was made with (shown in the builder).</summary>
+public class ContentAiCircularDto
+{
+    public Guid Id { get; set; }
+
+    /// <summary>"Thông tư 02/2025/TT-BGDĐT".</summary>
+    public string Name { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+
+    public static ContentAiCircularDto From(CircularFramework framework) =>
+        new() { Id = framework.Id, Name = framework.Name, Title = framework.Title };
+}
 
 public class ContentAiOutcomeDto
 {
@@ -61,14 +83,14 @@ public class ContentAiOutcomeDto
     public string Text { get; set; } = string.Empty;
 }
 
-/// <summary>The Circular's requirement the module is checked against (competency + the two levels of the course level).</summary>
+/// <summary>The circular's requirements the module is checked against (competency + the bậc of the course level).</summary>
 public class ContentAiCompetencyDto
 {
     public string Code { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string LevelName { get; set; } = string.Empty;
 
-    /// <summary>"3–4" for Trung cấp.</summary>
+    /// <summary>"3–4" for Trung cấp in Circular 02 (the bậc the course level covers).</summary>
     public string Bac { get; set; } = string.Empty;
     public List<ContentAiOutcomeDto> Outcomes { get; set; } = new();
 }
@@ -93,6 +115,7 @@ public class SuggestedQuestionDto
 
 public class ModuleContentSuggestionOutput
 {
+    public ContentAiCircularDto? Circular { get; set; }
     public List<ContentAiCompetencyDto> Competencies { get; set; } = new();
     public List<SuggestedLessonDto> Lessons { get; set; } = new();
     public List<SuggestedQuestionDto> Questions { get; set; } = new();
@@ -126,6 +149,7 @@ public class ModuleSuggestionPiece
 /// <summary>A streamed suggestion: the requirements it follows (known at once) and the pieces as they come.</summary>
 public class ModuleSuggestionStream
 {
+    public ContentAiCircularDto? Circular { get; set; }
     public List<ContentAiCompetencyDto> Competencies { get; set; } = new();
     public IAsyncEnumerable<ModuleSuggestionPiece> Pieces { get; set; } = ModuleSuggestionPieces.None();
 }
@@ -222,6 +246,7 @@ public class PageReviewDto
 /// <summary>One page rewritten by the AI, to replace the page if the author keeps it.</summary>
 public class RewrittenPageOutput
 {
+    public ContentAiCircularDto? Circular { get; set; }
     public int PageNumber { get; set; }
     public string Title { get; set; } = string.Empty;
 
@@ -234,6 +259,7 @@ public class RewrittenPageOutput
 
 public class ModuleContentCheckOutput
 {
+    public ContentAiCircularDto? Circular { get; set; }
     public List<ContentAiCompetencyDto> Competencies { get; set; } = new();
 
     /// <summary>Per text page: OK / WEAK / PROBLEM, what it meets and what to fix.</summary>

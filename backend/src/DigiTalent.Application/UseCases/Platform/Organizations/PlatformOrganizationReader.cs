@@ -54,9 +54,11 @@ public static class PlatformOrganizationReader
             var members = userRoles.Where(u => u.OrganizationId == o.Id).ToList();
             var owner = members.Where(u => u.RoleCode == Roles.Owner).OrderBy(u => u.CreatedAt).FirstOrDefault();
             var purchased = orders.Where(s => s.OrganizationId == o.Id).ToList();
-            var coursesPurchased = purchased.Select(s => s.Code).Distinct().Count();
+            var purchasedCodes = purchased.Select(s => s.Code).ToHashSet(StringComparer.Ordinal);
+            var coursesPurchased = purchasedCodes.Count;
             var subscription = subscriptions.GetValueOrDefault(o.Id);
-            var used = usage.Where(u => u.OrganizationId == o.Id).ToList();
+            var organizationUsage = usage.Where(u => u.OrganizationId == o.Id).ToList();
+            var used = organizationUsage.Where(u => u.IsActive).ToList();
             return new PlatformOrganizationItem
             {
                 Id = o.Id,
@@ -71,6 +73,8 @@ public static class PlatformOrganizationReader
                 ManagerCount = members.Where(u => u.RoleCode == Roles.Manager).Select(u => u.Id).Distinct().Count(),
                 UserCount = members.Select(u => u.Id).Distinct().Count(),
                 CoursesPurchased = coursesPurchased,
+                PurchasedCoursesStarted = organizationUsage.Where(u => u.HasStarted && purchasedCodes.Contains(u.CourseCode))
+                    .Select(u => u.CourseCode).Distinct().Count(),
                 Revenue = purchased.Sum(s => s.Amount),
                 SetupCompleted = o.SetupCompletedAt != null,
                 CreatedAt = o.CreatedAt,
@@ -88,26 +92,37 @@ public static class PlatformOrganizationReader
         }).ToList();
     }
 
-    private sealed record CourseUsageRow(Guid OrganizationId, Guid EmployeeId, string CourseCode, string CourseTitle, int Level, string Status);
+    private sealed record CourseUsageRow(Guid OrganizationId, Guid EmployeeId, string CourseCode, string CourseTitle, int Level,
+        string Status, bool IsActive, bool HasStarted);
 
     /// <summary>
-    /// Enrollments of employees in platform courses (matched by course code; cancelled ones and archived employees
-    /// left out), for one organization or all of them.
+    /// Enrollments matched to platform courses by canonical code, with separate flags for current use and past starts.
     /// </summary>
     private static async Task<List<CourseUsageRow>> ReadCourseUsageAsync(IApplicationDbContext context, Guid? organizationId)
     {
+        var catalog = (await context.PlatformCourses.AsNoTracking()
+                .Select(c => new { c.Code, c.Title, c.Level }).ToListAsync())
+            .GroupBy(c => CourseCodes.Canonical(c.Code))
+            .ToDictionary(g => g.Key, g => g.OrderByDescending(c => c.Code == g.Key).First());
+        var knownCodes = catalog.Values.SelectMany(c => CourseCodes.Aliases(c.Code)).ToArray();
         var rows = await (
                 from enrollment in context.Enrollments.AsNoTracking()
                 join employee in context.Employees on enrollment.EmployeeId equals employee.Id
                 join course in context.Courses on enrollment.CourseId equals course.Id
-                join platformCourse in context.PlatformCourses on course.Code equals platformCourse.Code
-                where enrollment.Status != Statuses.Enrollment.Cancelled
-                      && employee.Status != Statuses.Employee.Archived
+                where knownCodes.Contains(course.Code)
                       && (organizationId == null || employee.OrganizationId == organizationId)
-                select new { employee.OrganizationId, EmployeeId = employee.Id, platformCourse.Code, platformCourse.Title, platformCourse.Level, enrollment.Status })
+                select new { employee.OrganizationId, EmployeeId = employee.Id, EmployeeStatus = employee.Status,
+                    course.Code, enrollment.Status, enrollment.StartedAt })
             .ToListAsync();
-        // A- and M-codes are the same course: usage is reported under the canonical code.
-        return rows.Select(r => new CourseUsageRow(r.OrganizationId, r.EmployeeId, CourseCodes.Canonical(r.Code), r.Title, r.Level, r.Status)).ToList();
+        return rows.Select(r =>
+        {
+            var code = CourseCodes.Canonical(r.Code);
+            var course = catalog[code];
+            var isActive = r.Status != Statuses.Enrollment.Cancelled && r.EmployeeStatus != Statuses.Employee.Archived;
+            var hasStarted = r.StartedAt.HasValue || r.Status is Statuses.Enrollment.InProgress
+                or Statuses.Enrollment.ReadyForAssessment or Statuses.Enrollment.Completed;
+            return new CourseUsageRow(r.OrganizationId, r.EmployeeId, code, course.Title, course.Level, r.Status, isActive, hasStarted);
+        }).ToList();
     }
 
     public static async Task<PlatformOrganizationDetailOutput> ReadDetailAsync(IApplicationDbContext context, Guid organizationId)
@@ -196,6 +211,7 @@ public static class PlatformOrganizationReader
             .ToListAsync();
 
         var coursesInUse = (await ReadCourseUsageAsync(context, organizationId))
+            .Where(u => u.IsActive)
             .GroupBy(u => u.CourseCode)
             .Select(g => new PlatformOrganizationCourseUsageItem
             {

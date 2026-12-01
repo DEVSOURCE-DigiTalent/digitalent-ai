@@ -142,6 +142,9 @@ public interface IApplicationDbContext
     DbSet<SignGloss> SignGlosses { get; }
     DbSet<PlatformSignLanguageTrack> PlatformSignLanguageTracks { get; }
     DbSet<PlatformSignLanguageSegment> PlatformSignLanguageSegments { get; }
+
+    /// <summary>Circulars the course builder's AI uses (schema v3.14).</summary>
+    DbSet<PlatformCircular> PlatformCirculars { get; }
     DbSet<CourseOrder> CourseOrders { get; }
 
     // Shared

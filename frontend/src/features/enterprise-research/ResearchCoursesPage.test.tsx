@@ -25,6 +25,11 @@ afterEach(() => vi.clearAllMocks());
 
 // R&D in charge of the company's courses and allowed to edit them.
 const ACCESS = { enabled: true, purchased: true, inCharge: 'RND', researchers: 1, canView: true, canEdit: true, reason: null };
+// The circulars the AI scans with: the company follows the default (schema v3.14).
+const CIRCULARS = {
+  items: [{ id: 'tt02', name: 'Thông tư 02/2025/TT-BGDĐT', title: 'Khung năng lực số', status: 'PUBLISHED', isDefault: true, issuedOn: '2025-01-24', effectiveOn: '2025-03-11', changeNote: null }],
+  company: true, canChoose: true, chosenId: null, chosenUnavailable: false, defaultId: 'tt02', effectiveId: 'tt02',
+};
 
 const detail = (): CatalogCourseDetail => ({
   versionNo: 1, versionStatus: 'CURRENT', editable: true, courseId: 'basic-1', code: 'M1-F', codeEditable: false,
@@ -46,7 +51,7 @@ function serve(problems: string[], access: Partial<typeof ACCESS> = {}) {
   const list = [{ courseId: 'basic-1', code: 'M1-F', tier: 1, title: 'Khai thác dữ liệu', modules: ['Nguồn dữ liệu'], draft: null, applied: null }];
   vi.mocked(apiClient.get).mockImplementation(async (path) => ({
     data: {
-      data: path.endsWith('/access') ? { ...ACCESS, ...access }
+      data: path.endsWith('/content-ai/circulars') ? CIRCULARS : path.endsWith('/access') ? { ...ACCESS, ...access }
         : path.endsWith('/editor') ? { course: detail(), revision: 3, hasDraft: false, hasApplied: false, problems }
         : list,
     },
@@ -77,7 +82,7 @@ it('saves the information as a draft and applies the company version with one bu
   const dialog = await screen.findByRole('dialog');
   expect(within(dialog).getByRole('radio', { name: /30 ngày/ })).toBeChecked();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Áp dụng' }));
-  await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/enterprise/rnd/courses/basic-1/apply', { revision: 3, info: content, graceDays: 30, majorChange: false }));
+  await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/enterprise/rnd/courses/basic-1/apply', { revision: 3, info: content, graceDays: 30 }));
   await screen.findByText('Đang dùng bản doanh nghiệp');
   expect(screen.getByRole('button', { name: 'Gỡ bản doanh nghiệp' })).toBeInTheDocument();
 });
@@ -92,7 +97,7 @@ it('lists what must be fixed before applying and opens the module to fix', async
   const dialog = await screen.findByRole('dialog', { name: 'Chưa áp dụng được' });
   expect(within(dialog).queryByRole('button', { name: 'Áp dụng' })).toBeNull();
   fireEvent.click(within(dialog).getByRole('button', { name: /Mô đun 1: cần ít nhất 2 câu hỏi/ }));
-  expect(await screen.findByRole('heading', { name: 'Trợ lý soạn nội dung theo Thông tư 02' })).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Trợ lý soạn nội dung theo thông tư' })).toBeInTheDocument();
   expect(apiClient.post).not.toHaveBeenCalled();
 });
 
@@ -105,7 +110,7 @@ it('uses the shared module editor for adding, renaming and removing a module in 
   };
   let revision = 0;
   vi.mocked(apiClient.get).mockImplementation(async (path) => ({
-    data: { data: path.endsWith('/access') ? ACCESS
+    data: { data: path.endsWith('/content-ai/circulars') ? CIRCULARS : path.endsWith('/access') ? ACCESS
       : path.endsWith('/editor') ? { course, revision, hasDraft: revision > 0, hasApplied: false, problems: [] }
       : [{ courseId: course.courseId, code: course.code, tier: 1, title: course.title, modules: [], draft: null, applied: null }] },
   }));
@@ -130,8 +135,11 @@ it('uses the shared module editor for adding, renaming and removing a module in 
   expect(await screen.findByText(/Còn 1 khóa có bản nháp chưa áp dụng: M1-F/)).toBeInTheDocument();
   expect(screen.getByRole('option', { name: 'M1-F · Khóa Basic · Bản nháp' })).toBeInTheDocument();
   // R&D gets the same AI help as the admin builder on its company draft.
-  expect(screen.getByRole('heading', { name: 'Trợ lý soạn nội dung theo Thông tư 02' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Trợ lý soạn nội dung theo thông tư' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Kiểm tra theo Thông tư' })).toBeInTheDocument();
+  // The company's circular, chosen for every course: R&D may change it.
+  expect(await screen.findByLabelText('AI quét theo')).toHaveValue('');
+  expect(screen.getByText('Áp dụng cho cả công ty')).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: 'Xóa mô đun', exact: true }));
   const confirmation = await screen.findByRole('dialog');
@@ -172,7 +180,7 @@ it('applies every edited course at once, asking only the change size and the tim
   ];
   vi.mocked(apiClient.get).mockImplementation(async (path) => ({
     data: {
-      data: path.endsWith('/access') ? ACCESS
+      data: path.endsWith('/content-ai/circulars') ? CIRCULARS : path.endsWith('/access') ? ACCESS
         : path.endsWith('/editor') ? { course: detail(), revision: 3, hasDraft: true, hasApplied: false, problems: [] }
         : list,
     },
@@ -186,11 +194,80 @@ it('applies every edited course at once, asking only the change size and the tim
   const dialog = await screen.findByRole('dialog', { name: 'Áp dụng cho doanh nghiệp?' });
   expect(dialog).toHaveTextContent('Áp dụng cùng lúc 2 khóa đã sửa: M1-F, M2-F.');
   expect(within(dialog).queryByRole('checkbox')).toBeNull();
-  expect(within(dialog).getByRole('radio', { name: /Nhỏ/ })).toBeChecked();
+  expect(within(dialog).queryByRole('radio', { name: /Nhỏ|Lớn/ })).toBeNull();
   expect(within(dialog).getByRole('radio', { name: /30 ngày/ })).toBeChecked();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Áp dụng' }));
   await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/enterprise/rnd/apply', expect.objectContaining({
     courses: [expect.objectContaining({ courseId: 'basic-1', revision: 3 }), { courseId: 'basic-2', revision: 5 }],
-    graceDays: 30, majorChange: false,
+    graceDays: 30,
   })));
+});
+
+function serveWaiting(access: Partial<typeof ACCESS> = {}) {
+  const course = { courseId: 'inter-1', code: 'M1-I', tier: 2, title: 'Phân tích dữ liệu', modules: ['Nguồn dữ liệu'], draft: null, applied: null,
+    reviewPendingSince: '2026-12-07T08:00:00Z' };
+  vi.mocked(apiClient.get).mockImplementation(async (path) => ({
+    data: {
+      data: path.endsWith('/content-ai/circulars') ? CIRCULARS : path.endsWith('/access') ? { ...ACCESS, ...access }
+        : path.endsWith('/editor') ? { course: { ...detail(), courseId: 'inter-1', code: 'M1-I', level: 2 }, revision: 1, hasDraft: false, hasApplied: false, problems: [] }
+        : [course],
+    },
+  }));
+}
+
+it('lets R&D approve a course just bought with the standard content', async () => {
+  serveWaiting();
+  vi.mocked(apiClient.post).mockResolvedValue({ data: { data: true } });
+  renderPage();
+
+  expect(await screen.findByText(/1 khóa vừa mua chờ duyệt/)).toHaveTextContent('1 khóa vừa mua chờ duyệt: M1-I.');
+  expect(screen.getByText('Chờ duyệt')).toBeInTheDocument();
+  // Not edited: approving is the only main action, no second button to press by mistake.
+  expect(screen.queryByRole('button', { name: /Áp dụng cho doanh nghiệp/ })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Duyệt, dùng bản chuẩn' }));
+
+  await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/enterprise/rnd/courses/inter-1/review/approve'));
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Duyệt, dùng bản chuẩn' })).toBeNull());
+  expect(screen.queryByText(/vừa mua chờ duyệt/)).toBeNull();
+});
+
+it('opens on the course waiting for R&D and switches to the other one from the notice', async () => {
+  const list = [
+    { courseId: 'basic-1', code: 'M1-F', tier: 1, title: 'Khai thác dữ liệu', modules: ['Nguồn dữ liệu'], draft: null, applied: null },
+    { courseId: 'inter-3', code: 'M3-I', tier: 2, title: 'Nội dung số', modules: ['Kịch bản'], draft: null, applied: null, reviewPendingSince: '2026-12-07T08:00:00Z' },
+    { courseId: 'inter-4', code: 'M4-I', tier: 2, title: 'An toàn số', modules: ['Mật khẩu'], draft: null, applied: null, reviewPendingSince: '2026-12-07T08:00:00Z' },
+  ];
+  vi.mocked(apiClient.get).mockImplementation(async (path) => ({
+    data: {
+      data: path.endsWith('/content-ai/circulars') ? CIRCULARS : path.endsWith('/access') ? ACCESS
+        : path.endsWith('/editor') ? { course: detail(), revision: 1, hasDraft: false, hasApplied: false, problems: [] }
+        : list,
+    },
+  }));
+  renderPage();
+
+  expect(await screen.findByRole('heading', { name: 'Nội dung số' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Duyệt, dùng bản chuẩn' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'M4-I' }));
+  expect(await screen.findByRole('heading', { name: 'An toàn số' })).toBeInTheDocument();
+});
+
+it('turns the approve button into Apply once R&D edits a course waiting for review', async () => {
+  serveWaiting();
+  renderPage();
+
+  expect(await screen.findByRole('button', { name: 'Duyệt, dùng bản chuẩn' })).toBeInTheDocument();
+  fireEvent.change(screen.getByRole('textbox', { name: 'Mục tiêu học tập của doanh nghiệp' }), { target: { value: 'Áp dụng vào quy trình của công ty' } });
+
+  expect(screen.queryByRole('button', { name: 'Duyệt, dùng bản chuẩn' })).toBeNull();
+  expect(screen.getByRole('button', { name: /Áp dụng cho doanh nghiệp/ })).toBeInTheDocument();
+  expect(screen.getByText('Chờ duyệt')).toBeInTheDocument();
+});
+
+it('shows the owner of a company with R&D which bought courses wait, without the approve button', async () => {
+  serveWaiting({ canEdit: false });
+  renderPage();
+
+  expect(await screen.findByText(/1 khóa vừa mua chờ duyệt/)).toHaveTextContent('bấm Mở ngay');
+  expect(screen.queryByRole('button', { name: 'Duyệt, dùng bản chuẩn' })).toBeNull();
 });
