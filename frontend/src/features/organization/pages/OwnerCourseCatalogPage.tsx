@@ -290,7 +290,7 @@ function toCartItem(course: CourseListItem): CartItem {
   return { code: canonicalCourseCode(course.code), title: course.title, level, price: levelPricing(level, course.price).price };
 }
 
-/** Bought by a company whose R&D is in charge: dd/MM of the day employees may learn it at the latest. */
+/** Bought and waiting for the company's review (R&D, else the owner): dd/MM of the day employees may learn it at the latest. */
 function reviewDay(course: CourseListItem): string | null {
   const when = course.reviewOpensAt ? new Date(course.reviewOpensAt) : null;
   return when && !Number.isNaN(when.getTime()) ? vietnamDay(when) : null;
@@ -300,7 +300,7 @@ function statusText(course: CourseListItem) {
   const level = courseLevel(course);
   if (level <= 1) return 'Miễn phí';
   const waiting = reviewDay(course);
-  if (isOwnedCourse(course) && waiting) return `Chờ R&D duyệt · mở ${waiting}`;
+  if (isOwnedCourse(course) && waiting) return `Chờ duyệt · mở ${waiting}`;
   return isOwnedCourse(course) ? 'Đã mua' : levelPricing(level, course.price).badge;
 }
 

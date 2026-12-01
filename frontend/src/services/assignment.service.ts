@@ -151,7 +151,7 @@ export interface PurchaseCourseResult {
   checkoutUrl?: string;
   qrCode?: string;
   createdAt?: string;
-  /** The company's R&D reviews the bought courses first: the day they open to employees at the latest (ISO). */
+  /** The company reviews the bought courses first (R&D, else the owner): the day they open to employees at the latest (ISO). */
   reviewOpensAt?: string | null;
 }
 
@@ -169,6 +169,6 @@ export const assignmentService = {
   cancel: (id: string, reason?: string) => apiClient.delete<ApiResponse<{ id: string }>>(`/course-assignments/${id}`, { data: { reason } }),
   purchase: (courseId: string, note?: string) =>
     apiClient.post<ApiResponse<PurchaseCourseResult>>(`/courses/${courseId}/purchase`, { courseId, note }),
-  /** The owner opens a bought course that waits for R&D at once, with the standard content. */
+  /** The owner opens a bought course waiting for review at once, with the standard content. */
   openReview: (courseId: string) => apiClient.post<ApiResponse<boolean>>(`/enterprise/rnd/courses/${courseId}/review/open`),
 };

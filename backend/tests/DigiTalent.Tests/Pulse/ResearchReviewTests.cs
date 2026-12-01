@@ -17,9 +17,10 @@ using Xunit;
 namespace DigiTalent.Tests.Pulse;
 
 /// <summary>
-/// A course bought by a company whose R&amp;D is in charge waits for R&amp;D before employees learn it: R&amp;D approves the standard
-/// content or applies its company version, the owner may open it at once, and it opens by itself after <see cref="ResearchReview.ReviewDays"/> days.
-/// employee@ passed M2-F (legacy), so M2-I is the next course of the domain once bought.
+/// A course a company buys waits for a review before employees learn it — by R&amp;D when R&amp;D is in charge, else by the owner:
+/// the reviewer approves the standard content or applies a company version, the owner may open it at once, and it opens by
+/// itself after <see cref="ResearchReview.ReviewDays"/> days. employee@ passed M2-F (legacy), so M2-I is the next course of the
+/// domain once bought.
 /// </summary>
 public class ResearchReviewTests
 {
@@ -47,7 +48,7 @@ public class ResearchReviewTests
             .NotContain(c => c.Code == "M2-I", "the entry test is not offered while R&D reviews the course");
         waiting.ReviewOpensAt.Should().Be(bought.ReviewOpensAt);
         var start = () => learner.StartSkipTest.ExecuteAsync(new StartPulseSkipTestUseCaseInput { CourseId = course.CourseId });
-        (await start.Should().ThrowAsync<BadRequestException>()).Which.Message.Should().Contain("R&D đang duyệt");
+        (await start.Should().ThrowAsync<BadRequestException>()).Which.Message.Should().Contain("đang duyệt nội dung");
         (await company.Research.ListAsync()).Single(c => c.Code == "M2-I").ReviewOpensAt.Should().Be(bought.ReviewOpensAt);
         (await company.OwnerCoursesAsync()).Single(c => c.Code == "M2-I").ReviewOpensAt.Should().Be(bought.ReviewOpensAt);
         var ceilings = await new DigiTalent.Application.UseCases.Competency.Ceilings.CapabilityCeilingReader(
@@ -135,23 +136,31 @@ public class ResearchReviewTests
         (await ResearchReview.ProcessAsync(context, opensAt.AddDays(1))).Should().Be(0);
     }
 
-    [Fact]
-    public async Task Without_RnD_in_charge_a_bought_course_opens_at_once()
+    [Theory]
+    [InlineData(false)] // a small company: R&D is off
+    [InlineData(true)]  // R&D switched on but nobody holds the R&D role yet
+    public async Task Without_RnD_in_charge_the_owner_reviews_a_bought_course_the_same_way(bool researchOn)
     {
-        // R&D switched on but nobody holds the R&D role yet: the owner is in charge, nothing waits.
-        using var company = await CompanyAsync(withResearch: false);
+        using var company = await CompanyAsync(withResearch: false, researchOn: researchOn);
         var learner = await company.World.AsAsync(PulseTestWorld.EmployeeEmail);
         var course = await company.World.CourseAsync(learner, "M2-I");
 
         var bought = await company.BuyAsync(course.CourseId);
 
-        bought.ReviewOpensAt.Should().BeNull();
-        (await ResearchReview.PendingAsync(company.World.Context, company.OrganizationId)).Should().BeEmpty();
-        (await company.World.Context.Notifications.AsNoTracking().AnyAsync(n => n.Type == ResearchReview.RequestType)).Should().BeFalse();
+        bought.ReviewOpensAt.Should().BeCloseTo(DateTimeOffset.UtcNow.AddDays(ResearchReview.ReviewDays), TimeSpan.FromMinutes(1));
+        (await company.NotificationsAsync(company.Owner.Id, ResearchReview.RequestType)).Should().ContainSingle()
+            .Which.Title.Should().Contain("cần bạn duyệt");
+        (await company.World.CourseAsync(learner, "M2-I")).BlockReason.Should().Be(PulseBlockReason.ResearchReview);
+        (await company.OwnerResearch.ListAsync()).Single(c => c.Code == "M2-I").ReviewOpensAt.Should().Be(bought.ReviewOpensAt);
+
+        await company.OwnerResearch.ApproveReviewAsync(course.CourseId);
+        company.World.Context.ChangeTracker.Clear();
+
         (await company.World.CourseAsync(learner, "M2-I")).BlockReason.Should().Be(PulseBlockReason.PreAssessmentRequired);
+        (await ResearchReview.PendingAsync(company.World.Context, company.OrganizationId)).Should().BeEmpty();
     }
 
-    private static async Task<Company> CompanyAsync(bool withResearch)
+    private static async Task<Company> CompanyAsync(bool withResearch, bool researchOn = true)
     {
         var world = await PulseTestWorld.CreateAsync();
         var context = world.Context;
@@ -160,7 +169,7 @@ public class ResearchReviewTests
         var organizationId = owner.OrganizationId!.Value;
         var catalog = new PulseCatalogReader(context);
         var ownerResearch = new EnterpriseResearch(context, Caller(owner, organizationId), catalog, world.Clock);
-        await ownerResearch.SetEnabledAsync(true);
+        if (researchOn) await ownerResearch.SetEnabledAsync(true);
         if (withResearch)
         {
             var rndRole = await context.Roles.SingleAsync(role => role.Code == Roles.Research);

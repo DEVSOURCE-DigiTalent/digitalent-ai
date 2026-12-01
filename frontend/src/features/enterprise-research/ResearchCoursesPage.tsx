@@ -94,7 +94,7 @@ export function ResearchCoursesPage() {
           )}
           {waiting.length > 0 && (
             <p className="notice warning" role="status" style={{ margin: '0 0 12px' }}>
-              {waiting.length} khóa vừa mua chờ R&D duyệt:{' '}
+              {waiting.length} khóa vừa mua chờ duyệt:{' '}
               {waiting.map((course, index) => (
                 <span key={course.code}>
                   {index > 0 && ', '}

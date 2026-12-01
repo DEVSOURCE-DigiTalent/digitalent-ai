@@ -155,12 +155,12 @@ describe('OwnerCourseCatalogPage', () => {
     expect(screen.getByRole('link', { name: /Công ty đang giữ v1, chưa áp dụng v2/ })).toHaveAttribute('href', '/enterprise/courses/updates');
   });
 
-  it('says a bought course waits for R&D, until when, instead of "Đã mua"', () => {
+  it('says a bought course waits for review, until when, instead of "Đã mua"', () => {
     const waiting = [...courses.slice(0, 2),
       { ...courses[2], isPurchased: true, hasLicense: true, reviewOpensAt: '2026-12-07T14:07:00Z' }];
     renderCatalog('/enterprise/courses', waiting);
-    expect(segment('Nội dung chuyên nghiệp')).toHaveAccessibleName(/Chờ R&D duyệt · mở 07\/12$/);
+    expect(segment('Nội dung chuyên nghiệp')).toHaveAccessibleName(/Chờ duyệt · mở 07\/12$/);
     fireEvent.click(screen.getByRole('button', { name: /^Lĩnh vực 03/ }));
-    expect(within(spotlight()).getByRole('link', { name: /Nội dung chuyên nghiệp/ })).toHaveTextContent('Chờ R&D duyệt · mở 07/12');
+    expect(within(spotlight()).getByRole('link', { name: /Nội dung chuyên nghiệp/ })).toHaveTextContent('Chờ duyệt · mở 07/12');
   });
 });

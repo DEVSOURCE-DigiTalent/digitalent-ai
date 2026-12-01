@@ -391,7 +391,7 @@ export function CapabilityCeilingMatrix() {
             <span className="cc-legend__title">{translateUi('Trạng thái')}</span>
             <span className="cc-legend__chip"><i className="route" />{translateUi('Đã có · nhân viên học được')}</span>
             {matrix.domains.some((domain) => domain.courses.some((course) => course.reviewOpensAt)) && (
-              <span className="cc-legend__chip"><i className="route review" />{translateUi('Đã mua · chờ R&D duyệt')}</span>
+              <span className="cc-legend__chip"><i className="route review" />{translateUi('Đã mua · chờ duyệt')}</span>
             )}
             <span className="cc-legend__chip"><i className="locked" />{translateUi('Chưa mua')}</span>
             <span className="cc-legend__chip cc-legend__chip--cart"><i className="cart" />{translateUi('Đã chọn vào giỏ')}</span>
@@ -550,16 +550,16 @@ function CourseCell({ domain, course, inCart, usedBy, positionCount, canBuy, onT
       : usedBy.length === positionCount ? translateUi('Mọi vị trí')
       : usedBy.length === 0 ? translateUi('Chưa vị trí nào')
       : translateUi(`${usedBy.length}/${positionCount} vị trí`);
-    // Bought by a company whose R&D is in charge: employees learn it once R&D approves it (or on that day at the latest).
+    // Bought and waiting for the company's review (R&D, else the owner): employees learn it once approved (or on that day at the latest).
     const reviewDay = openDay(course.reviewOpensAt);
     return (
       <div className="cc-purchase-cell cc-course-cell">
         <button type="button" className="cc-cell route cx-tile" data-level={course.level} data-review={reviewDay ? true : undefined}
-          aria-label={translateUi(reviewDay ? `Xem khóa ${code}, đã mua, chờ R&D duyệt tới ${reviewDay}` : `Xem khóa ${code}`)}
+          aria-label={translateUi(reviewDay ? `Xem khóa ${code}, đã mua, chờ duyệt tới ${reviewDay}` : `Xem khóa ${code}`)}
           title={`${course.code ?? ''} · ${course.title ?? ''}`.trim()} onClick={onInspect}>
           {reviewDay ? (
             <>
-              <span className="cx-tile__status"><Clock size={16} aria-hidden="true" />{translateUi('Chờ R&D duyệt')}</span>
+              <span className="cx-tile__status"><Clock size={16} aria-hidden="true" />{translateUi('Chờ duyệt')}</span>
               <span className="cx-tile__note">{translateUi(`Đã mua · mở muộn nhất ${reviewDay}`)}</span>
             </>
           ) : (

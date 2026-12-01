@@ -14,7 +14,7 @@ vi.mock('@/hooks/use-capability-ceilings', () => ({
     levels: [{ level: 1, name: 'Cơ bản' }, { level: 2, name: 'Trung cấp' }, { level: 3, name: 'Nâng cao' }],
     // The company owns Basic and Intermediate in both domains; Advanced is not bought.
     domains: [1, 2].map((n) => ({ categoryId: `cat-${n}`, name: `Lĩnh vực ${n}`, sortOrder: n, organizationCeiling: 2, maxAllowedCeiling: 2, suggestedCeiling: 2,
-      // Intermediate communication was just bought and waits for the company's R&D.
+      // Intermediate communication was just bought and waits for the company's review.
       courses: [1, 2, 3].map((level) => ({ level, courseId: `course-${n}-${level}`, code: `A${n}-${level}`, title: `Khóa ${n}-${level}`, isUnlocked: level < 3, price: level === 3 ? 699000 : 399000,
         reviewOpensAt: n === 2 && level === 2 ? '2026-12-07T14:07:00Z' : null })),
     })),
@@ -59,12 +59,12 @@ describe('Khung năng lực số', () => {
     expect(screen.queryByText('Mức mong muốn')).toBeNull();
   });
 
-  it('says a bought course waits for R&D instead of "nhân viên học được"', () => {
+  it('says a bought course waits for review instead of "nhân viên học được"', () => {
     renderAt();
-    const tile = screen.getByRole('button', { name: 'Xem khóa A2-2, đã mua, chờ R&D duyệt tới 07/12' });
-    expect(tile).toHaveTextContent('Chờ R&D duyệt');
+    const tile = screen.getByRole('button', { name: 'Xem khóa A2-2, đã mua, chờ duyệt tới 07/12' });
+    expect(tile).toHaveTextContent('Chờ duyệt');
     expect(tile).toHaveTextContent('Đã mua · mở muộn nhất 07/12');
-    expect(screen.getByText('Đã mua · chờ R&D duyệt')).toBeInTheDocument();
+    expect(screen.getByText('Đã mua · chờ duyệt')).toBeInTheDocument();
   });
 
   it('opens on one click and switches to another course without waiting for an exit timer', () => {

@@ -29,7 +29,7 @@ public class PurchaseCourseOutput
     public string? CheckoutUrl { get; set; }
     public string? QrCode { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
-    /// <summary>When the company has R&amp;D in charge: the bought courses wait for R&amp;D and open at the latest on this day.</summary>
+    /// <summary>The bought courses wait for the company's review (R&amp;D, else the owner) and open at the latest on this day.</summary>
     public DateTimeOffset? ReviewOpensAt { get; set; }
 }
 
@@ -107,7 +107,7 @@ public class PurchaseCourseUseCase : IUseCase<PurchaseCourseInput, PurchaseCours
         _context.CourseOrders.AddRange(orders);
         await _context.SaveChangesAsync();
 
-        // With R&D in charge, the bought courses wait for R&D (approve or apply a company version; they open by themselves after a while).
+        // The bought courses wait for a review (R&D, else the owner: approve or apply a company version; they open by themselves after a while).
         var reviewOpensAt = await Organization.Research.ResearchReview.StartAsync(
             _context, organizationId, lines.Select(line => line.Code).ToList(), DateTimeOffset.UtcNow);
         if (reviewOpensAt != null) await _context.SaveChangesAsync();
