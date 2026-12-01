@@ -8289,6 +8289,10 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasColumnType("character varying(5000)")
                         .HasColumnName("description");
 
+                    b.Property<int?>("LearningContentRating")
+                        .HasColumnType("integer")
+                        .HasColumnName("learning_content_rating");
+
                     b.Property<Guid?>("OrganizationId")
                         .HasColumnType("uuid")
                         .HasColumnName("organization_id");
@@ -8301,6 +8305,14 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                     b.Property<int?>("Rating")
                         .HasColumnType("integer")
                         .HasColumnName("rating");
+
+                    b.Property<int?>("ReportingRating")
+                        .HasColumnType("integer")
+                        .HasColumnName("reporting_rating");
+
+                    b.Property<int?>("UsabilityRating")
+                        .HasColumnType("integer")
+                        .HasColumnName("usability_rating");
 
                     b.Property<DateTimeOffset?>("ResolvedAt")
                         .HasColumnType("timestamp with time zone")

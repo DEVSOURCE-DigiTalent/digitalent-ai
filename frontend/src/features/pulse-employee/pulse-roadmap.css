@@ -3048,7 +3048,7 @@
 /* ── 5. Biểu đồ Radar 6 góc & Tiến độ Lĩnh vực ────────────────────────── */
 .pu-domain-radar-split {
   display: grid;
-  grid-template-columns: 320px minmax(0, 1fr);
+  grid-template-columns: minmax(310px, 350px) minmax(0, 1fr);
   gap: 20px;
   align-items: stretch;
 }
@@ -3069,9 +3069,9 @@
   flex-direction: column;
   justify-content: space-between;
   align-items: center;
-  padding: 18px 20px;
+  padding: 18px clamp(12px, 1.6vw, 20px);
   border-radius: 16px;
-  background: #ffffff;
+  background: linear-gradient(155deg, #fff 45%, #f6f8ff 100%);
   border: 1px solid #e2e8f0;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
   height: 100%;
@@ -3087,38 +3087,204 @@
 }
 
 .pu-radar-badge {
-  font-size: 12.5px;
+  font-size: 14px;
   font-weight: 700;
   color: #0f172a;
 }
 
 
-.pu-radar-svg-wrap {
+.pu-radar-interactive {
   width: 100%;
-  display: flex;
-  justify-content: center;
-  align-items: center;
+}
+
+.pu-radar-svg-wrap {
+  position: relative;
+  width: min(100%, 332px);
+  margin-inline: auto;
 }
 
 .pu-radar-svg {
+  display: block;
   width: 100%;
-  max-width: 270px;
   height: auto;
   overflow: visible;
 }
 
-.pu-radar-axis-label {
-  font-size: 9.5px;
+.pu-radar-axis {
+  stroke-width: 1;
+  stroke-opacity: .3;
+  transition: stroke-opacity 180ms ease, stroke-width 180ms ease;
+}
+
+.pu-radar-axis.is-selected {
+  stroke-opacity: .85;
+  stroke-width: 1.8;
+}
+
+.pu-radar-axis-button {
+  position: absolute;
+  max-width: 25%;
+  min-height: 24px;
+  padding: 3px 5px;
+  border-radius: 7px;
+  background: transparent;
+  font-size: 11px;
   font-weight: 700;
-  fill: #475569;
-  letter-spacing: -0.01em;
+  line-height: 1.15;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+  transform: translateY(-50%);
+  transition: background-color 160ms ease, box-shadow 160ms ease;
+}
+
+.pu-radar-axis-button[data-align="end"] { transform: translate(-100%, -50%); }
+.pu-radar-axis-button[data-align="center"] { transform: translate(-50%, -50%); }
+.pu-radar-axis-button:hover,
+.pu-radar-axis-button[aria-expanded="true"] {
+  background: #eef2ff;
+  background: color-mix(in srgb, currentColor 9%, white);
+}
+.pu-radar-axis-button[aria-expanded="true"] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 28%, white);
+}
+.pu-radar-axis-button:focus-visible,
+.pu-radar-detail-close:focus-visible {
+  outline: 2px solid #4f46c0;
+  outline-offset: 2px;
+}
+
+.pu-radar-domain-detail {
+  padding: 10px 11px;
+  margin: 0 0 12px;
+  border: 1px solid #d9e2f2;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 4px 12px #1725540b;
+  animation: pu-radar-detail-reveal 190ms ease-out;
+}
+
+.pu-radar-detail-head {
+  display: flex;
+  align-items: start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 7px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.pu-radar-detail-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: -3px -4px 0 0;
+  border-radius: 6px;
+  color: #475569;
+  cursor: pointer;
+}
+
+.pu-radar-detail-close:hover { background: #eef2ff; }
+.pu-radar-detail-levels {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin: 0;
+}
+.pu-radar-detail-levels > div {
+  padding: 6px 8px;
+  border-radius: 7px;
+  background: #f1f5ff;
+}
+.pu-radar-detail-levels > div + div { background: #f3effa; }
+.pu-radar-detail-levels dt { color: #475569; font-size: 10.5px; }
+.pu-radar-detail-levels dd { margin: 1px 0 0; color: #1e293b; font-size: 12px; font-weight: 750; }
+
+@keyframes pu-radar-detail-reveal {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+:is(.pu-radar-ring, .pu-radar-tier)[data-level="1"] {
+  --pu-radar-band: #eaf4ef;
+  --pu-radar-ring-line: #739988;
+  --pu-radar-tier-ink: #3d6355;
+}
+
+:is(.pu-radar-ring, .pu-radar-tier)[data-level="2"] {
+  --pu-radar-band: #ecf4ff;
+  --pu-radar-ring-line: #7797c3;
+  --pu-radar-tier-ink: #325c91;
+}
+
+:is(.pu-radar-ring, .pu-radar-tier)[data-level="3"] {
+  --pu-radar-band: #f5f2ff;
+  --pu-radar-ring-line: #9a8dce;
+  --pu-radar-tier-ink: #634796;
+}
+
+.pu-radar-ring {
+  fill: var(--pu-radar-band);
+  stroke: var(--pu-radar-ring-line);
+  stroke-width: 1.35;
+  stroke-linejoin: round;
+}
+
+.pu-radar-series {
+  transform-box: view-box;
+  transform-origin: center;
+  animation: pu-radar-reveal 540ms cubic-bezier(.22, 1, .36, 1) both;
+}
+
+@keyframes pu-radar-reveal {
+  from { opacity: 0; transform: scale(.93); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pu-radar-series, .pu-radar-domain-detail { animation: none; }
+  .pu-radar-axis, .pu-radar-axis-button { transition: none; }
+}
+
+.pu-radar-levels {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.pu-radar-tier {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: var(--pu-radar-band);
+  color: var(--pu-radar-tier-ink);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.pu-radar-tier::before {
+  content: "";
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--pu-radar-ring-line);
+  border-radius: 50%;
+  background: #fff;
 }
 
 .pu-radar-legend {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 16px;
+  gap: 5px 16px;
   width: 100%;
   padding-top: 10px;
   border-top: 1px solid #f1f5f9;
@@ -3140,13 +3306,13 @@
 }
 
 .pu-legend-color.actual {
-  background: rgba(30, 64, 175, 0.4);
-  border: 1.5px solid #1e40af;
+  background: linear-gradient(135deg, #bae6fd, #ddd6fe);
+  border: 1.5px solid #4338ca;
 }
 
 .pu-legend-color.target {
   background: transparent;
-  border: 1.5px dashed #94a3b8;
+  border: 1.5px dashed #64748b;
 }
 
 /* Cột phải: 6 thẻ lĩnh vực thu gọn */

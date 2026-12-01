@@ -6,6 +6,8 @@ using DigiTalent.Infrastructure.Persistence;
 using FluentAssertions;
 using FluentValidation.TestHelper;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Moq;
 using Xunit;
 
@@ -65,6 +67,79 @@ public class FeedbackTests
         var input = Valid();
         input.Rating = rating;
         new CreateFeedbackValidator().TestValidate(input).ShouldHaveValidationErrorFor(x => x.Rating);
+    }
+
+    [Fact]
+    public async Task ExistingAndRatedEnterpriseFeedback_AreBothVisibleToTheAuthorAndAdmin()
+    {
+        await using var context = NewContext();
+        var organization = new DigiTalent.Domain.Entities.Organization { Name = "Northstar", Code = "NORTHSTAR" };
+        var user = new User { OrganizationId = organization.Id, Email = "owner@example.test", DisplayName = "Northstar", PasswordHash = "local" };
+        context.Organizations.Add(organization);
+        context.Users.Add(user);
+        var existing = new UserFeedback
+        {
+            UserId = user.Id,
+            OrganizationId = organization.Id,
+            Type = "FEEDBACK",
+            Title = "Góp ý hiện có",
+            Description = "Nội dung đã gửi trước khi có điểm theo tiêu chí.",
+            Rating = 3,
+            Status = "RESOLVED",
+            AdminNote = "Đã phản hồi.",
+        };
+        context.UserFeedbacks.Add(existing);
+        await context.SaveChangesAsync();
+
+        var input = Valid();
+        input.Type = "FEEDBACK";
+        input.UsabilityRating = 4;
+        input.LearningContentRating = 5;
+        input.ReportingRating = 2;
+        var validator = new CreateFeedbackValidator();
+        validator.TestValidate(input).ShouldNotHaveAnyValidationErrors();
+        var created = await new CreateFeedbackUseCase(context, UserOf(user.Id, organization.Id)).ExecuteAsync(input);
+
+        var adminView = await new GetAllFeedbacksUseCase(context).ExecuteAsync(new GetAllFeedbacksInput { Type = "FEEDBACK" });
+        var authorView = await new GetMyFeedbacksUseCase(context, UserOf(user.Id, organization.Id))
+            .ExecuteAsync(new GetMyFeedbacksInput { Type = "FEEDBACK" });
+        adminView.Items.Should().OnlyContain(item => item.OrganizationName == "Northstar");
+        foreach (var items in new[] { adminView.Items, authorView.Items })
+        {
+            items.Should().HaveCount(2);
+            var oldItem = items.Single(item => item.Id == existing.Id);
+            oldItem.Description.Should().Be(existing.Description);
+            oldItem.Rating.Should().Be(3);
+            oldItem.Status.Should().Be("RESOLVED");
+            oldItem.AdminNote.Should().Be(existing.AdminNote);
+            oldItem.UsabilityRating.Should().BeNull();
+            oldItem.LearningContentRating.Should().BeNull();
+            oldItem.ReportingRating.Should().BeNull();
+
+            var newItem = items.Single(item => item.Id == created.Id);
+            newItem.UsabilityRating.Should().Be(4);
+            newItem.LearningContentRating.Should().Be(5);
+            newItem.ReportingRating.Should().Be(2);
+        }
+
+        var personal = () => new CreateFeedbackUseCase(context, UserOf(user.Id)).ExecuteAsync(input);
+        await personal.Should().ThrowAsync<BadRequestException>();
+        input.ReportingRating = 6;
+        validator.TestValidate(input).ShouldHaveValidationErrorFor(x => x.ReportingRating);
+    }
+
+    [Fact]
+    public void FeedbackCriteriaMigration_AddsNullableRatingsForExistingFeedback()
+    {
+        using var context = new AppDbContext(new DbContextOptionsBuilder<AppDbContext>()
+            .UseNpgsql("Host=localhost;Database=feedback_test;Username=test;Password=test")
+            .UseSnakeCaseNamingConvention().Options);
+        var script = context.GetService<IMigrator>().GenerateScript(
+            "20261126134742_AddProctoringBehaviorReports", "20261201000000_AddFeedbackCriteriaRatings");
+        script.Should().Contain("ALTER TABLE user_feedbacks ADD usability_rating integer")
+            .And.Contain("ALTER TABLE user_feedbacks ADD learning_content_rating integer")
+            .And.Contain("ALTER TABLE user_feedbacks ADD reporting_rating integer")
+            .And.NotContain("NOT NULL");
     }
 
     [Fact]

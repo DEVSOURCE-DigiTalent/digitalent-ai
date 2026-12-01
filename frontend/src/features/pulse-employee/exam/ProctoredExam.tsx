@@ -1,6 +1,6 @@
-import { useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Link, UNSAFE_DataRouterContext, useBlocker, useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, Check, CheckCircle2, Lock, LogOut, Mic, Monitor, MonitorOff, ScanFace, ShieldAlert, ShieldCheck, Upload, Video, Award } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ArrowUpRight, Check, CheckCircle2, Clock3, Lock, LogOut, Mic, Monitor, MonitorOff, ScanFace, ShieldAlert, ShieldCheck, Upload, Video, Award } from 'lucide-react';
 import pulseMark from '@/assets/pulse/pulse-mark.svg';
 import type { PulseAnswer, PulseCourseSummary, PulseCriterion, PulseExamKind, PulseExamQuestion, PulseReviewer } from '@/services/pulse.service';
 import { detectPromptCopy } from '@/lib/pulse-prompt-guard';
@@ -541,17 +541,65 @@ function DeviceCheck(props: ProctoredExamProps & {
 }) {
   const { controller, snapshot, course } = props;
   const supported = proctoringSupported();
+  const checkId = useId();
 
-  const readyDevices = [
-    { label: 'Màn hình', ready: snapshot.screen === 'on' },
-    { label: 'Camera', ready: snapshot.camera === 'on' },
-    { label: 'Micro', ready: snapshot.mic === 'on' },
-    { label: 'Cam kết', ready: props.agree },
-  ];
+  const screenCheck = {
+    id: `${checkId}-screen`,
+    label: 'Màn hình',
+    ready: snapshot.screen === 'on',
+    pending: snapshot.screen === 'requesting',
+    needsAttention: snapshot.screen === 'wrong-surface' || snapshot.screen === 'denied',
+    action: 'Đi đến chia sẻ màn hình',
+    hint: snapshot.screen === 'wrong-surface' ? 'Bạn đã chọn một tab hoặc cửa sổ. Hãy chọn Toàn bộ màn hình.'
+      : snapshot.screen === 'denied' ? 'Bấm Chọn màn hình để mở lại hộp thoại chia sẻ.'
+      : 'Chọn Toàn bộ màn hình trong hộp thoại chia sẻ.',
+  };
+  const cameraCheck = {
+    id: `${checkId}-camera`,
+    label: 'Camera',
+    ready: snapshot.camera === 'on',
+    pending: snapshot.camera === 'requesting',
+    needsAttention: snapshot.camera === 'denied',
+    action: 'Đi đến camera',
+    hint: snapshot.camera === 'denied' ? 'Kiểm tra quyền camera của trang và kết nối thiết bị, rồi thử lại.'
+      : 'Bấm Bật camera và cho phép trình duyệt truy cập.',
+  };
+  const micCheck = {
+    id: `${checkId}-mic`,
+    label: 'Micro',
+    ready: snapshot.mic === 'on',
+    pending: snapshot.mic === 'requesting',
+    needsAttention: snapshot.mic === 'denied',
+    action: 'Đi đến micro',
+    hint: snapshot.mic === 'denied' ? 'Kiểm tra quyền micro của trang và kết nối thiết bị, rồi thử lại.'
+      : 'Bấm Bật micro và cho phép trình duyệt truy cập.',
+  };
+  const commitmentCheck = {
+    id: `${checkId}-commitment`,
+    label: 'Cam kết',
+    ready: props.agree,
+    pending: false,
+    needsAttention: false,
+    action: 'Đi đến cam kết',
+    hint: 'Đánh dấu ô xác nhận đã đọc quy chế và cam kết làm bài.',
+  };
+  const checks = [screenCheck, cameraCheck, micCheck, commitmentCheck];
+  const missing = checks.filter((item) => !item.ready);
+  const next = missing.find((item) => item.pending) ?? missing.find((item) => item.needsAttention) ?? missing[0];
+  const starting = snapshot.phase === 'starting';
+  const canStart = supported && !next && !starting;
+  const statusId = `${checkId}-status`;
 
-  const readyCount = (snapshot.screen === 'on' ? 1 : 0) + (snapshot.camera === 'on' ? 1 : 0) + (snapshot.mic === 'on' ? 1 : 0);
-  const allDevicesReady = readyCount === 3;
-  const canStart = allDevicesReady && props.agree && supported && snapshot.phase !== 'starting';
+  const focusRequirement = (id: string) => {
+    const target = document.getElementById(id);
+    if (!target) return;
+    const control = target.querySelector<HTMLElement>('button:not(:disabled), input:not(:disabled)') ?? target;
+    control.focus({ preventScroll: true });
+    target.scrollIntoView?.({
+      block: 'center',
+      behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+    });
+  };
 
   return (
     <main className="pu-exam-body">
@@ -567,15 +615,11 @@ function DeviceCheck(props: ProctoredExamProps & {
       </div>
       {props.intro}
       {props.assignmentContent}
-      {!supported && (
-        <div className="pu-notice warning" role="alert">
-          Trình duyệt này không hỗ trợ ghi màn hình. Hãy mở trang bằng Chrome hoặc Edge bản mới trên máy tính.
-        </div>
-      )}
       <div className="pu-check-grid">
         <div className="pu-stack" style={{ gap: 14 }}>
           {/* Device 1: Screen */}
-          <div className={`pu-device ${snapshot.screen === 'on' ? 'on' : snapshot.screen === 'idle' ? '' : 'error'}`}>
+          <div id={screenCheck.id} tabIndex={-1}
+            className={`pu-device ${screenCheck.ready ? 'on' : screenCheck.needsAttention ? 'error' : ''}`}>
             <span className="pu-device-icon" aria-hidden><Monitor size={22} /></span>
             <div className="pu-device-text">
               <strong>Chia sẻ toàn bộ màn hình</strong>
@@ -584,10 +628,8 @@ function DeviceCheck(props: ProctoredExamProps & {
                 <span className="pu-device-badge ok"><Check size={13} aria-hidden /> Đã chọn toàn bộ màn hình</span>
               ) : snapshot.screen === 'requesting' ? (
                 <span className="pu-device-badge waiting">Đang chờ trình duyệt…</span>
-              ) : snapshot.screen === 'wrong-surface' ? (
-                <span className="pu-device-badge bad">Đã chọn tab/cửa sổ — cần toàn bộ màn hình</span>
-              ) : snapshot.screen === 'denied' ? (
-                <span className="pu-device-badge bad">Chưa được cho phép chia sẻ màn hình</span>
+              ) : screenCheck.needsAttention ? (
+                <span className="pu-device-badge bad" role="status">{screenCheck.hint}</span>
               ) : (
                 <span className="pu-device-badge bad">Chưa bật</span>
               )}
@@ -606,7 +648,8 @@ function DeviceCheck(props: ProctoredExamProps & {
           </div>
 
           {/* Device 2: Camera */}
-          <div className={`pu-device ${snapshot.camera === 'on' ? 'on' : snapshot.camera === 'idle' ? '' : 'error'}`}>
+          <div id={cameraCheck.id} tabIndex={-1}
+            className={`pu-device ${cameraCheck.ready ? 'on' : cameraCheck.needsAttention ? 'error' : ''}`}>
             <span className="pu-device-icon" aria-hidden><Video size={22} /></span>
             <div className="pu-device-text">
               <strong>Bật camera</strong>
@@ -619,7 +662,7 @@ function DeviceCheck(props: ProctoredExamProps & {
               ) : snapshot.camera === 'requesting' ? (
                 <span className="pu-device-badge waiting">Đang khởi động camera…</span>
               ) : snapshot.camera === 'denied' ? (
-                <span className="pu-device-badge bad">Chưa được cho phép truy cập camera</span>
+                <span className="pu-device-badge bad" role="status">{cameraCheck.hint}</span>
               ) : (
                 <span className="pu-device-badge bad">Chưa bật</span>
               )}
@@ -638,7 +681,8 @@ function DeviceCheck(props: ProctoredExamProps & {
           </div>
 
           {/* Device 3: Mic */}
-          <div className={`pu-device ${snapshot.mic === 'on' ? 'on' : snapshot.mic === 'idle' ? '' : 'error'}`}>
+          <div id={micCheck.id} tabIndex={-1}
+            className={`pu-device ${micCheck.ready ? 'on' : micCheck.needsAttention ? 'error' : ''}`}>
             <span className="pu-device-icon" aria-hidden><Mic size={22} /></span>
             <div className="pu-device-text">
               <strong>Bật micro</strong>
@@ -648,7 +692,7 @@ function DeviceCheck(props: ProctoredExamProps & {
               ) : snapshot.mic === 'requesting' ? (
                 <span className="pu-device-badge waiting">Đang kiểm tra micro…</span>
               ) : snapshot.mic === 'denied' ? (
-                <span className="pu-device-badge bad">Chưa được cho phép truy cập micro</span>
+                <span className="pu-device-badge bad" role="status">{micCheck.hint}</span>
               ) : (
                 <span className="pu-device-badge bad">Chưa bật</span>
               )}
@@ -663,8 +707,6 @@ function DeviceCheck(props: ProctoredExamProps & {
               {snapshot.mic === 'on' ? 'Kiểm tra lại' : 'Bật micro'}
             </button>
           </div>
-
-          {snapshot.deviceError && <div className="pu-notice warning" role="status">{snapshot.deviceError}</div>}
 
           {/* Khung Quy chế Giám sát & Cam kết Liêm chính Năng lực Số */}
           <div className="pu-compliance-section" role="region" aria-label="Quy chế đánh giá có giám sát">
@@ -727,9 +769,8 @@ function DeviceCheck(props: ProctoredExamProps & {
             </div>
           </div>
 
-          {/* Action Footer */}
-          <div className="pu-action-footer">
-            <label className="pu-commit">
+          <div className="pu-exam-preflight-footer">
+            <label id={commitmentCheck.id} className="pu-commit">
               <input
                 type="checkbox"
                 checked={props.agree}
@@ -738,39 +779,63 @@ function DeviceCheck(props: ProctoredExamProps & {
               <span>Tôi xác nhận đã hiểu rõ quy chế đánh giá và cam kết tự hoàn thành bài làm bằng năng lực thực tế.</span>
             </label>
 
-            <div className="pu-action-row">
-              <div className="pu-checklist-chips" aria-label="Tiến độ kiểm tra thiết bị">
-                {readyDevices.map((item) => (
-                  <span
-                    key={item.label}
-                    className={`pu-checklist-chip ${item.ready ? 'is-ready' : ''}`}
-                  >
-                    <span className="pu-chip-dot" />
-                    {item.label}
-                  </span>
-                ))}
+            <section className={`pu-preflight-notice ${supported && !next ? 'is-complete' : ''}`}
+              aria-label="Điều kiện bắt đầu làm bài">
+              <div className="pu-preflight-overview">
+                <span className="pu-preflight-icon" aria-hidden="true">
+                  {next?.pending ? <Clock3 size={19} /> : supported && !next ? <CheckCircle2 size={19} /> : <AlertTriangle size={19} />}
+                </span>
+                <div className="pu-preflight-copy" id={statusId} role="status" aria-atomic="true">
+                  <strong>{!supported ? 'Trình duyệt chưa hỗ trợ ghi màn hình'
+                    : next ? `Còn ${missing.length} điều kiện để bắt đầu` : 'Đã đủ điều kiện để bắt đầu'}</strong>
+                  {!supported ? <p>Mở bài bằng Chrome hoặc Edge trên máy tính rồi kiểm tra lại thiết bị.</p>
+                    : next && <p>{next.pending ? `Đang chờ ${next.label.toLowerCase()}. Kiểm tra hộp thoại quyền của trình duyệt.` : next.hint}</p>}
+                </div>
+                {supported && <span className="pu-preflight-count">
+                  {checks.length - missing.length}/{checks.length} hoàn tất
+                </span>}
               </div>
 
-              <button
-                type="button"
-                className={`pu-start-btn ${canStart ? 'is-ready' : 'is-disabled'}`}
-                disabled={!canStart}
-                onClick={props.onStart}
-              >
-                {snapshot.phase === 'starting' ? (
-                  'Đang bắt đầu…'
-                ) : !allDevicesReady ? (
-                  `Bắt đầu làm bài (Đã bật ${readyCount}/3 thiết bị)`
-                ) : !props.agree ? (
-                  'Bắt đầu làm bài (Cần tích cam kết)'
-                ) : (
-                  <>
-                    <span>Bắt đầu làm bài ngay</span>
-                    <ArrowRight size={16} aria-hidden />
-                  </>
+              {supported && (
+                <ul className="pu-checklist-chips" aria-label="Tiến độ kiểm tra thiết bị và cam kết">
+                  {checks.map((item) => (
+                    <li key={item.id}>
+                      {item.ready ? (
+                        <span className="pu-checklist-chip is-ready">
+                          <Check size={13} aria-hidden="true" />{item.label}<span className="sr-only"> đã hoàn tất</span>
+                        </span>
+                      ) : (
+                        <button type="button" className={`pu-checklist-chip pu-checklist-jump ${item === next ? 'is-next' : ''}`}
+                          onClick={() => focusRequirement(item.id)} aria-controls={item.id}>
+                          {item.pending ? <Clock3 size={13} aria-hidden="true" /> : <span className="pu-chip-dot" aria-hidden="true" />}
+                          {item.label}<span className="sr-only">{item.pending ? ' đang kiểm tra' : ' chưa hoàn tất'}</span>
+                        </button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+
+              <div className="pu-action-row">
+                {supported && next && (
+                  <button type="button" className="pu-preflight-link" aria-controls={next.id}
+                    onClick={() => focusRequirement(next.id)}>
+                    {next.action} <ArrowUpRight size={16} aria-hidden="true" />
+                  </button>
                 )}
-              </button>
-            </div>
+                <button
+                  type="button"
+                  className={`pu-start-btn ${canStart ? 'is-ready' : 'is-disabled'}`}
+                  disabled={!canStart}
+                  aria-describedby={statusId}
+                  onClick={props.onStart}
+                >
+                  {!canStart && !starting && <Lock size={15} aria-hidden="true" />}
+                  <span>{starting ? 'Đang bắt đầu…' : 'Bắt đầu làm bài'}</span>
+                  {canStart && <ArrowRight size={16} aria-hidden="true" />}
+                </button>
+              </div>
+            </section>
           </div>
 
           {props.startError && <div className="pu-notice warning" role="alert">{props.startError}</div>}

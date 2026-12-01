@@ -458,11 +458,47 @@ describe('PulseTodayPage', () => {
 
     renderAt(PULSE_PATHS.today, <PulseTodayPage />);
 
-    expect(await screen.findByRole('img', { name: 'Biểu đồ năng lực số theo từng lĩnh vực' })).toBeTruthy();
+    const radar = await screen.findByRole('img', { name: 'Biểu đồ năng lực số theo từng lĩnh vực' });
+    const rings = [...radar.querySelectorAll('polygon.pu-radar-ring')];
+    expect(rings.map((ring) => ring.getAttribute('data-level'))).toEqual(['3', '2', '1']);
+    expect(new Set(rings.map((ring) => ring.getAttribute('points'))).size).toBe(3);
+    const levels = screen.getByRole('list', { name: 'Cấp độ từ vòng trong ra vòng ngoài' });
+    expect(within(levels).getAllByRole('listitem').map((level) => level.textContent))
+      .toEqual(['Cơ bản', 'Trung cấp', 'Nâng cao']);
     expect(screen.getByText('Khai thác dữ liệu và thông tin')).toBeTruthy();
     expect(screen.getByText('0/1 khóa đạt')).toBeTruthy();
     expect(screen.getByText('Đang học')).toBeTruthy();
     expect(screen.getByRole('link', { name: /Xem bản đồ lộ trình chi tiết/ })).toHaveAttribute('href', PULSE_PATHS.path);
+  });
+
+  it('shows the verified level and the effective position requirement for the selected domain', async () => {
+    const data = domain({ verified: 1, source: 'PRACTICAL_EVIDENCE', target: 3, pathTop: 2, requiredByPosition: true });
+    const communication = domain({
+      categoryId: 'cat-2', code: 'TT02_D2', name: 'Giao tiếp và hợp tác', verified: 0, pathTop: 3,
+    });
+    vi.spyOn(pulseService, 'getOverview').mockResolvedValue(ok(overview({ domains: [data, communication] })));
+    renderAt(PULSE_PATHS.today, <PulseTodayPage />);
+
+    const dataButton = await screen.findByRole('button', { name: data.name });
+    const communicationButton = screen.getByRole('button', { name: communication.name });
+    expect(screen.queryByRole('region', { name: data.name })).toBeNull();
+
+    fireEvent.click(dataButton);
+    const dataDetail = screen.getByRole('region', { name: data.name });
+    expect(within(dataDetail).getByText('Cơ bản')).toBeVisible();
+    expect(within(dataDetail).getByText('Trung cấp')).toBeVisible();
+    expect(within(dataDetail).queryByText('Nâng cao')).toBeNull();
+    expect(dataButton).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.click(communicationButton);
+    const communicationDetail = screen.getByRole('region', { name: communication.name });
+    expect(within(communicationDetail).getByText('Chưa xác nhận')).toBeVisible();
+    expect(within(communicationDetail).getByText('Nâng cao')).toBeVisible();
+    expect(dataButton).toHaveAttribute('aria-expanded', 'false');
+
+    fireEvent.click(within(communicationDetail).getByRole('button', { name: 'Đóng chi tiết lĩnh vực' }));
+    expect(screen.queryByRole('region', { name: communication.name })).toBeNull();
+    expect(communicationButton).toHaveFocus();
   });
 
   it('explains a missing position instead of an empty path', async () => {

@@ -38,7 +38,7 @@ export const usePlatformOpenTicketCount = (type: 'FEEDBACK' | 'BUG') =>
 export const usePlatformCourses = () =>
   useQuery({ queryKey: [...KEY, 'courses'], queryFn: platformAdminService.getCourses });
 
-export const usePlatformOrganizations = (query: PageQuery & { status?: string; stage?: string }) =>
+export const usePlatformOrganizations = (query: Parameters<typeof platformAdminService.getOrganizations>[0]) =>
   useQuery({
     queryKey: [...KEY, 'organizations', query],
     queryFn: () => platformAdminService.getOrganizations(query),

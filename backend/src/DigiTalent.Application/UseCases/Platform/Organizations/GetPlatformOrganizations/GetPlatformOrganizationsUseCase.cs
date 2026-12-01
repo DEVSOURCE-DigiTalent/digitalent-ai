@@ -25,6 +25,7 @@ public class GetPlatformOrganizationsUseCase : IUseCase<GetPlatformOrganizations
         }
         if (!string.IsNullOrWhiteSpace(input.Status)) items = items.Where(o => o.Status == input.Status.Trim().ToUpperInvariant());
         if (!string.IsNullOrWhiteSpace(input.Stage)) items = items.Where(o => o.Stage == input.Stage.Trim().ToUpperInvariant());
+        if (input.PurchasedNotStarted) items = items.Where(o => o.CoursesPurchased > 0 && o.PurchasedCoursesStarted == 0);
 
         var filtered = items.OrderByDescending(o => o.CreatedAt).ToList();
         return new GetPlatformOrganizationsUseCaseOutput

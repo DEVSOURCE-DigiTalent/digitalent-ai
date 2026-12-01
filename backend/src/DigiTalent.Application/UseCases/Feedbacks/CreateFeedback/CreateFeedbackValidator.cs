@@ -30,6 +30,10 @@ public class CreateFeedbackValidator : AbstractValidator<CreateFeedbackInput>
             .InclusiveBetween(1, 5)
             .When(x => x.Rating.HasValue);
 
+        RuleFor(x => x.UsabilityRating).InclusiveBetween(1, 5);
+        RuleFor(x => x.LearningContentRating).InclusiveBetween(1, 5);
+        RuleFor(x => x.ReportingRating).InclusiveBetween(1, 5);
+
         // Screenshots are rendered by the platform admin, so only inline images are accepted (no external or script URLs).
         RuleFor(x => x.Screenshots)
             .Must(s => s!.Count <= MaxScreenshots)

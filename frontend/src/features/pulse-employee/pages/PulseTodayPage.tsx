@@ -1,3 +1,4 @@
+import { useId, useState } from 'react';
 import { Link, Navigate } from 'react-router-dom';
 import {
   Clock,
@@ -5,13 +6,14 @@ import {
   UserX,
   ArrowRight,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import heroBgArt from '@/assets/pulse/enterprise-hero-bg.jpg';
 import { usePulseOverview } from '@/hooks/use-pulse';
 import { useIsEnterpriseTrial } from '@/hooks/use-trial-program';
 import type { PulseCourseSummary, PulseDomain, PulseOverview } from '@/services/pulse.service';
 import { Empty, LoadError, PageSkeleton, PuLink } from '../components/ui';
-import { pulseErrorMessage } from '../lib/labels';
+import { levelName, pulseErrorMessage } from '../lib/labels';
 import { PULSE_PATHS } from '../lib/paths';
 
 /**
@@ -176,7 +178,14 @@ function DomainRadarSection({ overview }: { overview: PulseOverview }) {
             <div className="pu-radar-head">
               <span className="pu-radar-badge">Năng lực số của bạn</span>
             </div>
-            <CompetencyRadarSvg domains={domains} courses={overview.courses} />
+            <CompetencyRadar domains={domains} />
+            <ul className="pu-radar-levels" aria-label="Cấp độ từ vòng trong ra vòng ngoài">
+              {RADAR_LEVELS.map((level) => (
+                <li key={level} data-level={level} className="pu-radar-tier">
+                  {levelName(level)}
+                </li>
+              ))}
+            </ul>
             <div className="pu-radar-legend">
               <div className="pu-legend-item">
                 <span className="pu-legend-color actual" />
@@ -249,43 +258,44 @@ function DomainRadarSection({ overview }: { overview: PulseOverview }) {
 
 /* ── SVG Radar Chart Component (Crisp, zero-dependency, WCAG AA) ──────── */
 const SHORT_DOMAIN_LABELS: Record<string, string> = {
-  'TT02_D1': '01. Dữ liệu',
-  'TT02_D2': '02. Giao tiếp',
-  'TT02_D3': '03. Nội dung',
-  'TT02_D4': '04. An toàn',
-  'TT02_D5': '05. Kỹ thuật',
-  'TT02_D6': '06. AI & Số',
+  'TT02_D1': 'Dữ liệu',
+  'TT02_D2': 'Giao tiếp',
+  'TT02_D3': 'Nội dung',
+  'TT02_D4': 'An toàn',
+  'TT02_D5': 'Kỹ thuật',
+  'TT02_D6': 'AI & Số',
 };
 
-function CompetencyRadarSvg({
-  domains,
-  courses,
-}: {
-  domains: PulseDomain[];
-  courses: PulseCourseSummary[];
-}) {
-  const cx = 150;
-  const cy = 135;
-  const maxR = 85;
+const RADAR_COLORS: Record<string, string> = {
+  TT02_D1: '#1d4ed8', TT02_D2: '#0e7490', TT02_D3: '#7e22ce',
+  TT02_D4: '#047857', TT02_D5: '#a16207', TT02_D6: '#be185d',
+};
+
+const RADAR_LEVELS = [1, 2, 3] as const;
+
+function CompetencyRadar({ domains }: { domains: PulseDomain[] }) {
+  const chartId = useId();
+  const gradientId = `${chartId}-fill`;
+  const detailId = `${chartId}-detail`;
+  const [selectedCode, setSelectedCode] = useState<string | null>(null);
+  const width = 328;
+  const height = 268;
+  const cx = width / 2;
+  const cy = height / 2;
+  const maxR = 97;
   const numAxes = 6;
-  const maxLevel = 3; // Cấp 1, 2, 3
+  const maxLevel = 3;
 
-  // Tính mức đạt được và mức mục tiêu cho từng lĩnh vực (0 to 3)
-  const dataPoints = domains.slice(0, 6).map((d) => {
-    const domainCourses = courses.filter((c) => c.categoryId === d.categoryId && c.zone === 'PATH');
-    const completedTiers = domainCourses.filter((c) => c.slotStatus === 'COMPLETED').map((c) => c.tier);
-    const actualTier = completedTiers.length > 0 ? Math.max(...completedTiers) : 0;
-    const targetTier = Math.min(maxLevel, d.target || 2);
-    const label = SHORT_DOMAIN_LABELS[d.code] || cleanDomainCode(d.code);
-
-    return {
-      code: d.code,
-      name: d.name,
-      label,
-      actual: actualTier,
-      target: targetTier,
-    };
-  });
+  const dataPoints = domains.slice(0, numAxes).map((domain) => ({
+    code: domain.code,
+    name: domain.name,
+    label: SHORT_DOMAIN_LABELS[domain.code] ?? cleanDomainCode(domain.code),
+    actual: Math.max(0, Math.min(maxLevel, domain.verified)),
+    target: Math.max(0, Math.min(maxLevel, domain.pathTop)),
+    color: RADAR_COLORS[domain.code] ?? '#475569',
+  }));
+  const selectedIndex = dataPoints.findIndex((point) => point.code === selectedCode);
+  const selectedDomain = dataPoints[selectedIndex];
 
   // Tọa độ các điểm theo góc và bán kính
   const getCoordinates = (index: number, level: number) => {
@@ -296,8 +306,12 @@ function CompetencyRadarSvg({
     return { x, y, angle };
   };
 
-  // Vẽ các đa giác lục giác đồng tâm (levels 1, 2, 3)
-  const gridLevels = [1, 2, 3];
+  const gridRings = [...RADAR_LEVELS].reverse().map((level) => ({
+    level,
+    points: Array.from({ length: numAxes }, (_, axis) => getCoordinates(axis, level))
+      .map(({ x, y }) => `${x},${y}`)
+      .join(' '),
+  }));
 
   const targetPoints = dataPoints
     .map((d, i) => {
@@ -308,112 +322,116 @@ function CompetencyRadarSvg({
 
   const actualPoints = dataPoints
     .map((d, i) => {
-      // Đảm bảo có tối thiểu bán kính nhỏ để biểu đồ không bẹp
-      const level = Math.max(0.15, d.actual);
-      const { x, y } = getCoordinates(i, level);
+      const { x, y } = getCoordinates(i, d.actual);
       return `${x},${y}`;
     })
     .join(' ');
 
+  const selectedTarget = selectedDomain && getCoordinates(selectedIndex, selectedDomain.target);
+
   return (
-    <div className="pu-radar-svg-wrap">
-      <svg viewBox="0 0 300 270" className="pu-radar-svg" role="img" aria-label="Biểu đồ năng lực số theo từng lĩnh vực">
-        {/* Lưới các đa giác đồng tâm */}
-        {gridLevels.map((lvl) => {
-          const points = Array.from({ length: numAxes })
-            .map((_, i) => {
-              const { x, y } = getCoordinates(i, lvl);
-              return `${x},${y}`;
-            })
-            .join(' ');
+    <div className="pu-radar-interactive">
+      <div className="pu-radar-svg-wrap">
+        <svg viewBox={`0 0 ${width} ${height}`} className="pu-radar-svg" role="img" aria-label="Biểu đồ năng lực số theo từng lĩnh vực"
+          aria-describedby={`${chartId}-description`}>
+          <desc id={`${chartId}-description`}>
+            {RADAR_LEVELS.map(levelName).join(', ')}.
+            {' '}{dataPoints.map((d) => `${d.name}: ${levelName(d.actual)}, chuẩn ${levelName(d.target)}`).join('. ')}
+          </desc>
+          <defs>
+            <linearGradient id={gradientId} x1="0" y1="0" x2="1" y2="1">
+              <stop stopColor="#38bdf8" stopOpacity={0.29} />
+              <stop offset="1" stopColor="#8b5cf6" stopOpacity={0.27} />
+            </linearGradient>
+          </defs>
+          {gridRings.map(({ level, points }) => (
+            <polygon key={level} className="pu-radar-ring" data-level={level} points={points} />
+          ))}
 
-          return (
-            <polygon
-              key={lvl}
-              points={points}
-              fill={lvl % 2 === 0 ? 'rgba(241, 245, 249, 0.5)' : 'none'}
-              stroke="#e2e8f0"
-              strokeWidth="1"
-            />
-          );
-        })}
+          {/* Các trục nan hoa từ tâm ra 6 đỉnh */}
+          {Array.from({ length: numAxes }).map((_, i) => {
+            const { x, y } = getCoordinates(i, maxLevel);
+            return (
+              <line
+                key={i}
+                x1={cx}
+                y1={cy}
+                x2={x}
+                y2={y}
+                stroke={dataPoints[i]?.color ?? '#dce5f7'}
+                className={`pu-radar-axis ${i === selectedIndex ? 'is-selected' : ''}`}
+                strokeDasharray="2 2"
+              />
+            );
+          })}
 
-        {/* Các trục nan hoa từ tâm ra 6 đỉnh */}
-        {Array.from({ length: numAxes }).map((_, i) => {
-          const { x, y } = getCoordinates(i, maxLevel);
-          return (
-            <line
-              key={i}
-              x1={cx}
-              y1={cy}
-              x2={x}
-              y2={y}
-              stroke="#e2e8f0"
-              strokeWidth="1"
-              strokeDasharray="2 2"
-            />
-          );
-        })}
-
-        {/* Đa giác Chuẩn chức danh yêu cầu (Target) */}
-        <polygon
-          points={targetPoints}
-          fill="rgba(148, 163, 184, 0.08)"
-          stroke="#94a3b8"
-          strokeWidth="1.5"
-          strokeDasharray="4 3"
-        />
-
-        {/* Đa giác Năng lực thực tế đạt được (Actual) */}
-        <polygon
-          points={actualPoints}
-          fill="rgba(30, 64, 175, 0.22)"
-          stroke="#1e40af"
-          strokeWidth="2.2"
-        />
-
-        {/* Các điểm tròn trên đa giác thực tế */}
+          <g className="pu-radar-series">
+            <polygon points={targetPoints} fill="none" stroke="#53627a" strokeWidth="1.55" strokeDasharray="5 3"
+              strokeLinejoin="round" />
+            <polygon points={actualPoints} fill={`url(#${gradientId})`} stroke="#4f46c0" strokeWidth="2.3"
+              strokeLinejoin="round" />
+            {dataPoints.some((point) => point.actual === 0) && (
+              <circle cx={cx} cy={cy} r="3.5" fill="#7c8ba5" stroke="#fff" strokeWidth="1.25" />
+            )}
+            {selectedTarget && (
+              <circle className="pu-radar-target-marker" cx={selectedTarget.x} cy={selectedTarget.y}
+                r="7.5" fill="#fff" fillOpacity=".82" stroke={selectedDomain.color} strokeWidth="1.5" strokeDasharray="2 2" />
+            )}
+            {dataPoints.map((d, i) => {
+              if (d.actual === 0) return null;
+              const { x, y } = getCoordinates(i, d.actual);
+              return (
+                <circle key={d.code} cx={x} cy={y} r="4.6" fill={d.color} stroke="#fff" strokeWidth="1.6">
+                  <title>{d.name} · Đã đạt {levelName(d.actual)} · Chuẩn {levelName(d.target)}</title>
+                </circle>
+              );
+            })}
+          </g>
+        </svg>
         {dataPoints.map((d, i) => {
-          const level = Math.max(0.15, d.actual);
-          const { x, y } = getCoordinates(i, level);
-          const hasPassed = d.actual > 0;
+          const { x, y, angle } = getCoordinates(i, maxLevel * (1 + 15 / maxR));
+          const horizontal = Math.cos(angle);
+          const align = Math.abs(horizontal) < .2 ? 'center' : horizontal > 0 ? 'start' : 'end';
+          const isSelected = d.code === selectedCode;
           return (
-            <circle
+            <button
               key={d.code}
-              cx={x}
-              cy={y}
-              r={hasPassed ? 4.5 : 3}
-              fill={hasPassed ? '#1e40af' : '#94a3b8'}
-              stroke="#ffffff"
-              strokeWidth="1.5"
-            />
-          );
-        })}
-
-        {/* Nhãn 6 đỉnh */}
-        {dataPoints.map((d, i) => {
-          const { x, y, angle } = getCoordinates(i, maxLevel);
-          // Đẩy nhãn ra ngoài một chút
-          const labelDist = 18;
-          const lx = x + labelDist * Math.cos(angle);
-          const ly = y + labelDist * Math.sin(angle);
-
-          const textAnchor =
-            Math.abs(Math.cos(angle)) < 0.2 ? 'middle' : Math.cos(angle) > 0 ? 'start' : 'end';
-
-          return (
-            <text
-              key={d.code}
-              x={lx}
-              y={ly + 4}
-              textAnchor={textAnchor}
-              className="pu-radar-axis-label"
+              id={`${chartId}-axis-${i}`}
+              type="button"
+              className="pu-radar-axis-button"
+              data-align={align}
+              aria-label={d.name}
+              aria-expanded={isSelected}
+              aria-controls={detailId}
+              style={{ left: `${x / width * 100}%`, top: `${y / height * 100}%`, color: d.color }}
+              onClick={() => setSelectedCode(isSelected ? null : d.code)}
             >
               {d.label}
-            </text>
+            </button>
           );
         })}
-      </svg>
+      </div>
+      <div id={detailId} className="pu-radar-domain-detail" role="region" hidden={!selectedDomain}
+        aria-labelledby={`${detailId}-title`}>
+        {selectedDomain && (
+          <>
+            <div className="pu-radar-detail-head">
+              <strong id={`${detailId}-title`} style={{ color: selectedDomain.color }}>{selectedDomain.name}</strong>
+              <button type="button" className="pu-radar-detail-close" aria-label="Đóng chi tiết lĩnh vực"
+                onClick={() => {
+                  setSelectedCode(null);
+                  document.getElementById(`${chartId}-axis-${selectedIndex}`)?.focus();
+                }}>
+                <X size={14} aria-hidden="true" />
+              </button>
+            </div>
+            <dl className="pu-radar-detail-levels">
+              <div><dt>Mức hiện tại</dt><dd>{levelName(selectedDomain.actual)}</dd></div>
+              <div><dt>Mức cần đạt</dt><dd>{levelName(selectedDomain.target)}</dd></div>
+            </dl>
+          </>
+        )}
+      </div>
     </div>
   );
 }

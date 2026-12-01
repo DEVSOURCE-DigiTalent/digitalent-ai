@@ -46,6 +46,9 @@ public class GetPlatformOverviewUseCase : IUseCase<GetPlatformOverviewUseCaseInp
             .Select(s => s.TrialEndsAt!.Value)
             .ToListAsync();
         var paid = organizations.Count(o => o.Stage == PlatformOrganizationStages.Paid);
+        var buyers = organizations.Where(o => o.CoursesPurchased > 0)
+            .OrderByDescending(o => o.CoursesPurchased).ThenByDescending(o => o.Revenue).ThenBy(o => o.Name).ToList();
+        var idleBuyers = buyers.Where(o => o.PurchasedCoursesStarted == 0).ToList();
 
         return new GetPlatformOverviewUseCaseOutput
         {
@@ -76,6 +79,9 @@ public class GetPlatformOverviewUseCase : IUseCase<GetPlatformOverviewUseCaseInp
             QuestionCount = courses.Sum(c => c.QuestionCount),
             PurchaseCount = courses.Sum(c => c.PurchaseCount),
             Revenue = courses.Sum(c => c.Revenue),
+            TopBuyingOrganizations = buyers.Take(5).ToList(),
+            OrganizationsWithNoPurchasedCourseStarted = idleBuyers.Take(5).ToList(),
+            OrganizationsWithNoPurchasedCourseStartedCount = idleBuyers.Count,
             RecentOrganizations = organizations.OrderByDescending(o => o.CreatedAt).Take(5).ToList(),
             RecentActivity = await PlatformAuditReader.Query(_context).Where(l => l.OrganizationId == null).Take(6).ToListAsync(),
         };

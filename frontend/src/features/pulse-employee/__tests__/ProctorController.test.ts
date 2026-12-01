@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AxiosError, AxiosHeaders } from 'axios';
+import { createElement } from 'react';
+import { MemoryRouter } from 'react-router-dom';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { pulseService } from '@/services/pulse.service';
+import type { PulseCourseSummary } from '@/services/pulse.service';
 import { IDLE_MS, ProctorController } from '../exam/proctor';
+import { ProctoredExam } from '../exam/ProctoredExam';
 import type { FaceDetector } from '../exam/face-detector';
 import type { FaceObservation } from '../exam/face-signals';
 
@@ -136,6 +141,57 @@ async function readyController() {
 }
 
 describe('ProctorController', () => {
+  it('guides the learner from the start button to each missing requirement as readiness changes', async () => {
+    render(createElement(MemoryRouter, null, createElement(ProctoredExam, {
+      kind: 'FINAL', course: { courseId: 'course-1', code: 'M1-F', title: 'Dữ liệu', tier: 1 } as PulseCourseSummary,
+      domainName: 'Dữ liệu', criteria: [], choiceCount: 0, choicePassMark: 0, attemptLabel: 'Lần nộp 1/2',
+      outcomes: { pass: 'Đạt', fail: 'Chưa đạt' }, onSubmit: vi.fn(),
+    })));
+
+    const guide = screen.getByRole('region', { name: 'Điều kiện bắt đầu làm bài' });
+    const status = within(guide).getByRole('status');
+    const start = within(guide).getByRole('button', { name: 'Bắt đầu làm bài' });
+    expect(screen.getByRole('checkbox').compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(status).toHaveTextContent('Còn 4 điều kiện');
+    expect(start).toBeDisabled();
+
+    fireEvent.click(within(guide).getByRole('button', { name: 'Đi đến chia sẻ màn hình' }));
+    const selectScreen = screen.getByRole('button', { name: 'Chọn màn hình' });
+    expect(selectScreen).toHaveFocus();
+    surface = 'window';
+    await act(async () => fireEvent.click(selectScreen));
+    expect(status).toHaveTextContent('Bạn đã chọn một tab hoặc cửa sổ');
+    surface = 'monitor';
+    await act(async () => fireEvent.click(selectScreen));
+
+    expect(status).toHaveTextContent('Còn 3 điều kiện');
+    expect(within(guide).getByText('1/4 hoàn tất')).toBeVisible();
+    fireEvent.click(within(guide).getByRole('button', { name: 'Đi đến camera' }));
+    const enableCamera = screen.getByRole('button', { name: 'Bật camera' });
+    expect(enableCamera).toHaveFocus();
+    vi.mocked(navigator.mediaDevices.getUserMedia).mockRejectedValueOnce(new DOMException('Permission denied', 'NotAllowedError'));
+    await act(async () => fireEvent.click(enableCamera));
+    expect(status).toHaveTextContent('Kiểm tra quyền camera');
+    expect(start).toBeDisabled();
+    await act(async () => fireEvent.click(enableCamera));
+
+    fireEvent.click(within(guide).getByRole('button', { name: 'Micro chưa hoàn tất' }));
+    const enableMic = screen.getByRole('button', { name: 'Bật micro' });
+    expect(enableMic).toHaveFocus();
+    await act(async () => fireEvent.click(enableMic));
+    fireEvent.click(within(guide).getByRole('button', { name: 'Đi đến cam kết' }));
+    expect(screen.getByRole('checkbox')).toHaveFocus();
+    fireEvent.click(screen.getByRole('checkbox'));
+
+    expect(status).toHaveTextContent('Đã đủ điều kiện để bắt đầu');
+    expect(start).toBeEnabled();
+    act(() => screenTracks.at(-1)!.end());
+    expect(status).toHaveTextContent('Còn 1 điều kiện');
+    expect(within(guide).getByRole('button', { name: 'Đi đến chia sẻ màn hình' })).toBeVisible();
+    expect(start).toBeDisabled();
+    expect(pulseService.startProctoring).not.toHaveBeenCalled();
+  });
+
   it('refuses a shared window or tab: only the entire screen is accepted', async () => {
     surface = 'window';
     const controller = new ProctorController('course-1', 'FINAL');
