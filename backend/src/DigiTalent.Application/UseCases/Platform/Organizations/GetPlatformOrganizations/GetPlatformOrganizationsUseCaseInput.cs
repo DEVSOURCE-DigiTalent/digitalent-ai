@@ -6,4 +6,5 @@ public class GetPlatformOrganizationsUseCaseInput : PaginationRequest
 {
     public string? Status { get; set; }
     public string? Stage { get; set; }
+    public bool PurchasedNotStarted { get; set; }
 }

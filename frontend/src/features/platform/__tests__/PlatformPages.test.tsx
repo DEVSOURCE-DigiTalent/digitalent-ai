@@ -370,6 +370,20 @@ describe('Platform Admin console (v2)', () => {
     expect(await screen.findByRole('status', { name: 'Đang tải dữ liệu tổng quan nền tảng' })).toBeInTheDocument();
   });
 
+  it('shows the paid course ranking and links to all organizations that have not started a paid course', async () => {
+    const buyer = { ...organization, coursesPurchased: 3, purchasedCoursesStarted: 0, revenue: 1197000 };
+    service.getOverview.mockResolvedValue({ ...overview, topBuyingOrganizations: [buyer],
+      organizationsWithNoPurchasedCourseStarted: [buyer], organizationsWithNoPurchasedCourseStartedCount: 1 });
+    renderAt('/platform/dashboard');
+
+    const ranking = await screen.findByRole('region', { name: 'Doanh nghiệp mua nhiều khóa nhất' });
+    expect(within(ranking).getByRole('link', { name: buyer.name })).toHaveAttribute('href', `/platform/organizations/${buyer.id}`);
+    expect(within(ranking).getByText('3 khóa')).toBeInTheDocument();
+    expect(screen.getByText('0/3 khóa bắt đầu')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Xem toàn bộ doanh nghiệp chưa học' }))
+      .toHaveAttribute('href', '/platform/organizations?purchasedNotStarted=true');
+  });
+
   it('PA-02 shows skeleton loader while loading the competency framework', async () => {
     catalog.getFrameworks.mockReturnValue(new Promise(() => {}));
     catalog.getFramework.mockReturnValue(new Promise(() => {}));

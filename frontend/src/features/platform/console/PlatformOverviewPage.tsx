@@ -35,7 +35,7 @@ import {
 } from '../components/pulse-format';
 import { PlatformOverviewSkeleton } from './components/OverviewSkeleton';
 import { OrganizationDonutCard, RevenueColumnCard } from './components/OverviewCharts';
-import { AttentionListCard, TrialFunnelCard } from './components/OverviewInsights';
+import { AttentionListCard, OrganizationPurchaseInsights, TrialFunnelCard } from './components/OverviewInsights';
 import { trialNeedsMentor } from '@/features/trial-program/lib/trial-mentor';
 
 type FeedTab = 'orgs' | 'audit';
@@ -255,6 +255,12 @@ export function PlatformOverviewPage() {
 
             <OrganizationDonutCard data={data} trials={trialItems} />
           </div>
+
+          <OrganizationPurchaseInsights
+            top={data.topBuyingOrganizations ?? []}
+            inactive={data.organizationsWithNoPurchasedCourseStarted ?? []}
+            inactiveCount={data.organizationsWithNoPurchasedCourseStartedCount ?? 0}
+          />
 
           {/* Tầng 3b: phễu dùng thử + tổ chức cần can thiệp */}
           <div className="pa-insight-grid">

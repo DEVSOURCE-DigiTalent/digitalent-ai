@@ -36,6 +36,7 @@ const TABS = [
   { key: 'ALL', label: 'Tất cả', filter: {} },
   { key: 'TRIAL', label: 'Đang dùng thử', filter: { stage: 'TRIAL', status: 'ACTIVE' } },
   { key: 'PAID', label: 'Đã mua khóa', filter: { stage: 'PAID', status: 'ACTIVE' } },
+  { key: 'UNSTARTED', label: 'Đã mua, chưa học', filter: { purchasedNotStarted: true } },
   { key: 'SUSPENDED', label: 'Tạm ngưng', filter: { status: 'SUSPENDED' } },
 ] as const;
 
@@ -45,7 +46,8 @@ type TabKey = (typeof TABS)[number]['key'];
 export function PlatformOrganizationsPage() {
   useUiLanguage();
   const [params, setParams] = useSearchParams();
-  const initialTab = (TABS.find((t) => t.key === params.get('status') || t.key === params.get('stage'))?.key ?? 'ALL') as TabKey;
+  const initialTab: TabKey = params.get('purchasedNotStarted') === 'true' ? 'UNSTARTED'
+    : TABS.find((t) => t.key === params.get('status') || t.key === params.get('stage'))?.key ?? 'ALL';
   const [tab, setTab] = useState<TabKey>(initialTab);
   const [search, setSearch] = useState('');
   const [pageIndex, setPageIndex] = useState(1);
@@ -59,7 +61,9 @@ export function PlatformOrganizationsPage() {
   const chooseTab = (key: TabKey) => {
     setTab(key);
     setPageIndex(1);
-    setParams(key === 'ALL' ? {} : key === 'SUSPENDED' ? { status: key } : { stage: key }, { replace: true });
+    const tabParams: Record<string, string> = key === 'UNSTARTED' ? { purchasedNotStarted: 'true' }
+      : key === 'ALL' ? {} : key === 'SUSPENDED' ? { status: key } : { stage: key };
+    setParams(tabParams, { replace: true });
   };
 
   const selectedOrg = data?.items.find((o) => o.id === drawerOrgId);
@@ -105,6 +109,7 @@ export function PlatformOrganizationsPage() {
     if (key === 'ALL') return totalCount;
     if (key === 'TRIAL') return trialCount;
     if (key === 'PAID') return paidCount;
+    if (key === 'UNSTARTED') return overview?.organizationsWithNoPurchasedCourseStartedCount ?? (tab === key ? data?.totalItems ?? 0 : 0);
     if (key === 'SUSPENDED') return suspendedCount;
     return 0;
   };

@@ -39,6 +39,9 @@ public class GetPlatformOverviewUseCaseOutput
     /// <summary>Course purchases (one organization buying one course).</summary>
     public int PurchaseCount { get; set; }
     public long Revenue { get; set; }
+    public List<PlatformOrganizationItem> TopBuyingOrganizations { get; set; } = new();
+    public List<PlatformOrganizationItem> OrganizationsWithNoPurchasedCourseStarted { get; set; } = new();
+    public int OrganizationsWithNoPurchasedCourseStartedCount { get; set; }
     public List<PlatformOrganizationItem> RecentOrganizations { get; set; } = new();
     public List<PlatformAuditLogItem> RecentActivity { get; set; } = new();
 }

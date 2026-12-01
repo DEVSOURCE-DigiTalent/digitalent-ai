@@ -1,10 +1,76 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
+import { ArrowRight, Clock3, ShoppingBag } from 'lucide-react';
 import { translateUi, useUiLanguage } from '@/lib/i18n';
 import type { PlatformOrganization } from '@/services/platform-admin.service';
 import type { PlatformTrialItem } from '@/services/trial-program.service';
-import { formatNumber } from '../../components/pulse-format';
+import { formatMoney, formatNumber } from '../../components/pulse-format';
+
+export function OrganizationPurchaseInsights({ top, inactive, inactiveCount }: {
+  top: PlatformOrganization[];
+  inactive: PlatformOrganization[];
+  inactiveCount: number;
+}) {
+  const maximum = top[0]?.coursesPurchased || 1;
+
+  return (
+    <div className="pa-insight-grid pa-purchase-insights">
+      <section className="pa-ov-panel" aria-labelledby="pa-top-buyers">
+        <div className="pa-ov-panel-head">
+          <div>
+            <h2 id="pa-top-buyers" className="pa-ov-panel-title">Doanh nghiệp mua nhiều khóa nhất</h2>
+            <p className="pa-ov-panel-sub">Xếp theo số khóa đã mua.</p>
+          </div>
+          <span className="pa-purchase-icon" aria-hidden="true"><ShoppingBag size={19} /></span>
+        </div>
+        {top.length === 0 ? <div className="pa-ov-empty-inline"><p>Chưa có đơn mua khóa từ doanh nghiệp.</p></div> : (
+          <ol className="pa-purchase-list">
+            {top.map((organization, index) => (
+              <li key={organization.id}>
+                <span className="pa-purchase-rank" aria-hidden="true">{index + 1}</span>
+                <div className="pa-purchase-row-main">
+                  <Link className="pa-attention-name" to={`/platform/organizations/${organization.id}`}>{organization.name}</Link>
+                  <div className="pa-purchase-track" aria-hidden="true">
+                    <span style={{ width: `${organization.coursesPurchased / maximum * 100}%` }} />
+                  </div>
+                </div>
+                <div className="pa-purchase-value"><strong>{formatNumber(organization.coursesPurchased)} khóa</strong><small>{formatMoney(organization.revenue)}</small></div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      <section className="pa-ov-panel" aria-labelledby="pa-idle-buyers">
+        <div className="pa-ov-panel-head">
+          <div>
+            <h2 id="pa-idle-buyers" className="pa-ov-panel-title">Đã mua khóa, chưa bắt đầu học</h2>
+            <p className="pa-ov-panel-sub">{formatNumber(inactiveCount)} doanh nghiệp chưa học khóa nào đã mua.</p>
+          </div>
+          <span className="pa-purchase-icon is-waiting" aria-hidden="true"><Clock3 size={19} /></span>
+        </div>
+        {inactive.length === 0 ? <div className="pa-ov-empty-inline"><p>Không có doanh nghiệp trong nhóm này.</p></div> : (
+          <ul className="pa-purchase-list">
+            {inactive.map((organization) => (
+              <li key={organization.id}>
+                <div className="pa-purchase-row-main">
+                  <Link className="pa-attention-name" to={`/platform/organizations/${organization.id}`}>{organization.name}</Link>
+                  <small>{formatMoney(organization.revenue)}</small>
+                </div>
+                <span className="pa-purchase-idle">0/{formatNumber(organization.coursesPurchased)} khóa bắt đầu</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {inactiveCount > 0 && <div className="pa-ov-panel-foot">
+          <Link to="/platform/organizations?purchasedNotStarted=true" className="pa-box-link">
+            Xem toàn bộ doanh nghiệp chưa học <ArrowRight size={14} aria-hidden="true" />
+          </Link>
+        </div>}
+      </section>
+    </div>
+  );
+}
 
 const HOUR_MS = 60 * 60 * 1000;
 const DUE_SOON_HOURS = 48;
@@ -111,9 +177,9 @@ function organizationRows(organizations: PlatformOrganization[]): AttentionRow[]
     const base = { organizationId: o.id, organizationName: o.name };
     if (o.status === 'SUSPENDED') {
       rows.push({ ...base, key: `${o.id}-suspended`, severity: 'danger', tag: 'Tổ chức', reason: 'Đang tạm ngưng, nhân viên không đăng nhập được' });
-    } else if (o.stage === 'PAID' && o.participantCount === 0) {
+    } else if (o.coursesPurchased > 0 && (o.purchasedCoursesStarted ?? o.participantCount) === 0) {
       rows.push({ ...base, key: `${o.id}-idle`, severity: 'warn', tag: 'Đã mua khóa',
-        reason: `Đã mua ${formatNumber(o.coursesPurchased)} khóa, chưa nhân viên nào học` });
+        reason: `Chưa bắt đầu học ${formatNumber(o.coursesPurchased)} khóa đã mua` });
     }
     if (!o.ownerEmail) {
       rows.push({ ...base, key: `${o.id}-owner`, severity: 'info', tag: 'Tổ chức', reason: 'Chưa có chủ doanh nghiệp' });
