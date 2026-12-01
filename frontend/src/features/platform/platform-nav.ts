@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   MessageSquare,
   ReceiptText,
+  Scale,
   ScrollText,
   Users,
 } from 'lucide-react';
@@ -109,6 +110,13 @@ export const PLATFORM_NAV_GROUPS: readonly PlatformNavGroup[] = [
         icon: HandMetal,
         description: 'Video ký hiệu và chuyển động cho nhân vật 3D ra dấu',
       },
+      {
+        to: '/platform/circulars',
+        label: 'Thông tư cho AI',
+        glyph: '',
+        icon: Scale,
+        description: 'Khung năng lực số AI dùng để gợi ý và kiểm tra khóa học',
+      },
     ],
   },
   {
@@ -160,6 +168,7 @@ export const PLATFORM_NAV: readonly PlatformNavItem[] = [
   { to: '/platform/reference-positions', label: 'Vị trí tham chiếu', glyph: '', icon: BriefcaseBusiness },
   { to: '/platform/versions', label: 'Phiên bản khóa học', glyph: '', icon: Anchor },
   { to: '/platform/sign-dictionary', label: 'Từ điển ký hiệu', glyph: '', icon: HandMetal },
+  { to: '/platform/circulars', label: 'Thông tư cho AI', glyph: '', icon: Scale },
   { to: '/platform/organizations', label: 'Tổ chức', glyph: '', icon: Building2 },
   { to: '/platform/trials', label: 'Đánh giá dùng thử', glyph: '', icon: FlaskConical },
   { to: '/platform/mentors', label: 'Mentor', glyph: '', icon: GraduationCap, badgeKey: 'pendingTrials' },

@@ -85,6 +85,20 @@ vi.mock('@/services/platform-catalog.service', () => ({
 vi.mock('@/services/reference-position-levels.service', () => ({
   referencePositionLevelsService: refPosService,
 }));
+// The builder's AI bar lists the circulars it can scan with (schema v3.14): one default, nothing chosen.
+vi.mock('@/services/content-ai.service', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/services/content-ai.service')>();
+  return {
+    ...actual,
+    contentAiService: {
+      ...actual.contentAiService,
+      circulars: vi.fn().mockResolvedValue({
+        items: [{ id: 'tt02', name: 'Thông tư 02/2025/TT-BGDĐT', title: 'Khung năng lực số', status: 'PUBLISHED', isDefault: true, issuedOn: null, effectiveOn: null, changeNote: null }],
+        company: false, canChoose: true, chosenId: null, chosenUnavailable: false, defaultId: 'tt02', effectiveId: 'tt02',
+      }),
+    },
+  };
+});
 
 function App() {
   return useRoutes(routes);

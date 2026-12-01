@@ -166,6 +166,7 @@ public class AppDbContext : DbContext, IApplicationDbContext
     public DbSet<SignGloss> SignGlosses => Set<SignGloss>();
     public DbSet<PlatformSignLanguageTrack> PlatformSignLanguageTracks => Set<PlatformSignLanguageTrack>();
     public DbSet<PlatformSignLanguageSegment> PlatformSignLanguageSegments => Set<PlatformSignLanguageSegment>();
+    public DbSet<PlatformCircular> PlatformCirculars => Set<PlatformCircular>();
     public DbSet<CourseOrder> CourseOrders => Set<CourseOrder>();
 
     // Shared

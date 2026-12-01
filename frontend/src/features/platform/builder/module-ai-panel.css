@@ -74,6 +74,39 @@
   font-size: 14px;
 }
 
+/* "AI quét theo": the circular the suggestions and checks use (schema v3.14) */
+.ai-circular {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 8px 0 0;
+  font-size: 13px;
+  color: #5b6a86;
+}
+.ai-circular label { font-weight: 600; color: #344563; }
+.ai-circular strong { color: #172442; font-weight: 600; }
+.ai-circular select {
+  max-width: min(100%, 460px);
+  min-height: 32px;
+  padding: 0 28px 0 10px;
+  border: 1px solid #cdd7ea;
+  border-radius: 8px;
+  background-color: #fff;
+  color: #172442;
+  font: inherit;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+.ai-circular select:focus-visible { outline: 2px solid #3448cf; outline-offset: 1px; }
+.ai-circular select:disabled { opacity: .6; cursor: progress; }
+.ai-circular__scope { color: #7a879f; font-size: 12px; }
+.ai-circular__note { flex-basis: 100%; margin: 0; color: #92400e; font-size: 12px; }
+.ai-circular--warn { color: #92400e; }
+
+.ai-basis { margin: 6px 0 0; font-size: 12px; color: #5b6a86; }
+.ai-basis.is-other { color: #92400e; }
+
 .ai-verdict[data-tone='ok'] { background: #ecfdf3; color: #166534; }
 .ai-verdict[data-tone='warn'] { background: #fff8eb; color: #92400e; }
 .ai-verdict[data-tone='bad'] { background: #fff1f2; color: #9f1239; }

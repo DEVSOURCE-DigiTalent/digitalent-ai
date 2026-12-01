@@ -122,7 +122,12 @@ public static class DependencyInjection
 
         // Gemini AI evaluation
         services.AddHttpClient<IGeminiService, DigiTalent.Infrastructure.AI.GeminiService>();
-        services.AddSingleton<ITt02Framework, DigiTalent.Infrastructure.AI.Frameworks.Tt02Framework>();
+
+        // Circulars of the course builder's AI downloaded as Word (PA-19, schema v3.14)
+        services.AddSingleton<ICircularDocumentWriter, DigiTalent.Infrastructure.Documents.CircularWordWriter>();
+        // ... and read from a Word file by the AI into the framework template (the same Gemini client)
+        services.AddSingleton<IDocumentTextReader, DigiTalent.Infrastructure.Documents.DocumentTextReader>();
+        services.AddTransient<ICircularAiReader>(provider => (DigiTalent.Infrastructure.AI.GeminiService)provider.GetRequiredService<IGeminiService>());
 
         // Phụ đề video bằng AI (Gemini Files API): video tới 500 MB nên không đặt timeout chung cho HttpClient —
         // mỗi bước tự giới hạn thời gian. Việc chạy nền, mỗi lần một video (docs/specs/2026-11-24-ai-video-captions.md).

@@ -343,6 +343,17 @@ public static class Statuses
         public const string Retired = "RETIRED";
     }
 
+    /// <summary>
+    /// platform_circulars.status (schema v3.14): DRAFT = only Platform Admin sees it (and may test the AI with it),
+    /// PUBLISHED = companies may pick it, ARCHIVED = no longer used (companies that picked it fall back to the default).
+    /// </summary>
+    public static class PlatformCircular
+    {
+        public const string Draft = "DRAFT";
+        public const string Published = "PUBLISHED";
+        public const string Archived = "ARCHIVED";
+    }
+
     /// <summary>sign_glosses.status — only PUBLISHED signs are used for learners (schema v3.12).</summary>
     public static class SignGloss
     {

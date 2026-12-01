@@ -1,5 +1,9 @@
+import { useId } from 'react';
 import { AlertTriangle, CheckCircle2, CircleDashed, CircleHelp, Loader2, ShieldCheck, Sparkles, Wand2, XCircle } from 'lucide-react';
-import type { ContentOutcomeStatus, ModuleContentCheck, PageReviewStatus } from '@/services/content-ai.service';
+import { toast } from 'sonner';
+import type { ContentAiCircularOption, ContentOutcomeStatus, ModuleContentCheck, PageReviewStatus } from '@/services/content-ai.service';
+import { errorMessage, formatDate } from '../components/pulse-format';
+import type { AiCircular } from './use-ai-circular';
 import type { CatalogBlock } from '@/services/platform-catalog.service';
 import type { ModuleAi } from './use-module-ai';
 import { SuggestionBoard } from './suggestion-build/SuggestionBoard';
@@ -35,22 +39,83 @@ const ISSUE: Record<string, string> = {
   KHO_HIEU: 'Khó hiểu',
 };
 
+function circularLabel(option: ContentAiCircularOption): string {
+  return [
+    option.name + (option.isDefault ? ' (mặc định)' : ''),
+    option.status === 'DRAFT' ? 'đang soạn' : null,
+    option.effectiveOn ? `hiệu lực ${formatDate(option.effectiveOn)}` : null,
+  ].filter(Boolean).join(' · ');
+}
+
 /**
- * "Trợ lý soạn nội dung theo Thông tư 02" at the top of a module (admin catalog draft and company R&D draft alike):
- * the two actions, the verdict with the checklist of the Circular's requirements and the AI's suggestions. The notes
- * of each page sit under the page itself (<see cref="BlockAiNote"/>), the question flags under each question.
+ * "AI quét theo": the circular the suggestions and checks use (schema v3.14). A company's choice applies to every
+ * course and every R&D account; whoever only views the company's courses sees it without changing it. DigiTalent staff
+ * pick for this browser, drafts included.
+ */
+function CircularPicker({ circular, disabled }: { circular: AiCircular; disabled: boolean }) {
+  const id = useId();
+  const { options, effective, chosenId, defaultOption, canChoose, saving } = circular;
+  if (circular.isLoading) return <p className="ai-circular" role="status">Đang tải danh sách thông tư…</p>;
+  if (!options) return null; // the AI actions report their own errors
+  if (options.items.length === 0) {
+    return <p className="ai-circular ai-circular--warn" role="alert">Chưa có thông tư nào để AI quét. Platform Admin cần xuất bản một thông tư.</p>;
+  }
+
+  const change = async (value: string) => {
+    const next = value || null;
+    try {
+      await circular.select(next);
+      if (options.company) {
+        const name = options.items.find((i) => i.id === next)?.name ?? `bản mặc định (${defaultOption?.name ?? 'chưa có'})`;
+        toast.success(`Cả công ty quét theo ${name} từ bây giờ.`);
+      }
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  };
+
+  return (
+    <div className="ai-circular">
+      <label htmlFor={id}>AI quét theo</label>
+      {canChoose ? (
+        <select id={id} value={chosenId ?? ''} onChange={(e) => void change(e.target.value)} disabled={disabled || saving}>
+          <option value="">Bản mặc định{defaultOption ? ` (hiện là ${defaultOption.name})` : ''}</option>
+          {options.items.map((option) => <option key={option.id} value={option.id}>{circularLabel(option)}</option>)}
+        </select>
+      ) : (
+        <strong id={id}>{effective?.name ?? 'Chưa có thông tư'}</strong>
+      )}
+      <span className="ai-circular__scope">
+        {saving ? 'Đang lưu…' : options.company ? (canChoose ? 'Áp dụng cho cả công ty' : 'R&D chọn cho cả công ty') : 'Chỉ trên trình duyệt này'}
+      </span>
+      {options.chosenUnavailable && (
+        <p className="ai-circular__note" role="status">Thông tư công ty chọn trước đây đã ngừng dùng, AI đang quét theo bản mặc định.</p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * "Trợ lý soạn nội dung theo thông tư" at the top of a module (admin catalog draft and company R&D draft alike):
+ * the circular the AI scans with, the two actions, the verdict with the checklist of the circular's requirements and
+ * the AI's suggestions. The notes of each page sit under the page itself (<see cref="BlockAiNote"/>), the question flags
+ * under each question.
  */
 export function ModuleAiPanel({ ai, editable, moduleId }: { ai: ModuleAi; editable: boolean; moduleId: string }) {
   const { busy, check, suggestion } = ai;
   const competency = (check ?? suggestion)?.competencies;
   const flaggedPages = check ? [...ai.pageOf.values()].filter((p) => p.status !== 'OK').length : 0;
   const counts = check?.outcomes.reduce<Record<string, number>>((acc, o) => ({ ...acc, [o.status]: (acc[o.status] ?? 0) + 1 }), {});
+  const scanning = ai.circular.effective?.name ?? 'thông tư';
+  // The last check was made with another circular than the one picked now: say so instead of mixing them up.
+  const otherCircular = check?.circular && ai.circular.effective && check.circular.id !== ai.circular.effective.id;
 
   return (
     <section className="ai-panel" aria-labelledby={`ai-panel-${moduleId}`}>
       <header className="ai-panel__head">
         <div>
-          <h3 id={`ai-panel-${moduleId}`}><Sparkles size={16} aria-hidden="true" />Trợ lý soạn nội dung theo Thông tư 02</h3>
+          <h3 id={`ai-panel-${moduleId}`}><Sparkles size={16} aria-hidden="true" />Trợ lý soạn nội dung theo thông tư</h3>
+          <CircularPicker circular={ai.circular} disabled={busy !== null} />
           <p>
             {competency?.length === 1
               ? `Năng lực ${competency[0].code} ${competency[0].name} · mức ${competency[0].levelName} (bậc ${competency[0].bac})`
@@ -71,7 +136,7 @@ export function ModuleAiPanel({ ai, editable, moduleId }: { ai: ModuleAi; editab
         </div>
       </header>
 
-      {busy === 'check' && <p className="ai-panel__wait" role="status">AI đang đọc mô-đun và yêu cầu của Thông tư… thường mất 10–40 giây.</p>}
+      {busy === 'check' && <p className="ai-panel__wait" role="status">AI đang đọc mô-đun và yêu cầu của {scanning}… thường mất 10–40 giây.</p>}
 
 
       {check && (
@@ -80,6 +145,12 @@ export function ModuleAiPanel({ ai, editable, moduleId }: { ai: ModuleAi; editab
             <strong>{VERDICT[check.verdict]?.label ?? check.verdict}</strong>
             {check.summary && <span>{check.summary}</span>}
           </p>
+          {check.circular && (
+            <p className={`ai-basis${otherCircular ? ' is-other' : ''}`}>
+              Kết quả theo {check.circular.name}
+              {otherCircular && ` · khác thông tư đang chọn (${ai.circular.effective?.name}), bấm "Kiểm tra lại" để chấm theo bản mới.`}
+            </p>
+          )}
           <p className="ai-legend">
             {flaggedPages > 0
               ? `${flaggedPages} trang cần xem lại${check.questionProblems.length ? `, ${check.questionProblems.length} câu hỏi cần sửa` : ''}: dải màu nằm ngay dưới từng trang và từng câu.`
@@ -90,7 +161,7 @@ export function ModuleAiPanel({ ai, editable, moduleId }: { ai: ModuleAi; editab
 
           <details className="ai-details">
             <summary>
-              Yêu cầu của Thông tư ({check.outcomes.length})
+              Yêu cầu của thông tư ({check.outcomes.length})
               <span className="ai-counts">
                 {(['MET', 'PARTIAL', 'MISSING'] as const).filter((s) => counts?.[s]).map((s) => (
                   <span key={s} data-tone={STATUS[s].tone}>{STATUS[s].label} {counts?.[s]}</span>

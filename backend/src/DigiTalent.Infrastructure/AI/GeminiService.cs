@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 
 namespace DigiTalent.Infrastructure.AI;
 
-public sealed class GeminiService : IGeminiService
+public sealed partial class GeminiService : IGeminiService, ICircularAiReader
 {
     private const string DefaultModel = "gemini-2.5-flash";
     private static readonly string[] DefaultFallbackModels = { "gemini-2.5-flash", "gemini-2.0-flash" };
@@ -679,7 +679,7 @@ public sealed class GeminiService : IGeminiService
         const int questionCount = 10;
         var prompt =
             "Bạn là chuyên gia thiết kế khóa học năng lực số cho nhân viên doanh nghiệp vừa và nhỏ tại Việt Nam, "
-            + "bám đúng Khung năng lực số của Thông tư 02/2025/TT-BGDĐT.\n"
+            + $"bám đúng Khung năng lực số của {request.CircularName}.\n"
             + $"Khóa {request.CourseCode} · miền \"{request.DomainName}\" · mức {request.LevelName}. Mô-đun: \"{request.ModuleTitle}\".\n\n"
             + Requirements(request) + "\n"
             + "NỘI DUNG MÔ-ĐUN ĐANG CÓ (không lặp lại, chỉ bổ sung chỗ còn thiếu):\n" + LessonsText(request) + "\n\n"
@@ -727,7 +727,7 @@ public sealed class GeminiService : IGeminiService
         if (!IsConfigured) return null;
 
         var prompt =
-            "Bạn là chuyên gia thẩm định học liệu năng lực số theo Thông tư 02/2025/TT-BGDĐT. "
+            $"Bạn là chuyên gia thẩm định học liệu năng lực số theo {request.CircularName}. "
             + $"Kiểm tra nội dung mô-đun \"{request.ModuleTitle}\" (khóa {request.CourseCode}, miền \"{request.DomainName}\") "
             + $"có đáp ứng yêu cầu mức {request.LevelName} hay không.\n\n"
             + Requirements(request) + "\n"
@@ -799,7 +799,7 @@ public sealed class GeminiService : IGeminiService
             : "- Làm trang đầy đủ, cụ thể hơn và có ví dụ thực tế.";
         var prompt =
             "Bạn là chuyên gia thiết kế khóa học năng lực số cho nhân viên doanh nghiệp vừa và nhỏ tại Việt Nam, "
-            + "bám đúng Khung năng lực số của Thông tư 02/2025/TT-BGDĐT.\n"
+            + $"bám đúng Khung năng lực số của {request.CircularName}.\n"
             + $"Khóa {request.CourseCode} · miền \"{request.DomainName}\" · mức {request.LevelName}. Mô-đun: \"{request.ModuleTitle}\".\n\n"
             + Requirements(request) + "\n"
             + "CÁC TRANG CỦA MÔ-ĐUN (để giữ mạch bài, không lặp nội dung của trang khác):\n" + LessonsText(request) + "\n\n"
@@ -833,14 +833,14 @@ public sealed class GeminiService : IGeminiService
         }
     }
 
-    /// <summary>The Circular's requirements of the module at the course level, each with its outcomeId.</summary>
+    /// <summary>The chosen circular's requirements of the module at the course level, each with its outcomeId.</summary>
     private static string Requirements(ModuleContentAiRequest request)
     {
-        var builder = new System.Text.StringBuilder("YÊU CẦU CỦA THÔNG TƯ 02/2025 (mỗi ý có outcomeId trong ngoặc vuông):\n");
+        var builder = new System.Text.StringBuilder($"YÊU CẦU CỦA {request.CircularName.ToUpperInvariant()} (mỗi ý có outcomeId trong ngoặc vuông):\n");
         foreach (var competency in request.Competencies)
         {
             builder.Append($"Năng lực {competency.Code} {competency.Name}: {competency.Description}\n");
-            foreach (var level in competency.ForSystemLevel(request.Level))
+            foreach (var level in competency.LevelsFor(request.Bacs))
             {
                 builder.Append($"- Bậc {level.Bac} ({level.Context})\n");
                 for (var i = 0; i < level.Outcomes.Count; i++)
@@ -866,9 +866,13 @@ public sealed class GeminiService : IGeminiService
                     $"({(char)('A' + j)}) {o.Text}" + (withAnswers && o.IsCorrect ? " [ĐÚNG]" : "")))));
 
     /// <summary>Gọi generateContent (trả JSON), thử lại khi 429/503 và chuyển model dự phòng nếu model chính không khả dụng. Khóa gửi qua header.</summary>
-    private async Task<(string? Text, string? Model)> GenerateJsonAsync(string prompt, CancellationToken cancellationToken)
+    private Task<(string? Text, string? Model)> GenerateJsonAsync(string prompt, CancellationToken cancellationToken) =>
+        GenerateJsonAsync(prompt, null, cancellationToken);
+
+    /// <param name="maxOutputTokens">A long answer (a whole domain of a circular): room for it; null = the model's default.</param>
+    private async Task<(string? Text, string? Model)> GenerateJsonAsync(string prompt, int? maxOutputTokens, CancellationToken cancellationToken)
     {
-        var request = JsonRequest(prompt);
+        var request = JsonRequest(prompt, maxOutputTokens);
 
         foreach (var model in _models)
         {
@@ -911,10 +915,10 @@ public sealed class GeminiService : IGeminiService
     }
 
     /// <summary>A generateContent body asking for JSON (object: the request type is local to this file).</summary>
-    private static object JsonRequest(string prompt) => new GeminiRequest
+    private static object JsonRequest(string prompt, int? maxOutputTokens = null) => new GeminiRequest
     {
         Contents = new[] { new GeminiContent { Parts = new[] { new GeminiPart { Text = prompt } } } },
-        GenerationConfig = new GeminiGenerationConfig { ResponseMimeType = "application/json" },
+        GenerationConfig = new GeminiGenerationConfig { ResponseMimeType = "application/json", MaxOutputTokens = maxOutputTokens },
     };
 
     /// <summary>
@@ -1262,6 +1266,10 @@ file sealed class GeminiGenerationConfig
 {
     [JsonPropertyName("responseMimeType")]
     public string? ResponseMimeType { get; set; }
+
+    [JsonPropertyName("maxOutputTokens")]
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public int? MaxOutputTokens { get; set; }
 }
 
 file sealed class GeminiResponse

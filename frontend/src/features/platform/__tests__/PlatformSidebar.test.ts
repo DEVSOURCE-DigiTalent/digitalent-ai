@@ -11,6 +11,7 @@ describe('Platform Admin navigation (Pulse)', () => {
       'Vị trí tham chiếu',
       'Phiên bản khóa học',
       'Từ điển ký hiệu',
+      'Thông tư cho AI',
       'Tổ chức',
       'Đánh giá dùng thử',
       'Mentor',

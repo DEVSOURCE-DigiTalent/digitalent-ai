@@ -14,14 +14,14 @@ namespace DigiTalent.Application.UseCases.Learning.ContentAi;
 public class StreamModuleSuggestionUseCase : IUseCase<StreamModuleSuggestionUseCaseInput, ModuleSuggestionStream>
 {
     private readonly IGeminiService _gemini;
-    private readonly ITt02Framework _framework;
+    private readonly IContentAiCircularSource _circulars;
     private readonly IHtmlContentSanitizer _sanitizer;
     private readonly ContentAiAccess _access;
 
-    public StreamModuleSuggestionUseCase(IGeminiService gemini, ITt02Framework framework, IHtmlContentSanitizer sanitizer, ContentAiAccess access)
+    public StreamModuleSuggestionUseCase(IGeminiService gemini, IContentAiCircularSource circulars, IHtmlContentSanitizer sanitizer, ContentAiAccess access)
     {
         _gemini = gemini;
-        _framework = framework;
+        _circulars = circulars;
         _sanitizer = sanitizer;
         _access = access;
     }
@@ -34,9 +34,11 @@ public class StreamModuleSuggestionUseCase : IUseCase<StreamModuleSuggestionUseC
             throw new BadRequestException("Chưa cấu hình khóa AI (Gemini).", "ai", "AI_NOT_CONFIGURED");
         }
 
-        var (request, competencies) = ContentAiRequests.Build(input, _framework, _sanitizer);
+        var framework = await _circulars.ResolveAsync(input.CircularId);
+        var (request, competencies) = ContentAiRequests.Build(input, framework, _sanitizer);
         return new ModuleSuggestionStream
         {
+            Circular = ContentAiCircularDto.From(framework),
             Competencies = competencies,
             Pieces = CleanAsync(_gemini.StreamModuleContentAsync(request), SuggestionCleaner.Outcomes(competencies)),
         };
