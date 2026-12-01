@@ -1,3 +1,4 @@
+using DigiTalent.Application.Common;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.Common.UseCases;
 using DigiTalent.Application.UseCases.Platform.Common;
@@ -46,6 +47,7 @@ public class GetPlatformOverviewUseCase : IUseCase<GetPlatformOverviewUseCaseInp
             .Select(s => s.TrialEndsAt!.Value)
             .ToListAsync();
         var paid = organizations.Count(o => o.Stage == PlatformOrganizationStages.Paid);
+        var activity = await PlatformCustomerLeaders.ActivityAsync(_context, organizations, now);
 
         return new GetPlatformOverviewUseCaseOutput
         {
@@ -76,6 +78,12 @@ public class GetPlatformOverviewUseCase : IUseCase<GetPlatformOverviewUseCaseInp
             QuestionCount = courses.Sum(c => c.QuestionCount),
             PurchaseCount = courses.Sum(c => c.PurchaseCount),
             Revenue = courses.Sum(c => c.Revenue),
+            PaidCourseCount = courses.Where(c => !c.IsFree).Select(c => CourseCodes.Canonical(c.Code)).Distinct().Count(),
+            TopBuyers = await PlatformCustomerLeaders.TopBuyersAsync(_context, organizations),
+            MostActive = activity.MostActive,
+            ActivityWeeks = activity.Weeks.ToList(),
+            ActiveLearners30d = activity.ActiveLearners30d,
+            ActiveOrganizations30d = activity.ActiveOrganizations30d,
             RecentOrganizations = organizations.OrderByDescending(o => o.CreatedAt).Take(5).ToList(),
             RecentActivity = await PlatformAuditReader.Query(_context).Where(l => l.OrganizationId == null).Take(6).ToListAsync(),
         };

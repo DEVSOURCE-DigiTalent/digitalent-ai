@@ -236,6 +236,64 @@ public class PlatformAdminTests
     }
 
     [Fact]
+    public async Task OverviewRanksTheCompaniesThatBuyTheMost_AndTheOnesThatLearnTheMostNow()
+    {
+        await using var context = await CreateSeededContextAsync();
+        var now = DateTimeOffset.UtcNow;
+        var saoMai = await AddOrganizationAsync(context, "Sao Mai");
+        var binhMinh = await AddOrganizationAsync(context, "Binh Minh");
+        await AddOrganizationAsync(context, "Cat Tuong"); // neither buys nor learns
+        async Task BuyAsync(Domain.Entities.Organization organization, string code)
+        {
+            var course = await context.PlatformCourses.SingleAsync(c => c.Code == code);
+            context.CourseOrders.Add(new CourseOrder { OrganizationId = organization.Id, CourseId = course.Id, Amount = course.Price });
+        }
+        await BuyAsync(saoMai, "M1-I");
+        await BuyAsync(saoMai, "M1-A");
+        await BuyAsync(saoMai, "M2-I");
+        await BuyAsync(binhMinh, "M3-I");
+
+        Employee Person(Domain.Entities.Organization organization, string code) => new()
+        {
+            OrganizationId = organization.Id, DepartmentId = Guid.NewGuid(), EmployeeCode = code, FullName = code, Status = Statuses.Employee.Active,
+        };
+        var people = new[] { Person(saoMai, "S1"), Person(saoMai, "S2"), Person(binhMinh, "B1"), Person(binhMinh, "B2"), Person(binhMinh, "B3"), Person(binhMinh, "B4") };
+        context.Employees.AddRange(people);
+        var basic = new Course { OrganizationId = binhMinh.Id, Code = "M1-F", Title = "M1-F", Status = "PUBLISHED" };
+        context.Courses.Add(basic);
+        Enrollment Enroll(Employee employee, string status, DateTimeOffset? started, DateTimeOffset? completed = null)
+        {
+            var enrollment = new Enrollment { EmployeeId = employee.Id, CourseId = basic.Id, Status = status, StartedAt = started, CompletedAt = completed };
+            context.Enrollments.Add(enrollment);
+            return enrollment;
+        }
+        var s1 = Enroll(people[0], Statuses.Enrollment.InProgress, now.AddDays(-60));
+        context.LessonProgresses.Add(new LessonProgress { EnrollmentId = s1.Id, LessonId = Guid.NewGuid(), Status = "IN_PROGRESS", LastAccessedAt = now.AddDays(-2) });
+        Enroll(people[2], Statuses.Enrollment.InProgress, now.AddDays(-3));
+        Enroll(people[3], Statuses.Enrollment.Completed, now.AddDays(-20), now.AddDays(-10));
+        var b3 = Enroll(people[4], Statuses.Enrollment.InProgress, now.AddDays(-70));
+        context.AssessmentAttempts.Add(new AssessmentAttempt { AssessmentId = Guid.NewGuid(), EnrollmentId = b3.Id, AttemptNo = 1, Status = "SUBMITTED", StartedAt = now.AddDays(-5), SubmittedAt = now.AddDays(-5) });
+        Enroll(people[5], Statuses.Enrollment.InProgress, now.AddDays(-40)); // learned in the last 8 weeks, not the last 30 days
+        await context.SaveChangesAsync();
+
+        var overview = await new GetPlatformOverviewUseCase(context, TimeProvider.System).ExecuteAsync(new GetPlatformOverviewUseCaseInput());
+
+        overview.PaidCourseCount.Should().Be(12);
+        overview.TopBuyers.Select(b => (b.Name, b.CoursesPurchased)).Should().Equal(("Sao Mai", 3), ("Binh Minh", 1));
+        overview.TopBuyers[0].CourseCodes.Should().Equal("M1-A", "M1-I", "M2-I");
+        overview.TopBuyers[0].Revenue.Should().BeGreaterThan(0);
+
+        overview.MostActive.Select(a => (a.Name, a.ActiveLearners30d, a.Completions30d)).Should().Equal(("Binh Minh", 3, 1), ("Sao Mai", 1, 0));
+        overview.MostActive[0].EmployeeCount.Should().Be(4);
+        overview.ActivityWeeks.Should().HaveCount(8);
+        overview.ActivityWeeks[^1].DayOfWeek.Should().Be(DayOfWeek.Monday);
+        overview.MostActive[0].WeeklyActiveLearners.Should().HaveCount(8);
+        overview.MostActive[0].WeeklyActiveLearners.Take(4).Sum().Should().BeGreaterThan(0, "B4 started 40 days ago");
+        overview.ActiveLearners30d.Should().Be(4);
+        overview.ActiveOrganizations30d.Should().Be(2);
+    }
+
+    [Fact]
     public async Task UsersListFiltersByHighestRoleAndPagesTheMatches()
     {
         await using var context = await CreateSeededContextAsync();
