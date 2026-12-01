@@ -2,6 +2,7 @@ using DigiTalent.Api.Authorization;
 using DigiTalent.Api.Common;
 using DigiTalent.Application.Common.UseCases;
 using DigiTalent.Application.UseCases.Reports;
+using DigiTalent.Application.UseCases.Reports.GetCourseProgress;
 using DigiTalent.Application.UseCases.Reports.GetLearningActivity;
 using DigiTalent.Domain.Constants.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -39,5 +40,14 @@ public class ReportsController : ControllerBase
         [FromServices] IUseCase<GetLearningActivityInput, GetLearningActivityOutput> useCase)
     {
         return Ok(ApiResponse<GetLearningActivityOutput>.Ok(await useCase.ExecuteAsync(input)));
+    }
+
+    // GET api/v1/intelligence/reports/course-progress — how far people are in the courses the company has (OW-01, OW-21).
+    [HttpGet("reports/course-progress")]
+    [HasPermission(Permissions.Dashboard.HrCompanyRead, Permissions.Dashboard.DepartmentRead, Permissions.Intelligence.SkillGapRead)]
+    public async Task<ActionResult<ApiResponse<GetCourseProgressOutput>>> GetCourseProgress(
+        [FromServices] IUseCase<GetCourseProgressInput, GetCourseProgressOutput> useCase)
+    {
+        return Ok(ApiResponse<GetCourseProgressOutput>.Ok(await useCase.ExecuteAsync(new GetCourseProgressInput())));
     }
 }
