@@ -1,71 +1,36 @@
-using System.Text.Json;
-using DigiTalent.Application.Common.Interfaces;
+using DigiTalent.Application.UseCases.Platform.Circulars;
 
 namespace DigiTalent.Infrastructure.AI.Frameworks;
 
 /// <summary>
-/// Reads <c>tt02-2025-framework.json</c> (embedded in this assembly): the framework of Circular 02/2025/TT-BGDĐT
-/// extracted from its text (docs/tt02). Loaded once; the AI course content suggestions and checks use it.
+/// Circular 02/2025/TT-BGDĐT as shipped with the backend (<c>tt02-2025-framework.json</c>, embedded, extracted from the
+/// Circular's text in docs/tt02). Since schema v3.14 it only seeds the first row of <c>platform_circulars</c>
+/// (<see cref="Persistence.Seed.CircularSeeder"/>): the AI reads the circulars from the database, where Platform Admin
+/// edits them and adds new ones.
 /// </summary>
-public sealed class Tt02Framework : ITt02Framework
+public static class Tt02Framework
 {
+    public const string DocumentNumber = "02/2025/TT-BGDĐT";
+    public const string Title = "Quy định Khung năng lực số cho người học";
+    public const string Issuer = "Bộ Giáo dục và Đào tạo";
+    public static readonly DateOnly IssuedOn = new(2025, 1, 24);
+    public static readonly DateOnly EffectiveOn = new(2025, 3, 11);
+
     private const string ResourceSuffix = "tt02-2025-framework.json";
-    private static readonly Lazy<Data> Loaded = new(Load);
+    private static readonly Lazy<CircularContent> Loaded = new(Read);
 
-    public string Source => Loaded.Value.Source;
+    /// <summary>The framework of the file, normalized as a saved circular is.</summary>
+    public static CircularContent Content() => CircularRules.Normalize(CircularRules.Parse(CircularRules.Serialize(Loaded.Value)));
 
-    public string DomainName(int domain) =>
-        Loaded.Value.Domains.FirstOrDefault(d => d.Number == domain)?.Name ?? $"Miền {domain}";
+    /// <summary>The framework as the AI reads it (tests, and the seed's check).</summary>
+    public static CircularFramework Framework(Guid? id = null) => new(id ?? Guid.Empty, DocumentNumber, Title, Content());
 
-    public IReadOnlyList<Tt02Competency> OfDomain(int domain) =>
-        Loaded.Value.Competencies.Where(c => c.Domain == domain).ToList();
-
-    public Tt02Competency? Find(string code) =>
-        Loaded.Value.Competencies.FirstOrDefault(c => string.Equals(c.Code, code?.Trim(), StringComparison.Ordinal));
-
-    private static Data Load()
+    private static CircularContent Read()
     {
         var assembly = typeof(Tt02Framework).Assembly;
         var name = assembly.GetManifestResourceNames().Single(n => n.EndsWith(ResourceSuffix, StringComparison.Ordinal));
         using var stream = assembly.GetManifestResourceStream(name)!;
-        var file = JsonSerializer.Deserialize<FileModel>(stream, new JsonSerializerOptions(JsonSerializerDefaults.Web))
-                   ?? throw new InvalidOperationException("The TT02 framework file is empty.");
-        var competencies = file.Domains
-            .SelectMany(d => d.Competencies.Select(c => new Tt02Competency(
-                c.Code, d.Number, c.Name, c.Description,
-                c.Levels.Select(l => new Tt02Level(l.Bac, l.Tier, l.Context, l.Outcomes)).ToList())))
-            .ToList();
-        return new Data(file.Source, file.Domains, competencies);
-    }
-
-    private sealed record Data(string Source, IReadOnlyList<DomainModel> Domains, IReadOnlyList<Tt02Competency> Competencies);
-
-    private sealed class FileModel
-    {
-        public string Source { get; set; } = string.Empty;
-        public List<DomainModel> Domains { get; set; } = new();
-    }
-
-    private sealed class DomainModel
-    {
-        public int Number { get; set; }
-        public string Name { get; set; } = string.Empty;
-        public List<CompetencyModel> Competencies { get; set; } = new();
-    }
-
-    private sealed class CompetencyModel
-    {
-        public string Code { get; set; } = string.Empty;
-        public string Name { get; set; } = string.Empty;
-        public string Description { get; set; } = string.Empty;
-        public List<LevelModel> Levels { get; set; } = new();
-    }
-
-    private sealed class LevelModel
-    {
-        public int Bac { get; set; }
-        public string Tier { get; set; } = string.Empty;
-        public string Context { get; set; } = string.Empty;
-        public List<string> Outcomes { get; set; } = new();
+        using var reader = new StreamReader(stream);
+        return CircularRules.Normalize(CircularRules.Parse(reader.ReadToEnd()));
     }
 }

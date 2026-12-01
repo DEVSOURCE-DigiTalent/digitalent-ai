@@ -61,6 +61,8 @@ public static class DependencyInjection
         services.AddScoped<MemberDirectory>();
         services.AddScoped<DigiTalent.Application.UseCases.Organization.Research.EnterpriseResearch>();
         services.AddScoped<DigiTalent.Application.UseCases.Learning.ContentAi.ContentAiAccess>();
+        services.AddScoped<DigiTalent.Application.UseCases.Learning.ContentAi.IContentAiCircularSource,
+            DigiTalent.Application.UseCases.Learning.ContentAi.ContentAiCirculars>();
         services.AddScoped<WorkforceReader>();
         services.AddScoped<LatestSkillGapRuns>();
         services.AddScoped<AnalyzedEmployees>();

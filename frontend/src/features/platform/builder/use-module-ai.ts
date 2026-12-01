@@ -12,6 +12,7 @@ import {
 import type { CatalogBlock, CatalogCourseDetail, CatalogModule } from '@/services/platform-catalog.service';
 import { errorMessage } from '../components/pulse-format';
 import { useCourseBuilderService } from './course-builder-service';
+import { useAiCircular } from './use-ai-circular';
 import type { CourseEdit } from './builder-types';
 
 /** The module's text pages in order: page n sent to the AI = textPages[n - 1]. */
@@ -19,12 +20,16 @@ export function textPages(module: CatalogModule): CatalogBlock[] {
   return module.blocks.filter((b) => b.type === 'TEXT' && b.bodyHtml);
 }
 
-/** The module as the builder has it: text pages and review questions. */
-export function moduleAiInput(course: CatalogCourseDetail, module: CatalogModule): ModuleContentAiInput {
+/**
+ * The module as the builder has it: text pages and review questions, and the circular to check against when one was
+ * picked in the builder (`undefined` = let the server use the company's choice or the default).
+ */
+export function moduleAiInput(course: CatalogCourseDetail, module: CatalogModule, circularId?: string | null): ModuleContentAiInput {
   return {
     courseCode: course.code,
     moduleIndex: module.index,
     moduleTitle: module.title,
+    ...(circularId !== undefined ? { circularId } : {}),
     lessons: textPages(module).map((b) => ({ html: b.bodyHtml })),
     questions: module.questions.map((q) => ({ text: q.text, options: q.options.map((o) => ({ text: o.text, isCorrect: o.isCorrect })) })),
   };
@@ -38,6 +43,8 @@ export type PageRewrite = { state: 'loading' } | { state: 'ready'; page: Rewritt
  */
 export function useModuleAi(course: CatalogCourseDetail, module: CatalogModule, edit: CourseEdit) {
   const service = useCourseBuilderService();
+  const circular = useAiCircular();
+  const input = () => moduleAiInput(course, module, circular.requestId);
   const [busy, setBusy] = useState<'suggest' | 'check' | null>(null);
   const [check, setCheck] = useState<ModuleContentCheck | null>(null);
   const [pageOf, setPageOf] = useState<Map<string, PageReview>>(new Map());
@@ -66,7 +73,7 @@ export function useModuleAi(course: CatalogCourseDetail, module: CatalogModule, 
     try {
       const pages = textPages(module);
       const questions = module.questions;
-      const result = await contentAiService.check(moduleAiInput(course, module));
+      const result = await contentAiService.check(input());
       setCheck(result);
       setPageOf(new Map(result.pages.filter((p) => pages[p.number - 1]).map((p) => [pages[p.number - 1]!.blockId, p])));
       setQuestionFlags(new Map(result.questionProblems.filter((p) => questions[p.number - 1]).map((p) => [questions[p.number - 1]!.questionId, p.problem])));
@@ -90,9 +97,9 @@ export function useModuleAi(course: CatalogCourseDetail, module: CatalogModule, 
     setAdded(new Set());
     let pieces = 0;
     try {
-      await contentAiService.suggestStream(moduleAiInput(course, module), (piece) => {
+      await contentAiService.suggestStream(input(), (piece) => {
         if (!mine()) return;
-        if (piece.kind === 'start') setSuggestion({ competencies: piece.competencies, lessons: [], questions: [], note: null });
+        if (piece.kind === 'start') setSuggestion({ circular: piece.circular, competencies: piece.competencies, lessons: [], questions: [], note: null });
         else if (piece.kind === 'lesson') {
           pieces++;
           setSuggestion((s) => s && { ...s, lessons: [...s.lessons, piece.lesson] });
@@ -105,7 +112,7 @@ export function useModuleAi(course: CatalogCourseDetail, module: CatalogModule, 
       const status = (err as { response?: { status?: number } })?.response?.status;
       if (mine() && pieces === 0 && (status === 404 || status === 405)) {
         try {
-          const whole = await contentAiService.suggest(moduleAiInput(course, module));
+          const whole = await contentAiService.suggest(input());
           if (mine()) setSuggestion(whole);
         } catch (fallback) {
           toast.error(errorMessage(fallback));
@@ -133,7 +140,7 @@ export function useModuleAi(course: CatalogCourseDetail, module: CatalogModule, 
     setRewrite(blockId, { state: 'loading' });
     try {
       const page = await contentAiService.rewritePage({
-        ...moduleAiInput(course, module),
+        ...input(),
         pageNumber,
         notes: pageOf.get(blockId)?.notes ?? [],
       });
@@ -183,7 +190,7 @@ export function useModuleAi(course: CatalogCourseDetail, module: CatalogModule, 
   };
 
   return {
-    busy, check, pageOf, questionFlags, suggestion, added, rewrites,
+    circular, busy, check, pageOf, questionFlags, suggestion, added, rewrites,
     runCheck, runSuggest, rewritePage, replacePage, discardRewrite: (blockId: string) => setRewrite(blockId, null), addLesson, addQuestion,
   };
 }

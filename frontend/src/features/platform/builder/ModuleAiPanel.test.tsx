@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { contentAiService, type ModuleContentCheck, type SuggestionPiece } from '@/services/content-ai.service';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { contentAiService, type ContentAiCircularOptions, type ModuleContentCheck, type SuggestionPiece } from '@/services/content-ai.service';
 import type { CatalogCourseDetail, CatalogModule } from '@/services/platform-catalog.service';
 import { CourseBuilderServiceContext, type CourseBuilderService } from './course-builder-service';
 import { BlockAiNote, ModuleAiPanel, QuestionAiFlag, moduleAiInput, useModuleAi } from './ModuleAiPanel';
@@ -42,16 +43,24 @@ function Harness() {
   );
 }
 
-function renderPanel(service: Partial<CourseBuilderService> = {}) {
+const TT02 = { id: 'tt02', name: 'Thông tư 02/2025/TT-BGDĐT', title: 'Khung năng lực số', status: 'PUBLISHED' as const, isDefault: true, issuedOn: '2025-01-24', effectiveOn: '2025-03-11', changeNote: null };
+const DRAFT = { id: 'tt05', name: 'Thông tư 05/2027/TT-BGDĐT', title: 'Sửa đổi', status: 'DRAFT' as const, isDefault: false, issuedOn: null, effectiveOn: null, changeNote: null };
+/** DigiTalent staff (no company): drafts listed, the pick stays in the browser. */
+const STAFF: ContentAiCircularOptions = { items: [TT02, DRAFT], company: false, canChoose: true, chosenId: null, chosenUnavailable: false, defaultId: 'tt02', effectiveId: 'tt02' };
+
+function renderPanel(service: Partial<CourseBuilderService> = {}, circulars: ContentAiCircularOptions = STAFF) {
+  if (!vi.isMockFunction(contentAiService.circulars)) vi.spyOn(contentAiService, 'circulars').mockResolvedValue(circulars);
   render(
-    <CourseBuilderServiceContext.Provider value={service as CourseBuilderService}>
-      <Harness />
-    </CourseBuilderServiceContext.Provider>,
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <CourseBuilderServiceContext.Provider value={service as CourseBuilderService}>
+        <Harness />
+      </CourseBuilderServiceContext.Provider>
+    </QueryClientProvider>,
   );
 }
 
 describe('ModuleAiPanel', () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => { vi.restoreAllMocks(); window.localStorage.clear(); });
 
   it('sends the text pages and the questions of the module with its course code and position', () => {
     expect(moduleAiInput(course, module)).toEqual({
@@ -167,5 +176,47 @@ describe('ModuleAiPanel', () => {
       text: 'Câu gợi ý?', explanation: 'Vì…', options: [{ text: 'Đúng', isCorrect: true }, { text: 'Sai', isCorrect: false }],
     }));
     expect(await within(result).findByRole('button', { name: 'Đã thêm' })).toBeDisabled();
+  });
+
+  it('lets DigiTalent staff try a draft circular, kept in this browser and sent with each check', async () => {
+    const check = vi.spyOn(contentAiService, 'check').mockResolvedValue({ ...checkResult, circular: { id: 'tt05', name: DRAFT.name, title: DRAFT.title } });
+    renderPanel();
+    const picker = await screen.findByLabelText('AI quét theo');
+    expect(picker).toHaveValue('');
+    expect(screen.getByRole('option', { name: 'Thông tư 05/2027/TT-BGDĐT · đang soạn' })).toBeInTheDocument();
+    expect(screen.getByText('Chỉ trên trình duyệt này')).toBeInTheDocument();
+
+    fireEvent.change(picker, { target: { value: 'tt05' } });
+    await waitFor(() => expect(picker).toHaveValue('tt05'));
+    expect(window.localStorage.getItem('dt-ai-circular')).toBe('tt05');
+    fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra theo Thông tư' }));
+    await waitFor(() => expect(check).toHaveBeenCalledWith(expect.objectContaining({ circularId: 'tt05', courseCode: 'M5-I' })));
+    expect(await screen.findByText(/Kết quả theo Thông tư 05\/2027\/TT-BGDĐT/)).toBeInTheDocument();
+  });
+
+  it('saves a company choice for the whole company and lets the server use it', async () => {
+    const company: ContentAiCircularOptions = { ...STAFF, items: [TT02, { ...DRAFT, status: 'PUBLISHED' }], company: true };
+    const choose = vi.spyOn(contentAiService, 'chooseCircular').mockResolvedValue({ ...company, chosenId: 'tt05', effectiveId: 'tt05' });
+    const check = vi.spyOn(contentAiService, 'check').mockResolvedValue({ ...checkResult, circular: { id: 'tt02', name: TT02.name, title: TT02.title } });
+    renderPanel({}, company);
+    const picker = await screen.findByLabelText('AI quét theo');
+    expect(screen.getByText('Áp dụng cho cả công ty')).toBeInTheDocument();
+
+    fireEvent.change(picker, { target: { value: 'tt05' } });
+    await waitFor(() => expect(choose).toHaveBeenCalledWith('tt05'));
+    await waitFor(() => expect(picker).toHaveValue('tt05'));
+    fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra theo Thông tư' }));
+    await waitFor(() => expect(check).toHaveBeenCalled());
+    expect(check.mock.calls[0][0]).not.toHaveProperty('circularId');
+    // The answer was made with another circular than the one picked now: said, not mixed up.
+    expect(await screen.findByText(/khác thông tư đang chọn/)).toBeInTheDocument();
+  });
+
+  it('shows the company choice without a picker to whoever only views the courses', async () => {
+    renderPanel({}, { ...STAFF, items: [TT02], company: true, canChoose: false, chosenId: 'gone', chosenUnavailable: true });
+    expect(await screen.findByText('R&D chọn cho cả công ty')).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'AI quét theo' })).not.toBeInTheDocument();
+    expect(screen.getByText('Thông tư 02/2025/TT-BGDĐT')).toBeInTheDocument();
+    expect(screen.getByText(/đã ngừng dùng, AI đang quét theo bản mặc định/)).toBeInTheDocument();
   });
 });

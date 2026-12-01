@@ -15,7 +15,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Circular 02/2025/TT-BGDĐT framework (structured from docs/tt02) for the AI course content checks. -->
+    <!-- Circular 02/2025/TT-BGDĐT framework (structured from docs/tt02): seeds the first platform_circulars row (schema v3.14). -->
     <EmbeddedResource Include="AI\Frameworks\tt02-2025-framework.json" />
   </ItemGroup>
 
