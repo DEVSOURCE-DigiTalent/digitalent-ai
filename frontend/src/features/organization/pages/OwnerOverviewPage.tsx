@@ -4,8 +4,10 @@ import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
   BrainCircuit,
+  Check,
   Database,
   Lightbulb,
+  Lock,
   MailWarning,
   MessagesSquare,
   PenTool,
@@ -13,23 +15,23 @@ import {
   ShieldCheck,
   ShoppingCart,
   UserRoundX,
+  X,
 } from 'lucide-react';
-import { useLearningActivity } from '@/hooks/use-analytics';
+import { useCourseProgress, useLearningActivity } from '@/hooks/use-analytics';
 import { useCourseCatalog } from '@/hooks/use-assignments';
 import { useOrganizationOverview } from '@/hooks/use-organization';
 import { useCapabilityProgress } from '@/hooks/use-skill-gaps';
 import { PageLoading } from '@/components/shared/LoadingState';
-import type { LearningActivity } from '@/services/analytics.service';
+import type { CourseProgress, CourseProgressCourse, LearningActivity } from '@/services/analytics.service';
 import type { CapabilityProgress } from '@/services/intelligence.service';
+import { OwnerFilterSelect } from '../components/OwnerFilterSelect';
 import { SendAnnouncementModal } from '../components/SendAnnouncementModal';
+import { positionKey, scopeView } from '../lib/capability-progress';
+import { busiestCourse, gapPipeline, IDLE_DAYS, learningRoads, type GapStage, type RoadCourse } from '../lib/course-progress';
 import {
   courseWheel,
-  PERSON_STATES,
-  personState,
-  teamSummary,
   todoItems,
   whenText,
-  type PersonState,
   type TodoItem,
   type WheelCourse,
 } from '../lib/owner-overview';
@@ -47,9 +49,10 @@ const LEVEL_NAMES = ['', 'Cơ bản', 'Trung cấp', 'Nâng cao'];
 const initials = (name: string) => name.trim().split(/\s+/).slice(-2).map((word) => word[0]?.toLocaleUpperCase('vi') ?? '').join('');
 
 /**
- * OW-01 · Tổng quan, the owner's page once the organization uses the platform for real. Four pictures, one question
- * each: where the team stands (a tile per person by position), which courses the company has (a small course wheel),
- * whether people learn (weeks of courses started / finished) and who just finished one — plus what to act on now.
+ * OW-01 · Tổng quan, the owner's page once the organization uses the platform for real. One picture per question:
+ * how far each domain is from the required level (a tube per domain), which courses the company has (a small course
+ * wheel), how people climb towards the required level course by course (a road map, one road per domain), whether
+ * people learn (weeks of courses started / finished) and who just finished one — plus what to act on now.
  */
 export function OwnerOverviewPage() {
   useUiLanguage();
@@ -58,8 +61,10 @@ export function OwnerOverviewPage() {
   const progress = useCapabilityProgress();
   const catalog = useCourseCatalog({});
   const activity = useLearningActivity();
+  const learning = useCourseProgress();
 
   const courses = useMemo(() => courseWheel(catalog.data?.items ?? []), [catalog.data]);
+  const progressByCode = useMemo(() => new Map((learning.data?.courses ?? []).map((course) => [course.code, course])), [learning.data]);
   const todo = useMemo(() => (organization.data && progress.data
     ? todoItems({ pendingInvites: organization.data.members.pending, people: progress.data.people, courses: catalog.data ? courses : [] })
     : []), [organization.data, progress.data, catalog.data, courses]);
@@ -77,7 +82,6 @@ export function OwnerOverviewPage() {
           <p>{organization.data.name}</p>
         </div>
         <div className="ov-header__actions">
-          <Link to="/enterprise/reports" className="ov-btn ov-btn--ghost">{translateUi('Báo cáo chu kỳ')}</Link>
           <button type="button" className="ov-btn ov-btn--primary" onClick={() => setAnnouncing(true)}>
             <Send size={15} aria-hidden="true" />{translateUi('Gửi thông báo')}
           </button>
@@ -87,8 +91,10 @@ export function OwnerOverviewPage() {
       {todo.length > 0 && <TodoStrip items={todo} />}
 
       <div className="ov-grid">
-        <TeamCard data={progress.data} loading={progress.isLoading} failed={progress.isError} />
-        <CoursesCard courses={courses} loading={catalog.isLoading} failed={catalog.isError} />
+        <DomainGapCard data={progress.data} loading={progress.isLoading} failed={progress.isError} />
+        <CoursesCard courses={courses} progress={progressByCode} loading={catalog.isLoading} failed={catalog.isError} />
+        <GapMapCard data={progress.data} learning={learning.data}
+          loading={progress.isLoading || learning.isLoading} failed={progress.isError || learning.isError} />
         <RhythmCard data={activity.data} loading={activity.isLoading} failed={activity.isError} />
         <RecentCard data={activity.data} loading={activity.isLoading} failed={activity.isError} />
       </div>
@@ -126,70 +132,304 @@ function CardState({ loading, failed, children }: { loading: boolean; failed: bo
   return <>{children}</>;
 }
 
-/** Every employee as a tile, grouped by position and coloured by how far they are from their required level. */
-function TeamCard({ data, loading, failed }: { data?: CapabilityProgress; loading: boolean; failed: boolean }) {
+const STOP_NAMES = ['Chưa đạt', 'Cơ bản', 'Trung cấp', 'Nâng cao'];
+/** Circumference of the "Đã đạt" ring (r = 15). */
+const RING = 2 * Math.PI * 15;
+const formatLevel = (level: number) => level.toLocaleString('vi-VN', { maximumFractionDigits: 1 });
+
+/**
+ * Where the company stands per domain: one tube per domain, filled up to the average level now, the level the
+ * positions require marked on it and the part still missing hatched; a tick shows where the fill was at the survey.
+ * Same content as "Kết quả theo lĩnh vực" (now vs required, shortfall), drawn as tubes so each domain is read alone.
+ */
+function DomainGapCard({ data, loading, failed }: { data?: CapabilityProgress; loading: boolean; failed: boolean }) {
   useUiLanguage();
-  const [focus, setFocus] = useState<PersonState | null>(null);
-  const summary = data ? teamSummary(data) : null;
-  const rise = summary ? summary.counts.met - summary.metAtSurvey : 0;
+  const view = useMemo(() => (data ? scopeView(data) : null), [data]);
+  const below = data ? data.people.filter((p) => p.assessed && p.gapsNow > 0).length : 0;
   return (
-    <section className="ov-card ov-team" aria-label={translateUi('Đội ngũ')}>
+    <section className="ov-card ov-tubes" aria-label={translateUi('Khoảng trống theo lĩnh vực')}>
       <div className="ov-card__head">
-        <h2>{translateUi('Đội ngũ')}</h2>
+        <h2>{translateUi('Khoảng trống theo lĩnh vực')}</h2>
         <Link to="/enterprise/skill-gap" className="ov-link">{translateUi('Khoảng trống năng lực')}<ArrowRight size={14} aria-hidden="true" /></Link>
       </div>
       <CardState loading={loading} failed={failed}>
-        {summary && summary.total === 0 ? (
+        {view && view.domains.length === 0 ? (
           <div className="ov-empty">
-            <strong>{translateUi('Chưa có nhân viên')}</strong>
-            <Link to="/enterprise/members" className="ov-link">{translateUi('Mời nhân viên')}<ArrowRight size={14} aria-hidden="true" /></Link>
+            <strong>{translateUi('Chưa có kết quả khảo sát để so sánh')}</strong>
+            <Link to="/enterprise/members" className="ov-link">{translateUi('Xem nhân sự')}<ArrowRight size={14} aria-hidden="true" /></Link>
           </div>
-        ) : summary && (
+        ) : view && (
           <>
-            <div className="ov-team__headline">
-              <p className="ov-big"><strong>{summary.counts.met}</strong>/{summary.total}</p>
-              <p className="ov-team__caption">{translateUi('người đạt đủ mức cần đạt')}</p>
-              {rise > 0 && <span className="ov-pill" data-tone="up">{translateUi(`▲ ${rise} người so với lúc khảo sát`)}</span>}
+            <p className="ov-tubes__headline"><b>{below}</b> {translateUi(`trong ${view.assessed} người chưa đạt chuẩn`)}</p>
+            <div className="ov-tubes__plot">
+              <ul className="ov-tubes__axis" aria-hidden="true">
+                {[3, 2, 1, 0].map((level) => <li key={level} style={{ bottom: `${(level / 3) * 100}%` }}><span>{translateUi(STOP_NAMES[level])}</span></li>)}
+              </ul>
+              <ol className="ov-tubes__cols">
+                {view.domains.map((d) => {
+                  const Icon = DOMAIN_ICONS[d.number - 1] ?? Lightbulb;
+                  const short = Math.max(0, d.required - d.now);
+                  const name = translateUi(DOMAIN_SHORT[d.number - 1] ?? d.name);
+                  const tip = translateUi(`${DOMAIN_SHORT[d.number - 1] ?? d.name}: hiện tại ${formatLevel(d.now)} · cần đạt ${formatLevel(d.required)} · lúc khảo sát ${formatLevel(d.atSurvey)} · ${d.belowNow}/${d.compared} người chưa đạt`);
+                  return (
+                    <li key={d.number} className="ov-tube" tabIndex={0} aria-label={tip} data-tip={tip}
+                      style={{ '--now': `${(d.now / 3) * 100}%`, '--req': `${(d.required / 3) * 100}%`, '--was': `${(d.atSurvey / 3) * 100}%` } as CSSProperties}>
+                      <span className="ov-tube__glass" aria-hidden="true">
+                        <span className="ov-tube__short" data-met={short < 0.05 || undefined}>
+                          {short < 0.05 ? <><Check size={12} />{translateUi('Đạt')}</> : translateUi(`thiếu ${formatLevel(short)}`)}
+                        </span>
+                        <i className="ov-tube__fill" />
+                        {short >= 0.05 && <i className="ov-tube__gap" />}
+                        <i className="ov-tube__req" />
+                        <i className="ov-tube__was" />
+                      </span>
+                      <span className="ov-tube__name" aria-hidden="true"
+                        style={{ '--dom': DOMAIN_COLORS[d.number - 1]?.[1] } as CSSProperties}><Icon size={13} />{name}</span>
+                      <span className="ov-tube__count" aria-hidden="true">{translateUi(`${d.belowNow}/${d.compared} chưa đạt`)}</span>
+                    </li>
+                  );
+                })}
+              </ol>
             </div>
-            <ul className="ov-states" aria-label={translateUi('Chọn một trạng thái để làm nổi bật')}>
-              {PERSON_STATES.map((state) => (
-                <li key={state.key}>
-                  <button type="button" data-state={state.key} aria-pressed={focus === state.key}
-                    aria-label={`${translateUi(state.label)}: ${translateUi(`${summary.counts[state.key]} người`)}`}
-                    onClick={() => setFocus(focus === state.key ? null : state.key)}>
-                    <i aria-hidden="true" />{translateUi(state.label)}<b>{summary.counts[state.key]}</b>
-                  </button>
-                </li>
-              ))}
-              {summary.improved > 0 && <li className="ov-states__note"><span aria-hidden="true">▲</span>{translateUi('đã lên mức từ khảo sát')}</li>}
+            <ul className="ov-legend ov-tubes__legend" aria-label={translateUi('Chú giải')}>
+              <li><i className="ov-tubes__key-now" aria-hidden="true" />{translateUi('Hiện tại (trung bình)')}</li>
+              <li><i className="ov-tubes__key-req" aria-hidden="true" />{translateUi('Mức cần đạt')}</li>
+              <li><i className="ov-tubes__key-gap" aria-hidden="true" />{translateUi('Còn thiếu')}</li>
+              <li><i className="ov-tubes__key-was" aria-hidden="true" />{translateUi('Lúc khảo sát')}</li>
             </ul>
-            <div className="ov-team__groups" data-focus={focus ?? undefined}>
-              {summary.groups.map((group) => (
-                <div key={group.key} className="ov-team__row">
-                  <p className="ov-team__name" title={group.name}><span>{group.name}</span><small>{group.people.length}</small></p>
-                  <ul className="ov-tiles">
-                    {group.people.map((person, index) => {
-                      const state = personState(person);
-                      const label = PERSON_STATES.find((item) => item.key === state)!.label;
-                      const up = person.levelsGained > 0;
-                      const tip = `${person.name} · ${translateUi(label)}${up ? ` · ${translateUi(`lên ${person.levelsGained} cấp từ khảo sát`)}` : ''}`;
-                      return (
-                        <li key={person.employeeId} style={{ '--i': index } as CSSProperties}>
-                          <Link to={`/enterprise/skill-gap/${person.employeeId}`} className="ov-tile" data-state={state} data-up={up || undefined}
-                            data-tip={tip} aria-label={tip}>
-                            <span aria-hidden="true">{initials(person.name)}</span>
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </div>
-              ))}
-            </div>
+            <div className="sr-only"><table>
+              <caption>{translateUi('Khoảng trống theo lĩnh vực: mức trung bình hiện tại, lúc khảo sát và mức cần đạt')}</caption>
+              <thead><tr><th>{translateUi('Lĩnh vực')}</th><th>{translateUi('Hiện tại')}</th><th>{translateUi('Lúc khảo sát')}</th><th>{translateUi('Cần đạt')}</th><th>{translateUi('Chưa đạt')}</th></tr></thead>
+              <tbody>{view.domains.map((d) => (
+                <tr key={d.number}><td>{translateUi(DOMAIN_SHORT[d.number - 1] ?? d.name)}</td><td>{formatLevel(d.now)}</td><td>{formatLevel(d.atSurvey)}</td><td>{formatLevel(d.required)}</td><td>{d.belowNow}/{d.compared}</td></tr>
+              ))}</tbody>
+            </table></div>
           </>
         )}
       </CardState>
     </section>
+  );
+}
+
+/**
+ * How people climb to the required level, course by course: a compact board, a row per domain × a tile per course
+ * (Cơ bản → Trung cấp → Nâng cao, {@link MapTile}), a ring of the people already at their level. A tile opens who is
+ * where with it; a position picker narrows the map. Same counts as "Tiến độ học để đạt chuẩn" on Khoảng trống năng lực.
+ */
+function GapMapCard({ data, learning, loading, failed }: {
+  data?: CapabilityProgress; learning?: CourseProgress; loading: boolean; failed: boolean;
+}) {
+  useUiLanguage();
+  const [position, setPosition] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
+  const positions = useMemo(() => {
+    const byKey = new Map<string, { name: string; people: number }>();
+    for (const person of data?.people ?? []) {
+      if (!person.assessed) continue;
+      const key = positionKey(person.positionId);
+      const entry = byKey.get(key) ?? { name: person.positionName ?? 'Chưa có vị trí', people: 0 };
+      entry.people += 1;
+      byKey.set(key, entry);
+    }
+    return [...byKey.entries()].map(([key, entry]) => ({ key, ...entry }))
+      .sort((a, b) => Number(a.key === 'none') - Number(b.key === 'none') || a.name.localeCompare(b.name, 'vi'));
+  }, [data]);
+  const scoped = position && positions.some((p) => p.key === position) ? position : '';
+  const view = useMemo(() => {
+    if (!data || !learning) return null;
+    const people = (scoped ? data.people.filter((p) => positionKey(p.positionId) === scoped) : data.people).filter((p) => p.assessed);
+    const pipeline = gapPipeline(people, learning);
+    const roads = learningRoads(people, learning, pipeline.items);
+    return { pipeline, roads, busiest: busiestCourse(roads), assessed: people.length };
+  }, [data, learning, scoped]);
+  const selected = view && open ? view.roads.flatMap((road) => road.courses.map((course) => ({ domain: road.domain, course })))
+    .find((item) => `${item.domain}-${item.course.level}` === open && item.course.need.length > 0) : undefined;
+  const busiest = view?.busiest;
+  const toggle = (key: string) => setOpen(open === key ? null : key);
+  return (
+    <section className="ov-card ov-map" aria-label={translateUi('Bản đồ khoảng trống')}>
+      <div className="ov-card__head">
+        <h2>{translateUi('Bản đồ khoảng trống')}</h2>
+        {positions.length > 1 && (
+          <OwnerFilterSelect icon="filter" label={translateUi('Vị trí')} value={scoped} menuMinWidth={240}
+            onChange={(value) => { setPosition(value); setOpen(null); }}
+            options={[{ value: '', label: 'Tất cả vị trí' }, ...positions.map((p) => ({ value: p.key, label: `${p.name} · ${p.people} người` }))]} />
+        )}
+      </div>
+      <CardState loading={loading} failed={failed}>
+        {view && view.assessed === 0 ? (
+          <div className="ov-empty"><strong>{translateUi('Chưa có kết quả khảo sát để so sánh')}</strong></div>
+        ) : view && (
+          <>
+            <div className="ov-map__headline">
+              <p><b>{view.pipeline.learningPeople}</b> {translateUi('người đang học để đạt chuẩn')}</p>
+              {view.pipeline.idlePeople > 0 && <span className="ov-pill" data-tone="warn">{translateUi(`${view.pipeline.idlePeople} người bỏ dở, hơn ${IDLE_DAYS} ngày chưa vào học`)}</span>}
+              {busiest && (
+                <p className="ov-map__busiest">
+                  {translateUi('Khóa đông nhất')}:{' '}
+                  <button type="button" onClick={() => setOpen(`${busiest.domain}-${busiest.course.level}`)}>
+                    {translateUi(DOMAIN_SHORT[busiest.domain - 1])} · {translateUi(LEVEL_NAMES[busiest.course.level])}
+                  </button>
+                  {' · '}{translateUi(`${busiest.course.need.length} người cần học`)}
+                </p>
+              )}
+            </div>
+            <div className="ov-mb">
+              <div className="ov-mb__head" aria-hidden="true">
+                <span />
+                {[1, 2, 3].map((level) => (
+                  <span key={level} className="ov-mb__level">
+                    <i className="ov-mb__bars">{[1, 2, 3].map((bar) => <b key={bar} data-on={bar <= level || undefined} />)}</i>
+                    {translateUi(`Khóa ${LEVEL_NAMES[level]}`)}
+                  </span>
+                ))}
+                <span className="ov-mb__donehead">{translateUi('Đã đạt')}</span>
+              </div>
+              {view.roads.map((road) => {
+                const Icon = DOMAIN_ICONS[road.domain - 1] ?? Lightbulb;
+                const name = translateUi(DOMAIN_SHORT[road.domain - 1]);
+                return (
+                  <div key={road.domain} className="ov-mb__row" role="group" aria-label={name} data-domain={road.domain}>
+                    <span className="ov-mb__name"><i aria-hidden="true"><Icon size={14} /></i>{name}</span>
+                    {road.courses.map((course) => (
+                      <MapTile key={course.level} domain={road.domain} course={course}
+                        open={open === `${road.domain}-${course.level}`} onToggle={() => toggle(`${road.domain}-${course.level}`)} />
+                    ))}
+                    <span className="ov-mb__done" data-zero={road.arrived === 0 || undefined}
+                      title={translateUi(`${road.arrived}/${road.compared} người đã đạt mức cần đạt`)}>
+                      <svg viewBox="0 0 36 36" aria-hidden="true">
+                        <circle className="ov-mb__ring-bg" cx="18" cy="18" r="15" />
+                        <circle className="ov-mb__ring" cx="18" cy="18" r="15"
+                          style={{ strokeDasharray: `${road.compared ? (road.arrived / road.compared) * RING : 0} ${RING}` }} />
+                      </svg>
+                      <b>{road.arrived}</b>
+                    </span>
+                  </div>
+                );
+              })}
+              <ul className="ov-mb__legend" aria-label={translateUi('Chú giải')}>
+                <li><i className="ov-mb__key-mix" aria-hidden="true"><b data-stage="LEARNING" /><b data-stage="REVIEW" /><b data-stage="NOT_STARTED" /></i>{translateUi('Đang học · chờ chấm · chưa bắt đầu')}</li>
+                <li>{translateUi('Bấm một khóa để xem ai đang ở đâu')}</li>
+              </ul>
+            </div>
+            {selected && <StretchDetail domain={selected.domain} course={selected.course} onClose={() => setOpen(null)} />}
+            {/* The map as a table for screen readers. */}
+            <div className="sr-only"><table>
+              <caption>{translateUi('Bản đồ khoảng trống: số người còn phải học từng khóa để đạt mức cần đạt')}</caption>
+              <thead><tr>
+                <th>{translateUi('Lĩnh vực')}</th>
+                {[1, 2, 3].map((level) => <th key={level}>{translateUi(`Khóa ${LEVEL_NAMES[level]}`)}</th>)}
+                <th>{translateUi('Đang học')}</th><th>{translateUi('Đã đạt')}</th>
+              </tr></thead>
+              <tbody>{view.roads.map((road) => (
+                <tr key={road.domain}>
+                  <td>{translateUi(DOMAIN_SHORT[road.domain - 1])}</td>
+                  {road.courses.map((course) => <td key={course.level}>{course.need.length}{course.course && !course.course.owned ? ` (${translateUi('chưa mua')})` : ''}</td>)}
+                  <td>{road.travellers.reduce((sum, list) => sum + list.length, 0)}</td>
+                  <td>{road.arrived}/{road.compared}</td>
+                </tr>
+              ))}</tbody>
+            </table></div>
+          </>
+        )}
+      </CardState>
+    </section>
+  );
+}
+
+/**
+ * One course of one domain on the map: filled with the domain's two hues (pastel for Cơ bản → deeper for Nâng cao, as on
+ * the course wheel), how many still have to finish it, how many learn it now, and a thin bar of where they stand; a
+ * course not bought is a dashed outline with "Mua". A tile opens who is where with it.
+ */
+function MapTile({ domain, course, open, onToggle }: { domain: number; course: RoadCourse; open: boolean; onToggle: () => void }) {
+  useUiLanguage();
+  const need = course.need.length;
+  const owned = course.course?.owned ?? true;
+  const where = `${DOMAIN_SHORT[domain - 1]} · ${LEVEL_NAMES[course.level]}`;
+  if (need === 0) return <div className="ov-mt" data-level={course.level} data-empty><span>{translateUi('Không ai cần')}</span></div>;
+  const count = (stage: GapStage) => course.need.filter((item) => item.stage === stage).length;
+  if (!owned) {
+    return (
+      <div className="ov-mt" data-level={course.level} data-locked data-selected={open || undefined}>
+        <button type="button" className="ov-mt__pick" aria-expanded={open} aria-controls="ov-stretch-detail" onClick={onToggle}
+          aria-label={translateUi(`${where}: ${need} người cần, chưa mua khóa`)}>
+          <Lock size={13} aria-hidden="true" /><b>{need}</b><span>{translateUi('người cần')}</span>
+        </button>
+        {course.course && (
+          <Link to={`/enterprise/courses/${course.course.courseId}`} className="ov-mt__buy" aria-label={translateUi(`Mua khóa ${where}`)}>
+            {translateUi('Mua')}<ArrowRight size={12} aria-hidden="true" />
+          </Link>
+        )}
+      </div>
+    );
+  }
+  const learning = count('LEARNING') + count('REVIEW');
+  const parts: [GapStage, number][] = [['LEARNING', count('LEARNING')], ['REVIEW', count('REVIEW')], ['NOT_STARTED', count('NOT_STARTED')]];
+  return (
+    <button type="button" className="ov-mt" data-level={course.level} data-selected={open || undefined} aria-expanded={open}
+      aria-controls="ov-stretch-detail" aria-label={translateUi(`${where}: ${need} người cần học, ${learning} đang học`)} onClick={onToggle}>
+      <span className="ov-mt__num" aria-hidden="true"><b>{need}</b>{translateUi('cần học')}</span>
+      {learning > 0 && <span className="ov-mt__learn" aria-hidden="true"><i />{translateUi(`${learning} đang học`)}</span>}
+      <span className="ov-mt__mix" aria-hidden="true">
+        {parts.map(([stage, n]) => n > 0 && <i key={stage} data-stage={stage} style={{ flexGrow: n }} />)}
+      </span>
+    </button>
+  );
+}
+
+const STRETCH_COLUMNS: { key: GapStage; label: string }[] = [
+  { key: 'LEARNING', label: 'Đang học' },
+  { key: 'REVIEW', label: 'Chờ chấm' },
+  { key: 'NOT_STARTED', label: 'Chưa bắt đầu' },
+];
+
+/** Who still has to finish one course, by where they stand with it; each person a link to their gaps. */
+function StretchDetail({ domain, course, onClose }: { domain: number; course: RoadCourse; onClose: () => void }) {
+  useUiLanguage();
+  const owned = course.course?.owned ?? true;
+  const columns = owned ? STRETCH_COLUMNS : [{ key: 'NOT_BOUGHT' as GapStage, label: 'Chưa mua khóa' }];
+  const name = `${translateUi(DOMAIN_SHORT[domain - 1])} · ${translateUi(LEVEL_NAMES[course.level])}`;
+  return (
+    <div className="ov-pdetail" id="ov-stretch-detail" role="region" aria-label={name}>
+      <div className="ov-pdetail__head">
+        <strong>{name}</strong>
+        <span className="ov-pdetail__sub">{translateUi(`${course.need.length} người cần học`)}</span>
+        {course.course && (
+          <Link to={`/enterprise/courses/${course.course.courseId}`} className="ov-link">
+            {translateUi(owned ? 'Mở khóa học' : 'Mua khóa này')}<ArrowRight size={14} aria-hidden="true" />
+          </Link>
+        )}
+        <button type="button" className="ov-pdetail__close" onClick={onClose} aria-label={translateUi('Đóng')}><X size={16} aria-hidden="true" /></button>
+      </div>
+      <div className="ov-pdetail__cols" data-count={columns.length}>
+        {columns.map((column) => {
+          const people = course.need.filter((item) => item.stage === column.key)
+            .sort((a, b) => b.progress - a.progress || a.person.name.localeCompare(b.person.name, 'vi'));
+          return (
+            <section key={column.key} data-stage={column.key} aria-label={translateUi(column.label)}>
+              <h3><i data-stage={column.key} aria-hidden="true" />{translateUi(column.label)}<b>{people.length}</b></h3>
+              {people.length === 0 ? <p className="ov-pdetail__none">—</p> : (
+                <ul>
+                  {people.map((item) => (
+                    <li key={item.employeeId}>
+                      <Link to={`/enterprise/skill-gap/${item.employeeId}`} className="ov-pperson">
+                        <span className="ov-pperson__av" aria-hidden="true">{initials(item.person.name)}</span>
+                        <span className="ov-pperson__who"><strong>{item.person.name}</strong>{item.person.positionName && <small>{item.person.positionName}</small>}</span>
+                        <span className="ov-pperson__tags">
+                          {item.stage === 'LEARNING' && <em>{item.progress}%</em>}
+                          {item.idleDays != null && item.idleDays >= IDLE_DAYS && <em data-tone="warn">{translateUi(`${item.idleDays} ngày chưa vào`)}</em>}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -212,12 +452,20 @@ function segmentPath(domain: number, level: number) {
 }
 
 /** The company's 18 courses as a small course wheel (as on Khóa học): filled = owned, dashed = still to buy. */
-function CoursesCard({ courses, loading, failed }: { courses: WheelCourse[]; loading: boolean; failed: boolean }) {
+function CoursesCard({ courses, progress, loading, failed }: {
+  courses: WheelCourse[]; progress: ReadonlyMap<string, CourseProgressCourse>; loading: boolean; failed: boolean;
+}) {
   useUiLanguage();
   const navigate = useNavigate();
   const [hover, setHover] = useState<WheelCourse | null>(null);
   const owned = courses.filter((course) => course.owned).length;
   const missing = courses.length - owned;
+  /** An owned course says how many of the people who must learn it are done. */
+  const hubState = (course: WheelCourse) => {
+    const row = progress.get(course.code);
+    if (!course.owned) return 'Chưa mua';
+    return row && row.required > 0 ? `${row.completed}/${row.required} người học xong` : 'Đã có';
+  };
   return (
     <section className="ov-card ov-courses" aria-label={translateUi('Khóa học của công ty')}>
       <div className="ov-card__head">
@@ -229,7 +477,7 @@ function CoursesCard({ courses, loading, failed }: { courses: WheelCourse[]; loa
             {courses.map((course) => {
               const [from, to] = DOMAIN_COLORS[course.domain - 1];
               const fill = course.level === 1 ? from : course.level === 3 ? to : `color-mix(in srgb, ${from} 45%, ${to})`;
-              const name = `${translateUi(DOMAIN_SHORT[course.domain - 1])} · ${translateUi(LEVEL_NAMES[course.level])} · ${translateUi(course.owned ? 'Đã có' : 'Chưa mua')}`;
+              const name = `${translateUi(DOMAIN_SHORT[course.domain - 1])} · ${translateUi(LEVEL_NAMES[course.level])} · ${translateUi(hubState(course))}`;
               return (
                 <path key={course.id} d={segmentPath(course.domain, course.level)} className="ov-wheel__seg"
                   data-owned={course.owned || undefined} style={course.owned ? { fill } : undefined}
@@ -246,7 +494,7 @@ function CoursesCard({ courses, loading, failed }: { courses: WheelCourse[]; loa
               <>
                 <small>{translateUi(DOMAIN_SHORT[hover.domain - 1])}</small>
                 <b>{translateUi(LEVEL_NAMES[hover.level])}</b>
-                <small data-owned={hover.owned || undefined}>{translateUi(hover.owned ? 'Đã có' : 'Chưa mua')}</small>
+                <small data-owned={hover.owned || undefined}>{translateUi(hubState(hover))}</small>
               </>
             ) : (
               <><b className="ov-wheel__count">{owned}<span>/{courses.length}</span></b><small>{translateUi('khóa đã có')}</small></>
