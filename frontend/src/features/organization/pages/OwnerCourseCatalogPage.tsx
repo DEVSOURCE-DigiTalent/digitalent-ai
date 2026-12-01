@@ -2,7 +2,6 @@ import { useTrialLock } from '@/hooks/use-trial-lock';
 import { canonicalCourseCode, courseCodeKey } from '@/features/courses/course-code';
 import { leavingWith, withBoughtWith } from '@/features/courses/course-bundle';
 import { translateUi, useUiLanguage } from '@/lib/i18n';
-import { vietnamDay } from '@/lib/vietnam-day';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -290,22 +289,18 @@ function toCartItem(course: CourseListItem): CartItem {
   return { code: canonicalCourseCode(course.code), title: course.title, level, price: levelPricing(level, course.price).price };
 }
 
-/** Bought and waiting for the company's review (R&D, else the owner): dd/MM of the day employees may learn it at the latest. */
-function reviewDay(course: CourseListItem): string | null {
-  const when = course.reviewOpensAt ? new Date(course.reviewOpensAt) : null;
-  return when && !Number.isNaN(when.getTime()) ? vietnamDay(when) : null;
-}
+/** Bought and waiting for the company's review (R&D, else the owner): employees learn it once approved. */
+const waitsForReview = (course: CourseListItem) => isOwnedCourse(course) && Boolean(course.reviewPendingSince);
 
 function statusText(course: CourseListItem) {
   const level = courseLevel(course);
   if (level <= 1) return 'Miễn phí';
-  const waiting = reviewDay(course);
-  if (isOwnedCourse(course) && waiting) return `Chờ duyệt · mở ${waiting}`;
+  if (waitsForReview(course)) return 'Chờ duyệt';
   return isOwnedCourse(course) ? 'Đã mua' : levelPricing(level, course.price).badge;
 }
 
 /** Tone of a status line: owned, bought but waiting for R&D, or to buy. */
-const statusTone = (course: CourseListItem) => !isOwnedCourse(course) ? 'buy' : reviewDay(course) ? 'review' : 'owned';
+const statusTone = (course: CourseListItem) => !isOwnedCourse(course) ? 'buy' : waitsForReview(course) ? 'review' : 'owned';
 
 /** The wheel itself: slices = domains, rings = levels; a segment is a link to its course. */
 function CourseWheel({ branches, matches, previewId, referredId, spotDomain, onPreview, onSpot, onOpen }: {
@@ -423,7 +418,7 @@ function CourseWheel({ branches, matches, previewId, referredId, spotDomain, onP
                   />
                   <g className="ck-seg__label" transform={`translate(${lx} ${ly}) rotate(${turn})`} style={{ color: owned ? '#ffffff' : mix(color, '#14233a', 0.35) }} aria-hidden="true">
                     <text className="ck-seg__text" x={0} y={-2} textAnchor="middle">{levelName(level)}</text>
-                    {owned && reviewDay(course) ? <Clock x={-7} y={4} size={14} strokeWidth={3} /> : owned ? <Check x={-7} y={4} size={14} strokeWidth={3} /> : (
+                    {waitsForReview(course) ? <Clock x={-7} y={4} size={14} strokeWidth={3} /> : owned ? <Check x={-7} y={4} size={14} strokeWidth={3} /> : (
                       <>
                         <Lock x={-25} y={5} size={12} strokeWidth={2.5} />
                         <text className="ck-seg__sub" x={7} y={16} textAnchor="middle">{shortPrice(levelPricing(level, course.price).price)}</text>

@@ -64,7 +64,7 @@ export function courseStatusText(course: PulseCourseSummary, courses: PulseCours
     case 'PURCHASE_NEEDED':
       return 'Cần học khóa này. Doanh nghiệp chưa mua khóa có phí này; bạn xem trước được đề cương.';
     case 'RND_REVIEW':
-      return reviewText(course.reviewOpensAt);
+      return reviewText();
     case 'AFTER_PRIOR_LEVEL':
       return `${optional}Mở khi bạn đạt ${prior ? `khóa ${levelName(prior.tier)} "${prior.title}"` : 'khóa cấp trước'}. Khóa này cũng bắt đầu bằng bài đánh giá trước khi học.`;
     case 'ABOVE_CEILING':

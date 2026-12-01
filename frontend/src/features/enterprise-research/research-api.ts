@@ -28,8 +28,8 @@ export interface ResearchCourse extends ResearchCourseVersion {
   editorRevision?: number;
   learnersInProgress?: number;
   learnersFinished?: number;
-  /** Just bought: waits for R&D (approve the standard content or apply the company version); opens by itself that day (ISO). */
-  reviewOpensAt?: string | null;
+  /** Just bought: waits for a review (approve the standard content or apply the company version); when it was bought (ISO). */
+  reviewPendingSince?: string | null;
 }
 
 /** Edited and not applied: content or information. */
@@ -113,7 +113,7 @@ export function useApproveResearchReview() {
       (await apiClient.post<{ data: boolean }>(`${resource}/courses/${courseId}/review/approve`)).data.data,
     onSuccess: (_, courseId) => {
       client.setQueryData<ResearchCourse[]>(researchKeys.courses(userId), (courses) => courses?.map((course) =>
-        course.courseId === courseId ? { ...course, reviewOpensAt: null } : course,
+        course.courseId === courseId ? { ...course, reviewPendingSince: null } : course,
       ));
     },
   });

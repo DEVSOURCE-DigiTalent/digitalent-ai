@@ -68,7 +68,7 @@ function CourseView({ detail }: { detail: PulseCourseDetail }) {
   const formattedTitle = toSentenceCase(course.title);
 
   // Trạng thái hành động. A course just bought waits for the company's R&D: nothing to do until it opens.
-  const inReview = Boolean(course.reviewOpensAt) && !approved;
+  const inReview = Boolean(course.reviewPendingSince) && !approved;
   const canPreAssess = !inReview && (course.preStatus === 'REQUIRED' || detail.nextAction === 'PRE_ASSESSMENT');
   const isPrePending = course.preStatus === 'PENDING' || detail.nextAction === 'PRE_REVIEW';
   const isFinalReady = detail.nextAction === 'FINAL' || (!approved && passed === modules.length && modules.length > 0);
@@ -177,7 +177,7 @@ function CourseView({ detail }: { detail: PulseCourseDetail }) {
                   <span className="pu-c-act-kicker">Trạng thái</span>
                   <span className="pu-c-act-badge waiting">Chờ duyệt nội dung</span>
                 </div>
-                <p className="pu-c-action-text">{reviewText(course.reviewOpensAt)} Bạn xem trước được đề cương bên dưới.</p>
+                <p className="pu-c-action-text">{reviewText()} Bạn xem trước được đề cương bên dưới.</p>
               </div>
             ) : canPreAssess ? (
               <div className="pu-c-action-pretest">

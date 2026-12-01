@@ -24,8 +24,8 @@ export interface CourseListItem {
   price?: number;
   /** The organization bought this paid course (once, for every employee). */
   isPurchased?: boolean;
-  /** Bought, waiting for the company's R&D before employees learn it: the day it opens at the latest (ISO). */
-  reviewOpensAt?: string | null;
+  /** Bought, waiting for the company's review (R&D, else the owner) before employees learn it: when it was bought (ISO). */
+  reviewPendingSince?: string | null;
   /** Every employee may learn it: a free Basic course or a paid course the organization bought. */
   hasLicense?: boolean;
 }
@@ -49,7 +49,7 @@ export interface CourseDetailDto {
   price?: number;
   isPurchased?: boolean;
   /** Bought, waiting for the company's R&D before employees learn it: the day it opens at the latest (ISO). */
-  reviewOpensAt?: string | null;
+  reviewPendingSince?: string | null;
   hasLicense?: boolean;
   modules: {
     id: string;
@@ -151,8 +151,8 @@ export interface PurchaseCourseResult {
   checkoutUrl?: string;
   qrCode?: string;
   createdAt?: string;
-  /** The company reviews the bought courses first (R&D, else the owner): the day they open to employees at the latest (ISO). */
-  reviewOpensAt?: string | null;
+  /** The company reviews the bought courses first (R&D, else the owner): when the wait started (ISO). */
+  reviewPendingSince?: string | null;
 }
 
 /** Standard course catalog and course assignments (spec LCA-12, LCA-13). */

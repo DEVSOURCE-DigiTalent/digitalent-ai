@@ -26,7 +26,6 @@ import '@/features/platform/pulse-admin-polish.css';
 import '@/features/platform/pulse-admin-owner-look.css';
 import '@/features/pulse-employee/pulse-lesson.css';
 import { hasUnappliedDraft, useApproveResearchReview, useResearchAccess, useResearchCourses, useResearchPreview, useSaveResearchCourse, type ResearchCourse } from './research-api';
-import { vietnamDay } from '@/lib/vietnam-day';
 import { useResearchAuthoring } from './research-authoring';
 
 const smallButton = 'btn btn-outline btn-small inline-flex items-center gap-1.5';
@@ -53,7 +52,7 @@ export function ResearchCoursesPage() {
   // A course is picked by its code: applying the company version gives the course a new revision (a new id).
   const wanted = params.get('course');
   // Courses just bought that wait for R&D before employees learn them; the page opens on the first one.
-  const waiting = (courses.data ?? []).filter((course) => course.reviewOpensAt);
+  const waiting = (courses.data ?? []).filter((course) => course.reviewPendingSince);
   const selected = courses.data?.find((course) => course.code === wanted || course.courseId === wanted) ?? waiting[0] ?? courses.data?.[0];
   const settingsLink = isOwner && <Link className={smallButton} to="/enterprise/settings"><Settings size={14} /> Cài đặt R&D</Link>;
   const requesting = access.isPending || (open && courses.isPending);
@@ -99,15 +98,15 @@ export function ResearchCoursesPage() {
                 <span key={course.code}>
                   {index > 0 && ', '}
                   {course.code === selected.code
-                    ? <b>{course.code} (mở muộn nhất {openDay(course.reviewOpensAt)})</b>
+                    ? <b>{course.code}</b>
                     : <button type="button" className="font-semibold underline" onClick={() => setParams({ course: course.code })}>
-                      {course.code} (mở muộn nhất {openDay(course.reviewOpensAt)})
+                      {course.code}
                     </button>}
                 </span>
               ))}.
               {readOnly
                 ? ' Nhân viên học được khi R&D duyệt hoặc áp dụng bản doanh nghiệp; muốn mở ngay thì vào trang khóa học và bấm Mở ngay.'
-                : ' Bấm "Duyệt, dùng bản chuẩn" ở đầu khóa, hoặc sửa rồi Áp dụng cho doanh nghiệp. Quá hạn, khóa tự mở bản chuẩn cho nhân viên.'}
+                : ' Bấm "Duyệt, dùng bản chuẩn" ở đầu khóa, hoặc sửa rồi Áp dụng cho doanh nghiệp. Nhân viên học được sau khi duyệt.'}
             </p>
           )}
           {!readOnly && drafts.length > 0 && (
@@ -125,7 +124,7 @@ export function ResearchCoursesPage() {
               <select className="pa-cb-input max-w-full sm:max-w-[440px]" style={{ width: 'auto' }} aria-label="Chọn khóa học R&D" value={selected.code}
                 onChange={(event) => setParams({ course: event.target.value })}>
                 {courses.data?.map((course) => (
-                  <option key={course.code} value={course.code}>{course.code} · {course.title}{course.reviewOpensAt ? ' · Chờ duyệt' : ''}{hasUnappliedDraft(course) ? ' · Bản nháp' : ''}</option>
+                  <option key={course.code} value={course.code}>{course.code} · {course.title}{course.reviewPendingSince ? ' · Chờ duyệt' : ''}{hasUnappliedDraft(course) ? ' · Bản nháp' : ''}</option>
                 ))}
               </select>
               {settingsLink}
@@ -179,7 +178,7 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
   // approving; once edited, only applying makes sense (approving would publish the standard content instead).
   const saved = course.draft ?? course.applied ?? EMPTY;
   const edited = hasDraft || content.title !== saved.title || content.objective !== saved.objective || content.practice !== saved.practice;
-  const approveOnly = Boolean(course.reviewOpensAt) && !edited;
+  const approveOnly = Boolean(course.reviewPendingSince) && !edited;
   const objective = content.objective.trim();
   // The same rules as a DigiTalent publication; the objective is checked here because the form is not saved yet.
   const problems = [
@@ -270,7 +269,7 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
               {status}
             </span>
           )}
-          {course.reviewOpensAt && <span className="pa-cb-review-badge"><Clock size={12} aria-hidden="true" />Chờ duyệt · mở muộn nhất {openDay(course.reviewOpensAt)}</span>}
+          {course.reviewPendingSince && <span className="pa-cb-review-badge"><Clock size={12} aria-hidden="true" />Chờ duyệt</span>}
         </>}
         subtitle={<p className="pa-ov-subtitle" style={{ margin: 0 }}>R&D doanh nghiệp · {modules.length} mô đun</p>}
         actions={<>
@@ -454,8 +453,3 @@ function EditorActionDialog({ action, busy, problems, hasDraft, hasApplied, grac
   );
 }
 
-/** dd/MM (Vietnam time) of the day a course waiting for R&D opens by itself. */
-function openDay(at: string | null | undefined): string {
-  const when = at ? new Date(at) : null;
-  return when && !Number.isNaN(when.getTime()) ? vietnamDay(when) : '';
-}

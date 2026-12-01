@@ -16,7 +16,7 @@ vi.mock('@/hooks/use-capability-ceilings', () => ({
     domains: [1, 2].map((n) => ({ categoryId: `cat-${n}`, name: `Lĩnh vực ${n}`, sortOrder: n, organizationCeiling: 2, maxAllowedCeiling: 2, suggestedCeiling: 2,
       // Intermediate communication was just bought and waits for the company's review.
       courses: [1, 2, 3].map((level) => ({ level, courseId: `course-${n}-${level}`, code: `A${n}-${level}`, title: `Khóa ${n}-${level}`, isUnlocked: level < 3, price: level === 3 ? 699000 : 399000,
-        reviewOpensAt: n === 2 && level === 2 ? '2026-12-07T14:07:00Z' : null })),
+        reviewPendingSince: n === 2 && level === 2 ? '2026-12-07T14:07:00Z' : null })),
     })),
     positions: [
       {
@@ -61,9 +61,9 @@ describe('Khung năng lực số', () => {
 
   it('says a bought course waits for review instead of "nhân viên học được"', () => {
     renderAt();
-    const tile = screen.getByRole('button', { name: 'Xem khóa A2-2, đã mua, chờ duyệt tới 07/12' });
+    const tile = screen.getByRole('button', { name: 'Xem khóa A2-2, đã mua, chờ duyệt' });
     expect(tile).toHaveTextContent('Chờ duyệt');
-    expect(tile).toHaveTextContent('Đã mua · mở muộn nhất 07/12');
+    expect(tile).toHaveTextContent('Đã mua · nhân viên học được sau khi duyệt');
     expect(screen.getByText('Đã mua · chờ duyệt')).toBeInTheDocument();
   });
 

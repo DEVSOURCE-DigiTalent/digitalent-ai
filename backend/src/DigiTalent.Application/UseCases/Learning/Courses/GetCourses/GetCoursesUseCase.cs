@@ -144,7 +144,7 @@ public class GetCoursesUseCase : IUseCase<GetCoursesUseCaseInput, GetCoursesUseC
                 ? prices.GetValueOrDefault(item.Code, Domain.Constants.PlatformCatalog.DefaultPrice(item.Code.EndsWith("-A") ? 3 : 2))
                 : 0;
             item.IsPurchased = CourseOwnership.IsPaid(item.Code) && purchased.Contains(item.Code);
-            item.ReviewOpensAt = item.IsPurchased && review.TryGetValue(item.Code, out var opensAt) ? opensAt : null;
+            item.ReviewPendingSince = item.IsPurchased && review.TryGetValue(item.Code, out var since) ? since : null;
         }
 
         return new GetCoursesUseCaseOutput

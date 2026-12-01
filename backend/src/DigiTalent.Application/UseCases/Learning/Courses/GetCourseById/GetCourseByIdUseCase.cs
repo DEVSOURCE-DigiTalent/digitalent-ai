@@ -125,7 +125,7 @@ public class GetCourseByIdUseCase : IUseCase<GetCourseByIdUseCaseInput, CourseDe
             CreatedAt = course.CreatedAt,
             Price = await CourseOwnership.PriceAsync(_context, course.Code),
             IsPurchased = isPurchased,
-            ReviewOpensAt = review != null && review.TryGetValue(CourseCodes.Canonical(course.Code), out var opensAt) ? opensAt : null,
+            ReviewPendingSince = review != null && review.TryGetValue(CourseCodes.Canonical(course.Code), out var since) ? since : null,
             AssignedCount = assignedCount,
             HasLicense = hasLicense,
             Modules = modules

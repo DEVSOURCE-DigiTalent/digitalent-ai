@@ -18,9 +18,8 @@ namespace DigiTalent.Tests.Pulse;
 
 /// <summary>
 /// A course a company buys waits for a review before employees learn it — by R&amp;D when R&amp;D is in charge, else by the owner:
-/// the reviewer approves the standard content or applies a company version, the owner may open it at once, and it opens by
-/// itself after <see cref="ResearchReview.ReviewDays"/> days. employee@ passed M2-F (legacy), so M2-I is the next course of the
-/// domain once bought.
+/// the reviewer approves the standard content or applies a company version, or the owner opens it at once; it never opens by
+/// itself. employee@ passed M2-F (legacy), so M2-I is the next course of the domain once bought.
 /// </summary>
 public class ResearchReviewTests
 {
@@ -36,7 +35,7 @@ public class ResearchReviewTests
 
         var bought = await company.BuyAsync(course.CourseId);
 
-        bought.ReviewOpensAt.Should().BeCloseTo(DateTimeOffset.UtcNow.AddDays(ResearchReview.ReviewDays), TimeSpan.FromMinutes(1));
+        bought.ReviewPendingSince.Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(1));
         (await company.NotificationsAsync(company.Researcher.Id, ResearchReview.RequestType)).Should().ContainSingle()
             .Which.Title.Should().Contain("cần R&D duyệt");
         (await company.NotificationsAsync(company.Owner.Id, ResearchReview.RequestType)).Should().BeEmpty("R&D decides, the owner only reads");
@@ -46,14 +45,14 @@ public class ResearchReviewTests
         waiting.SlotStatus.Should().Be(PulseSlotStatus.ResearchReview);
         (await learner.Overview.ExecuteAsync(new GetPulseOverviewUseCaseInput())).NextSteps.Should()
             .NotContain(c => c.Code == "M2-I", "the entry test is not offered while R&D reviews the course");
-        waiting.ReviewOpensAt.Should().Be(bought.ReviewOpensAt);
+        waiting.ReviewPendingSince.Should().Be(bought.ReviewPendingSince);
         var start = () => learner.StartSkipTest.ExecuteAsync(new StartPulseSkipTestUseCaseInput { CourseId = course.CourseId });
         (await start.Should().ThrowAsync<BadRequestException>()).Which.Message.Should().Contain("đang duyệt nội dung");
-        (await company.Research.ListAsync()).Single(c => c.Code == "M2-I").ReviewOpensAt.Should().Be(bought.ReviewOpensAt);
-        (await company.OwnerCoursesAsync()).Single(c => c.Code == "M2-I").ReviewOpensAt.Should().Be(bought.ReviewOpensAt);
+        (await company.Research.ListAsync()).Single(c => c.Code == "M2-I").ReviewPendingSince.Should().Be(bought.ReviewPendingSince);
+        (await company.OwnerCoursesAsync()).Single(c => c.Code == "M2-I").ReviewPendingSince.Should().Be(bought.ReviewPendingSince);
         var ceilings = await new DigiTalent.Application.UseCases.Competency.Ceilings.CapabilityCeilingReader(
             company.World.Context, new PulseCatalogReader(company.World.Context)).ReadAsync<DigiTalent.Application.UseCases.Competency.Ceilings.GetCapabilityCeilingsUseCaseOutput>(company.OrganizationId);
-        ceilings.Domains.SelectMany(d => d.Courses).Single(c => c.Code == "M2-I").ReviewOpensAt.Should().Be(bought.ReviewOpensAt);
+        ceilings.Domains.SelectMany(d => d.Courses).Single(c => c.Code == "M2-I").ReviewPendingSince.Should().Be(bought.ReviewPendingSince);
 
         // The owner only views while R&D is in charge.
         await Assert.ThrowsAsync<ForbiddenException>(() => company.OwnerResearch.ApproveReviewAsync(course.CourseId));
@@ -63,8 +62,8 @@ public class ResearchReviewTests
 
         var open = await company.World.CourseAsync(learner, "M2-I");
         open.BlockReason.Should().Be(PulseBlockReason.PreAssessmentRequired, "approved: the employee starts with the entry test");
-        open.ReviewOpensAt.Should().BeNull();
-        (await company.Research.ListAsync()).Single(c => c.Code == "M2-I").ReviewOpensAt.Should().BeNull();
+        open.ReviewPendingSince.Should().BeNull();
+        (await company.Research.ListAsync()).Single(c => c.Code == "M2-I").ReviewPendingSince.Should().BeNull();
         var twice = () => company.Research.ApproveReviewAsync(course.CourseId);
         (await twice.Should().ThrowAsync<BadRequestException>()).Which.Message.Should().Contain("không chờ duyệt");
     }
@@ -85,7 +84,7 @@ public class ResearchReviewTests
 
         var open = await company.World.CourseAsync(learner, "M2-I");
         open.BlockReason.Should().Be(PulseBlockReason.PreAssessmentRequired);
-        open.ReviewOpensAt.Should().BeNull();
+        open.ReviewPendingSince.Should().BeNull();
         open.Title.Should().Be("Trung cấp theo quy trình công ty");
         (await ResearchReview.PendingAsync(company.World.Context, company.OrganizationId)).Should().BeEmpty();
     }
@@ -97,13 +96,13 @@ public class ResearchReviewTests
         var learner = await company.World.AsAsync(PulseTestWorld.EmployeeEmail);
         var course = await company.World.CourseAsync(learner, "M2-I");
         await company.BuyAsync(course.CourseId);
-        (await company.OwnerCourseAsync(course.CourseId)).ReviewOpensAt.Should().NotBeNull();
+        (await company.OwnerCourseAsync(course.CourseId)).ReviewPendingSince.Should().NotBeNull();
 
         await company.OwnerResearch.OpenReviewAsync(course.CourseId);
         company.World.Context.ChangeTracker.Clear();
 
         (await company.World.CourseAsync(learner, "M2-I")).BlockReason.Should().Be(PulseBlockReason.PreAssessmentRequired);
-        (await company.OwnerCourseAsync(course.CourseId)).ReviewOpensAt.Should().BeNull();
+        (await company.OwnerCourseAsync(course.CourseId)).ReviewPendingSince.Should().BeNull();
         var twice = () => company.OwnerResearch.OpenReviewAsync(course.CourseId);
         await twice.Should().ThrowAsync<BadRequestException>();
         var other = () => company.OwnerResearch.OpenReviewAsync(Guid.NewGuid());
@@ -111,29 +110,27 @@ public class ResearchReviewTests
     }
 
     [Fact]
-    public async Task A_course_RnD_leaves_waiting_opens_by_itself_and_RnD_is_reminded_the_day_before()
+    public async Task A_course_nobody_approves_keeps_waiting_however_long()
     {
         using var company = await CompanyAsync(withResearch: true);
         var learner = await company.World.AsAsync(PulseTestWorld.EmployeeEmail);
         var course = await company.World.CourseAsync(learner, "M2-I");
-        var opensAt = (await company.BuyAsync(course.CourseId)).ReviewOpensAt!.Value;
+        await company.BuyAsync(course.CourseId);
         var context = company.World.Context;
 
-        (await ResearchReview.ProcessAsync(context, opensAt.AddDays(-3))).Should().Be(0, "too early for a reminder");
-        (await ResearchReview.ProcessAsync(context, opensAt.AddHours(-12))).Should().Be(1);
-        (await ResearchReview.ProcessAsync(context, opensAt.AddHours(-6))).Should().Be(0, "R&D is reminded once");
-        (await company.NotificationsAsync(company.Researcher.Id, ResearchReview.ReminderType)).Should().ContainSingle();
+        // A month later, after the hourly job ran: still closed, nobody was told it opened.
+        company.World.Clock.Advance(TimeSpan.FromDays(30));
+        await Application.UseCases.Learning.CourseUpdates.CourseRelearn.ProcessGraceAsync(context, company.World.Clock.GetUtcNow());
         context.ChangeTracker.Clear();
         (await company.World.CourseAsync(learner, "M2-I")).BlockReason.Should().Be(PulseBlockReason.ResearchReview);
 
-        (await ResearchReview.ProcessAsync(context, opensAt.AddMinutes(1))).Should().Be(1);
+        // A wait written before 2026-12-01 still carries an opening day in the past: it waits too.
+        var setting = await context.SystemSettings.SingleAsync(s => s.OrganizationId == company.OrganizationId && s.Key == ResearchReview.Prefix + "M2-I");
+        setting.Value = "{\"purchasedAt\":\"2026-11-30T14:00:00+00:00\",\"opensAt\":\"2026-12-07T14:00:00+00:00\",\"reminded\":true}";
+        await context.SaveChangesAsync();
         context.ChangeTracker.Clear();
-
-        (await company.World.CourseAsync(learner, "M2-I")).BlockReason.Should().Be(PulseBlockReason.PreAssessmentRequired);
-        (await company.NotificationsAsync(company.Owner.Id, ResearchReview.OpenedType)).Should().ContainSingle()
-            .Which.Title.Should().Contain("đã mở cho nhân viên");
-        (await company.NotificationsAsync(company.Researcher.Id, ResearchReview.OpenedType)).Should().ContainSingle();
-        (await ResearchReview.ProcessAsync(context, opensAt.AddDays(1))).Should().Be(0);
+        (await ResearchReview.PendingAsync(context, company.OrganizationId)).Should().ContainKey("M2-I");
+        (await company.World.CourseAsync(learner, "M2-I")).BlockReason.Should().Be(PulseBlockReason.ResearchReview);
     }
 
     [Theory]
@@ -147,11 +144,11 @@ public class ResearchReviewTests
 
         var bought = await company.BuyAsync(course.CourseId);
 
-        bought.ReviewOpensAt.Should().BeCloseTo(DateTimeOffset.UtcNow.AddDays(ResearchReview.ReviewDays), TimeSpan.FromMinutes(1));
+        bought.ReviewPendingSince.Should().BeCloseTo(DateTimeOffset.UtcNow, TimeSpan.FromMinutes(1));
         (await company.NotificationsAsync(company.Owner.Id, ResearchReview.RequestType)).Should().ContainSingle()
             .Which.Title.Should().Contain("cần bạn duyệt");
         (await company.World.CourseAsync(learner, "M2-I")).BlockReason.Should().Be(PulseBlockReason.ResearchReview);
-        (await company.OwnerResearch.ListAsync()).Single(c => c.Code == "M2-I").ReviewOpensAt.Should().Be(bought.ReviewOpensAt);
+        (await company.OwnerResearch.ListAsync()).Single(c => c.Code == "M2-I").ReviewPendingSince.Should().Be(bought.ReviewPendingSince);
 
         await company.OwnerResearch.ApproveReviewAsync(course.CourseId);
         company.World.Context.ChangeTracker.Clear();

@@ -161,7 +161,7 @@ public class CapabilityCeilingReader
                         ? taught : new List<CeilingCourseCompetencyDto>(),
                     IsUnlocked = isUnlocked,
                     Price = price,
-                    ReviewOpensAt = isUnlocked && level > 1 && review.TryGetValue(expectedCanonical, out var opensAt) ? opensAt : null,
+                    ReviewPendingSince = isUnlocked && level > 1 && review.TryGetValue(expectedCanonical, out var since) ? since : null,
                 };
             }).ToList();
 
