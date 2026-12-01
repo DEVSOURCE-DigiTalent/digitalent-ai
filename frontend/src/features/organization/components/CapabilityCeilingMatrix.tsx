@@ -20,6 +20,9 @@ import { SURVEY_RESUME_PATH } from '@/features/trial-program/lib/survey-draft';
 import { CoursePositionStandardPanel } from './CoursePositionStandardPanel';
 import { CapabilityCeilingGuide } from './CapabilityCeilingGuide';
 import { OwnerFilterSelect } from './OwnerFilterSelect';
+import { SuggestionTag } from './CourseSuggestions';
+import { useCourseSuggestions } from '../hooks/use-course-suggestions';
+import type { CourseSuggestion } from '../lib/course-suggestions';
 import './capability-ceiling.css';
 import './capability-matrix.css';
 import './owner-filter-controls.css';
@@ -81,6 +84,7 @@ export function CapabilityCeilingMatrix() {
   const [saveState, setSaveState] = useState<SaveState>({ status: 'idle' });
   const [showGuide, setShowGuide] = useState(false);
   const [cart, setCart] = useState<Map<string, CartItem>>(new Map());
+  const suggestions = useCourseSuggestions();
   const [actionHost, setActionHost] = useState<HTMLElement | null>(null);
   const [actionDock, setActionDock] = useState<HTMLDivElement | null>(null);
   const matrixRoot = useRef<HTMLElement | null>(null);
@@ -378,6 +382,7 @@ export function CapabilityCeilingMatrix() {
                 {domainRow(domain)}
                 {domain.courses.map((course) => (
                   <CourseCell key={course.level} domain={domain} course={course} inCart={cart.has(courseCode(course, domain))}
+                    suggestion={suggestions.byCode.get(courseCodeKey(courseCode(course, domain)))}
                     usedBy={usedBy(domain, course.level)} positionCount={positions.length} canBuy={canEdit}
                     onToggleCart={() => toggleCart(course, domain)} onInspect={() => inspect(domain, course.level)} />
                 ))}
@@ -529,10 +534,12 @@ export function CapabilityCeilingMatrix() {
 }
 
 /** "Khóa học của doanh nghiệp": an owned course (where it is used) or a course still to buy. */
-function CourseCell({ domain, course, inCart, usedBy, positionCount, canBuy, onToggleCart, onInspect }: {
+function CourseCell({ domain, course, inCart, suggestion, usedBy, positionCount, canBuy, onToggleCart, onInspect }: {
   domain: CeilingDomain;
   course: CeilingCourse;
   inCart: boolean;
+  /** Worth buying from the survey result. */
+  suggestion?: CourseSuggestion;
   usedBy: CeilingPosition[];
   positionCount: number;
   canBuy: boolean;
@@ -581,6 +588,7 @@ function CourseCell({ domain, course, inCart, usedBy, positionCount, canBuy, onT
           {inCart ? <><ShoppingCart size={15} aria-hidden="true" />{translateUi('Trong giỏ')}</> : <><Lock size={15} aria-hidden="true" />{translateUi('Chưa mua')}</>}
         </span>
         <span className="cx-tile__note">{inCart ? translateUi('Bấm để bỏ khỏi giỏ') : `${money(course.price ?? 0)} · ${translateUi('Thêm vào giỏ')}`}</span>
+        {suggestion && <SuggestionTag suggestion={suggestion} />}
       </button>
       <button type="button" className="cc-purchase-cell__detail" aria-label={translateUi(`Xem khóa ${code}`)} title={translateUi('Khóa học & quyền học')} onClick={onInspect}><Info size={14} /></button>
     </div>

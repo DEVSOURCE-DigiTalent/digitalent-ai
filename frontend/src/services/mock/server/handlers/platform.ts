@@ -281,6 +281,31 @@ route('GET', '/platform/overview', () => {
     questionCount: 72,
     purchaseCount: 25,
     revenue: 125000000,
+    // Demo: the companies that buy and learn the most (the real API reads course orders and learning activity).
+    paidCourseCount: 12,
+    topBuyers: orgs.slice(0, 5).map((o, index) => {
+      const codes = ['M1-I', 'M1-A', 'M2-I', 'M4-I', 'M5-I', 'M5-A', 'M6-I'].slice(0, Math.max(1, 7 - index * 2));
+      return {
+        organizationId: o.id, name: o.name, status: o.status, employeeCount: o.seatsUsed || 5,
+        coursesPurchased: codes.length, revenue: codes.length * 699000, courseCodes: [...codes].sort(),
+        lastPurchaseAt: new Date(Date.now() - 86400000 * (3 + index * 5)).toISOString(),
+      };
+    }),
+    mostActive: orgs.slice(0, 4).map((o, index) => {
+      const employees = o.seatsUsed || 5;
+      const weekly = [2, 3, 3, 4, 5, 4, 6, 5].map((value) => Math.max(0, Math.min(employees, value - index)));
+      return {
+        organizationId: o.id, name: o.name, status: o.status, stage: index < 2 ? 'PAID' : 'TRIAL', employeeCount: employees,
+        activeLearners30d: Math.max(1, Math.min(employees, 6 - index)), completions30d: Math.max(0, 3 - index), weeklyActiveLearners: weekly,
+      };
+    }),
+    activityWeeks: Array.from({ length: 8 }, (_, index) => {
+      const day = new Date();
+      day.setUTCDate(day.getUTCDate() - ((day.getUTCDay() + 6) % 7) - 7 * (7 - index));
+      return day.toISOString().slice(0, 10);
+    }),
+    activeLearners30d: 14,
+    activeOrganizations30d: Math.min(4, orgs.length),
     recentOrganizations: orgs.slice(0, 5).map((o) => ({
       id: o.id,
       code: o.id.slice(0, 8).toUpperCase(),

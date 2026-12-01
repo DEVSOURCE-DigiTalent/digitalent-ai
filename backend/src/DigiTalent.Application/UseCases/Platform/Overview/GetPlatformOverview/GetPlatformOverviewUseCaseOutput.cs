@@ -39,6 +39,17 @@ public class GetPlatformOverviewUseCaseOutput
     /// <summary>Course purchases (one organization buying one course).</summary>
     public int PurchaseCount { get; set; }
     public long Revenue { get; set; }
+    /// <summary>Paid courses a company can buy (Trung cấp and Nâng cao of every domain).</summary>
+    public int PaidCourseCount { get; set; }
+    /// <summary>The 5 companies that bought the most courses (then the largest amount).</summary>
+    public List<PlatformTopBuyerItem> TopBuyers { get; set; } = new();
+    /// <summary>The 5 companies with the most employees learning in the last 30 days.</summary>
+    public List<PlatformActiveOrganizationItem> MostActive { get; set; } = new();
+    /// <summary>Monday of each week of <see cref="PlatformActiveOrganizationItem.WeeklyActiveLearners"/>, oldest first.</summary>
+    public List<DateOnly> ActivityWeeks { get; set; } = new();
+    /// <summary>Employees of every company who learned something in the last 30 days, and their companies.</summary>
+    public int ActiveLearners30d { get; set; }
+    public int ActiveOrganizations30d { get; set; }
     public List<PlatformOrganizationItem> TopBuyingOrganizations { get; set; } = new();
     public List<PlatformOrganizationItem> OrganizationsWithNoPurchasedCourseStarted { get; set; } = new();
     public int OrganizationsWithNoPurchasedCourseStartedCount { get; set; }

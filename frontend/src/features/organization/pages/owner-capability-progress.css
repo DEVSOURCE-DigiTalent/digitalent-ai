@@ -209,6 +209,197 @@ button.cp-hl__row, button.cp-person { width: 100%; border-right: 0; border-botto
 .cp-person__go { color: #9db3bc; }
 .cp-more { width: calc(100% - 16px); margin: 6px 8px 8px; padding: 9px; border: 1px dashed var(--cp-line); border-radius: 11px; background: #fbfdfd; color: #137b84; font-size: 13px; font-weight: 800; cursor: pointer; }
 
+/* ── Tiến độ học để đạt chuẩn: every domain a person is below the required level, as one tall segmented bar by where
+ * the course that closes it stands ──
+ * learning #7c6cf0 / waiting for the decision #e07a1f (dataviz validator: all checks pass, light and dark);
+ * not started = the neutral track, not bought = a dashed outline as on the course wheel. */
+.cp-learn { --lg-learning: #7c6cf0; --lg-review: #e07a1f; --lg-track: #e3eaee; display: grid; gap: 10px; }
+.cp-learn .cp-card__head { margin-bottom: 0; }
+.cp-learn .cp-link { display: inline-flex; align-items: center; gap: 4px; text-decoration: none; }
+.cp-learn .cp-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+/* "23 người chưa đạt chuẩn · 17 người đang học": people first, the numbers carry the line. */
+.cp-learn__headline { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 14px; margin: 0; }
+.cp-learn__headline > span:not(.cp-pill) { color: var(--cp-text); font-size: 15px; font-weight: 700; }
+.cp-learn__headline b { color: var(--cp-ink); font-size: 26px; font-weight: 850; letter-spacing: -.02em; line-height: 1; }
+.cp-learn__started { padding-left: 14px; border-left: 1px solid var(--cp-line); }
+.cp-learn__started b { color: #5a4bd6; }
+@media (max-width: 700px) {
+  /* the two parts stack here, so no divider at the start of the second line */
+  .cp-learn__headline { gap: 6px 10px; }
+  .cp-learn__headline b { font-size: 22px; }
+  .cp-learn__started { padding-left: 0; border-left: 0; }
+}
+.cp-pill[data-tone="warn"] { background: #fff1e3; color: #9a4a06; }
+
+
+
+/* the position picker beside the buy link; the sentence that says what the bar counts */
+.cp-learn__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.cp-learn__more { display: flex; gap: 8px; margin: 6px 8px 8px; }
+.cp-learn__more .cp-more { flex: 1; width: auto; margin: 0; }
+.cp-learn__more .cp-more--less { flex: 0 0 auto; padding: 9px 18px; border-style: solid; background: #fff; color: var(--cp-text); }
+
+/* ── Tiến độ học để đạt chuẩn: the board of courses still to finish, domain × course level ──
+ * Colours of the course wheel (OW-23): a course the company has is filled with its domain's two hues, pastel for
+ * Cơ bản → deeper for Trung cấp → deepest for Nâng cao (the level reads as on the wheel, plus signal bars in the
+ * header); a course to buy is a dashed outline in the domain colour. Faces are white with a stage ring so they read on
+ * every domain colour; waiting for the final = solid orange. */
+.cp-board { position: relative; display: grid; gap: 6px; margin: 4px 0 0; padding: 12px 12px 10px; border-radius: 18px;
+  background: radial-gradient(circle, #dfe7ef 1px, transparent 1.2px) 0 0 / 14px 14px, linear-gradient(180deg, #fbfcfe, #f3f7fa);
+  box-shadow: inset 0 0 0 1px #e6edf2; container-type: inline-size; }
+.cp-board__row[data-domain="1"] { --d1: #5fd8cb; --d2: #1f97c4; }
+.cp-board__row[data-domain="2"] { --d1: #8fb6fb; --d2: #4766e0; }
+.cp-board__row[data-domain="3"] { --d1: #ee9cf7; --d2: #8d5cf6; }
+.cp-board__row[data-domain="4"] { --d1: #6fdea4; --d2: #11a07a; }
+.cp-board__row[data-domain="5"] { --d1: #fdb27a; --d2: #e5603f; }
+.cp-board__row[data-domain="6"] { --d1: #b6a6fb; --d2: #6552e6; }
+.cp-board [data-level="1"] { --tint: 26%; }
+.cp-board [data-level="2"] { --tint: 46%; }
+.cp-board [data-level="3"] { --tint: 68%; }
+.cp-board__head, .cp-board__row { display: grid; grid-template-columns: 150px repeat(3, minmax(0, 1fr)) 48px; gap: 6px; }
+.cp-board__level { display: flex; align-items: center; gap: 6px; padding: 0 2px 1px; color: var(--cp-ink); font-size: 12px; font-weight: 850; }
+/* signal bars: one, two, three filled — the order of the levels without reading the words */
+.cp-board__bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 11px; }
+.cp-board__bars b { width: 3px; border-radius: 1px; background: #d3dce6; }
+.cp-board__bars b:nth-child(1) { height: 4px; }
+.cp-board__bars b:nth-child(2) { height: 7px; }
+.cp-board__bars b:nth-child(3) { height: 11px; }
+.cp-board__bars b[data-on] { background: var(--cp-ink); }
+.cp-board__donehead { align-self: end; justify-self: center; padding-bottom: 1px; color: var(--cp-muted); font-size: 11.5px; font-weight: 750; }
+
+.cp-board__name { align-self: center; display: inline-flex; align-items: center; gap: 8px; min-width: 0; overflow: hidden; color: var(--cp-ink); font-size: 12.5px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.cp-board__name > i { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 9px; background: linear-gradient(135deg, var(--d1), var(--d2)); box-shadow: 0 3px 8px color-mix(in srgb, var(--d2) 30%, transparent); color: #fff; }
+
+/* a course the company has: the domain's two hues, deeper with the level */
+.cp-board__cell { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-rows: 1fr auto; gap: 3px 8px; min-width: 0; min-height: 64px; padding: 6px 10px 7px; border-radius: 12px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--d1) var(--tint), #fff), color-mix(in srgb, var(--d2) var(--tint), #fff));
+  box-shadow: 0 1px 2px rgba(23, 36, 63, .06), 0 4px 12px color-mix(in srgb, var(--d2) 12%, transparent); transition: box-shadow .15s, transform .15s; }
+.cp-board__cell:hover { transform: translateY(-1px); box-shadow: 0 2px 4px rgba(23, 36, 63, .08), 0 8px 18px color-mix(in srgb, var(--d2) 20%, transparent); }
+.cp-board__cell[data-selected] { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--cp-ink); }
+.cp-board__pick { grid-row: 1; grid-column: 1; align-self: center; justify-self: start; display: grid; justify-items: start; gap: 1px; padding: 3px 5px; margin: 0 -5px; border: 0; border-radius: 7px; background: none; color: color-mix(in srgb, var(--d2) 55%, #17243f); font: inherit; font-size: 10.5px; font-weight: 750; line-height: 1.1; white-space: nowrap; cursor: pointer; }
+.cp-board__pick b { color: var(--cp-ink); font-size: 17px; font-weight: 850; letter-spacing: -.02em; line-height: 1; }
+.cp-board__pick:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.cp-board__pick:focus-visible { outline: 2px solid var(--cp-ink); outline-offset: 1px; }
+.cp-board__pick[aria-pressed="true"] { background: rgba(255, 255, 255, .7); }
+.cp-board__lane { grid-row: 1; grid-column: 2; position: relative; min-height: 50px; margin: 0 9px; }
+.cp-board__track { position: absolute; top: 50%; right: -9px; left: -9px; height: 4px; margin-top: -2px; border-radius: 999px; background: rgba(255, 255, 255, .8); box-shadow: 0 1px 2px color-mix(in srgb, var(--d2) 25%, transparent); }
+/* where the people of the course stand: learning / waiting / not started */
+.cp-board__mix { grid-row: 2; grid-column: 1 / -1; display: flex; gap: 2px; height: 5px; padding: 0; border-radius: 999px; overflow: hidden; }
+.cp-board__mix i { flex-basis: 0; min-width: 4px; border-radius: 999px; }
+.cp-board__mix i[data-stage="LEARNING"], .cp-board__key-mix b[data-stage="LEARNING"] { background: #5b4bd6; }
+.cp-board__mix i[data-stage="REVIEW"], .cp-board__key-mix b[data-stage="REVIEW"] { background: var(--lg-review); }
+.cp-board__mix i[data-stage="NOT_STARTED"] { background: rgba(255, 255, 255, .85); }
+.cp-board__key-mix b[data-stage="NOT_STARTED"] { background: #ccd6dd; }
+
+/* a course not bought: a dashed outline in the domain colour, how many need it, and "Mua" */
+.cp-board__cell[data-locked] { grid-template-columns: auto 1fr auto; grid-template-rows: 1fr; align-items: center; background: rgba(255, 255, 255, .86); box-shadow: none; }
+.cp-board__cell[data-locked]::before { content: ''; position: absolute; inset: 0; border: 1.5px dashed color-mix(in srgb, var(--d2) 55%, #fff); border-radius: 12px; pointer-events: none; }
+.cp-board__cell[data-locked]:hover { box-shadow: 0 6px 14px color-mix(in srgb, var(--d2) 12%, transparent); }
+.cp-board__cell[data-locked][data-selected] { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--cp-ink); }
+.cp-board__cell[data-locked] .cp-board__pick { grid-template-columns: auto auto; column-gap: 6px; align-items: center; color: var(--cp-muted); }
+.cp-board__cell[data-locked] .cp-board__pick span { grid-column: 2; }
+.cp-board__cell[data-locked] .cp-board__pick svg { grid-row: 1 / 3; color: var(--d2); }
+.cp-board__cell[data-locked] .cp-board__pick b { color: color-mix(in srgb, var(--d2) 70%, #17243f); }
+.cp-board__buy { grid-column: 3; justify-self: end; display: inline-flex; align-items: center; gap: 3px; padding: 4px 10px; border-radius: 999px; background: color-mix(in srgb, var(--d2) 13%, #fff); color: color-mix(in srgb, var(--d2) 75%, #17243f); font-size: 11.5px; font-weight: 850; text-decoration: none; transition: background-color .15s, color .15s; }
+.cp-board__buy:hover { background: linear-gradient(135deg, var(--d1), var(--d2)); color: #fff; }
+.cp-board__buy:focus-visible { outline: 2px solid var(--d2); outline-offset: 2px; }
+
+/* nobody has it left */
+.cp-board__cell[data-empty] { display: grid; grid-template-columns: 1fr; place-items: center; background: color-mix(in srgb, var(--d1) 9%, #fff); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--d1) 25%, #fff); }
+.cp-board__cell[data-empty]:hover { transform: none; }
+.cp-board__none { color: color-mix(in srgb, var(--d2) 45%, #9fb0bb); font-size: 11.5px; font-weight: 750; }
+
+/* Đã đạt: a ring of the share at their level, the number inside */
+.cp-board__done { position: relative; align-self: center; justify-self: center; display: grid; place-items: center; width: 38px; height: 38px; color: #0b6b55; }
+.cp-board__done svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.cp-board__ring-bg { fill: #fff; stroke: #e1eaee; stroke-width: 4; }
+.cp-board__ring { fill: none; stroke: #0f9488; stroke-width: 4; stroke-linecap: round; transition: stroke-dasharray .6s cubic-bezier(.2, .8, .2, 1); }
+.cp-board__done b { position: relative; font-size: 12.5px; font-weight: 850; line-height: 1; }
+.cp-board__done[data-zero] { color: var(--cp-muted); }
+
+/* a face = one person learning: white with a stage ring, so it reads on every domain colour */
+.cp-road__face { position: absolute; top: 50%; z-index: 3; display: grid; place-items: center; width: 17px; height: 17px; margin: 0; padding: 0; border: 0; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 1.5px #5b4bd6, 0 1px 3px rgba(40, 30, 120, .25); color: #3b2d9c; font: inherit; font-size: 7px; font-weight: 850; letter-spacing: .01em; cursor: pointer; transform: translate(-50%, -50%); transition: transform .15s; animation: cp-face .45s cubic-bezier(.2, .8, .2, 1) backwards; }
+.cp-road__face[data-lane="1"] { margin-top: -16px; }
+.cp-road__face[data-lane="2"] { margin-top: 16px; }
+.cp-road__face[data-stage="REVIEW"] { background: var(--lg-review); box-shadow: 0 0 0 1.5px #fff, 0 1px 3px rgba(160, 80, 20, .3); color: #fff; }
+.cp-road__face[data-idle] { border: 1.5px dashed #5b4bd6; background: rgba(255, 255, 255, .7); box-shadow: none; color: #5b4bd6; }
+.cp-road__face:hover, .cp-road__face:focus-visible { z-index: 5; transform: translate(-50%, -50%) scale(1.25); }
+.cp-road__face:focus-visible { outline: 2px solid var(--cp-ink); outline-offset: 2px; }
+.cp-road__more { position: absolute; top: 50%; right: -12px; z-index: 3; padding: 0 5px; border-radius: 999px; background: #fff; box-shadow: 0 1px 3px rgba(23, 36, 63, .15); color: #3b2d9c; font-size: 9.5px; font-weight: 850; transform: translateY(-50%); }
+.cp-board [data-tip]::after { content: attr(data-tip); position: absolute; bottom: calc(100% + 6px); left: 50%; z-index: 8; padding: 5px 9px; border-radius: 8px; background: var(--cp-ink); color: #fff; font-size: 12px; font-weight: 700; letter-spacing: 0; white-space: nowrap; opacity: 0; transform: translateX(-50%) translateY(4px); transition: opacity .15s, transform .15s; pointer-events: none; }
+.cp-board [data-tip]:hover::after, .cp-board [data-tip]:focus-visible::after { opacity: 1; transform: translateX(-50%); }
+
+.cp-board__legend { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px 14px; margin: 2px 0 0; padding: 0; list-style: none; color: var(--cp-muted); font-size: 11px; font-weight: 700; }
+.cp-board__legend li { display: inline-flex; align-items: center; gap: 6px; }
+.cp-board__key-mix { display: inline-flex; gap: 2px; }
+.cp-board__key-mix b { width: 10px; height: 5px; border-radius: 999px; }
+.cp-board__key-face { display: grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: #fff; box-shadow: inset 0 0 0 1.5px #5b4bd6; color: #3b2d9c; font-size: 6px; font-style: normal; font-weight: 850; }
+.cp-board__key-face[data-idle] { border: 1.5px dashed #5b4bd6; box-shadow: none; }
+
+/* the list under the board: tabs by stage, the course picked */
+.cp-learn__listhead { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 12px 0 2px; }
+.cp-learn__listhead .cp-link { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 800; text-decoration: none; }
+.cp-tabs { display: inline-flex; flex-wrap: wrap; gap: 2px; padding: 3px; border: 1px solid var(--cp-line); border-radius: 12px; background: #f6f9fa; }
+.cp-tabs button { display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 11px; border: 0; border-radius: 9px; background: transparent; color: var(--cp-text); font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; }
+.cp-tabs button i { width: 9px; height: 9px; border-radius: 50%; }
+.cp-tabs button[data-stage="LEARNING"] i { background: var(--lg-learning); }
+.cp-tabs button[data-stage="REVIEW"] i { background: var(--lg-review); }
+.cp-tabs button[data-stage="NOT_STARTED"] i { background: #ccd6dd; }
+.cp-tabs button[data-stage="NOT_BOUGHT"] i { box-shadow: inset 0 0 0 1.5px #9fb0bb; }
+.cp-tabs button b { padding: 0 6px; border-radius: 999px; background: #e9eff2; color: var(--cp-ink); font-size: 11.5px; font-weight: 850; }
+.cp-tabs button[aria-pressed="true"] { background: #fff; color: var(--cp-ink); box-shadow: 0 1px 3px rgba(23, 36, 63, .12); }
+.cp-tabs button:focus-visible { outline: 2px solid #0d9083; outline-offset: 1px; }
+@keyframes cp-face { from { opacity: 0; transform: translate(-50%, -50%) scale(.4); } to { opacity: 1; transform: translate(-50%, -50%); } }
+
+/* a narrow card: the domain name sits above its row, faces become dots, numbers only */
+@container (max-width: 560px) {
+  .cp-board { padding: 8px 6px; border-radius: 14px; }
+  .cp-board__head, .cp-board__row { grid-template-columns: repeat(3, minmax(0, 1fr)) 34px; gap: 5px; }
+  .cp-board__head > span:first-child { display: none; }
+  .cp-board__level { gap: 4px; font-size: 10.5px; }
+  .cp-board__name { grid-column: 1 / -1; padding-top: 4px; font-size: 12.5px; }
+  .cp-board__name > i { width: 22px; height: 22px; border-radius: 7px; }
+  .cp-board__cell { grid-template-columns: 1fr; grid-template-rows: auto 1fr auto; min-height: 66px; padding: 5px 7px 6px; border-radius: 10px; }
+  .cp-board__lane { grid-row: 2; grid-column: 1; min-height: 32px; margin: 0 6px; }
+  .cp-board__mix { grid-row: 3; }
+  .cp-board__cell[data-locked] { grid-template-columns: 1fr; grid-template-rows: auto auto; justify-items: start; }
+  .cp-board__buy { grid-column: 1; justify-self: start; padding: 3px 7px; font-size: 11px; }
+  .cp-board__pick span { display: none; }
+  .cp-board__pick b { font-size: 14px; }
+  .cp-road__face { width: 10px; height: 10px; font-size: 0; }
+  .cp-road__face[data-lane="1"] { margin-top: -10px; }
+  .cp-road__face[data-lane="2"] { margin-top: 10px; }
+  .cp-road__more { right: -10px; padding: 0 4px; font-size: 9.5px; }
+  .cp-board__done { width: 30px; height: 30px; }
+  .cp-board__done b { font-size: 11px; }
+  .cp-board__legend { justify-content: flex-start; }
+}
+
+.cp-learn__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 2px 16px; margin: 2px 0 0; padding: 0; list-style: none; }
+.cp-learn__row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 88px; grid-template-areas: "av who meter" "av tag tag"; align-items: center; gap: 0 10px; width: 100%; padding: 7px 6px; border: 0; border-top: 1px solid #eef3f5; border-radius: 0; background: transparent; color: var(--cp-ink); font: inherit; text-align: left; cursor: pointer; }
+.cp-learn__row:hover { background: #f7fbfb; }
+.cp-learn__row:focus-visible { outline: 2px solid #0d9083; outline-offset: -2px; border-radius: 10px; }
+.cp-learn__row .cp-avatar { grid-area: av; width: 32px; height: 32px; }
+.cp-learn__row > .cp-pill { grid-area: tag; justify-self: start; margin-top: 3px; padding: 1px 8px; font-size: 11px; }
+.cp-learn__who { grid-area: who; display: grid; min-width: 0; }
+.cp-learn__who strong { overflow: hidden; font-size: 13.5px; text-overflow: ellipsis; white-space: nowrap; }
+.cp-learn__who small.cp-learn__pos { color: var(--cp-muted); }
+.cp-learn__who small { display: inline-flex; align-items: center; gap: 5px; color: color-mix(in srgb, var(--dom, #64748b) 70%, #1f2933); font-size: 12px; font-weight: 700; }
+.cp-learn__meter { grid-area: meter; display: flex; align-items: center; gap: 6px; }
+.cp-learn__track { flex: 1; height: 6px; border-radius: 999px; background: #e9e6fc; overflow: hidden; }
+.cp-learn__track i { display: block; height: 100%; border-radius: 999px; background: var(--lg-learning); }
+.cp-learn__meter b { min-width: 30px; color: var(--cp-ink); font-size: 12px; font-weight: 850; text-align: right; }
+
+/* one gap's learning beside its line in Cần hỗ trợ and in Tất cả nhân viên */
+.cp-learn-tag { justify-self: start; margin-top: 3px; padding: 1px 8px; border-radius: 999px; background: #f1f5f7; color: #3c5a69; font-size: 11.5px; font-weight: 750; white-space: nowrap; }
+.cp-learn-tag[data-stage="LEARNING"] { background: #efedfd; color: #4b3cb0; }
+.cp-learn-tag[data-stage="REVIEW"] { background: #fff1e3; color: #9a4a06; }
+.cp-learn-tag[data-stage="NOT_BOUGHT"] { background: #fff; color: #3c5a69; box-shadow: inset 0 0 0 1px #c3cfd6; }
+.cp-learn-tag[data-idle] { background: #fff1e3; color: #9a4a06; }
+.cp-chip__learn { margin-left: 6px; padding-left: 6px; border-left: 1px solid color-mix(in srgb, currentColor 30%, transparent); font-size: 11.5px; font-weight: 700; opacity: .9; }
+.cp-chip__learn[data-stage="LEARNING"] { color: #4b3cb0; }
+.cp-chip__learn[data-stage="REVIEW"] { color: #9a4a06; }
+
 @keyframes cp-grow { from { transform: scaleX(0); } }
 @keyframes cp-rise { from { transform: scaleY(0); } }
 @keyframes cp-radar-in { from { opacity: 0; transform: scale(.6); } }
@@ -233,6 +424,7 @@ button.cp-hl__row, button.cp-person { width: 100%; border-right: 0; border-botto
   .cp-needs .cp-pill { font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .cp-meter__fill, .cp-radar__shape { animation: none; }
+  .cp-meter__fill, .cp-radar__shape, .cp-road__face { animation: none; }
+  .cp-road__face, .cp-board [data-tip]::after { transition: none; }
   .cp-people__toggle svg, .cp-dept { transition: none; }
 }

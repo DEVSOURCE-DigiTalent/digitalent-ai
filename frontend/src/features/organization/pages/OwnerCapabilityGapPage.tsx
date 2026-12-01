@@ -1,8 +1,9 @@
 import { translateUi, useUiLanguage } from '@/lib/i18n';
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowRight, BrainCircuit, ChevronDown, Database, Lightbulb, MessagesSquare, PenTool, Search, ShieldCheck, TrendingDown, X } from 'lucide-react';
+import { ArrowRight, BrainCircuit, ChevronDown, Database, Lightbulb, Lock, MessagesSquare, PenTool, Search, ShieldCheck, TrendingDown, X } from 'lucide-react';
 import { useCapabilityProgress } from '@/hooks/use-skill-gaps';
+import { useCourseProgress } from '@/hooks/use-analytics';
 import { useBehaviorOverview } from '@/hooks/use-behavior-reports';
 import { PERMISSIONS, usePermission } from '@/hooks/use-permission';
 import { LoadingProgress } from '@/components/shared/LoadingState';
@@ -12,6 +13,11 @@ import { BehaviorBadge, BehaviorOverviewCard } from '@/features/behavior-reports
 import { PersonBehaviorPanel } from '@/features/behavior-reports/components/PersonBehaviorPanel';
 import { OwnerFilterSelect } from '../components/OwnerFilterSelect';
 import { positionKey, scopeView, type ScopeDomain, type ScopeView } from '../lib/capability-progress';
+import {
+  GAP_STAGES, gapLearning, gapPipeline, IDLE_DAYS, learningRoads,
+  type GapLearning, type GapStage, type LearningRoad, type RoadCourse, type RoadTraveller,
+} from '../lib/course-progress';
+import type { CourseProgress } from '@/services/analytics.service';
 import { DomainLineChart } from '@/features/trial-program/components/DomainLineChart';
 import './owner-capability-progress.css';
 
@@ -59,6 +65,13 @@ export function OwnerCapabilityGapPage() {
     return (behavior.data?.employees ?? []).filter((e) => ids.has(e.employeeId));
   }, [behavior.data, scopedPeople]);
   const peopleById = useMemo(() => new Map((data?.people ?? []).map((p) => [p.employeeId, p])), [data]);
+  const courses = useCourseProgress();
+  // Per person, where the learning of each gap stands (the next course of the domain's path).
+  const learningOf = useMemo(() => {
+    const map = new Map<string, GapLearning[]>();
+    if (data && courses.data) for (const person of data.people) map.set(person.employeeId, gapLearning(person, courses.data));
+    return map;
+  }, [data, courses.data]);
   const openPerson = openId ? data?.people.find((p) => p.employeeId === openId) : undefined;
   const openBehavior = openId ? behaviorOf.get(openId) : undefined;
 
@@ -108,15 +121,16 @@ export function OwnerCapabilityGapPage() {
             </div>
             <DomainResults domains={view.domains} />
           </div>
+          {courses.data && <LearningCard key={scope} people={scopedPeople} data={courses.data} onOpen={open} />}
           {scopedBehavior.length > 0 && <BehaviorOverviewCard employees={scopedBehavior} people={peopleById} onOpen={open} />}
           <div className="cp-main">
             <DomainRadar domains={view.domains} />
             <div className="cp-main__side">
               <PositionDumbbells data={data} selected={scope} onPick={setScope} />
-              <NeedsCard view={view} behaviorOf={behaviorOf} onOpen={open} />
+              <NeedsCard view={view} behaviorOf={behaviorOf} learningOf={learningOf} onOpen={open} />
             </div>
           </div>
-          <AllPeople people={scopedPeople} behaviorOf={behaviorOf} onOpen={open} />
+          <AllPeople people={scopedPeople} behaviorOf={behaviorOf} learningOf={learningOf} onOpen={open} />
         </>
       )}
       {openId && (openPerson || openBehavior) && (
@@ -205,6 +219,281 @@ function DomainResults({ domains }: { domains: ScopeDomain[] }) {
         target: d.required,
       }))} tone="ocean" />
     </section>
+  );
+}
+
+const GAP_STAGE_LABEL: Record<GapStage, string> = {
+  LEARNING: 'Đang học', REVIEW: 'Chờ chấm', NOT_STARTED: 'Chưa bắt đầu', NOT_BOUGHT: 'Chưa mua khóa',
+};
+const LEARN_PAGE = 8;
+const NO_POSITION = 'Chưa có vị trí';
+
+/**
+ * Whether learning brings people up to the required level. In people first — who is below it in a domain, who of them
+ * is learning, who stopped — then every course they still have to finish ({@link CourseBoard}: domain × level, the
+ * faces of the people learning, a bar of where they stand), then who they are by stage (tabs). A course on the board
+ * narrows the list to it; a position picker narrows the card.
+ */
+function LearningCard({ people, data, onOpen }: { people: CapabilityProgressEmployee[]; data: CourseProgress; onOpen: (employeeId: string) => void }) {
+  useUiLanguage();
+  const [position, setPosition] = useState('');
+  const assessed = useMemo(() => people.filter((p) => p.assessed), [people]);
+  const all = useMemo(() => gapPipeline(assessed, data), [assessed, data]);
+  // The positions of the people with a course left, by name, people without one last.
+  const positions = useMemo(() => {
+    const byKey = new Map<string, { name: string; ids: Set<string> }>();
+    for (const item of all.items) {
+      const key = positionKey(item.person.positionId);
+      const entry = byKey.get(key) ?? { name: item.person.positionName ?? NO_POSITION, ids: new Set<string>() };
+      entry.ids.add(item.employeeId);
+      byKey.set(key, entry);
+    }
+    return [...byKey.entries()].map(([key, entry]) => ({ key, name: entry.name, people: entry.ids.size }))
+      .sort((a, b) => Number(a.key === 'none') - Number(b.key === 'none') || a.name.localeCompare(b.name, 'vi'));
+  }, [all]);
+  const scoped = position && positions.some((p) => p.key === position) ? position : '';
+  const scopedPeople = useMemo(() => (scoped ? assessed.filter((p) => positionKey(p.positionId) === scoped) : assessed), [scoped, assessed]);
+  const pipeline = useMemo(() => (scoped ? gapPipeline(scopedPeople, data) : all), [scoped, scopedPeople, data, all]);
+  const roads = useMemo(() => learningRoads(scopedPeople, data, pipeline.items), [scopedPeople, data, pipeline]);
+  const [picked, setPicked] = useState<GapStage | null>(null);
+  const [shown, setShown] = useState(LEARN_PAGE);
+  const [pickedCell, setPickedCell] = useState<BoardCellKey | null>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  if (all.total === 0) return null;
+  const inCell = (item: { domain: number; course: { level: number } }, key: BoardCellKey) => item.domain === key.domain && item.course.level === key.level;
+  // A course picked on the board narrows the list to it while someone still has it to finish.
+  const cell = pickedCell && pipeline.items.some((item) => inCell(item, pickedCell)) ? pickedCell : null;
+  const scopeItems = cell ? pipeline.items.filter((item) => inCell(item, cell)) : pipeline.items;
+  const countOf = (key: GapStage) => scopeItems.filter((item) => item.stage === key).length;
+  const firstStage = GAP_STAGES.find((key) => countOf(key) > 0) ?? 'LEARNING';
+  const stage = picked && countOf(picked) > 0 ? picked : firstStage;
+
+  const toBuy = [...new Set(pipeline.items.filter((item) => item.stage === 'NOT_BOUGHT').map((item) => item.course.code))];
+  const cellCourse = cell ? roads[cell.domain - 1]?.courses[cell.level - 1]?.course : undefined;
+  const items = scopeItems.filter((item) => item.stage === stage).sort((a, b) =>
+    (b.idleDays ?? 0) - (a.idleDays ?? 0) || a.progress - b.progress || a.person.name.localeCompare(b.person.name, 'vi')
+    || a.domain - b.domain || a.course.level - b.course.level);
+  const collapse = () => {
+    setShown(LEARN_PAGE);
+    listRef.current?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+  };
+
+  return (
+    <section className="cp-card cp-learn" aria-label={translateUi('Tiến độ học để đạt chuẩn')}>
+      <header className="cp-card__head">
+        <h2>{translateUi('Tiến độ học để đạt chuẩn')}</h2>
+        <div className="cp-learn__actions">
+          {positions.length > 1 && (
+            <OwnerFilterSelect icon="filter" label={translateUi('Vị trí')} value={scoped} menuMinWidth={240}
+              onChange={(value) => { setPosition(value); setPicked(null); setPickedCell(null); setShown(LEARN_PAGE); }}
+              options={[{ value: '', label: 'Tất cả vị trí' }, ...positions.map((p) => ({ value: p.key, label: `${p.name} · ${p.people} người` }))]} />
+          )}
+          {toBuy.length > 0 && (
+            <Link to={`/enterprise/courses?selected=${toBuy.join(',')}`} className="cp-link">
+              {translateUi(`Mua ${toBuy.length} khóa còn thiếu`)}<ArrowRight size={14} aria-hidden="true" />
+            </Link>
+          )}
+        </div>
+      </header>
+      <p className="cp-learn__headline">
+        <span><b>{pipeline.people}</b> {translateUi('người chưa đạt chuẩn')}</span>
+        <span className="cp-learn__started"><b>{pipeline.learningPeople}</b> {translateUi('người đang học')}</span>
+        {pipeline.idlePeople > 0 && <span className="cp-pill" data-tone="warn">{translateUi(`${pipeline.idlePeople} người bỏ dở, hơn ${IDLE_DAYS} ngày chưa vào học`)}</span>}
+      </p>
+      <CourseBoard roads={roads} cell={cell} onCell={(next) => { setPickedCell(next); setShown(LEARN_PAGE); }} onOpen={onOpen} />
+      <div ref={listRef} className="cp-learn__listwrap">
+        <div className="cp-learn__listhead">
+          <div className="cp-tabs" role="group" aria-label={translateUi('Xem theo tiến độ')}>
+            {GAP_STAGES.filter((key) => countOf(key) > 0).map((key) => (
+              <button key={key} type="button" data-stage={key} aria-pressed={stage === key}
+                onClick={() => { setPicked(key); setShown(LEARN_PAGE); }}>
+                <i aria-hidden="true" />{translateUi(GAP_STAGE_LABEL[key])}<b>{countOf(key)}</b>
+              </button>
+            ))}
+          </div>
+          {cell && (
+            <button type="button" className="cp-scope" onClick={() => setPickedCell(null)} aria-label={translateUi(`Bỏ lọc ${shortName(cell.domain)} · ${ROAD_LEVELS[cell.level]}`)}>
+              {translateUi(`${shortName(cell.domain)} · ${ROAD_LEVELS[cell.level]}`)}<X size={13} aria-hidden="true" />
+            </button>
+          )}
+          {cellCourse && !cellCourse.owned && (
+            <Link to={`/enterprise/courses/${cellCourse.courseId}`} className="cp-link">{translateUi('Mua khóa này')}<ArrowRight size={14} aria-hidden="true" /></Link>
+          )}
+        </div>
+        <ul className="cp-learn__list" aria-label={translateUi(GAP_STAGE_LABEL[stage])}>
+          {items.slice(0, shown).map((item) => {
+            const Icon = DOMAIN_ICONS[item.domain - 1] ?? Database;
+            const idle = item.idleDays != null && item.idleDays >= IDLE_DAYS;
+            return (
+              <li key={`${item.employeeId}-${item.course.code}`}>
+                <button type="button" className="cp-learn__row" onClick={() => onOpen(item.employeeId)}>
+                  <span className="cp-avatar" aria-hidden="true">{initials(item.person.name)}</span>
+                  <span className="cp-learn__who">
+                    <strong>{item.person.name}</strong>
+                    {cell
+                      ? <small className="cp-learn__pos">{item.person.positionName ?? translateUi(NO_POSITION)}</small>
+                      : <small data-domain={item.domain}><Icon size={12} aria-hidden="true" />{translateUi(shortName(item.domain))} · {translateUi(LEVELS[item.course.level])}</small>}
+                  </span>
+                  {item.stage === 'LEARNING' ? (
+                    <span className="cp-learn__meter" role="img" aria-label={translateUi(`Đã qua ${item.progress}% mô-đun`)}>
+                      <span className="cp-learn__track"><i style={{ width: `${item.progress}%` }} /></span><b>{item.progress}%</b>
+                    </span>
+                  ) : <span className="cp-learn__meter" aria-hidden="true" />}
+                  {idle && <span className="cp-pill" data-tone="warn">{translateUi(`${item.idleDays} ngày chưa vào`)}</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        {(items.length > shown || shown > LEARN_PAGE) && (
+          <div className="cp-learn__more">
+            {items.length > shown && (
+              <button type="button" className="cp-more" onClick={() => setShown(shown + LEARN_PAGE)}>
+                {translateUi(`Xem thêm · còn ${items.length - shown}`)}
+              </button>
+            )}
+            {shown > LEARN_PAGE && (
+              <button type="button" className="cp-more cp-more--less" onClick={collapse}>{translateUi('Thu gọn')}</button>
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
+const ROAD_LEVELS = ['', 'Cơ bản', 'Trung cấp', 'Nâng cao'];
+/** Avatars closer than this (% of a course) go to another lane; three lanes, the rest is "+N". */
+const LANE_GAP = 11;
+const LANES = 3;
+type BoardCellKey = { domain: number; level: number };
+/** Circumference of the "Đã đạt" ring (r = 15). */
+const RING = 2 * Math.PI * 15;
+
+/**
+ * The courses still to finish as one board: a row per domain, a column per course level (Cơ bản → Trung cấp →
+ * Nâng cao, one-hue ramp from light to dark + signal bars, so the level reads at a glance). A course the company has
+ * says how many still have to finish it, shows the faces of the people learning it at the share of modules passed
+ * (orange = the final waits, hollow dashed = stalled) and a thin bar of where those people stand (learning / waiting /
+ * not started); a course not bought is a quiet dashed card with how many need it and "Mua". A course's number narrows
+ * the list below to it; ✓ = people at their level.
+ */
+function CourseBoard({ roads, cell, onCell, onOpen }: {
+  roads: LearningRoad[]; cell: BoardCellKey | null;
+  onCell: (cell: BoardCellKey | null) => void; onOpen: (employeeId: string) => void;
+}) {
+  useUiLanguage();
+  return (
+    <div className="cp-board">
+      <div className="cp-board__head" aria-hidden="true">
+        <span />
+        {[1, 2, 3].map((level) => (
+          <span key={level} className="cp-board__level" data-level={level}>
+            <i className="cp-board__bars">{[1, 2, 3].map((bar) => <b key={bar} data-on={bar <= level || undefined} />)}</i>
+            {translateUi(`Khóa ${ROAD_LEVELS[level]}`)}
+          </span>
+        ))}
+        <span className="cp-board__donehead">{translateUi('Đã đạt')}</span>
+      </div>
+      {roads.map((road) => {
+        const Icon = DOMAIN_ICONS[road.domain - 1] ?? Database;
+        const name = translateUi(shortName(road.domain));
+        return (
+          <div key={road.domain} className="cp-board__row" role="group" aria-label={name} data-domain={road.domain}>
+            <span className="cp-board__name"><i aria-hidden="true"><Icon size={15} /></i>{name}</span>
+            {road.courses.map((course, index) => (
+              <BoardCell key={course.level} domain={road.domain} course={course} travellers={road.travellers[index]}
+                selected={cell?.domain === road.domain && cell.level === course.level} onCell={onCell} onOpen={onOpen} />
+            ))}
+            <span className="cp-board__done" data-zero={road.arrived === 0 || undefined}
+              title={translateUi(`${road.arrived}/${road.compared} người đã đạt mức cần đạt`)}>
+              {/* a ring of the share already at their level, the number in the middle */}
+              <svg viewBox="0 0 36 36" aria-hidden="true">
+                <circle className="cp-board__ring-bg" cx="18" cy="18" r="15" />
+                <circle className="cp-board__ring" cx="18" cy="18" r="15"
+                  style={{ strokeDasharray: `${road.compared ? (road.arrived / road.compared) * RING : 0} ${RING}` }} />
+              </svg>
+              <b>{road.arrived}</b>
+            </span>
+          </div>
+        );
+      })}
+      <ul className="cp-board__legend" aria-label={translateUi('Chú giải')}>
+        <li><i className="cp-board__key-mix" aria-hidden="true"><b data-stage="LEARNING" /><b data-stage="REVIEW" /><b data-stage="NOT_STARTED" /></i>{translateUi('Đang học · chờ chấm · chưa bắt đầu')}</li>
+        <li><i className="cp-board__key-face" aria-hidden="true">AB</i>{translateUi('Người đang học, theo % đã học')}</li>
+        <li><i className="cp-board__key-face" data-idle aria-hidden="true">AB</i>{translateUi(`Bỏ dở hơn ${IDLE_DAYS} ngày`)}</li>
+      </ul>
+    </div>
+  );
+}
+
+/** One course of one domain. */
+function BoardCell({ domain, course, travellers, selected, onCell, onOpen }: {
+  domain: number; course: RoadCourse; travellers: RoadTraveller[]; selected: boolean;
+  onCell: (cell: BoardCellKey | null) => void; onOpen: (employeeId: string) => void;
+}) {
+  useUiLanguage();
+  const owned = course.course?.owned ?? true;
+  const need = course.need.length;
+  const level = ROAD_LEVELS[course.level];
+  const where = `${shortName(domain)} · ${level}`;
+  const pick = () => onCell(selected ? null : { domain, level: course.level });
+  if (need === 0) {
+    return <div className="cp-board__cell" data-level={course.level} data-empty><span className="cp-board__none">{translateUi('Không ai cần')}</span></div>;
+  }
+  if (!owned) {
+    return (
+      <div className="cp-board__cell" data-level={course.level} data-locked data-selected={selected || undefined}>
+        <button type="button" className="cp-board__pick" aria-pressed={selected} onClick={pick}
+          aria-label={translateUi(`${where}: ${need} người cần, chưa mua khóa`)}>
+          <Lock size={14} aria-hidden="true" /><b>{need}</b><span>{translateUi('người cần')}</span>
+        </button>
+        {course.course && (
+          <Link to={`/enterprise/courses/${course.course.courseId}`} className="cp-board__buy" aria-label={translateUi(`Mua khóa ${where}`)}>
+            {translateUi('Mua')}<ArrowRight size={13} aria-hidden="true" />
+          </Link>
+        )}
+      </div>
+    );
+  }
+  const count = (stage: GapStage) => course.need.filter((item) => item.stage === stage).length;
+  const parts: [GapStage, number][] = [['LEARNING', count('LEARNING')], ['REVIEW', count('REVIEW')], ['NOT_STARTED', count('NOT_STARTED')]];
+  const lastX = Array.from({ length: LANES }, () => -100);
+  const placed: { traveller: RoadTraveller; x: number; lane: number }[] = [];
+  let hidden = 0;
+  for (const traveller of [...travellers].sort((a, b) => a.progress - b.progress)) {
+    const x = Math.max(0, Math.min(100, traveller.progress));
+    const lane = lastX.findIndex((last) => x - last >= LANE_GAP);
+    if (lane < 0) { hidden += 1; continue; }
+    lastX[lane] = x;
+    placed.push({ traveller, x, lane });
+  }
+  const summary = parts.filter(([, n]) => n > 0).map(([stage, n]) => `${n} ${GAP_STAGE_LABEL[stage].toLocaleLowerCase('vi')}`).join(', ');
+  return (
+    <div className="cp-board__cell" data-level={course.level} data-selected={selected || undefined}>
+      <button type="button" className="cp-board__pick" aria-pressed={selected} onClick={pick}
+        aria-label={translateUi(`${where}: ${need} người cần học (${summary})`)}>
+        <b>{need}</b><span>{translateUi('cần học')}</span>
+      </button>
+      <span className="cp-board__lane">
+        <span className="cp-board__track" aria-hidden="true" />
+        {placed.map(({ traveller, x, lane }) => {
+          const idle = traveller.stage === 'LEARNING' && traveller.idleDays != null && traveller.idleDays >= IDLE_DAYS;
+          const label = translateUi(`${traveller.name} · ${shortName(domain)} ${level}: ${traveller.stage === 'REVIEW'
+            ? 'chờ chấm bài cuối khóa' : `đã học ${traveller.progress}%`}${idle ? `, ${traveller.idleDays} ngày chưa vào` : ''}`);
+          return (
+            <button key={traveller.employeeId} type="button" className="cp-road__face" data-stage={traveller.stage} data-idle={idle || undefined}
+              data-lane={lane} style={{ left: `${x}%` }} aria-label={label} data-tip={label} onClick={() => onOpen(traveller.employeeId)}>
+              {initials(traveller.name)}
+            </button>
+          );
+        })}
+        {hidden > 0 && <span className="cp-road__more" title={translateUi(`Còn ${hidden} người nữa đang học khóa này`)}>+{hidden}</span>}
+      </span>
+      <span className="cp-board__mix" aria-hidden="true" title={translateUi(summary)}>
+        {parts.map(([stage, n]) => n > 0 && <i key={stage} data-stage={stage} style={{ flexGrow: n }} />)}
+      </span>
+    </div>
   );
 }
 
@@ -386,10 +675,32 @@ function PositionDumbbells({ data, selected, onPick }: { data: CapabilityProgres
 const topGap = (person: CapabilityProgressEmployee) => domainsBelow(person)
   .sort((a, b) => (b.required - b.now!) - (a.required - a.now!))[0];
 
-type PeopleProps = { behaviorOf: ReadonlyMap<string, BehaviorEmployee>; onOpen: (employeeId: string) => void };
+type PeopleProps = {
+  behaviorOf: ReadonlyMap<string, BehaviorEmployee>;
+  learningOf: ReadonlyMap<string, GapLearning[]>;
+  onOpen: (employeeId: string) => void;
+};
+
+/** Where the learning of one gap stands, in a few words: "Đang học Trung cấp · 60%", "Chưa mua Nâng cao". */
+function learnText(gap: GapLearning) {
+  const level = LEVELS[gap.course.level];
+  if (gap.stage === 'LEARNING') {
+    const idle = gap.idleDays != null && gap.idleDays >= IDLE_DAYS ? ` · ${gap.idleDays} ngày chưa vào` : '';
+    return `Đang học ${level} · ${gap.progress}%${idle}`;
+  }
+  if (gap.stage === 'REVIEW') return `Chờ chấm ${level}`;
+  return gap.stage === 'NOT_BOUGHT' ? `Chưa mua khóa ${level}` : `Chưa học ${level}`;
+}
+
+function LearnTag({ gap }: { gap?: GapLearning }) {
+  useUiLanguage();
+  if (!gap) return null;
+  const idle = gap.stage === 'LEARNING' && gap.idleDays != null && gap.idleDays >= IDLE_DAYS;
+  return <span className="cp-learn-tag" data-stage={gap.stage} data-idle={idle || undefined}>{translateUi(learnText(gap))}</span>;
+}
 
 /** Who still lacks most, beside the positions: name, position, the most urgent domain and how many domains are below. */
-function NeedsCard({ view, behaviorOf, onOpen }: { view: ScopeView } & PeopleProps) {
+function NeedsCard({ view, behaviorOf, learningOf, onOpen }: { view: ScopeView } & PeopleProps) {
   useUiLanguage();
   const shortOf = (person: CapabilityProgressEmployee) => `${domainsBelow(person).length}/${comparedDomains(person).length}`;
   // When everyone listed lacks the same share, say it once above the list instead of the same pill on every row.
@@ -410,6 +721,7 @@ function NeedsCard({ view, behaviorOf, onOpen }: { view: ScopeView } & PeoplePro
                 <span className="cp-hl__who">
                   <strong>{person.name}<small>{person.positionName ?? person.departmentName}</small></strong>
                   {gap && <span className="cp-hl__note" data-domain={gap.number}>{translateUi(shortName(gap.number, gap.name))}: {translateUi(LEVELS[gap.now!])} → {translateUi(`cần ${LEVELS[gap.required]}`)}</span>}
+                  {gap && <LearnTag gap={learningOf.get(person.employeeId)?.find((item) => item.domain === gap.number)} />}
                 </span>
                 <span className="cp-hl__tags">
                   {!shared && <span className="cp-pill" data-tone="need">{translateUi(`Chưa đạt ${shortOf(person)} lĩnh vực`)}</span>}
@@ -425,7 +737,7 @@ function NeedsCard({ view, behaviorOf, onOpen }: { view: ScopeView } & PeoplePro
 }
 
 /** Everyone, behind one button: the owner looks at the charts first. */
-function AllPeople({ people, behaviorOf, onOpen }: { people: CapabilityProgressEmployee[] } & PeopleProps) {
+function AllPeople({ people, behaviorOf, learningOf, onOpen }: { people: CapabilityProgressEmployee[] } & PeopleProps) {
   useUiLanguage();
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
@@ -461,11 +773,15 @@ function AllPeople({ people, behaviorOf, onOpen }: { people: CapabilityProgressE
                     <span className="cp-person__gaps">
                       {!person.assessed ? <span className="cp-chip" data-state="none">{translateUi('Chưa có kết quả khảo sát')}</span>
                         : gaps.length === 0 ? <span className="cp-chip" data-state="met">{translateUi('Đã đạt đủ')}</span>
-                        : gaps.map((d) => (
-                          <span key={d.categoryId} className="cp-chip" data-domain={d.number}>
-                            {translateUi(shortName(d.number, d.name))}: {translateUi(LEVELS[d.now!])} → {translateUi(`cần ${LEVELS[d.required]}`)}
-                          </span>
-                        ))}
+                        : gaps.map((d) => {
+                          const learn = learningOf.get(person.employeeId)?.find((item) => item.domain === d.number);
+                          return (
+                            <span key={d.categoryId} className="cp-chip" data-domain={d.number}>
+                              {translateUi(shortName(d.number, d.name))}: {translateUi(LEVELS[d.now!])} → {translateUi(`cần ${LEVELS[d.required]}`)}
+                              {learn && <small className="cp-chip__learn" data-stage={learn.stage}>{translateUi(learnText(learn))}</small>}
+                            </span>
+                          );
+                        })}
                     </span>
                     <span className="cp-person__tags">
                       {improved > 0 && <span className="cp-pill" data-tone="up">{translateUi(`Lên mức ở ${improved} lĩnh vực`)}</span>}

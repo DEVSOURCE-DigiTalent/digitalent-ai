@@ -1,3 +1,4 @@
+using DigiTalent.Application.Common;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.Common.UseCases;
 using DigiTalent.Application.UseCases.Platform.Common;
@@ -46,6 +47,7 @@ public class GetPlatformOverviewUseCase : IUseCase<GetPlatformOverviewUseCaseInp
             .Select(s => s.TrialEndsAt!.Value)
             .ToListAsync();
         var paid = organizations.Count(o => o.Stage == PlatformOrganizationStages.Paid);
+        var activity = await PlatformCustomerLeaders.ActivityAsync(_context, organizations, now);
         var buyers = organizations.Where(o => o.CoursesPurchased > 0)
             .OrderByDescending(o => o.CoursesPurchased).ThenByDescending(o => o.Revenue).ThenBy(o => o.Name).ToList();
         var idleBuyers = buyers.Where(o => o.PurchasedCoursesStarted == 0).ToList();
@@ -79,6 +81,12 @@ public class GetPlatformOverviewUseCase : IUseCase<GetPlatformOverviewUseCaseInp
             QuestionCount = courses.Sum(c => c.QuestionCount),
             PurchaseCount = courses.Sum(c => c.PurchaseCount),
             Revenue = courses.Sum(c => c.Revenue),
+            PaidCourseCount = courses.Where(c => !c.IsFree).Select(c => CourseCodes.Canonical(c.Code)).Distinct().Count(),
+            TopBuyers = await PlatformCustomerLeaders.TopBuyersAsync(_context, organizations),
+            MostActive = activity.MostActive,
+            ActivityWeeks = activity.Weeks.ToList(),
+            ActiveLearners30d = activity.ActiveLearners30d,
+            ActiveOrganizations30d = activity.ActiveOrganizations30d,
             TopBuyingOrganizations = buyers.Take(5).ToList(),
             OrganizationsWithNoPurchasedCourseStarted = idleBuyers.Take(5).ToList(),
             OrganizationsWithNoPurchasedCourseStartedCount = idleBuyers.Count,

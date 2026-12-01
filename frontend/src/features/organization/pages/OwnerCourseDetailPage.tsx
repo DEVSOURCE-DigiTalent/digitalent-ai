@@ -18,6 +18,8 @@ import { CourseModules } from '../components/CourseModules';
 import { CourseEnrollment } from '../components/CourseEnrollment';
 import { OwnerCourseFinalBrief } from '../components/OwnerCourseFinalBrief';
 import { CourseArtwork } from '../components/CourseArtwork';
+import { SuggestionNote } from '../components/CourseSuggestions';
+import { useCourseSuggestions } from '../hooks/use-course-suggestions';
 import { formatDuration, levelPricing } from '../components/course-tree';
 import { PULSE_TOKENS } from '../owner-theme';
 import { PageLoading } from '@/components/shared/LoadingState';
@@ -47,6 +49,8 @@ export function OwnerCourseDetailPage() {
     Boolean(course?.id),
   );
   const { data: catalog } = useCourseCatalog({});
+  const suggestions = useCourseSuggestions();
+  const suggestion = course ? suggestions.byCode.get(courseCodeKey(course.code)) : undefined;
   const openReview = useOpenCourseReview();
   // Who reviews a course just bought: the R&D accounts when R&D is in charge, else the owner reading this page.
   const access = useResearchAccess();
@@ -186,6 +190,9 @@ export function OwnerCourseDetailPage() {
       </section>
 
       <div className="course-detail-content">
+        {/* Worth buying from the survey result: who needs it */}
+        {!hasLicense && suggestion && <SuggestionNote suggestion={suggestion} />}
+
         {/* Access notice */}
         {isBasic ? (
           <div

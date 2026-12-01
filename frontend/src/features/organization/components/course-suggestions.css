@@ -1,0 +1,158 @@
+/*
+ * "Nên mua" — courses worth buying from the survey result, wherever courses are bought (Khóa học, the course page,
+ * checkout, Khung năng lực số). One warm tone, the colour of the buy button, so it reads as "buy this" at a glance.
+ * Classes sg-*.
+ */
+.sg-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  width: fit-content;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #fff3df;
+  color: #8a4b08;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.sg-tag svg { color: #d97706; }
+
+/* ── Khóa học: the strip above the wheel ── */
+.sg-strip {
+  display: grid;
+  grid-template-columns: 40px minmax(0, auto) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px 14px;
+  margin: 0 0 14px;
+  padding: 12px 14px;
+  border: 1px solid #f3d29b;
+  border-radius: 16px;
+  background: linear-gradient(90deg, #fff7ea, #fffdf8 60%);
+  box-shadow: 0 8px 22px rgba(146, 86, 10, .06);
+}
+
+.sg-strip__icon,
+.sg-note__icon {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #f59e0b;
+  color: #fff;
+}
+
+.sg-strip__copy { display: grid; gap: 1px; min-width: 0; }
+.sg-strip__copy strong { color: #5f3405; font-size: 14px; font-weight: 850; }
+.sg-strip__copy span { color: #8a5a1c; font-size: 12.5px; font-weight: 650; }
+
+.sg-strip__chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.sg-strip__chips button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid #f0d6a4;
+  border-radius: 999px;
+  background: #fff;
+  color: #5f3405;
+  font-size: 12.5px;
+  font-weight: 750;
+  cursor: pointer;
+  transition: border-color .15s, background-color .15s;
+}
+.sg-strip__chips button b {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: #d97706;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 850;
+}
+.sg-strip__chips button svg:first-child { color: #b45309; }
+.sg-strip__chips button:hover { border-color: #dfae55; background: #fffaf0; }
+.sg-strip__chips .sg-strip__more { border-style: dashed; background: transparent; color: #8a4b08; }
+.sg-strip__chips button[data-cart] { border-color: #a7d8c9; background: #f1fbf7; }
+.sg-strip__chips button[data-cart] > svg:last-child { color: #0b7a55; }
+.sg-strip__chips button:focus-visible,
+.sg-strip__add:focus-visible { outline: 2px solid #b45309; outline-offset: 2px; }
+
+.sg-strip__add {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 11px;
+  background: #d97706;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.sg-strip__add:hover:not(:disabled) { background: #b45309; }
+.sg-strip__add:disabled { background: #e7f5ef; color: #0b7a55; cursor: default; }
+
+@container (max-width: 960px) {
+  .sg-strip { grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .sg-strip__chips { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (max-width: 640px) {
+  .sg-strip { grid-template-columns: 40px minmax(0, 1fr); }
+  .sg-strip__chips { grid-column: 1 / -1; }
+  .sg-strip__add { grid-column: 1 / -1; justify-content: center; }
+}
+
+/* ── Course page: who needs it ── */
+.sg-note {
+  display: grid;
+  grid-template-columns: 40px minmax(0, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 14px 16px;
+  border: 1px solid #f3d29b;
+  border-radius: 14px;
+  background: #fffaf1;
+}
+
+.sg-note__body { display: grid; gap: 2px; min-width: 0; }
+.sg-note__body > strong { color: #5f3405; font-size: 14px; font-weight: 850; }
+.sg-note__body > span { color: #8a5a1c; font-size: 12.5px; font-weight: 600; }
+
+.sg-note__people {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
+  gap: 6px 14px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.sg-note__people li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.sg-note__avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #fdebd0;
+  color: #8a4b08;
+  font-size: 10.5px;
+  font-weight: 850;
+}
+.sg-note__who { display: grid; min-width: 0; }
+.sg-note__who b,
+.sg-note__who small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sg-note__who b { color: #1f2937; font-size: 12.5px; font-weight: 750; }
+.sg-note__who small { color: #7c6a52; font-size: 11.5px; font-weight: 600; }
+.sg-note__more { color: #8a5a1c; font-size: 12px; font-weight: 750; }

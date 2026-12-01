@@ -31,6 +31,15 @@ export function useLearningActivity(weeks = 8) {
   });
 }
 
+/** How far people are in each course the company has (OW-01 Tổng quan, OW-21 Khoảng trống năng lực). */
+export function useCourseProgress(enabled = true) {
+  return useQuery({
+    queryKey: [...ANALYTICS_KEY, 'course-progress'],
+    queryFn: async () => (await analyticsService.getCourseProgress()).data.data!,
+    enabled,
+  });
+}
+
 export function useReportsOverview(params?: AnalyticsFilter) {
   return useQuery({
     queryKey: [...ANALYTICS_KEY, 'reports-overview', params],

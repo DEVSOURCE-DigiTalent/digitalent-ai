@@ -12,6 +12,9 @@ import { courseCategories } from '@/features/courses/course-catalog';
 import type { CourseListItem } from '@/services/assignment.service';
 import { CourseDomainIcon } from '../components/CourseArtwork';
 import { CourseUpdateBanner } from '../components/CourseUpdateBanner';
+import { SuggestionStrip, SuggestionTag } from '../components/CourseSuggestions';
+import { useCourseSuggestions } from '../hooks/use-course-suggestions';
+import type { CourseSuggestion } from '../lib/course-suggestions';
 import {
   LEVELS,
   buildCourseTree,
@@ -123,6 +126,7 @@ export function OwnerCourseCatalogPage() {
   const [cart, setCart] = useState<Map<string, CartItem>>(new Map());
   const [spotDomain, setSpotDomain] = useState(1);
   const [preview, setPreview] = useState<CourseListItem | null>(null);
+  const suggestions = useCourseSuggestions();
 
   const { data: apiCategories = [] } = useCompetencyCategories();
   const categories = useMemo(() => courseCategories(apiCategories), [apiCategories]);
@@ -189,6 +193,16 @@ export function OwnerCourseCatalogPage() {
   const addAllToBuy = () => addToCart(toBuy);
   const allInCart = toBuy.length > 0 && toBuy.every((course) => cart.has(canonicalCourseCode(course.code)));
   const cartTotal = [...cart.values()].reduce((sum, item) => sum + item.price, 0);
+  // Courses worth buying from the survey result: a chip shows the course, the button puts them all in the cart.
+  const suggestedCourses = suggestions.list
+    .map((suggestion) => allCourses.find((course) => courseCodeKey(course.code) === suggestion.code))
+    .filter((course): course is CourseListItem => Boolean(course));
+  const shownSuggestions = suggestions.list.filter((item) => suggestedCourses.some((course) => courseCodeKey(course.code) === item.code));
+  const pickSuggestion = (suggestion: CourseSuggestion) => {
+    const course = allCourses.find((item) => courseCodeKey(item.code) === suggestion.code);
+    setSpotDomain(suggestion.domain);
+    if (course) setPreview(course);
+  };
   const spot = branches.find((branch) => branch.domain === spotDomain) ?? branches[0];
   const hubCourse = preview ?? referred ?? null;
 
@@ -231,6 +245,11 @@ export function OwnerCourseCatalogPage() {
           </div>
         )}
 
+        {!isLoading && !isError && shownSuggestions.length > 0 && (
+          <SuggestionStrip suggestions={shownSuggestions} peopleCount={suggestions.peopleCount} inCart={(code) => cart.has(code)}
+            onPick={pickSuggestion} onAddAll={() => addToCart(suggestedCourses)} />
+        )}
+
         {isLoading ? (
           <SectionLoading label={translateUi('Đang tải khóa học')} />
         ) : isError ? (
@@ -242,9 +261,9 @@ export function OwnerCourseCatalogPage() {
             <div className="ck-wheel-wrap">
               <div className="ck-wheel">
                 <CourseWheel branches={branches} matches={matches} previewId={hubCourse?.id} referredId={referred?.id} spotDomain={spot?.domain}
-                  onPreview={setPreview} onSpot={setSpotDomain} onOpen={(course) => navigate(`/enterprise/courses/${course.id}`)} />
+                  suggested={suggestions.byCode} onPreview={setPreview} onSpot={setSpotDomain} onOpen={(course) => navigate(`/enterprise/courses/${course.id}`)} />
                 <div className="ck-hub" data-course-domain={hubCourse ? branchOf(hubCourse)?.domain : undefined}>
-                  {hubCourse ? <HubPreview course={hubCourse} inCart={cart.has(canonicalCourseCode(hubCourse.code))} /> : (
+                  {hubCourse ? <HubPreview course={hubCourse} inCart={cart.has(canonicalCourseCode(hubCourse.code))} suggestion={suggestions.byCode.get(courseCodeKey(hubCourse.code))} /> : (
                     <>
                       <strong className="ck-hub__num">{ownedCount}<small>/{allCourses.length}</small></strong>
                       <span className="ck-hub__caption">{translateUi('khóa học đã có')}</span>
@@ -261,7 +280,7 @@ export function OwnerCourseCatalogPage() {
 
             {spot && (
               <DomainSpotlight branches={branches} branch={spot} onPick={setSpotDomain} matches={matches} referredId={referred?.id}
-                cart={cart} onToggleCart={toggleCart} onAddMany={addToCart} others={others} />
+                cart={cart} onToggleCart={toggleCart} onAddMany={addToCart} others={others} suggested={suggestions.byCode} />
             )}
           </div>
         )}
@@ -303,12 +322,14 @@ function statusText(course: CourseListItem) {
 const statusTone = (course: CourseListItem) => !isOwnedCourse(course) ? 'buy' : waitsForReview(course) ? 'review' : 'owned';
 
 /** The wheel itself: slices = domains, rings = levels; a segment is a link to its course. */
-function CourseWheel({ branches, matches, previewId, referredId, spotDomain, onPreview, onSpot, onOpen }: {
+function CourseWheel({ branches, matches, previewId, referredId, spotDomain, suggested, onPreview, onSpot, onOpen }: {
   branches: DomainBranch[];
   matches: (course: CourseListItem) => boolean;
   previewId?: string;
   referredId?: string;
   spotDomain?: number;
+  /** Courses worth buying from the survey result: a badge with the number of people on the segment. */
+  suggested: ReadonlyMap<string, CourseSuggestion>;
   onPreview: (course: CourseListItem | null) => void;
   onSpot: (domain: number) => void;
   onOpen: (course: CourseListItem) => void;
@@ -372,6 +393,8 @@ function CourseWheel({ branches, matches, previewId, referredId, spotDomain, onP
               }
               const owned = isOwnedCourse(course);
               const status = statusText(course);
+              const suggestion = owned ? undefined : suggested.get(courseCodeKey(course.code));
+              const [bx, by] = polar(r1 - 15, mid + 21);
               const delay = `${(branch.domain - 1) * 70 + ringIndex * 90}ms`;
               const dx = round(Math.cos((mid * Math.PI) / 180) * 7);
               const dy = round(Math.sin((mid * Math.PI) / 180) * 7);
@@ -385,7 +408,8 @@ function CourseWheel({ branches, matches, previewId, referredId, spotDomain, onP
                   data-dim={!matches(course) || undefined}
                   data-active={course.id === previewId || undefined}
                   data-referred={course.id === referredId || undefined}
-                  aria-label={`${translateUi(course.title)} · ${translateUi(levelLabel(level))} · ${translateUi(owned ? status : `Chưa mua · ${status}`)}`}
+                  data-suggested={suggestion ? true : undefined}
+                  aria-label={`${translateUi(course.title)} · ${translateUi(levelLabel(level))} · ${translateUi(owned ? status : `Chưa mua · ${status}`)}${suggestion ? ` · ${translateUi(`Nên mua, ${suggestion.people.length} người cần`)}` : ''}`}
                   style={{ '--dx': `${dx}px`, '--dy': `${dy}px`, animationDelay: delay } as React.CSSProperties}
                   onMouseEnter={() => {
                     onPreview(course);
@@ -425,6 +449,12 @@ function CourseWheel({ branches, matches, previewId, referredId, spotDomain, onP
                       </>
                     )}
                   </g>
+                  {suggestion && (
+                    <g className="ck-seg__badge" transform={`translate(${bx} ${by})`} aria-hidden="true">
+                      <circle r={12} />
+                      <text y={4} textAnchor="middle">{suggestion.people.length}</text>
+                    </g>
+                  )}
                 </g>
               );
             })}
@@ -435,7 +465,7 @@ function CourseWheel({ branches, matches, previewId, referredId, spotDomain, onP
   );
 }
 
-function HubPreview({ course, inCart }: { course: CourseListItem; inCart: boolean }) {
+function HubPreview({ course, inCart, suggestion }: { course: CourseListItem; inCart: boolean; suggestion?: CourseSuggestion }) {
   useUiLanguage();
   const level = courseLevel(course);
   const owned = isOwnedCourse(course);
@@ -449,13 +479,14 @@ function HubPreview({ course, inCart }: { course: CourseListItem; inCart: boolea
         {statusTone(course) === 'review' ? <Clock size={13} aria-hidden="true" /> : owned ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}
         {translateUi(inCart ? 'Trong giỏ' : statusText(course))}
       </span>
+      {suggestion && !owned && <SuggestionTag suggestion={suggestion} />}
       <span className="ck-hub__hint">{translateUi('Chạm lần nữa để mở')}</span>
     </>
   );
 }
 
 /** One domain beside the wheel: a domain picker, then its courses as a ladder (Cơ bản → Nâng cao), each a link. */
-function DomainSpotlight({ branches, branch, onPick, matches, referredId, cart, onToggleCart, onAddMany, others }: {
+function DomainSpotlight({ branches, branch, onPick, matches, referredId, cart, onToggleCart, onAddMany, others, suggested }: {
   branches: DomainBranch[];
   branch: DomainBranch;
   onPick: (domain: number) => void;
@@ -465,6 +496,7 @@ function DomainSpotlight({ branches, branch, onPick, matches, referredId, cart, 
   onToggleCart: (course: CourseListItem) => void;
   onAddMany: (courses: CourseListItem[]) => void;
   others: CourseListItem[];
+  suggested: ReadonlyMap<string, CourseSuggestion>;
 }) {
   useUiLanguage();
   const courses = branch.slots.flatMap((slot) => slotCourse(slot.courses));
@@ -499,7 +531,8 @@ function DomainSpotlight({ branches, branch, onPick, matches, referredId, cart, 
           }
           return slotCourses.map((course) => (
             <SpotStep key={course.id} course={course} domain={branch.domain} dim={!matches(course)} referred={course.id === referredId}
-              inCart={cart.has(canonicalCourseCode(course.code))} onToggleCart={() => onToggleCart(course)} />
+              inCart={cart.has(canonicalCourseCode(course.code))} onToggleCart={() => onToggleCart(course)}
+              suggestion={isOwnedCourse(course) ? undefined : suggested.get(courseCodeKey(course.code))} />
           ));
         })}
       </ol>
@@ -529,13 +562,14 @@ function DomainSpotlight({ branches, branch, onPick, matches, referredId, cart, 
   );
 }
 
-function SpotStep({ course, domain, dim, referred, inCart, onToggleCart }: {
+function SpotStep({ course, domain, dim, referred, inCart, onToggleCart, suggestion }: {
   course: CourseListItem;
   domain: number;
   dim: boolean;
   referred: boolean;
   inCart: boolean;
   onToggleCart: () => void;
+  suggestion?: CourseSuggestion;
 }) {
   useUiLanguage();
   const level = courseLevel(course);
@@ -562,6 +596,7 @@ function SpotStep({ course, domain, dim, referred, inCart, onToggleCart }: {
         <span className="ck-step__status" data-tone={statusTone(course)}>
           {statusTone(course) === 'review' ? <Clock size={13} aria-hidden="true" /> : owned ? <Check size={13} aria-hidden="true" /> : <Lock size={12} aria-hidden="true" />}{translateUi(statusText(course))}
         </span>
+        {suggestion && <SuggestionTag suggestion={suggestion} />}
       </Link>
       {!owned && (
         <button type="button" className="ck-step__cart" aria-pressed={inCart} onClick={onToggleCart}
