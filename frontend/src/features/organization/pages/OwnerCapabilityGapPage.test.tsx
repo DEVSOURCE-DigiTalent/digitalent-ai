@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 import type { BehaviorOverview, BehaviorReportDetail, BehaviorReportItem } from '@/services/behavior-report.service';
 import type { CapabilityProgress, CapabilityProgressEmployeeDomain } from '@/services/intelligence.service';
+import type { CourseProgress, CourseProgressCourse } from '@/services/analytics.service';
 import { scopeView } from '../lib/capability-progress';
 import { OwnerCapabilityGapPage } from './OwnerCapabilityGapPage';
 
@@ -31,6 +32,23 @@ const progress: CapabilityProgress = {
 
 const useCapabilityProgress = vi.fn(() => ({ data: progress, isLoading: false, isError: false, refetch: vi.fn() }));
 vi.mock('@/hooks/use-skill-gaps', () => ({ useCapabilityProgress: () => useCapabilityProgress() }));
+
+// An passed data Basic and Intermediate and learns Advanced (40%), the course that closes his gap.
+const pc = (code: string, domainNumber: number, level: number): CourseProgressCourse => ({
+  courseId: `id-${code}`, code, title: code, domainNumber, level, owned: true,
+  required: 2, completed: 0, review: 0, learning: 0, notStarted: 0, learningProgress: 0, beyond: 0,
+});
+const courseProgress: CourseProgress = {
+  employees: 3,
+  courses: [pc('M1-F', 1, 1), pc('M1-I', 1, 2), pc('M1-A', 1, 3)],
+  learners: ['M1-F', 'M1-I', 'M1-A'].map((courseCode, index) => ({
+    employeeId: 'an', name: 'Trần An', positionId: 'acc', positionName: 'Kế toán viên', courseCode,
+    stage: index < 2 ? 'COMPLETED' as const : 'LEARNING' as const, progressPercent: index < 2 ? 100 : 40, required: true,
+    lastActivityAt: new Date().toISOString(),
+  })),
+};
+const useCourseProgress = vi.fn(() => ({ data: courseProgress, isLoading: false, isError: false }));
+vi.mock('@/hooks/use-analytics', () => ({ useCourseProgress: () => useCourseProgress() }));
 
 // An passed the Data Intermediate final (domain 1, the level he went up to) with a high-risk exam; Bình's exam was clean.
 const exam = (id: string, employeeId: string, employeeName: string, level: 'HIGH' | 'LOW', domainNumber: number, tier: number, decision: 'PASSED' | null): BehaviorReportItem => ({
@@ -124,17 +142,119 @@ describe('Khoảng trống năng lực', () => {
     expect(screen.getByText('2/3 có kết quả')).toBeInTheDocument();
   });
 
+  it('says how much of the gaps is being learned, and who learns what', () => {
+    renderPage();
+    const card = screen.getByRole('region', { name: 'Tiến độ học để đạt chuẩn' });
+    // An is the only one below the required level (data); the one course he has left (Advanced) is being learned
+    expect(card).toHaveTextContent('1 người chưa đạt chuẩn');
+    expect(card).toHaveTextContent('1 người đang học');
+    // the big stage bar is gone: the board and the tabs say it
+    expect(within(card).queryByText(/Họ còn tổng cộng/)).toBeNull();
+    expect(within(card).queryByText(/bỏ dở/)).toBeNull();
+    // one position only: nothing to pick
+    expect(within(card).queryByRole('combobox', { name: 'Vị trí' })).toBeNull();
+    // on the road of data courses, An stands on Advanced at the share he passed; Basic and Intermediate are behind him
+    const road = within(card).getByRole('group', { name: 'Dữ liệu' });
+    expect(within(road).getByRole('button', { name: 'Trần An · Dữ liệu Nâng cao: đã học 40%' })).toHaveStyle({ left: '40%' });
+    expect(within(road).getByTitle('1/2 người đã đạt mức cần đạt')).toHaveTextContent('1');
+    // a course of the board says how many still have to finish it; Basic and Intermediate are done: nobody needs them
+    expect(within(road).getAllByText('Không ai cần')).toHaveLength(2);
+    const course = within(road).getByRole('button', { name: 'Dữ liệu · Nâng cao: 1 người cần học (1 đang học)' });
+    // the tabs of the list count by stage; only the stages someone is at
+    const tabs = within(card).getByRole('group', { name: 'Xem theo tiến độ' });
+    expect(within(tabs).getAllByRole('button').map((tab) => tab.textContent)).toEqual(['Đang học1']);
+    expect(within(tabs).getByRole('button', { name: /^Đang học/ })).toHaveAttribute('aria-pressed', 'true');
+    // a course narrows the list to it; people are then told apart by position
+    fireEvent.click(course);
+    expect(course).toHaveAttribute('aria-pressed', 'true');
+    expect(within(within(card).getByRole('list', { name: 'Đang học' })).getByRole('button', { name: /Trần An/ })).toHaveTextContent('Trần AnKế toán viên40%');
+    fireEvent.click(within(card).getByRole('button', { name: 'Bỏ lọc Dữ liệu · Nâng cao' }));
+    expect(course).toHaveAttribute('aria-pressed', 'false');
+    const list = within(card).getByRole('list', { name: 'Đang học' });
+    expect(within(list).getByRole('button', { name: /Trần An/ })).toHaveTextContent('Trần AnDữ liệu · Nâng cao40%');
+    expect(within(list).getByRole('img', { name: 'Đã qua 40% mô-đun' })).toBeInTheDocument();
+  });
+
+  describe('with a second position learning', () => {
+    // Dũng sells: below in data (Intermediate, needs Advanced), passed Basic and Intermediate, learns Advanced but has
+    // not opened it for 20 days.
+    const dung = { employeeId: 'dung', name: 'Phạm Dũng', departmentName: 'Kinh doanh', positionName: 'Nhân viên kinh doanh', departmentId: 'kd',
+      positionId: 'sales', assessed: true, gapsAtSurvey: 1, gapsNow: 1, levelsGained: 0, domains: [d(1, 3, 2, 2)] };
+    const withDung: CapabilityProgress = {
+      ...progress, employees: 4, assessed: 3, people: [...progress.people, dung],
+      positions: [...progress.positions, { positionId: 'sales', name: 'Nhân viên kinh doanh', employees: 1, assessed: 1, gapsAtSurvey: 1, gapsNow: 1, peopleBelowNow: 1, domains: [] }],
+    };
+    const dungRow = (courseCode: string, stage: 'COMPLETED' | 'LEARNING', progressPercent: number, daysAgo: number) => ({
+      employeeId: 'dung', name: 'Phạm Dũng', positionId: 'sales', positionName: 'Nhân viên kinh doanh', courseCode, stage, progressPercent,
+      required: true, lastActivityAt: new Date(Date.now() - daysAgo * 86_400_000).toISOString(),
+    });
+    const dungLearning: CourseProgress = {
+      ...courseProgress,
+      learners: [...courseProgress.learners, dungRow('M1-F', 'COMPLETED', 100, 60), dungRow('M1-I', 'COMPLETED', 100, 40), dungRow('M1-A', 'LEARNING', 10, 20)],
+    };
+    afterEach(() => {
+      useCapabilityProgress.mockImplementation(() => ({ data: progress, isLoading: false, isError: false, refetch: vi.fn() }));
+      useCourseProgress.mockImplementation(() => ({ data: courseProgress, isLoading: false, isError: false }));
+    });
+
+    it('counts the people who stopped and lets the owner pick a position', () => {
+      useCapabilityProgress.mockImplementation(() => ({ data: withDung, isLoading: false, isError: false, refetch: vi.fn() }));
+      useCourseProgress.mockImplementation(() => ({ data: dungLearning, isLoading: false, isError: false }));
+      renderPage();
+      const card = screen.getByRole('region', { name: 'Tiến độ học để đạt chuẩn' });
+      expect(card).toHaveTextContent('2 người chưa đạt chuẩn');
+      expect(card).toHaveTextContent('2 người đang học');
+      expect(within(card).getByText('1 người bỏ dở, hơn 14 ngày chưa vào học')).toBeInTheDocument();
+      // Dũng's face on the road is hollow: he stopped
+      const face = within(within(card).getByRole('group', { name: 'Dữ liệu' })).getByRole('button', { name: 'Phạm Dũng · Dữ liệu Nâng cao: đã học 10%, 20 ngày chưa vào' });
+      expect(face).toHaveAttribute('data-idle');
+      // longest idle first
+      const rows = () => within(within(card).getByRole('list', { name: 'Đang học' })).getAllByRole('button').map((button) => button.textContent);
+      expect(rows()[0]).toContain('Phạm Dũng');
+      // picking a position narrows the whole card to it
+      fireEvent.click(within(card).getByRole('combobox', { name: 'Vị trí' }));
+      fireEvent.click(screen.getByRole('option', { name: 'Kế toán viên · 1 người' }));
+      expect(card).toHaveTextContent('1 người chưa đạt chuẩn');
+      expect(within(card).queryByText(/bỏ dở/)).toBeNull();
+      expect(rows()).toHaveLength(1);
+      expect(rows()[0]).toContain('Trần An');
+    });
+
+    it('folds a long list back', () => {
+      // ten people of the same position learning Advanced
+      const many = Array.from({ length: 10 }, (_, i) => ({ ...dung, employeeId: `p${i}`, name: `Người ${i}` }));
+      useCapabilityProgress.mockImplementation(() => ({ data: { ...progress, people: many }, isLoading: false, isError: false, refetch: vi.fn() }));
+      useCourseProgress.mockImplementation(() => ({
+        data: { ...courseProgress, learners: many.flatMap((p) => [dungRow('M1-F', 'COMPLETED', 100, 9), dungRow('M1-I', 'COMPLETED', 100, 5), dungRow('M1-A', 'LEARNING', 30, 1)]
+          .map((row) => ({ ...row, employeeId: p.employeeId, name: p.name }))) },
+        isLoading: false, isError: false,
+      }));
+      renderPage();
+      const card = screen.getByRole('region', { name: 'Tiến độ học để đạt chuẩn' });
+      const list = () => within(card).getByRole('list', { name: 'Đang học' });
+      expect(within(list()).getAllByRole('button')).toHaveLength(8);
+      expect(within(card).queryByRole('button', { name: 'Thu gọn' })).toBeNull();
+      fireEvent.click(within(card).getByRole('button', { name: 'Xem thêm · còn 2' }));
+      expect(within(list()).getAllByRole('button')).toHaveLength(10);
+      fireEvent.click(within(card).getByRole('button', { name: 'Thu gọn' }));
+      expect(within(list()).getAllByRole('button')).toHaveLength(8);
+      expect(within(card).queryByRole('button', { name: 'Thu gọn' })).toBeNull();
+    });
+  });
+
   it('highlights who needs help; everyone stays behind one button', () => {
     renderPage();
     // no "who moved most" strip: the radar and the people list already show who went up
     expect(screen.queryByRole('region', { name: 'Tiến bộ nhiều nhất' })).toBeNull();
     // in plain words: the most urgent domain, how many domains are still below
     const need = screen.getByRole('region', { name: 'Cần hỗ trợ' });
-    expect(within(need).getByRole('button', { name: /Trần An/ })).toHaveTextContent('Dữ liệu: Trung cấp → cần Nâng caoChưa đạt 1/3 lĩnh vựcThi: rủi ro cao');
+    // ... and where the learning of that domain stands
+    expect(within(need).getByRole('button', { name: /Trần An/ })).toHaveTextContent('Dữ liệu: Trung cấp → cần Nâng caoĐang học Nâng cao · 40%Chưa đạt 1/3 lĩnh vựcThi: rủi ro cao');
     expect(screen.queryByRole('button', { name: /^LC Lê Chi/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Tất cả nhân viên \(3\)/ }));
     const people = screen.getByRole('region', { name: 'Tất cả nhân viên' });
     expect(within(people).getByRole('button', { name: /Lê Chi/ })).toHaveTextContent('Chưa có kết quả khảo sát');
+    expect(within(people).getByRole('button', { name: /Trần An/ })).toHaveTextContent('Dữ liệu: Trung cấp → cần Nâng caoĐang học Nâng cao · 40%');
     expect(within(people).getByRole('button', { name: /Lê Bình/ })).not.toHaveTextContent('Thi:');
   });
 
