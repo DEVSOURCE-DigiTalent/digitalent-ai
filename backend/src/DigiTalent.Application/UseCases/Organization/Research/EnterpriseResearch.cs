@@ -20,7 +20,7 @@ public sealed record ResearchCourseVersion(ResearchCourseContent? Draft, Researc
 public sealed record ResearchCourseItem(Guid CourseId, string Code, string Title, string? Description, int Tier,
     IReadOnlyList<string> Modules, ResearchCourseContent? Draft, ResearchCourseContent? Applied,
     bool HasContentDraft = false, int EditorRevision = 0, int LearnersInProgress = 0, int LearnersFinished = 0,
-    DateTimeOffset? ReviewOpensAt = null);
+    DateTimeOffset? ReviewPendingSince = null);
 public sealed record ResearchModulePreview(Guid Id, string Title, IReadOnlyList<PulseSlideDto> Lessons);
 
 public sealed partial class EnterpriseResearch(IApplicationDbContext context, ICurrentUser currentUser, PulseCatalogReader catalog,
@@ -102,7 +102,7 @@ public sealed partial class EnterpriseResearch(IApplicationDbContext context, IC
                 course.Description, course.Tier, modules.Where(m => m.CourseId == course.CourseId).Select(m => m.Title).ToList(),
                 version.Draft, version.Applied, editor.Draft is not null, editor.Revision,
                 ofCourse.Count(l => !l.Done), ofCourse.Count(l => l.Done),
-                review.TryGetValue(canonical, out var opensAt) ? opensAt : null);
+                review.TryGetValue(canonical, out var since) ? since : null);
         }).ToList();
     }
 

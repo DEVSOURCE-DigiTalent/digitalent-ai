@@ -54,8 +54,8 @@ public class CourseDetailDto
     public long Price { get; set; }
     /// <summary>The organization bought this paid course (once, for every employee).</summary>
     public bool IsPurchased { get; set; }
-    /// <summary>Bought, waiting for the company's R&amp;D: the day it opens to employees at the latest (null = not waiting).</summary>
-    public DateTimeOffset? ReviewOpensAt { get; set; }
+    /// <summary>Bought, waiting for the company's review (R&amp;D, else the owner) before employees learn it: when it was bought (null = not waiting).</summary>
+    public DateTimeOffset? ReviewPendingSince { get; set; }
     /// <summary>Employees with an active assignment to the course.</summary>
     public int AssignedCount { get; set; }
     public bool HasLicense { get; set; }

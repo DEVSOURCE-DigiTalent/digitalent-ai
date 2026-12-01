@@ -144,8 +144,8 @@ export interface PulseCourseSummary {
   contentSwitchAt?: string | null;
   /** Minor change: on that day the employee goes on with the new content and keeps the progress (major: starts again). */
   contentSwitchKeepsProgress?: boolean;
-  /** Just bought, the company's R&D reviews it before employees learn it: the day it opens at the latest (ISO). */
-  reviewOpensAt?: string | null;
+  /** Just bought, the company reviews it (R&D, else the owner) before employees learn it: when it was bought (ISO). */
+  reviewPendingSince?: string | null;
   code: string;
   title: string;
   categoryId: string;

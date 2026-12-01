@@ -5,7 +5,6 @@ import { useMemo } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { ArrowLeft, Layers, ShieldCheck, BookOpen, Clock3 } from 'lucide-react';
 import { useCourse, useAssignments, useCourseCatalog, useOpenCourseReview } from '@/hooks/use-assignments';
-import { vietnamDay } from '@/lib/vietnam-day';
 import { useResearchAccess } from '@/features/enterprise-research/research-api';
 import { apiErrorMessage } from '@/lib/utils';
 import { toast } from 'sonner';
@@ -101,8 +100,8 @@ export function OwnerCourseDetailPage() {
 
   // A paid course is bought once for the whole organization; once bought, every employee may learn it.
   const hasLicense = isBasic || Boolean(course.hasLicense) || Boolean(course.isPurchased);
-  // Bought and waiting for the company's review: employees learn it once approved (or on this day at the latest).
-  const reviewDay = hasLicense && course.reviewOpensAt ? vietnamDay(new Date(course.reviewOpensAt)) : null;
+  // Bought and waiting for the company's review: employees learn it once approved.
+  const waiting = hasLicense && Boolean(course.reviewPendingSince);
   const openNow = async () => {
     if (openReview.isPending) return;
     try {
@@ -155,7 +154,7 @@ export function OwnerCourseDetailPage() {
               className="inline-block size-[6px] rounded-full"
               style={{ background: 'var(--po-coral)' }}
             />
-            {isBasic ? 'Nền tảng cơ bản · Miễn phí' : hasLicense ? translateUi(reviewDay ? `${tierLabel} · Đã mua · chờ duyệt` : `${tierLabel} · Đã mua cho cả doanh nghiệp`) : translateUi(`${tierLabel} · Cần mua khóa học`)}
+            {isBasic ? 'Nền tảng cơ bản · Miễn phí' : hasLicense ? translateUi(waiting ? `${tierLabel} · Đã mua · chờ duyệt` : `${tierLabel} · Đã mua cho cả doanh nghiệp`) : translateUi(`${tierLabel} · Cần mua khóa học`)}
           </span>
 
           <h1>
@@ -198,7 +197,7 @@ export function OwnerCourseDetailPage() {
             }}
           >
             <b>{translateUi("Mở miễn phí.")}</b>{translateUi(" Nhân viên có thể bắt đầu học ngay.")}</div>
-        ) : reviewDay ? (
+        ) : waiting ? (
           <div
             className="rounded-[11px] border p-4 text-xs mb-4 flex flex-wrap items-center justify-between gap-3"
             role="status"
@@ -207,12 +206,12 @@ export function OwnerCourseDetailPage() {
             {researchReviews ? (
               <span>
                 <b>{translateUi('Đã mua, chờ R&D duyệt.')}</b>
-                {translateUi(` R&D của công ty kiểm tra nội dung (dùng bản chuẩn hoặc sửa rồi áp dụng). Nhân viên học được khi R&D duyệt, muộn nhất ngày ${reviewDay}.`)}
+                {translateUi(` R&D của công ty kiểm tra nội dung (dùng bản chuẩn hoặc sửa rồi áp dụng). Nhân viên học được sau khi R&D duyệt.`)}
               </span>
             ) : (
               <span>
                 <b>{translateUi('Đã mua, chờ bạn duyệt.')}</b>
-                {translateUi(` Xem nội dung ở Tùy chỉnh khóa học: duyệt bản chuẩn, hoặc sửa rồi áp dụng bản của công ty. Chưa duyệt thì khóa tự mở bản chuẩn ngày ${reviewDay}.`)}
+                {translateUi(' Xem nội dung ở Tùy chỉnh khóa học: duyệt bản chuẩn, hoặc sửa rồi áp dụng bản của công ty. Nhân viên học được sau khi bạn duyệt.')}
               </span>
             )}
             <span className="flex flex-wrap gap-2">

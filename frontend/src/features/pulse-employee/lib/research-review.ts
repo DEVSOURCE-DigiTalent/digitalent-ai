@@ -1,13 +1,7 @@
-import { vietnamDay } from '@/lib/vietnam-day';
-
 /**
  * A course the company has just bought waits for a review (R&D, else the owner: approve the standard content or apply the
- * company version) before employees learn it; it opens by itself on `reviewOpensAt` at the latest.
+ * company version) before employees learn it; it opens as soon as it is approved.
  */
-export function reviewText(opensAt: string | null | undefined): string {
-  const when = opensAt ? new Date(opensAt) : null;
-  const day = when && !Number.isNaN(when.getTime()) ? vietnamDay(when) : null;
-  return day
-    ? `Doanh nghiệp vừa mua khóa này và đang duyệt nội dung, khóa mở cho bạn muộn nhất ngày ${day}.`
-    : 'Doanh nghiệp vừa mua khóa này và đang duyệt nội dung trước khi mở cho bạn.';
+export function reviewText(): string {
+  return 'Doanh nghiệp vừa mua khóa này và đang duyệt nội dung. Khóa mở cho bạn ngay khi được duyệt.';
 }

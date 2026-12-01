@@ -5,20 +5,15 @@ import { SLOT_LABELS, slotTone } from './labels';
 import { reviewText } from './research-review';
 
 describe('reviewText', () => {
-  it('tells the employee the course waits for a review and the day it opens at the latest', () => {
-    expect(reviewText('2026-12-07T20:00:00Z'))
-      .toBe('Doanh nghiệp vừa mua khóa này và đang duyệt nội dung, khóa mở cho bạn muộn nhất ngày 08/12.');
-  });
-
-  it('still explains the wait without a day', () => {
-    expect(reviewText(null)).toBe('Doanh nghiệp vừa mua khóa này và đang duyệt nội dung trước khi mở cho bạn.');
-    expect(reviewText('not a date')).not.toContain('ngày');
+  it('tells the employee the course waits for a review and opens once approved, with no day', () => {
+    expect(reviewText()).toBe('Doanh nghiệp vừa mua khóa này và đang duyệt nội dung. Khóa mở cho bạn ngay khi được duyệt.');
+    expect(reviewText()).not.toMatch(/\d{2}\/\d{2}/);
   });
 
   it('is a waiting state on the roadmap, not an entry test', () => {
-    const course = { slotStatus: 'RND_REVIEW', reviewOpensAt: '2026-12-07T03:00:00Z' } as PulseCourseSummary;
+    const course = { slotStatus: 'RND_REVIEW', reviewPendingSince: '2026-12-01T03:00:00Z' } as PulseCourseSummary;
     expect(SLOT_LABELS.RND_REVIEW).toBe('Chờ duyệt nội dung');
     expect(slotTone('RND_REVIEW')).toBe('review');
-    expect(courseStatusText(course, [course])).toContain('muộn nhất ngày 07/12');
+    expect(courseStatusText(course, [course])).toBe(reviewText());
   });
 });

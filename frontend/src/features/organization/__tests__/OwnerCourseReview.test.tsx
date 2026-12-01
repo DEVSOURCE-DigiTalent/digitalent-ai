@@ -26,9 +26,9 @@ vi.mock('@/hooks/use-competencies', () => ({
 
 afterEach(() => vi.clearAllMocks());
 
-const bought = (reviewOpensAt: string | null): CourseDetailDto => ({
+const bought = (reviewPendingSince: string | null): CourseDetailDto => ({
   id: 'course-1', code: 'M1-I', title: 'Phân tích dữ liệu', level: 2, status: 'PUBLISHED', price: 1_490_000,
-  isPurchased: true, hasLicense: true, reviewOpensAt, modules: [],
+  isPurchased: true, hasLicense: true, reviewPendingSince, modules: [],
 });
 
 function renderPage() {
@@ -48,7 +48,7 @@ it('tells the owner a bought course waits for R&D and opens it at once on reques
   renderPage();
 
   expect(screen.getByRole('status')).toHaveTextContent('Đã mua, chờ R&D duyệt.');
-  expect(screen.getByRole('status')).toHaveTextContent('muộn nhất ngày 07/12');
+  expect(screen.getByRole('status')).toHaveTextContent('Nhân viên học được sau khi R&D duyệt');
   fireEvent.click(screen.getByRole('button', { name: 'Mở ngay cho nhân viên' }));
   await waitFor(() => expect(openReview).toHaveBeenCalledWith('course-1'));
 });
@@ -68,7 +68,7 @@ it('lets the owner of a company without R&D review the course: see and edit it, 
   renderPage();
 
   expect(screen.getByRole('status')).toHaveTextContent('Đã mua, chờ bạn duyệt.');
-  expect(screen.getByRole('status')).toHaveTextContent('tự mở bản chuẩn ngày 07/12');
+  expect(screen.getByRole('status')).toHaveTextContent('Nhân viên học được sau khi bạn duyệt');
   expect(screen.getByRole('link', { name: 'Xem và sửa nội dung' })).toHaveAttribute('href', '/enterprise/rnd/courses?course=M1-I');
   expect(screen.queryByRole('button', { name: 'Mở ngay cho nhân viên' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Duyệt, dùng bản chuẩn' }));

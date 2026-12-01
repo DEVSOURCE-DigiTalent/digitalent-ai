@@ -242,7 +242,7 @@ function PlanCell({
           )}
           {isWaiting && (
             <span className="pu-mcard-badge waiting"
-              title={course.slotStatus === 'RND_REVIEW' ? reviewText(course.reviewOpensAt) : 'Chờ đánh giá bài kiểm tra'}>
+              title={course.slotStatus === 'RND_REVIEW' ? reviewText() : 'Chờ đánh giá bài kiểm tra'}>
               <Clock size={10} /> Chờ
             </span>
           )}

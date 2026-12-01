@@ -339,7 +339,7 @@ public static class PulseBlockReason
     public const string PreAssessmentPending = "PRE_ASSESSMENT_PENDING";
     /// <summary>Khóa có phí doanh nghiệp chưa mua.</summary>
     public const string PurchaseRequired = "PURCHASE_REQUIRED";
-    /// <summary>Khóa vừa mua đang chờ doanh nghiệp duyệt nội dung (R&amp;D hoặc chủ doanh nghiệp; tự mở khi quá hạn, xem ResearchReview).</summary>
+    /// <summary>Khóa vừa mua đang chờ doanh nghiệp duyệt nội dung (R&amp;D hoặc chủ doanh nghiệp, xem ResearchReview).</summary>
     public const string ResearchReview = "RND_REVIEW_PENDING";
     public const string PreviousModuleRequired = "PREVIOUS_MODULE_REQUIRED";
     public const string SlidesNotViewed = "SLIDES_NOT_VIEWED";

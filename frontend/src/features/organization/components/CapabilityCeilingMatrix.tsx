@@ -3,7 +3,6 @@ import { boughtWithCode, leavingWith } from '@/features/courses/course-bundle';
 import { backState } from '@/lib/back-target';
 import { courseCodeKey } from '@/features/courses/course-code';
 import { translateUi, useUiLanguage } from '@/lib/i18n';
-import { vietnamDay } from '@/lib/vietnam-day';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -390,7 +389,7 @@ export function CapabilityCeilingMatrix() {
           <div className="cc-legend" aria-label={translateUi('Chú giải trạng thái khóa học')}>
             <span className="cc-legend__title">{translateUi('Trạng thái')}</span>
             <span className="cc-legend__chip"><i className="route" />{translateUi('Đã có · nhân viên học được')}</span>
-            {matrix.domains.some((domain) => domain.courses.some((course) => course.reviewOpensAt)) && (
+            {matrix.domains.some((domain) => domain.courses.some((course) => course.reviewPendingSince)) && (
               <span className="cc-legend__chip"><i className="route review" />{translateUi('Đã mua · chờ duyệt')}</span>
             )}
             <span className="cc-legend__chip"><i className="locked" />{translateUi('Chưa mua')}</span>
@@ -550,17 +549,17 @@ function CourseCell({ domain, course, inCart, usedBy, positionCount, canBuy, onT
       : usedBy.length === positionCount ? translateUi('Mọi vị trí')
       : usedBy.length === 0 ? translateUi('Chưa vị trí nào')
       : translateUi(`${usedBy.length}/${positionCount} vị trí`);
-    // Bought and waiting for the company's review (R&D, else the owner): employees learn it once approved (or on that day at the latest).
-    const reviewDay = openDay(course.reviewOpensAt);
+    // Bought and waiting for the company's review (R&D, else the owner): employees learn it once approved.
+    const waiting = Boolean(course.reviewPendingSince);
     return (
       <div className="cc-purchase-cell cc-course-cell">
-        <button type="button" className="cc-cell route cx-tile" data-level={course.level} data-review={reviewDay ? true : undefined}
-          aria-label={translateUi(reviewDay ? `Xem khóa ${code}, đã mua, chờ duyệt tới ${reviewDay}` : `Xem khóa ${code}`)}
+        <button type="button" className="cc-cell route cx-tile" data-level={course.level} data-review={waiting || undefined}
+          aria-label={translateUi(waiting ? `Xem khóa ${code}, đã mua, chờ duyệt` : `Xem khóa ${code}`)}
           title={`${course.code ?? ''} · ${course.title ?? ''}`.trim()} onClick={onInspect}>
-          {reviewDay ? (
+          {waiting ? (
             <>
               <span className="cx-tile__status"><Clock size={16} aria-hidden="true" />{translateUi('Chờ duyệt')}</span>
-              <span className="cx-tile__note">{translateUi(`Đã mua · mở muộn nhất ${reviewDay}`)}</span>
+              <span className="cx-tile__note">{translateUi('Đã mua · nhân viên học được sau khi duyệt')}</span>
             </>
           ) : (
             <>
@@ -664,8 +663,3 @@ function MatrixHeader({ badge, onGuide }: { badge?: string; onGuide: () => void 
   );
 }
 
-/** dd/MM (Vietnam time) of the day a course waiting for R&D opens to employees; null when it does not wait. */
-function openDay(at: string | null | undefined): string | null {
-  const when = at ? new Date(at) : null;
-  return when && !Number.isNaN(when.getTime()) ? vietnamDay(when) : null;
-}
