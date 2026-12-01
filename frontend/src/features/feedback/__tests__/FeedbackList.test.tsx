@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { feedbackService, type FeedbackItem } from '@/services/feedback.service';
+import { useCurrentUser } from '@/hooks/use-current-user';
+import { FeedbackDialog } from '../components/FeedbackDialog';
 import { FeedbackList, pageNumbers } from '../components/FeedbackList';
 
 const item = (n: number, extra: Partial<FeedbackItem> = {}): FeedbackItem => ({
@@ -63,5 +65,24 @@ describe('FeedbackList', () => {
     expect(pageNumbers(1, 3)).toEqual([1, 2, 3]);
     expect(pageNumbers(5, 9)).toEqual([1, 'gap', 4, 5, 6, 'gap', 9]);
     expect(pageNumbers(1, 1)).toEqual([1]);
+  });
+
+  it('sends only the criteria scored in the enterprise feedback form', async () => {
+    const create = vi.spyOn(feedbackService, 'create').mockResolvedValue({ success: true, message: '', errors: [], data: { id: 'f1' } });
+    useCurrentUser.getState().setUser({ id: 'u1', email: 'owner@example.test', fullName: 'Owner', organizationId: 'org1', roles: ['OWNER'], permissions: [] });
+    try {
+      render(<QueryClientProvider client={new QueryClient()}><FeedbackDialog type="FEEDBACK" onClose={vi.fn()} /></QueryClientProvider>);
+      const criteria = screen.getByRole('group', { name: 'Mức độ dễ sử dụng' });
+      fireEvent.click(within(criteria).getByRole('button', { name: '4 sao' }));
+      fireEvent.click(within(screen.getByRole('group', { name: 'Theo dõi và báo cáo' })).getByRole('button', { name: '2 sao' }));
+      const [title, description] = screen.getAllByRole('textbox');
+      fireEvent.change(title, { target: { value: 'Cải thiện báo cáo' } });
+      fireEvent.change(description, { target: { value: 'Cần thêm bộ lọc theo phòng ban.' } });
+      fireEvent.submit(title.closest('form')!);
+      await waitFor(() => expect(create).toHaveBeenCalledWith(expect.objectContaining({ usabilityRating: 4, reportingRating: 2 })));
+      expect(create.mock.calls[0]?.[0]).not.toHaveProperty('learningContentRating');
+    } finally {
+      useCurrentUser.getState().clearUser();
+    }
   });
 });

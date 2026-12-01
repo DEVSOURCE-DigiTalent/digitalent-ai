@@ -5,7 +5,8 @@ import { Bug, ImagePlus, MessageSquare, Star, X } from 'lucide-react';
 import '../feedback.css';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { feedbackService, type CreateFeedbackInput } from '@/services/feedback.service';
+import { FEEDBACK_CRITERIA, feedbackService, type CreateFeedbackInput, type FeedbackCriterionKey } from '@/services/feedback.service';
+import { useCurrentUser } from '@/hooks/use-current-user';
 
 const MAX_SCREENSHOTS = 3;
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -74,24 +75,28 @@ function compressImage(file: File): Promise<string> {
   });
 }
 
-function StarRating({ value, onChange }: { value: number; onChange: (v: number) => void }) {
+function StarRating({ value, onChange, label, compact = false }: {
+  value: number; onChange: (v: number) => void; label: string; compact?: boolean;
+}) {
   useUiLanguage();
   const [hover, setHover] = useState(0);
   const labels = ['', 'Rất tệ', 'Tệ', 'Bình thường', 'Tốt', 'Rất tốt'];
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-wrap items-center gap-3" role="group" aria-label={translateUi(label)}>
       <div className="flex gap-0.5">
         {[1, 2, 3, 4, 5].map((star) => (
           <button
             key={star}
             type="button"
+            aria-label={`${star} sao`}
+            aria-pressed={star === value}
             onMouseEnter={() => setHover(star)}
             onMouseLeave={() => setHover(0)}
-            onClick={() => onChange(star)}
+            onClick={() => onChange(compact && star === value ? 0 : star)}
             className="p-0.5 transition-transform hover:scale-110"
           >
             <Star
-              className={`h-6 w-6 transition-colors ${
+              className={`${compact ? 'h-5 w-5' : 'h-6 w-6'} transition-colors ${
                 star <= (hover || value)
                   ? 'fill-amber-400 text-amber-400'
                   : 'text-ent-line'
@@ -118,6 +123,8 @@ export function FeedbackDialog({ type, onClose }: Props) {
   const [description, setDescription] = useState('');
   const [where, setWhere] = useState('');
   const [rating, setRating] = useState(0);
+  const organizationId = useCurrentUser((state) => state.user?.organizationId);
+  const [criteria, setCriteria] = useState<Partial<Record<FeedbackCriterionKey, number | undefined>>>({});
   const [screenshots, setScreenshots] = useState<string[]>([]);
   const [uploading, setUploading] = useState(false);
 
@@ -169,6 +176,7 @@ export function FeedbackDialog({ type, onClose }: Props) {
       description,
       pageUrl: type === 'BUG' && where.trim() ? where.trim() : undefined,
       rating: type === 'FEEDBACK' && rating > 0 ? rating : undefined,
+      ...(type === 'FEEDBACK' && organizationId ? criteria : {}),
       screenshots: screenshots.length > 0 ? screenshots : undefined,
     });
   };
@@ -206,8 +214,21 @@ export function FeedbackDialog({ type, onClose }: Props) {
           {type === 'FEEDBACK' && (
             <div>
               <label className="block text-sm font-medium text-ent-fg mb-1.5">{translateUi("Đánh giá chung")}</label>
-              <StarRating value={rating} onChange={setRating} />
+              <StarRating value={rating} onChange={setRating} label="Đánh giá chung" />
             </div>
+          )}
+
+          {type === 'FEEDBACK' && organizationId && (
+            <fieldset className="space-y-2 rounded-xl border border-ent-line bg-ent-bg px-3 pb-3">
+              <legend className="px-1 text-sm font-semibold text-ent-fg">Góp ý theo tiêu chí</legend>
+              {FEEDBACK_CRITERIA.map(({ key, label }) => (
+                <div key={key} className="flex flex-wrap items-center justify-between gap-1">
+                  <span className="text-sm text-ent-fg">{translateUi(label)}</span>
+                  <StarRating compact label={label} value={criteria[key] ?? 0}
+                    onChange={(value) => setCriteria((previous) => ({ ...previous, [key]: value || undefined }))} />
+                </div>
+              ))}
+            </fieldset>
           )}
 
           {/* Title */}
