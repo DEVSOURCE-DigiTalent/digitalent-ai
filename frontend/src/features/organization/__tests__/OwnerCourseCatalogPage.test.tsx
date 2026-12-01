@@ -4,8 +4,10 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import * as assignmentHooks from '@/hooks/use-assignments';
 import * as competencyHooks from '@/hooks/use-competencies';
 import * as courseUpdateHooks from '@/hooks/use-course-updates';
+import * as skillGapHooks from '@/hooks/use-skill-gaps';
 import { OwnerCourseCatalogPage } from '../pages/OwnerCourseCatalogPage';
 import type { CourseListItem } from '@/services/assignment.service';
+import type { CapabilityProgress } from '@/services/intelligence.service';
 
 const course = (id: string, code: string, title: string): CourseListItem => ({
   id, code, title, level: 1, modules: 3, assignedCount: 0, status: 'PUBLISHED',
@@ -17,7 +19,8 @@ const courses = [
   { ...course('three-i', 'A3-I', 'Nội dung chuyên nghiệp'), level: 2, assignedCount: 5 },
 ];
 
-function renderCatalog(path = '/enterprise/courses', items = courses, updates?: unknown) {
+function renderCatalog(path = '/enterprise/courses', items = courses, updates?: unknown, progress?: CapabilityProgress) {
+  vi.spyOn(skillGapHooks, 'useCapabilityProgress').mockReturnValue({ data: progress } as never);
   vi.spyOn(courseUpdateHooks, 'useCourseUpdates').mockReturnValue({ data: updates } as never);
   vi.spyOn(competencyHooks, 'useCompetencyCategories').mockReturnValue({ data: [] } as never);
   vi.spyOn(assignmentHooks, 'useCourseCatalog').mockReturnValue({ data: { items }, isLoading: false, isError: false } as never);
@@ -38,6 +41,37 @@ const spotlight = () => screen.getByRole('complementary');
 
 describe('OwnerCourseCatalogPage', () => {
   beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); });
+
+  it('suggests the courses to buy from the survey result, on a strip, on the wheel and in the panel', () => {
+    // Lan (Marketing) is at Basic in content creation where her position needs Intermediate; the course is not bought.
+    const progress = {
+      people: [{
+        employeeId: 'lan', name: 'Vũ Lan', positionName: 'Marketing', departmentName: null, departmentId: 'mk', positionId: 'mkt',
+        assessed: true, gapsAtSurvey: 1, gapsNow: 1, levelsGained: 0,
+        domains: [{ categoryId: 'c3', number: 3, name: 'Sáng tạo nội dung số', required: 2, atSurvey: 1, now: 1 }],
+      }],
+    } as unknown as CapabilityProgress;
+    renderCatalog('/enterprise/courses', courses, undefined, progress);
+
+    const strip = screen.getByRole('region', { name: 'Nên mua theo kết quả khảo sát' });
+    expect(strip).toHaveTextContent('1 khóa cho 1 người còn dưới mức vị trí cần đạt');
+    expect(within(strip).getByRole('button', { name: 'Sáng tạo · Trung cấp: 1 người cần' })).toHaveAttribute('title', 'Cần cho Vũ Lan (Marketing)');
+    expect(segment('Nội dung chuyên nghiệp')).toHaveAccessibleName(/Nên mua, 1 người cần$/);
+
+    // a chip shows the course; the panel row carries the same tag
+    fireEvent.click(within(strip).getByRole('button', { name: /Sáng tạo · Trung cấp/ }));
+    expect(hub()).toHaveTextContent('Nên mua · 1 người cần');
+    expect(within(spotlight()).getByText('Nên mua · 1 người cần')).toBeInTheDocument();
+
+    fireEvent.click(within(strip).getByRole('button', { name: 'Thêm vào giỏ' }));
+    expect(screen.getByRole('region', { name: 'Giỏ khóa học' })).toHaveTextContent('Nội dung chuyên nghiệp');
+    expect(within(strip).getByRole('button', { name: 'Đã thêm vào giỏ' })).toBeDisabled();
+  });
+
+  it('has no suggestion strip without a survey result below the required level', () => {
+    renderCatalog();
+    expect(screen.queryByRole('region', { name: 'Nên mua theo kết quả khảo sát' })).toBeNull();
+  });
 
   it('draws the wheel: one segment per course says owned or to buy, and a click opens the course page', () => {
     renderCatalog();

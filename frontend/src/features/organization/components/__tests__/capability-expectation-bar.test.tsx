@@ -4,6 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { CapabilityCeilingMatrix } from '../CapabilityCeilingMatrix';
 
 vi.mock('@/hooks/use-permission', () => ({ PERMISSIONS: { POSITION_REQUIREMENT_MANAGE: 'manage' }, usePermission: () => ({ can: () => true }) }));
+vi.mock('../../hooks/use-course-suggestions', () => ({ useCourseSuggestions: () => ({ list: [], byCode: new Map(), peopleCount: 0 }) }));
 vi.mock('@/hooks/use-job-positions', () => ({ useJobPosition: () => ({ data: undefined }) }));
 vi.mock('@/hooks/use-capability-ceilings', () => ({
   useCapabilityCeilings: () => ({ data: {

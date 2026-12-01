@@ -15,6 +15,8 @@ import { CourseModules } from '../components/CourseModules';
 import { CourseEnrollment } from '../components/CourseEnrollment';
 import { OwnerCourseFinalBrief } from '../components/OwnerCourseFinalBrief';
 import { CourseArtwork } from '../components/CourseArtwork';
+import { SuggestionNote } from '../components/CourseSuggestions';
+import { useCourseSuggestions } from '../hooks/use-course-suggestions';
 import { formatDuration, levelPricing } from '../components/course-tree';
 import { PULSE_TOKENS } from '../owner-theme';
 import { PageLoading } from '@/components/shared/LoadingState';
@@ -44,6 +46,8 @@ export function OwnerCourseDetailPage() {
     Boolean(course?.id),
   );
   const { data: catalog } = useCourseCatalog({});
+  const suggestions = useCourseSuggestions();
+  const suggestion = course ? suggestions.byCode.get(courseCodeKey(course.code)) : undefined;
 
   if (isLoading) {
     return <div className="po-owner -m-4 md:-m-6 min-h-screen" style={PULSE_TOKENS}><PageLoading label={translateUi("Đang tải chi tiết khóa học")} variant="detail" /></div>;
@@ -168,6 +172,9 @@ export function OwnerCourseDetailPage() {
       </section>
 
       <div className="course-detail-content">
+        {/* Worth buying from the survey result: who needs it */}
+        {!hasLicense && suggestion && <SuggestionNote suggestion={suggestion} />}
+
         {/* Access notice */}
         {isBasic ? (
           <div
