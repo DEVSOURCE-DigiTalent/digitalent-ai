@@ -36,6 +36,7 @@ import {
 import { PlatformOverviewSkeleton } from './components/OverviewSkeleton';
 import { OrganizationDonutCard, RevenueColumnCard } from './components/OverviewCharts';
 import { AttentionListCard, TrialFunnelCard } from './components/OverviewInsights';
+import { CustomerLeaders } from './components/OverviewLeaders';
 import { trialNeedsMentor } from '@/features/trial-program/lib/trial-mentor';
 
 type FeedTab = 'orgs' | 'audit';
@@ -242,6 +243,9 @@ export function PlatformOverviewPage() {
               </div>
             </Link>
           </div>
+
+          {/* Khách hàng nổi bật: mua nhiều khóa nhất + học sôi nổi nhất */}
+          <CustomerLeaders data={data} />
 
           {/* Tier 3: Recharts Column Chart (7fr) + Organization & Trial Donut (5fr) */}
           <div className="pa-ov-charts-grid">

@@ -195,8 +195,43 @@ export interface PlatformOverview {
   questionCount: number;
   purchaseCount: number;
   revenue: number;
+  /** Paid courses a company can buy (Trung cấp and Nâng cao of every domain). */
+  paidCourseCount?: number;
+  /** The 5 companies that bought the most courses (then the largest amount). */
+  topBuyers?: PlatformTopBuyer[];
+  /** The 5 companies with the most employees learning in the last 30 days. */
+  mostActive?: PlatformActiveOrganization[];
+  /** Monday (yyyy-MM-dd) of each week of `weeklyActiveLearners`, oldest first. */
+  activityWeeks?: string[];
+  /** Employees of every company who learned something in the last 30 days, and their companies. */
+  activeLearners30d?: number;
+  activeOrganizations30d?: number;
   recentOrganizations: PlatformOrganization[];
   recentActivity: PlatformAuditLog[];
+}
+
+export interface PlatformTopBuyer {
+  organizationId: string;
+  name: string;
+  status: string;
+  employeeCount: number;
+  coursesPurchased: number;
+  revenue: number;
+  /** Canonical codes of the courses bought (M1-I, M3-A…). */
+  courseCodes: string[];
+  lastPurchaseAt: string;
+}
+
+/** "Learning" = opened a page, took a module quiz, sent a course final, or started / finished a course. */
+export interface PlatformActiveOrganization {
+  organizationId: string;
+  name: string;
+  status: string;
+  stage: string;
+  employeeCount: number;
+  activeLearners30d: number;
+  completions30d: number;
+  weeklyActiveLearners: number[];
 }
 
 export interface PlatformCommerce {
