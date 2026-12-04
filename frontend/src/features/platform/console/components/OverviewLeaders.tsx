@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight } from 'lucide-react';
 import { translateUi, useUiLanguage } from '@/lib/i18n';
@@ -14,11 +15,12 @@ const weekLabel = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 /**
  * The customers that stand out: the companies that bought the most courses (with which of the 12 paid courses they
- * own) and the ones whose employees learn the most now (people learning in the last 30 days, week by week).
+ * own) and the ones whose employees learn the most now (people learning in the last 30 days, week by week); `extra`
+ * is a third column (the companies that bought and do not learn).
  */
-export function CustomerLeaders({ data }: { data: PlatformOverview }) {
+export function CustomerLeaders({ data, extra }: { data: PlatformOverview; extra?: ReactNode }) {
   return (
-    <div className="pa-leaders">
+    <div className="pa-leaders" data-columns={extra ? 3 : 2}>
       <TopBuyersCard buyers={data.topBuyers ?? []} paidCourses={data.paidCourseCount || DEFAULT_PAID_COURSES} />
       <MostActiveCard
         organizations={data.mostActive ?? []}
@@ -26,6 +28,7 @@ export function CustomerLeaders({ data }: { data: PlatformOverview }) {
         learners={data.activeLearners30d ?? 0}
         companies={data.activeOrganizations30d ?? 0}
       />
+      {extra}
     </div>
   );
 }

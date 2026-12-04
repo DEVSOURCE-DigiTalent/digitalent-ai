@@ -228,9 +228,14 @@ public class PlatformAdminTests
         overview.ConversionRate.Should().Be(50);
         overview.PurchaseCount.Should().Be(1);
         overview.Revenue.Should().Be(course.Price);
-        overview.TopBuyingOrganizations.Should().ContainSingle().Which.Id.Should().Be(paid.Id);
+        // the order was just placed: this month, the first purchase of that organization
+        overview.RevenueThisMonth.Should().Be(course.Price);
+        overview.RevenueLastMonth.Should().Be(0);
+        overview.PurchasesThisMonth.Should().Be(1);
+        overview.NewPaidOrganizationsThisMonth.Should().Be(1);
         overview.OrganizationsWithNoPurchasedCourseStarted.Should().ContainSingle().Which.Id.Should().Be(paid.Id);
         overview.OrganizationsWithNoPurchasedCourseStartedCount.Should().Be(1);
+        overview.OrganizationsWithNoPurchasedCourseStarted[0].FirstPurchaseAt.Should().NotBeNull("how long it waits is counted from it");
         overview.CourseCount.Should().Be(18);
         overview.CurrentVersionNo.Should().Be(1);
         overview.FrameworkCount.Should().Be(1);
@@ -294,6 +299,9 @@ public class PlatformAdminTests
         overview.MostActive[0].WeeklyActiveLearners.Take(4).Sum().Should().BeGreaterThan(0, "B4 started 40 days ago");
         overview.ActiveLearners30d.Should().Be(4);
         overview.ActiveOrganizations30d.Should().Be(2);
+        // every company together, week by week: the 4 learners of the last 30 days and B4 (40 days ago)
+        overview.WeeklyActiveLearners.Should().HaveCount(8);
+        overview.WeeklyActiveLearners.Sum().Should().BeGreaterThanOrEqualTo(5);
     }
 
     [Fact]

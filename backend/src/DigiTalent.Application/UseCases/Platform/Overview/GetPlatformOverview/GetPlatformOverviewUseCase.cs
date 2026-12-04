@@ -12,6 +12,8 @@ namespace DigiTalent.Application.UseCases.Platform.Overview;
 public class GetPlatformOverviewUseCase : IUseCase<GetPlatformOverviewUseCaseInput, GetPlatformOverviewUseCaseOutput>
 {
     private static readonly TimeSpan EndingSoon = TimeSpan.FromDays(2);
+    /// <summary>Months are counted in Vietnam time (UTC+7), as the admins read them.</summary>
+    private static readonly TimeSpan Vietnam = TimeSpan.FromHours(7);
 
     private readonly IApplicationDbContext _context;
     private readonly TimeProvider _clock;
@@ -48,9 +50,17 @@ public class GetPlatformOverviewUseCase : IUseCase<GetPlatformOverviewUseCaseInp
             .ToListAsync();
         var paid = organizations.Count(o => o.Stage == PlatformOrganizationStages.Paid);
         var activity = await PlatformCustomerLeaders.ActivityAsync(_context, organizations, now);
-        var buyers = organizations.Where(o => o.CoursesPurchased > 0)
-            .OrderByDescending(o => o.CoursesPurchased).ThenByDescending(o => o.Revenue).ThenBy(o => o.Name).ToList();
-        var idleBuyers = buyers.Where(o => o.PurchasedCoursesStarted == 0).ToList();
+        // Bought and started none of the courses bought: the one waiting longest (first purchase) first.
+        var idleBuyers = organizations.Where(o => o.CoursesPurchased > 0 && o.PurchasedCoursesStarted == 0)
+            .OrderBy(o => o.FirstPurchaseAt).ThenByDescending(o => o.CoursesPurchased).ThenBy(o => o.Name).ToList();
+
+        // This month and the one before, for the trend of the revenue and of the paying customers.
+        var local = now.ToOffset(Vietnam);
+        var monthStart = new DateTimeOffset(local.Year, local.Month, 1, 0, 0, 0, Vietnam);
+        var lastMonthStart = monthStart.AddMonths(-1);
+        var orders = await _context.CourseOrders.AsNoTracking()
+            .Select(o => new { o.OrganizationId, o.Amount, o.CreatedAt }).ToListAsync();
+        var thisMonth = orders.Where(o => o.CreatedAt >= monthStart).ToList();
 
         return new GetPlatformOverviewUseCaseOutput
         {
@@ -81,13 +91,17 @@ public class GetPlatformOverviewUseCase : IUseCase<GetPlatformOverviewUseCaseInp
             QuestionCount = courses.Sum(c => c.QuestionCount),
             PurchaseCount = courses.Sum(c => c.PurchaseCount),
             Revenue = courses.Sum(c => c.Revenue),
+            RevenueThisMonth = thisMonth.Sum(o => o.Amount),
+            RevenueLastMonth = orders.Where(o => o.CreatedAt >= lastMonthStart && o.CreatedAt < monthStart).Sum(o => o.Amount),
+            PurchasesThisMonth = thisMonth.Count,
+            NewPaidOrganizationsThisMonth = orders.GroupBy(o => o.OrganizationId).Count(g => g.Min(o => o.CreatedAt) >= monthStart),
             PaidCourseCount = courses.Where(c => !c.IsFree).Select(c => CourseCodes.Canonical(c.Code)).Distinct().Count(),
             TopBuyers = await PlatformCustomerLeaders.TopBuyersAsync(_context, organizations),
             MostActive = activity.MostActive,
             ActivityWeeks = activity.Weeks.ToList(),
             ActiveLearners30d = activity.ActiveLearners30d,
             ActiveOrganizations30d = activity.ActiveOrganizations30d,
-            TopBuyingOrganizations = buyers.Take(5).ToList(),
+            WeeklyActiveLearners = activity.WeeklyActiveLearners.ToList(),
             OrganizationsWithNoPurchasedCourseStarted = idleBuyers.Take(5).ToList(),
             OrganizationsWithNoPurchasedCourseStartedCount = idleBuyers.Count,
             RecentOrganizations = organizations.OrderByDescending(o => o.CreatedAt).Take(5).ToList(),

@@ -40,9 +40,9 @@ public static class PlatformOrganizationReader
         var orders = (await (
                 from order in context.CourseOrders.AsNoTracking()
                 join course in context.PlatformCourses.AsNoTracking() on order.CourseId equals course.Id
-                select new { order.OrganizationId, course.Code, order.Amount })
+                select new { order.OrganizationId, course.Code, order.Amount, order.CreatedAt })
             .ToListAsync())
-            .Select(o => new { o.OrganizationId, Code = CourseCodes.Canonical(o.Code), o.Amount })
+            .Select(o => new { o.OrganizationId, Code = CourseCodes.Canonical(o.Code), o.Amount, o.CreatedAt })
             .ToList();
         var subscriptions = (await context.Subscriptions.AsNoTracking().ToListAsync())
             .GroupBy(s => s.OrganizationId)
@@ -76,6 +76,7 @@ public static class PlatformOrganizationReader
                 PurchasedCoursesStarted = organizationUsage.Where(u => u.HasStarted && purchasedCodes.Contains(u.CourseCode))
                     .Select(u => u.CourseCode).Distinct().Count(),
                 Revenue = purchased.Sum(s => s.Amount),
+                FirstPurchaseAt = purchased.Count == 0 ? null : purchased.Min(s => s.CreatedAt),
                 SetupCompleted = o.SetupCompletedAt != null,
                 CreatedAt = o.CreatedAt,
                 PlanCode = subscription?.PlanCode,

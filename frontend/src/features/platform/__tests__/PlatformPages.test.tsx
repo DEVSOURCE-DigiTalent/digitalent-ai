@@ -365,11 +365,20 @@ describe('Platform Admin console (v2)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Toàn cảnh nền tảng hôm nay.' })).toBeInTheDocument();
     expect((await screen.findByText('Đang dùng')).nextElementSibling).toHaveTextContent('v3');
     expect(screen.getByText('1 khóa mới, 2 khóa đã sửa')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Mở bản nháp' })).toHaveAttribute('href', '/platform/versions/4');
-    expect(screen.getByText(/trong 7 ngày/)).toBeInTheDocument();
-    expect(screen.queryByText(/hết hạn trong vòng 48 giờ/)).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Xem bản nháp' })).toHaveAttribute('href', '/platform/versions/4');
+    // four numbers with their trend: no revenue last month to compare with, trials of companies and of people
+    expect(screen.getByText('Doanh thu tháng này')).toBeInTheDocument();
+    expect(screen.getByText(/Tháng trước chưa có doanh thu/)).toBeInTheDocument();
+    expect(screen.getByText('Khách trả tiền')).toBeInTheDocument();
+    expect(screen.getByText('Người học hoạt động')).toBeInTheDocument();
+    expect(screen.getByText('1 doanh nghiệp · 3 cá nhân')).toBeInTheDocument();
+    expect(screen.getByText('1 cá nhân sắp hết hạn')).toBeInTheDocument();
     expect(screen.getByRole('heading', { level: 2, name: 'Doanh thu' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { level: 2, name: 'Tổ chức theo trạng thái' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Hành trình dùng thử' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Tình trạng hệ thống' })).not.toBeInTheDocument();
+    // the status donut and the bottom queue are gone: what to act on is the strip at the top
+    expect(screen.queryByRole('heading', { level: 2, name: 'Tổ chức theo trạng thái' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 2, name: 'Việc cần xử lý' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Nhật ký' }));
     expect(screen.getByText(/Chưa có thao tác quản trị nào được ghi nhận/)).toBeInTheDocument();
     const sidebar = screen.getByRole('complementary', { name: 'Điều hướng quản trị nền tảng' });
@@ -384,18 +393,34 @@ describe('Platform Admin console (v2)', () => {
     expect(await screen.findByRole('status', { name: 'Đang tải dữ liệu tổng quan nền tảng' })).toBeInTheDocument();
   });
 
-  it('shows the paid course ranking and links to all organizations that have not started a paid course', async () => {
-    const buyer = { ...organization, coursesPurchased: 3, purchasedCoursesStarted: 0, revenue: 1197000 };
-    service.getOverview.mockResolvedValue({ ...overview, topBuyingOrganizations: [buyer],
-      organizationsWithNoPurchasedCourseStarted: [buyer], organizationsWithNoPurchasedCourseStartedCount: 1 });
+  it('puts what to act on first and says how long the companies that bought have not learned', async () => {
+    const twentyDaysAgo = new Date(Date.now() - 20 * 24 * 60 * 60 * 1000).toISOString();
+    const buyer = { ...organization, coursesPurchased: 3, purchasedCoursesStarted: 0, revenue: 1197000, firstPurchaseAt: twentyDaysAgo };
+    service.getOverview.mockResolvedValue({
+      ...overview,
+      suspendedOrganizationCount: 1,
+      revenueThisMonth: 1500000, revenueLastMonth: 1000000, newPaidOrganizationsThisMonth: 1,
+      organizationsWithNoPurchasedCourseStarted: [buyer], organizationsWithNoPurchasedCourseStartedCount: 1,
+    });
     renderAt('/platform/dashboard');
 
-    const ranking = await screen.findByRole('region', { name: 'Doanh nghiệp mua nhiều khóa nhất' });
-    expect(within(ranking).getByRole('link', { name: buyer.name })).toHaveAttribute('href', `/platform/organizations/${buyer.id}`);
-    expect(within(ranking).getByText('3 khóa')).toBeInTheDocument();
-    expect(screen.getByText('0/3 khóa bắt đầu')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Xem toàn bộ doanh nghiệp chưa học' }))
+    const actions = await screen.findByRole('region', { name: /Cần xử lý/ });
+    expect(within(actions).getByRole('link', { name: /tổ chức đang tạm ngưng/ })).toHaveAttribute('href', '/platform/organizations?status=SUSPENDED');
+    // not repeated in the strip: the card below says it
+    expect(within(actions).queryByRole('link', { name: /đã mua khóa nhưng chưa học/ })).not.toBeInTheDocument();
+    // revenue this month against the last one, new paying customers
+    expect(screen.getByText('▲ 50%')).toBeInTheDocument();
+    expect(screen.getByText('+1 mới tháng này')).toBeInTheDocument();
+
+    // one list of top buyers only (the leaders card), the idle buyers beside it
+    expect(screen.queryByRole('region', { name: 'Doanh nghiệp mua nhiều khóa nhất' })).not.toBeInTheDocument();
+    const idle = screen.getByRole('region', { name: 'Đã mua, chưa học' });
+    expect(within(idle).getByRole('link', { name: buyer.name })).toHaveAttribute('href', `/platform/organizations/${buyer.id}`);
+    expect(within(idle).getByText('20 ngày chưa học')).toHaveAttribute('data-long');
+    expect(idle).toHaveTextContent('3 khóa · 1.197.000');
+    expect(within(idle).getByRole('link', { name: 'Xem toàn bộ doanh nghiệp chưa học' }))
       .toHaveAttribute('href', '/platform/organizations?purchasedNotStarted=true');
+
   });
 
   it('PA-02 shows skeleton loader while loading the competency framework', async () => {

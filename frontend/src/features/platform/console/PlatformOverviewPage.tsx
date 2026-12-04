@@ -1,14 +1,13 @@
 import { useState, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  Activity,
   ArrowRight,
-  BookOpen,
   Building2,
-  CheckCircle2,
   CreditCard,
   FileEdit,
+  FlaskConical,
   RefreshCw,
-  Users,
 } from 'lucide-react';
 import { translateUi, useUiLanguage } from '@/lib/i18n';
 import {
@@ -34,29 +33,19 @@ import {
   SALES_PAUSE_ENABLED,
 } from '../components/pulse-format';
 import { PlatformOverviewSkeleton } from './components/OverviewSkeleton';
-import { OrganizationDonutCard, RevenueColumnCard } from './components/OverviewCharts';
-import { AttentionListCard, OrganizationPurchaseInsights, TrialFunnelCard } from './components/OverviewInsights';
+import { RevenueColumnCard } from './components/OverviewCharts';
+import { IdleBuyersCard, TrialFunnelCard } from './components/OverviewInsights';
 import { CustomerLeaders } from './components/OverviewLeaders';
-import { trialNeedsMentor } from '@/features/trial-program/lib/trial-mentor';
+import { monthChange, overviewActions, type OverviewAction } from './lib/overview-actions';
 
 type FeedTab = 'orgs' | 'audit';
 
-interface ActionRow {
-  key: string;
-  severity: 'danger' | 'warn' | 'info';
-  text: string;
-  to: string;
-  action: string;
-}
-
-/** Hàng đợi chờ admin ngoài số liệu tổng quan: dùng thử chờ phân công, góp ý và báo lỗi chưa xử lý. */
-interface QueueCounts {
-  pendingTrials: number;
-  openFeedbacks: number;
-  openBugs: number;
-}
-
-/** PA-01: Platform Executive Overview with 4-tier hierarchy, Recharts analytics and matched Skeleton loading. */
+/**
+ * PA-01 · Tổng quan nền tảng, in the order an admin reads it: what needs acting on now (a strip, only when there is
+ * something), four numbers with their trend (revenue this month, paying customers, people learning, trials running),
+ * the customers (who buys, who learns, who bought and does not learn and for how long), revenue beside the trial
+ * journey, and what happened lately.
+ */
 export function PlatformOverviewPage() {
   useUiLanguage();
   const overview = usePlatformOverview();
@@ -68,21 +57,20 @@ export function PlatformOverviewPage() {
   const { data: openBugs = 0 } = usePlatformOpenTicketCount('BUG');
 
   const [feedTab, setFeedTab] = useState<FeedTab>('orgs');
+  const [now] = useState(() => Date.now());
 
   const data = overview.data;
   const trialItems = trialsQuery.data ?? [];
   const organizations = orgsQuery.data?.items ?? [];
-  const queue: QueueCounts = {
-    pendingTrials: trialItems.filter(trialNeedsMentor).length,
-    openFeedbacks,
-    openBugs,
-  };
   const orders = commerce.data?.orders?.items ?? [];
   const courseList = coursesQuery.data ?? commerce.data?.courses ?? [];
-  // /platform/courses còn trả khóa của phiên bản cũ (vẫn có lượt mua); thẻ "Khóa học" chỉ đếm phiên bản đang dùng.
+  // /platform/courses còn trả khóa của phiên bản cũ (vẫn có lượt mua); dải phiên bản chỉ đếm phiên bản đang dùng.
   const currentCourseCount = data?.currentVersionNo
     ? courseList.filter((c) => c.versionNo === data.currentVersionNo).length || data.courseCount
     : data?.courseCount ?? 0;
+  const actions = data
+    ? overviewActions({ data, trials: trialItems, organizations, openFeedbacks, openBugs, now, salesPause: SALES_PAUSE_ENABLED })
+    : [];
 
   const isRefreshing =
     !overview.isLoading &&
@@ -110,7 +98,7 @@ export function PlatformOverviewPage() {
         <div>
           <h1 aria-label={translateUi('Toàn cảnh nền tảng hôm nay.')}>Tổng quan</h1>
           <p className="pa-ov-subtitle">
-            Doanh thu, tổ chức, người dùng và khóa học tính đến hôm nay.
+            Doanh thu, khách hàng, người học và việc cần xử lý tính đến hôm nay.
           </p>
         </div>
 
@@ -125,10 +113,6 @@ export function PlatformOverviewPage() {
             <RefreshCw size={14} className={isRefreshing ? 'animate-spin' : ''} aria-hidden="true" />
             <span>{translateUi('Làm mới')}</span>
           </button>
-          <Link to="/platform/organizations" className="btn btn-primary btn-small inline-flex items-center gap-1.5">
-            <Building2 size={14} aria-hidden="true" />
-            <span>{translateUi('Xem tổ chức')}</span>
-          </Link>
         </div>
       </header>
 
@@ -137,7 +121,7 @@ export function PlatformOverviewPage() {
 
       {data && (
         <div className={`pa-ov-stage${isRefreshing ? ' is-refreshing' : ''}`}>
-          {/* Tier 1: Catalog Version Status Strip */}
+          {/* Catalog version in use and the draft */}
           <div className="pa-ov-version-bar" role="region" aria-label="Trạng thái phiên bản khóa học">
             <div className="pa-ov-version-item">
               <span className="pa-status-dot is-live" aria-hidden="true" />
@@ -146,7 +130,7 @@ export function PlatformOverviewPage() {
                 {data.currentVersionNo ? `v${data.currentVersionNo}` : 'Chưa có'}
               </strong>
               <span className="pa-ov-version-meta">
-                {currentCourseCount} khóa học · Công bố {formatDate(data.currentVersionPublishedAt)}
+                {currentCourseCount} khóa học · {data.domainCount} lĩnh vực · Công bố {formatDate(data.currentVersionPublishedAt)}
               </span>
             </div>
 
@@ -172,82 +156,22 @@ export function PlatformOverviewPage() {
             </div>
           </div>
 
-          {/* Tier 2: 4 Core Executive KPI Cards */}
-          <div className="pa-ov-kpi-grid">
-            <Link to="/platform/commerce" className="pa-ov-kpi-card is-tone-orange">
-              <div className="pa-ov-kpi-top">
-                <span className="pa-ov-kpi-label">Doanh thu</span>
-                <span className="pa-kpi-icon is-orange" aria-hidden="true">
-                  <CreditCard size={16} />
-                </span>
-              </div>
-              <div className="pa-ov-kpi-val is-money">{formatMoney(data.revenue)}</div>
-              <div className="pa-ov-kpi-sub">
-                <strong>{formatNumber(data.purchaseCount)}</strong> lượt mua khóa
-              </div>
-            </Link>
+          <ActionStrip actions={actions} />
 
-            <Link to="/platform/organizations" className="pa-ov-kpi-card is-tone-sky">
-              <div className="pa-ov-kpi-top">
-                <span className="pa-ov-kpi-label">Tổ chức</span>
-                <span className="pa-kpi-icon is-sky" aria-hidden="true">
-                  <Building2 size={16} />
-                </span>
-              </div>
-              <div className="pa-ov-kpi-val-row">
-                <span className="pa-ov-kpi-val">{formatNumber(data.organizationCount)}</span>
-              </div>
-              <div className="pa-ov-kpi-sub">
-                <span className="pa-inline-status is-live">{data.paidOrganizationCount} đã mua khóa</span>
-                <span>· {data.trialOrganizationCount} dùng thử</span>
-                {data.suspendedOrganizationCount > 0 && (
-                  <span>· {data.suspendedOrganizationCount} tạm ngưng</span>
-                )}
-              </div>
-            </Link>
+          <KpiCards data={data} />
 
-            <Link to="/platform/users" className="pa-ov-kpi-card is-tone-green">
-              <div className="pa-ov-kpi-top">
-                <span className="pa-ov-kpi-label">Người dùng</span>
-                <span className="pa-kpi-icon is-amber" aria-hidden="true">
-                  <Users size={16} />
-                </span>
-              </div>
-              <div className="pa-ov-kpi-val-row">
-                <span className="pa-ov-kpi-val">{formatNumber(data.userCount)}</span>
-                {(data.recentUsers7d ?? 0) > 0 && (
-                  <span className="pa-ov-delta-pill" title="Tài khoản tạo trong 7 ngày qua">
-                    <span>+{formatNumber(data.recentUsers7d ?? 0)} trong 7 ngày</span>
-                  </span>
-                )}
-              </div>
-              <div className="pa-ov-kpi-sub">
-                <span>
-                  <strong>{formatNumber(data.employeeCount)}</strong> thuộc tổ chức
-                </span>
-                {data.lockedUserCount > 0 && <span>· {formatNumber(data.lockedUserCount)} đã khóa</span>}
-              </div>
-            </Link>
+          {/* Khách hàng: who buys, who learns, who bought and does not learn */}
+          <CustomerLeaders
+            data={data}
+            extra={(
+              <IdleBuyersCard
+                organizations={data.organizationsWithNoPurchasedCourseStarted ?? []}
+                total={data.organizationsWithNoPurchasedCourseStartedCount ?? 0}
+              />
+            )}
+          />
 
-            <Link to="/platform/versions" className="pa-ov-kpi-card is-tone-amber">
-              <div className="pa-ov-kpi-top">
-                <span className="pa-ov-kpi-label">Khóa học</span>
-                <span className="pa-kpi-icon is-amber" aria-hidden="true">
-                  <BookOpen size={16} />
-                </span>
-              </div>
-              <div className="pa-ov-kpi-val">{formatNumber(currentCourseCount)} khóa</div>
-              <div className="pa-ov-kpi-sub">
-                Phiên bản v{data.currentVersionNo ?? '?'} · {data.domainCount} lĩnh vực
-                {SALES_PAUSE_ENABLED && data.pausedCourseCount > 0 && <> · {data.pausedCourseCount} tạm ngưng bán</>}
-              </div>
-            </Link>
-          </div>
-
-          {/* Khách hàng nổi bật: mua nhiều khóa nhất + học sôi nổi nhất */}
-          <CustomerLeaders data={data} />
-
-          {/* Tier 3: Recharts Column Chart (7fr) + Organization & Trial Donut (5fr) */}
+          {/* Revenue by month / by course beside the trial funnel */}
           <div className="pa-ov-charts-grid">
             <RevenueColumnCard
               orders={orders}
@@ -256,35 +180,11 @@ export function PlatformOverviewPage() {
               purchaseCount={data.purchaseCount}
               isSubLoading={commerce.isLoading && coursesQuery.isLoading}
             />
-
-            <OrganizationDonutCard data={data} trials={trialItems} />
-          </div>
-
-          <OrganizationPurchaseInsights
-            top={data.topBuyingOrganizations ?? []}
-            inactive={data.organizationsWithNoPurchasedCourseStarted ?? []}
-            inactiveCount={data.organizationsWithNoPurchasedCourseStartedCount ?? 0}
-          />
-
-          {/* Tầng 3b: phễu dùng thử + tổ chức cần can thiệp */}
-          <div className="pa-insight-grid">
             <TrialFunnelCard trials={trialItems} organizations={organizations} />
-            <AttentionListCard trials={trialItems} organizations={organizations} />
           </div>
 
-          {/* Tier 4: Priority Action Queue (6fr) + Tabbed Recent Activity Monitor (6fr) */}
-          <div className="pa-ov-ops-grid">
-            <section className="pa-ov-panel" aria-label="Việc cần xử lý">
-              <div className="pa-ov-panel-head">
-                <div>
-                  <h2 className="pa-ov-panel-title">Việc cần xử lý</h2>
-                </div>
-                <ActionCountBadge data={data} queue={queue} />
-              </div>
-
-              <PriorityActionList data={data} queue={queue} />
-            </section>
-
+          {/* What happened lately */}
+          <div className="pa-ov-ops-grid is-single">
             <section className="pa-ov-panel" aria-label="Gần đây">
               <div className="pa-ov-panel-head">
                 <div>
@@ -418,131 +318,122 @@ export function PlatformOverviewPage() {
   );
 }
 
-function buildActionRows(data: PlatformOverview, queue: QueueCounts): ActionRow[] {
-  const items: ActionRow[] = [];
-
-  if (queue.pendingTrials > 0) {
-    items.push({
-      key: 'trials_pending',
-      severity: 'warn',
-      text: `${queue.pendingTrials} tổ chức đang học chưa có mentor chấm bài.`,
-      to: '/platform/mentors',
-      action: 'Phân công',
-    });
-  }
-
-  if (queue.openBugs > 0) {
-    items.push({
-      key: 'bugs_open',
-      severity: 'danger',
-      text: `${queue.openBugs} báo lỗi chưa xử lý.`,
-      to: '/platform/bug-reports',
-      action: 'Xem báo lỗi',
-    });
-  }
-
-  if (queue.openFeedbacks > 0) {
-    items.push({
-      key: 'feedbacks_open',
-      severity: 'info',
-      text: `${queue.openFeedbacks} góp ý chưa trả lời.`,
-      to: '/platform/feedbacks',
-      action: 'Xem góp ý',
-    });
-  }
-
-  if (data.suspendedOrganizationCount > 0) {
-    items.push({
-      key: 'suspended',
-      severity: 'danger',
-      text: `${data.suspendedOrganizationCount} tổ chức đang tạm ngưng.`,
-      to: '/platform/organizations?status=SUSPENDED',
-      action: 'Xem tổ chức',
-    });
-  }
-
-  if (data.lockedUserCount > 0) {
-    items.push({
-      key: 'locked',
-      severity: 'danger',
-      text: `${data.lockedUserCount} tài khoản đang bị khóa.`,
-      to: '/platform/users?status=LOCKED',
-      action: 'Xem tài khoản',
-    });
-  }
-
-  if (data.draftVersionNo) {
-    const changed = data.draftNewCourseCount + data.draftEditedCourseCount;
-    if (changed > 0) {
-      items.push({
-        key: 'draft',
-        severity: 'warn',
-        text: `Bản nháp v${data.draftVersionNo} có ${changed} khóa chưa công bố.`,
-        to: `/platform/versions/${data.draftVersionNo}`,
-        action: 'Mở bản nháp',
-      });
-    }
-  }
-
-  if (data.draftFrameworkCount > 0) {
-    items.push({
-      key: 'framework',
-      severity: 'warn',
-      text: `${data.draftFrameworkCount} khung năng lực đang có bản nháp.`,
-      to: '/platform/frameworks',
-      action: 'Mở khung năng lực',
-    });
-  }
-
-  if (SALES_PAUSE_ENABLED && data.pausedCourseCount > 0) {
-    items.push({
-      key: 'paused',
-      severity: 'info',
-      text: `${data.pausedCourseCount} khóa đang tạm ngưng bán.`,
-      to: '/platform/commerce',
-      action: 'Xem bảng giá',
-    });
-  }
-
-  const order = { danger: 0, warn: 1, info: 2 } as const;
-  return items.sort((a, b) => order[a.severity] - order[b.severity]);
-}
-
-function ActionCountBadge({ data, queue }: { data: PlatformOverview; queue: QueueCounts }) {
-  const count = buildActionRows(data, queue).length;
-  return <span className={`pa-count-badge${count === 0 ? ' neutral' : ''}`}>{count}</span>;
-}
-
-function PriorityActionList({ data, queue }: { data: PlatformOverview; queue: QueueCounts }) {
+/** Cần xử lý: one link per thing to act on, most urgent first; nothing at all when there is nothing to do. */
+function ActionStrip({ actions }: { actions: OverviewAction[] }) {
   useUiLanguage();
-  const items = buildActionRows(data, queue);
+  if (actions.length === 0) return null;
+  return (
+    <section className="pa-act" aria-labelledby="pa-act-title">
+      <h2 id="pa-act-title" className="pa-act-title">{translateUi('Cần xử lý')}<b>{actions.length}</b></h2>
+      <ul className="pa-act-list">
+        {actions.map((action) => {
+          const body = (
+            <>
+              <i aria-hidden="true" />
+              {action.count != null && <b>{formatNumber(action.count)}</b>}
+              <span>{translateUi(action.label)}</span>
+              <ArrowRight size={13} aria-hidden="true" />
+            </>
+          );
+          return (
+            <li key={action.key}>
+              <Link to={action.to} className="pa-act-chip" data-severity={action.severity}>{body}</Link>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
 
-  if (items.length === 0) {
-    return (
-      <div className="pa-action-empty">
-        <CheckCircle2 size={24} className="pa-action-empty-icon" aria-hidden="true" />
-        <div className="pa-action-empty-title">Không có việc chờ xử lý</div>
-        <p className="pa-action-empty-desc">
-          Dùng thử đã có mentor, không có góp ý hay báo lỗi chưa xử lý.
-        </p>
-      </div>
-    );
-  }
+/** Four numbers with their trend: revenue this month, paying customers, people learning, trials running. */
+function KpiCards({ data }: { data: PlatformOverview }) {
+  useUiLanguage();
+  const thisMonth = data.revenueThisMonth ?? 0;
+  const lastMonth = data.revenueLastMonth ?? 0;
+  const change = monthChange(thisMonth, lastMonth);
+  const newPaid = data.newPaidOrganizationsThisMonth ?? 0;
+  const weekly = data.weeklyActiveLearners ?? [];
+  const trialOrganizations = data.trialOrganizationCount;
+  const trialPeople = data.trialUserCount;
 
   return (
-    <div className="pa-ov-action-list">
-      {items.map((item) => (
-        <div key={item.key} className="pa-ov-action-row">
-          <div className="pa-ov-action-left">
-            <span className={`pa-ov-sev-dot is-${item.severity}`} aria-hidden="true" />
-            <span className="pa-ov-action-text">{item.text}</span>
-          </div>
-          <Link to={item.to} className="btn btn-outline btn-small pa-ov-action-btn">
-            <span>{item.action}</span>
-            <ArrowRight size={13} aria-hidden="true" />
-          </Link>
+    <div className="pa-ov-kpi-grid">
+      <Link to="/platform/commerce" className="pa-ov-kpi-card is-tone-orange">
+        <div className="pa-ov-kpi-top">
+          <span className="pa-ov-kpi-label">{translateUi('Doanh thu tháng này')}</span>
+          <span className="pa-kpi-icon is-orange" aria-hidden="true"><CreditCard size={16} /></span>
         </div>
-      ))}
+        <div className="pa-ov-kpi-val-row">
+          <span className="pa-ov-kpi-val is-money">{formatMoney(thisMonth)}</span>
+          {change != null && (
+            <span className="pa-kpi-trend" data-dir={change >= 0 ? 'up' : 'down'}>
+              {change >= 0 ? '▲' : '▼'} {Math.abs(change)}%
+            </span>
+          )}
+        </div>
+        <div className="pa-ov-kpi-sub">
+          {translateUi(change != null ? `Tháng trước ${formatMoney(lastMonth)}` : 'Tháng trước chưa có doanh thu')}
+          {' · '}{translateUi(`Tổng ${formatMoney(data.revenue)}`)}
+        </div>
+      </Link>
+
+      <Link to="/platform/organizations" className="pa-ov-kpi-card is-tone-sky">
+        <div className="pa-ov-kpi-top">
+          <span className="pa-ov-kpi-label">{translateUi('Khách trả tiền')}</span>
+          <span className="pa-kpi-icon is-sky" aria-hidden="true"><Building2 size={16} /></span>
+        </div>
+        <div className="pa-ov-kpi-val-row">
+          <span className="pa-ov-kpi-val">{formatNumber(data.paidOrganizationCount)}</span>
+          {newPaid > 0 && <span className="pa-ov-delta-pill"><span>{translateUi(`+${formatNumber(newPaid)} mới tháng này`)}</span></span>}
+        </div>
+        <div className="pa-ov-kpi-sub">
+          {translateUi(`trên ${formatNumber(data.organizationCount)} tổ chức · ${formatNumber(data.purchasesThisMonth ?? 0)} lượt mua tháng này`)}
+        </div>
+      </Link>
+
+      <div className="pa-ov-kpi-card is-tone-green">
+        <div className="pa-ov-kpi-top">
+          <span className="pa-ov-kpi-label">{translateUi('Người học hoạt động')}</span>
+          <span className="pa-kpi-icon is-jade" aria-hidden="true"><Activity size={16} /></span>
+        </div>
+        <div className="pa-ov-kpi-val-row">
+          <span className="pa-ov-kpi-val">{formatNumber(data.activeLearners30d ?? 0)}</span>
+          <Sparkline weeks={weekly} />
+        </div>
+        <div className="pa-ov-kpi-sub">
+          {translateUi(`30 ngày qua · ở ${formatNumber(data.activeOrganizations30d ?? 0)} doanh nghiệp`)}
+        </div>
+      </div>
+
+      <Link to="/platform/trials" className="pa-ov-kpi-card is-tone-amber">
+        <div className="pa-ov-kpi-top">
+          <span className="pa-ov-kpi-label">{translateUi('Dùng thử đang chạy')}</span>
+          <span className="pa-kpi-icon is-amber" aria-hidden="true"><FlaskConical size={16} /></span>
+        </div>
+        <div className="pa-ov-kpi-val-row">
+          <span className="pa-ov-kpi-val">{formatNumber(trialOrganizations + trialPeople)}</span>
+          {data.trialEndingSoonCount > 0 && (
+            <span className="pa-kpi-trend" data-dir="warn">{translateUi(`${formatNumber(data.trialEndingSoonCount)} cá nhân sắp hết hạn`)}</span>
+          )}
+        </div>
+        <div className="pa-ov-kpi-sub">
+          {translateUi(`${formatNumber(trialOrganizations)} doanh nghiệp · ${formatNumber(trialPeople)} cá nhân`)}
+        </div>
+      </Link>
     </div>
+  );
+}
+
+/** People learning week by week (8 weeks, this week last and darker), on one scale. */
+function Sparkline({ weeks }: { weeks: number[] }) {
+  if (weeks.length === 0) return null;
+  const max = Math.max(1, ...weeks);
+  return (
+    <span className="pa-spark" role="img" aria-label={translateUi(`Người học theo tuần, 8 tuần: ${weeks.join(', ')}`)}>
+      {weeks.map((value, index) => (
+        <i key={index} data-current={index === weeks.length - 1 || undefined} style={{ height: `${Math.max(8, (value / max) * 100)}%` }} />
+      ))}
+    </span>
   );
 }

@@ -79,7 +79,8 @@ internal static class PlatformCustomerLeaders
         IReadOnlyList<DateOnly> Weeks,
         List<PlatformActiveOrganizationItem> MostActive,
         int ActiveLearners30d,
-        int ActiveOrganizations30d);
+        int ActiveOrganizations30d,
+        IReadOnlyList<int> WeeklyActiveLearners);
 
     public static async Task<Activity> ActivityAsync(
         IApplicationDbContext context, IReadOnlyList<PlatformOrganizationItem> organizations, DateTimeOffset now)
@@ -171,7 +172,9 @@ internal static class PlatformCustomerLeaders
                 .Take(Limit)
                 .ToList(),
             events.Where(e => e.At >= recent).Select(e => e.Employee).Distinct().Count(),
-            active.Count);
+            active.Count,
+            weeks.Select(week => events.Where(e => WeekStart(DateOnly.FromDateTime(e.At.UtcDateTime)) == week)
+                .Select(e => e.Employee).Distinct().Count()).ToList());
     }
 
     /// <summary>Monday of the week (weeks start on Monday, UTC, as on the owner's overview).</summary>

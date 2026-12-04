@@ -20,6 +20,8 @@ public class PlatformOrganizationItem
     public int CoursesPurchased { get; set; }
     public int PurchasedCoursesStarted { get; set; }
     public long Revenue { get; set; }
+    /// <summary>When the organization bought its first course (null: never).</summary>
+    public DateTimeOffset? FirstPurchaseAt { get; set; }
     public bool SetupCompleted { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
 

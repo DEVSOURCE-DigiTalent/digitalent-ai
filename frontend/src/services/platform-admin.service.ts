@@ -56,6 +56,8 @@ export interface PlatformOrganization {
   coursesPurchased: number;
   purchasedCoursesStarted?: number;
   revenue: number;
+  /** When the organization bought its first course (null: never). */
+  firstPurchaseAt?: string | null;
   setupCompleted: boolean;
   createdAt: string;
   /** Latest subscription of the organization (null fields when it has none). */
@@ -196,6 +198,12 @@ export interface PlatformOverview {
   questionCount: number;
   purchaseCount: number;
   revenue: number;
+  /** Course purchases this month and the month before (Vietnam time), and how many orders this month. */
+  revenueThisMonth?: number;
+  revenueLastMonth?: number;
+  purchasesThisMonth?: number;
+  /** Organizations whose first course purchase is this month. */
+  newPaidOrganizationsThisMonth?: number;
   /** Paid courses a company can buy (Trung cấp and Nâng cao of every domain). */
   paidCourseCount?: number;
   /** The 5 companies that bought the most courses (then the largest amount). */
@@ -207,7 +215,8 @@ export interface PlatformOverview {
   /** Employees of every company who learned something in the last 30 days, and their companies. */
   activeLearners30d?: number;
   activeOrganizations30d?: number;
-  topBuyingOrganizations?: PlatformOrganization[];
+  /** Employees of every company who learned something each week of `activityWeeks`. */
+  weeklyActiveLearners?: number[];
   organizationsWithNoPurchasedCourseStarted?: PlatformOrganization[];
   organizationsWithNoPurchasedCourseStartedCount?: number;
   recentOrganizations: PlatformOrganization[];

@@ -281,6 +281,13 @@ route('GET', '/platform/overview', () => {
     questionCount: 72,
     purchaseCount: 25,
     revenue: 125000000,
+    // Demo: this month against the last one (the real API counts course orders).
+    revenueThisMonth: 18200000,
+    revenueLastMonth: 14600000,
+    purchasesThisMonth: 4,
+    newPaidOrganizationsThisMonth: 1,
+    weeklyActiveLearners: [6, 8, 9, 11, 12, 10, 14, 13],
+    organizationsWithNoPurchasedCourseStartedCount: 0,
     // Demo: the companies that buy and learn the most (the real API reads course orders and learning activity).
     paidCourseCount: 12,
     topBuyers: orgs.slice(0, 5).map((o, index) => {
