@@ -4,9 +4,6 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
-  Pie,
-  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -15,15 +12,12 @@ import {
 import { ArrowRight, BarChart3 } from 'lucide-react';
 import type {
   PlatformCourse,
-  PlatformOverview,
   PlatformCourseOrder,
 } from '@/services/platform-admin.service';
-import type { PlatformTrialItem } from '@/services/trial-program.service';
 import { translateUi } from '@/lib/i18n';
 import { formatMoney, formatNumber } from '../../components/pulse-format';
 
 type RevenueTab = 'time' | 'course';
-type DonutTab = 'orgs' | 'trials';
 
 interface TimeBucketDatum {
   key: string;
@@ -43,13 +37,6 @@ interface CourseRevenueDatum {
   purchases: number;
 }
 
-interface DonutSliceDatum {
-  key: string;
-  label: string;
-  value: number;
-  color: string;
-  to: string;
-}
 
 const formatCompactMoney = (value: number): string => {
   if (value >= 1_000_000_000) {
@@ -367,189 +354,3 @@ export function RevenueColumnCard({
     </section>
   );
 }
-
-interface OrganizationDonutCardProps {
-  data: PlatformOverview;
-  trials: PlatformTrialItem[];
-}
-
-/**
- * Companion Donut Chart showing Organization Status breakdown and Trial Review Pipeline.
- */
-export function OrganizationDonutCard({ data, trials }: OrganizationDonutCardProps) {
-  const [activeTab, setActiveTab] = useState<DonutTab>('orgs');
-
-  const orgSlices = useMemo<DonutSliceDatum[]>(() => [
-    {
-      key: 'paid',
-      label: 'Đã mua khóa',
-      value: data.paidOrganizationCount,
-      color: '#15803d',
-      to: '/platform/organizations?stage=PAID',
-    },
-    {
-      key: 'trial',
-      label: 'Đang dùng thử',
-      value: data.trialOrganizationCount,
-      color: '#b45309',
-      to: '/platform/organizations?stage=TRIAL',
-    },
-    {
-      key: 'suspended',
-      label: 'Tạm ngưng',
-      value: data.suspendedOrganizationCount,
-      color: '#b91c1c',
-      to: '/platform/organizations?status=SUSPENDED',
-    },
-  ], [data.paidOrganizationCount, data.suspendedOrganizationCount, data.trialOrganizationCount]);
-
-  const trialSlices = useMemo<DonutSliceDatum[]>(() => {
-    // Survey progress only: the mentor is given automatically when the survey starts, so it is not a stage here.
-    const taking = trials.filter((t) => t.stage === 'REQUESTED' || t.stage === 'ASSIGNED').length;
-    const reported = trials.filter((t) => t.stage === 'REPORTED').length;
-    const setup = trials.filter((t) => t.stage === 'SETUP').length;
-    return [
-      { key: 'taking', label: 'Đang làm khảo sát', value: taking, color: '#b45309', to: '/platform/trials' },
-      { key: 'reported', label: 'Đã có báo cáo', value: reported, color: '#15803d', to: '/platform/trials' },
-      { key: 'setup', label: 'Chưa gửi yêu cầu', value: setup, color: '#64748b', to: '/platform/trials' },
-    ];
-  }, [trials]);
-
-  const activeSlices = activeTab === 'orgs' ? orgSlices : trialSlices;
-  const nonZeroSlices = activeSlices.filter((s) => s.value > 0);
-  const totalCount = activeTab === 'orgs' ? data.organizationCount : trials.length;
-  const centerPrimary = activeTab === 'orgs' ? `${data.conversionRate}%` : formatNumber(trials.length);
-  const centerLabel = activeTab === 'orgs' ? 'Đã mua khóa' : 'Tổ chức thử';
-
-  return (
-    <section className="pa-ov-panel" aria-label="Tổ chức theo trạng thái và tiến độ dùng thử">
-      <div className="pa-ov-panel-head">
-        <div>
-          <h2 className="pa-ov-panel-title">
-            {activeTab === 'orgs' ? 'Tổ chức theo trạng thái' : 'Tiến độ dùng thử'}
-          </h2>
-          <p className="pa-ov-panel-sub">
-            {activeTab === 'orgs'
-              ? `${formatNumber(data.organizationCount)} tổ chức · ${formatNumber(data.employeeCount)} nhân sự`
-              : `${formatNumber(trials.length)} hồ sơ dùng thử`}
-          </p>
-        </div>
-
-        <div
-          className="pa-ov-tablist"
-          role="tablist"
-          aria-label="Chế độ cơ cấu tổ chức"
-          onKeyDown={(e) => moveTabFocus(e, ['orgs', 'trials'], activeTab, (k) => setActiveTab(k as DonutTab))}
-        >
-          <button
-            type="button"
-            role="tab"
-            id="pa-donut-tab-orgs"
-            aria-selected={activeTab === 'orgs'}
-            tabIndex={activeTab === 'orgs' ? 0 : -1}
-            className="pa-ov-tab"
-            onClick={() => setActiveTab('orgs')}
-          >
-            {translateUi('Trạng thái')}
-          </button>
-          <button
-            type="button"
-            role="tab"
-            id="pa-donut-tab-trials"
-            aria-selected={activeTab === 'trials'}
-            tabIndex={activeTab === 'trials' ? 0 : -1}
-            className="pa-ov-tab"
-            onClick={() => setActiveTab('trials')}
-          >
-            {translateUi('Dùng thử')}
-          </button>
-        </div>
-      </div>
-
-      {totalCount === 0 ? (
-        <div className="pa-ov-empty-state">
-          <p className="pa-ov-empty-text">
-            {activeTab === 'orgs'
-              ? 'Chưa có tổ chức khách hàng nào trên hệ thống.'
-              : 'Chưa có doanh nghiệp nào gửi hồ sơ dùng thử.'}{' '}
-            Mở danh sách tổ chức để tạo mới hoặc theo dõi trạng thái.
-          </p>
-          <Link to={activeTab === 'orgs' ? '/platform/organizations' : '/platform/trials'} className="btn btn-outline btn-small">
-            {activeTab === 'orgs' ? 'Xem danh sách tổ chức' : 'Mở hàng đợi dùng thử'}
-          </Link>
-        </div>
-      ) : (
-        <div role="tabpanel" aria-labelledby={activeTab === 'orgs' ? 'pa-donut-tab-orgs' : 'pa-donut-tab-trials'}>
-          <div className="pa-ov-donut-layout">
-            <div className="pa-ov-donut-box">
-              <ResponsiveContainer width="100%" height={200} minWidth={0} initialDimension={{ width: 200, height: 200 }}>
-                <PieChart>
-                  <Pie
-                    data={nonZeroSlices}
-                    dataKey="value"
-                    nameKey="label"
-                    cx="50%"
-                    cy="50%"
-                    innerRadius={58}
-                    outerRadius={84}
-                    paddingAngle={nonZeroSlices.length > 1 ? 3 : 0}
-                    strokeWidth={0}
-                  >
-                    {nonZeroSlices.map((entry) => (
-                      <Cell key={entry.key} fill={entry.color} />
-                    ))}
-                  </Pie>
-                  <Tooltip
-                    content={({ active, payload }) => {
-                      if (!active || !payload?.length) return null;
-                      const slice = payload[0]!.payload as DonutSliceDatum;
-                      const pct = totalCount > 0 ? Math.round((slice.value / totalCount) * 100) : 0;
-                      return (
-                        <div className="pa-ov-tooltip">
-                          <div className="pa-ov-tooltip-title">{slice.label}</div>
-                          <div className="pa-ov-tooltip-row">
-                            <span>Số lượng</span>
-                            <strong>{formatNumber(slice.value)} ({pct}%)</strong>
-                          </div>
-                        </div>
-                      );
-                    }}
-                  />
-                </PieChart>
-              </ResponsiveContainer>
-              <div className="pa-ov-donut-center" aria-hidden="true">
-                <span className="pa-ov-donut-val">{centerPrimary}</span>
-                <span className="pa-ov-donut-lbl">{centerLabel}</span>
-              </div>
-            </div>
-
-            <div className="pa-ov-legend-list">
-              {activeSlices.map((slice) => {
-                const pct = totalCount > 0 ? Math.round((slice.value / totalCount) * 100) : 0;
-                return (
-                  <Link key={slice.key} to={slice.to} className="pa-ov-legend-row">
-                    <span className="pa-ov-legend-dot" style={{ background: slice.color }} aria-hidden="true" />
-                    <span className="pa-ov-legend-name">{slice.label}</span>
-                    <span className="pa-ov-legend-count">
-                      <strong>{formatNumber(slice.value)}</strong>
-                      <span className="pa-ov-legend-pct">({pct}%)</span>
-                    </span>
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="pa-ov-chart-foot">
-            <span className="pa-ov-foot-note">Bấm một dòng để mở danh sách đã lọc</span>
-            <Link to={activeTab === 'orgs' ? '/platform/organizations' : '/platform/trials'} className="pa-box-link">
-              <span>{activeTab === 'orgs' ? 'Xem tổ chức' : 'Mở đánh giá dùng thử'}</span>
-              <ArrowRight size={14} />
-            </Link>
-          </div>
-        </div>
-      )}
-    </section>
-  );
-}
-

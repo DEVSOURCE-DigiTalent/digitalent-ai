@@ -625,3 +625,120 @@
   letter-spacing: 0;
   font-size: 13px;
 }
+
+/* ---------- Tổng quan (PA-01, 2026-12-04): what to act on, trends, the customers in three columns ---------- */
+
+/* Cần xử lý: one chip per thing to act on, severity by a dot (danger red, warn amber, info slate) */
+.pulse-ui.pa-console .pa-act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border: 1px solid var(--pa-amber-border);
+  border-radius: 14px;
+  background: linear-gradient(90deg, var(--pa-amber-soft), var(--pa-surface) 75%);
+}
+.pulse-ui.pa-console .pa-act-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--pa-amber);
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.pulse-ui.pa-console .pa-act-title b {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--pa-amber);
+  color: #fff;
+  font-size: 11px;
+  letter-spacing: 0;
+}
+.pulse-ui.pa-console .pa-act-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pulse-ui.pa-console .pa-act-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 4px 11px;
+  border: 1px solid var(--pa-border);
+  border-radius: 999px;
+  background: var(--pa-surface);
+  color: var(--pa-ink);
+  font-size: 13px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color .15s, background-color .15s;
+}
+.pulse-ui.pa-console .pa-act-chip:hover { border-color: var(--pa-border-strong); background: var(--pa-surface-sub); }
+.pulse-ui.pa-console .pa-act-chip:focus-visible { outline: 2px solid var(--pa-accent); outline-offset: 2px; }
+.pulse-ui.pa-console .pa-act-chip i { width: 8px; height: 8px; flex: none; border-radius: 50%; background: #8a99a6; }
+.pulse-ui.pa-console .pa-act-chip[data-severity="danger"] i { background: var(--pa-danger); }
+.pulse-ui.pa-console .pa-act-chip[data-severity="warn"] i { background: var(--pa-amber); }
+.pulse-ui.pa-console .pa-act-chip[data-severity="danger"] { border-color: var(--pa-danger-border); }
+.pulse-ui.pa-console .pa-act-chip b { font-variant-numeric: tabular-nums; font-weight: 800; }
+.pulse-ui.pa-console .pa-act-chip svg { color: var(--pa-ink-3, #8a99a6); }
+
+/* KPI trend: up green, down red, a warning amber */
+.pulse-ui.pa-console .pa-kpi-trend {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pulse-ui.pa-console .pa-kpi-trend[data-dir="up"] { background: var(--pa-live-soft); color: var(--pa-live); }
+.pulse-ui.pa-console .pa-kpi-trend[data-dir="down"] { background: var(--pa-danger-soft); color: var(--pa-danger); }
+.pulse-ui.pa-console .pa-kpi-trend[data-dir="warn"] { background: var(--pa-amber-soft); color: var(--pa-amber); }
+
+/* people learning week by week: 8 columns on one scale, this week darker */
+.pulse-ui.pa-console .pa-spark {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 26px;
+  margin-left: auto;
+}
+.pulse-ui.pa-console .pa-spark i {
+  width: 6px;
+  min-height: 2px;
+  border-radius: 2px 2px 1px 1px;
+  background: color-mix(in srgb, var(--pa-live) 35%, var(--pa-surface));
+}
+.pulse-ui.pa-console .pa-spark i[data-current] { background: var(--pa-live); }
+
+/* Khách hàng: three columns from 1600 px (a leader row needs ~420 px), else the third under the two */
+.pulse-ui.pa-console .pa-leaders[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1599px) {
+  .pulse-ui.pa-console .pa-leaders[data-columns="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pulse-ui.pa-console .pa-leaders[data-columns="3"] > :nth-child(3) { grid-column: 1 / -1; }
+}
+@media (max-width: 1100px) {
+  .pulse-ui.pa-console .pa-leaders[data-columns="3"] { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* the recent feed alone takes the row */
+.pulse-ui.pa-console .pa-ov-ops-grid.is-single { grid-template-columns: minmax(0, 1fr); }
+
+/* Đã mua, chưa học: days nobody has learned since the first purchase, red from 14 days */
+.pulse-ui.pa-console .pa-purchase-idle[data-long] { background: var(--pa-danger-soft); color: var(--pa-danger); border-color: var(--pa-danger-border); }
