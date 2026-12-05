@@ -35,6 +35,15 @@ export interface ResearchCourse extends ResearchCourseVersion {
 /** Edited and not applied: content or information. */
 export const hasUnappliedDraft = (course: ResearchCourse) => Boolean(course.hasContentDraft || course.draft);
 
+/**
+ * Someone is half-way through one of these courses: only they may keep the old content for a while, so only then does
+ * applying ask for how long. A course just bought (still waiting for its review) has nobody. Unknown counts ask.
+ */
+export const someoneLearning = (courses: ResearchCourse[]) => courses.some((course) => course.learnersInProgress !== 0);
+
+/** People who finished one of these courses: they learn it again for a new certificate whatever the time chosen. */
+export const finishedLearners = (courses: ResearchCourse[]) => courses.reduce((sum, course) => sum + (course.learnersFinished ?? 0), 0);
+
 const resource = '/enterprise/rnd';
 /**
  * Who customises the company's courses: the owner of a company without R&D, the R&D accounts of a company with R&D

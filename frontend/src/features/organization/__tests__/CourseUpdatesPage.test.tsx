@@ -63,6 +63,16 @@ describe('CourseUpdatesPage', () => {
     await waitFor(() => expect(apply).toHaveBeenCalledWith({ versionNo: 3, graceDays: 0 }));
   });
 
+  it('applies at once without asking for a time when nobody is half-way', async () => {
+    const { apply } = renderPage({ ...offer, courses: offer.courses.map((course) => ({ ...course, learnersInProgress: 0, learnersPassed: 0 })) });
+    fireEvent.click(screen.getByRole('button', { name: 'Áp dụng v3' }));
+    const dialog = screen.getByRole('dialog', { name: 'Áp dụng v3 cho cả công ty?' });
+    expect(dialog).toHaveTextContent('Không ai đang học dở các khóa này.');
+    expect(within(dialog).queryByRole('radio')).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Áp dụng' }));
+    await waitFor(() => expect(apply).toHaveBeenCalledWith({ versionNo: 3, graceDays: 0 }));
+  });
+
   it('keeps the current version only with a reason of ten characters', async () => {
     const { keep } = renderPage(offer);
     fireEvent.click(screen.getByRole('button', { name: 'Giữ bản hiện tại' }));

@@ -25,7 +25,10 @@ import '@/features/platform/pulse-admin-shell.css';
 import '@/features/platform/pulse-admin-polish.css';
 import '@/features/platform/pulse-admin-owner-look.css';
 import '@/features/pulse-employee/pulse-lesson.css';
-import { hasUnappliedDraft, useApproveResearchReview, useResearchAccess, useResearchCourses, useResearchPreview, useSaveResearchCourse, type ResearchCourse } from './research-api';
+import {
+  finishedLearners, hasUnappliedDraft, someoneLearning, useApproveResearchReview, useResearchAccess, useResearchCourses, useResearchPreview,
+  useSaveResearchCourse, type ResearchCourse,
+} from './research-api';
 import { useResearchAuthoring } from './research-authoring';
 import { ResearchCourseTree } from './ResearchCourseTree';
 import { domainName, domainOf } from './research-domains';
@@ -164,6 +167,9 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
   const [graceDays, setGraceDays] = useState<GraceDays>(DEFAULT_GRACE_DAYS);
   // Every other edited course is applied together with this one.
   const otherDrafts = courses.filter((other) => other.code !== course.code && hasUnappliedDraft(other));
+  const involvedIn = (action: EditorAction) => (action === 'apply' ? [course, ...otherDrafts] : [course]);
+  // The time for people half-way is asked only when someone is half-way; otherwise the new content applies at once.
+  const daysFor = (action: EditorAction) => (someoneLearning(involvedIn(action)) ? graceDays : 0);
   const openEditorAction = (action: EditorAction) => {
     setGraceDays(DEFAULT_GRACE_DAYS);
     setEditorAction(action);
@@ -221,26 +227,28 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
         go(updated.modules.length - 1);
       } else if (action === 'apply') {
         const others = otherDrafts;
+        const days = daysFor(action);
         if (others.length > 0) {
           await authoring.applyMany(content, others.map((other) => ({ courseId: other.courseId, revision: other.editorRevision ?? 0 })),
-            graceDays);
+            days);
         } else {
-          await authoring.apply(content, graceDays);
+          await authoring.apply(content, days);
         }
         const count = others.length + 1;
-        toast.success(graceDays > 0
-          ? `Đã áp dụng ${count} khóa. Người đang học có tới ${switchDay(graceDays)} để học xong bản cũ.`
-          : `Đã áp dụng ${count} khóa. Người đang học học lại từ đầu nội dung mới.`);
+        toast.success(!someoneLearning(involvedIn(action)) ? `Đã áp dụng ${count} khóa. Nhân viên học nội dung mới từ bây giờ.`
+          : days > 0 ? `Đã áp dụng ${count} khóa. Người đang học có tới ${switchDay(days)} để học xong bản cũ.`
+            : `Đã áp dụng ${count} khóa. Người đang học học lại từ đầu nội dung mới.`);
       } else if (action === 'discard') {
         await authoring.discardDraft();
         setContent(course.applied ?? EMPTY);
         go('info');
         toast.success('Đã bỏ các thay đổi chưa áp dụng.');
       } else {
-        await authoring.removeApplied(graceDays);
-        toast.success(graceDays > 0
-          ? `Đã gỡ bản doanh nghiệp. Người đang học có tới ${switchDay(graceDays)} để học xong bản này.`
-          : 'Đã gỡ bản doanh nghiệp. Người đang học học lại từ đầu nội dung chuẩn.');
+        const days = daysFor(action);
+        await authoring.removeApplied(days);
+        toast.success(!someoneLearning(involvedIn(action)) ? 'Đã gỡ bản doanh nghiệp. Nhân viên học nội dung chuẩn từ bây giờ.'
+          : days > 0 ? `Đã gỡ bản doanh nghiệp. Người đang học có tới ${switchDay(days)} để học xong bản này.`
+            : 'Đã gỡ bản doanh nghiệp. Người đang học học lại từ đầu nội dung chuẩn.');
       }
       setEditorAction(undefined);
     } catch (error) {
@@ -412,7 +420,8 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
         </Modal>
       )}
       {editorAction && <EditorActionDialog action={editorAction} busy={busy} problems={problems}
-        graceDays={graceDays} onGraceDays={setGraceDays}
+        graceDays={graceDays} onGraceDays={setGraceDays} askDays={someoneLearning(involvedIn(editorAction))}
+        finished={finishedLearners(involvedIn(editorAction))}
         current={course} otherDrafts={otherDrafts}
         onCancel={() => !busy && setEditorAction(undefined)} onConfirm={() => void runEditorAction(editorAction)}
         onFix={(target) => { setEditorAction(undefined); go(target); }} />}
@@ -420,17 +429,29 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
   );
 }
 
-function EditorActionDialog({ action, busy, problems, graceDays, onGraceDays,
+function EditorActionDialog({ action, busy, problems, graceDays, onGraceDays, askDays, finished,
   current, otherDrafts, onCancel, onConfirm, onFix }: {
   action: EditorAction; busy: boolean; problems: string[];
   graceDays: GraceDays; onGraceDays: (days: GraceDays) => void;
+  /** Someone is half-way through a course concerned: ask how long they keep the old content. */
+  askDays: boolean;
+  /** People who finished a course concerned (they learn it again). */
+  finished: number;
   current: ResearchCourse; otherDrafts: ResearchCourse[];
   onCancel: () => void; onConfirm: () => void; onFix: (target: Section) => void;
 }) {
   const blocked = action === 'apply' && problems.length > 0;
-  // Everyone learns a changed course again: the only choice is how long people half-way may finish the old content.
+  // Everyone learns a changed course again: the only choice is how long people half-way may finish the old content,
+  // asked only when someone is half-way (a course just bought has nobody: the new content applies at once).
   const involved = action === 'apply' ? [current, ...otherDrafts] : [current];
-  const choices = <GraceDaysChoice value={graceDays} onChange={onGraceDays} disabled={busy} />;
+  const nobodyHalfWay = (
+    <p className="text-sm">
+      {involved.length > 1 ? 'Chưa ai đang học dở các khóa này' : 'Chưa ai đang học dở khóa này'}, nên nhân viên học
+      {action === 'apply' ? ' nội dung mới' : ' nội dung chuẩn'} ngay từ bây giờ.
+      {finished > 0 && ` ${finished} người đã học xong sẽ học lại để lấy chứng nhận mới; chứng nhận cũ vẫn giữ.`}
+    </p>
+  );
+  const choices = askDays ? <GraceDaysChoice value={graceDays} onChange={onGraceDays} disabled={busy} /> : <div className="mt-3">{nobodyHalfWay}</div>;
   const title = blocked ? 'Chưa áp dụng được'
     : action === 'apply' ? 'Áp dụng cho doanh nghiệp?' : action === 'discard' ? 'Bỏ bản nháp?' : 'Gỡ bản doanh nghiệp?';
   return (
@@ -457,7 +478,7 @@ function EditorActionDialog({ action, busy, problems, graceDays, onGraceDays,
         {otherDrafts.length > 0 && (
           <p className="mb-3 text-sm">Áp dụng cùng lúc {involved.length} khóa đã sửa: {involved.map((item) => item.title).join(', ')}.</p>
         )}
-        <GraceDaysChoice value={graceDays} onChange={onGraceDays} disabled={busy} hideLegend />
+        {askDays ? <GraceDaysChoice value={graceDays} onChange={onGraceDays} disabled={busy} hideLegend /> : nobodyHalfWay}
       </> : action === 'discard'
         ? <p>Bỏ các thay đổi chưa áp dụng (nội dung và thông tin khóa học). Nhân viên không bị ảnh hưởng.</p>
         : <>
