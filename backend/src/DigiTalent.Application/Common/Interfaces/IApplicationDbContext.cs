@@ -147,6 +147,10 @@ public interface IApplicationDbContext
     DbSet<PlatformCircular> PlatformCirculars { get; }
     DbSet<CourseOrder> CourseOrders { get; }
 
+    /// <summary>Digital-competency &amp; AI news: official sources and the articles read from them (schema v3.15).</summary>
+    DbSet<NewsSource> NewsSources { get; }
+    DbSet<NewsArticle> NewsArticles { get; }
+
     // Shared
     DbSet<UserFeedback> UserFeedbacks { get; }
     DbSet<AuditLog> AuditLogs { get; }

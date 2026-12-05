@@ -168,6 +168,8 @@ public class AppDbContext : DbContext, IApplicationDbContext
     public DbSet<PlatformSignLanguageSegment> PlatformSignLanguageSegments => Set<PlatformSignLanguageSegment>();
     public DbSet<PlatformCircular> PlatformCirculars => Set<PlatformCircular>();
     public DbSet<CourseOrder> CourseOrders => Set<CourseOrder>();
+    public DbSet<NewsSource> NewsSources => Set<NewsSource>();
+    public DbSet<NewsArticle> NewsArticles => Set<NewsArticle>();
 
     // Shared
     public DbSet<UserFeedback> UserFeedbacks => Set<UserFeedback>();
