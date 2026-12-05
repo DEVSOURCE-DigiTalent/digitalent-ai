@@ -6,6 +6,7 @@ import { courseLabel, courseStatusText, courseTone, doneLabel, showsProgress } f
 import { capNote, levelName, pad2 } from '../lib/labels';
 import { isBeyond, meetsRequirement, remainingRequired, requirementSource, roadmapDomains, visibleCourses } from '../lib/requirement';
 import { PULSE_PATHS } from '../lib/paths';
+import { skipTestSummary, submittedPath } from '../lib/next-step';
 import { contentSwitch } from '../lib/content-switch';
 import { reviewText } from '../lib/research-review';
 import { Bar, PuLink } from './ui';
@@ -46,6 +47,7 @@ export function RoadmapPlan({
 }) {
   useUiLanguage();
   const domains = roadmapDomains(overview);
+  const nextCourseId = overview.nextSteps[0]?.courseId ?? null;
 
   return (
     <div className="pu-matrix-wrapper">
@@ -159,6 +161,7 @@ export function RoadmapPlan({
                             domain={domain}
                             requirementGap={needsAttention && course.zone === 'PATH' && !course.approved}
                             joined={Boolean(row[index + 1])}
+                            isNext={course.courseId === nextCourseId}
                             onSelectCourse={onSelectCourse}
                           />
                         ) : (
@@ -187,12 +190,14 @@ function PlanCell({
   domain,
   requirementGap,
   joined,
+  isNext = false,
   onSelectCourse,
 }: {
   course: PulseCourseSummary;
   domain: PulseDomain;
   requirementGap: boolean;
   joined: boolean;
+  isNext?: boolean;
   onSelectCourse?: (course: PulseCourseSummary) => void;
 }) {
   useUiLanguage();
@@ -219,7 +224,8 @@ function PlanCell({
             : 'is-standard';
 
   return (
-    <div className={`pu-matrix-card lv${course.tier} ${statusClass}${beyond ? ' is-beyond' : ''}${requirementGap ? ' required-gap' : ''}${joined ? ' joined' : ''}`}>
+    <div className={`pu-matrix-card lv${course.tier} ${statusClass}${beyond ? ' is-beyond' : ''}${requirementGap ? ' required-gap' : ''}${joined ? ' joined' : ''}${isNext ? ' is-next' : ''}`}>
+      {isNext && <span className="pu-scard-next-tag">Việc tiếp theo</span>}
       {/* Đầu thẻ: Cấp độ & Badge trạng thái (không hiện mã khóa) */}
       <div className="pu-mcard-top">
         <span className="pu-mcard-tier">Khóa {levelName(course.tier)}</span>
@@ -235,15 +241,10 @@ function PlanCell({
               {course.progressPercent}%
             </span>
           )}
-          {isPreTest && !isDone && (
-            <span className="pu-mcard-badge pretest" title="Có bài kiểm tra vượt cấp để miễn học">
-              <Zap size={10} /> Test
-            </span>
-          )}
           {isWaiting && (
             <span className="pu-mcard-badge waiting"
-              title={course.slotStatus === 'RND_REVIEW' ? reviewText() : 'Chờ đánh giá bài kiểm tra'}>
-              <Clock size={10} /> Chờ
+              title={course.slotStatus === 'RND_REVIEW' ? reviewText() : 'Bài đã nộp đang chờ chấm'}>
+              <Clock size={10} />{course.slotStatus === 'RND_REVIEW' ? ' Chờ duyệt' : ' Chờ chấm'}
             </span>
           )}
           {switchInfo && (
@@ -263,17 +264,17 @@ function PlanCell({
         type="button"
         className="pu-mcard-title-btn"
         onClick={onSelectCourse ? () => onSelectCourse(course) : undefined}
-        title="Bấm để xem nhanh đề cương & điều kiện miễn học"
+        title="Bấm để xem nhanh đề cương"
       >
         {toSentenceCase(course.title)}
       </button>
 
       {/* Thời lượng & Mô đun */}
-      <div className="pu-mcard-meta">
-        <span>{course.moduleCount || 3} mô đun</span>
-        <span>·</span>
-        <span>Ước tính ~06 giờ</span>
-      </div>
+      {course.moduleCount > 0 && (
+        <div className="pu-mcard-meta">
+          <span>{course.moduleCount} mô đun</span>
+        </div>
+      )}
 
       {/* Progress track nếu đang học */}
       {isInProgress && showsProgress(course) && (
@@ -294,9 +295,10 @@ function PlanCell({
           <Link
             to={PULSE_PATHS.skipTest(course.courseId)}
             className="pu-mcard-cta-btn primary"
+            title={skipTestSummary()}
           >
             <Zap size={11} />
-            <span>Làm test →</span>
+            <span>Kiểm tra đầu vào →</span>
           </Link>
         ) : isInProgress ? (
           <Link
@@ -307,10 +309,10 @@ function PlanCell({
           </Link>
         ) : isWaiting ? (
           <Link
-            to={PULSE_PATHS.preAssessment(course.courseId)}
+            to={submittedPath(course)}
             className="pu-mcard-cta-btn secondary"
           >
-            <span>Xem bài thi</span>
+            <span>{course.slotStatus === 'RND_REVIEW' ? 'Xem đề cương' : 'Xem bài đã nộp'}</span>
           </Link>
         ) : isPurchaseNeeded ? (
           <span className="pu-mcard-locked-label">

@@ -79,9 +79,6 @@
 .pu-manager-learning .pu-path-container .pu-matrix-wrapper { max-width: 100%; overflow-x: auto; }
 
 @media (max-width: 768px) {
-  .pu-manager-learning .pu-path-container .pu-station-step-wrapper { flex: 1 1 auto; min-width: 0; }
-  .pu-manager-learning .pu-path-container .pu-station-card { min-width: 0; padding: 16px 12px; }
-  .pu-manager-learning .pu-path-container .pu-station-course-card { min-width: 0; overflow-wrap: anywhere; }
   .pu-manager-learning .pu-path-container .pu-view-switcher { flex-wrap: wrap; max-width: 100%; }
   .pu-manager-learning .pu-path-container .pu-view-tab { flex: 1 1 auto; justify-content: center; }
 }

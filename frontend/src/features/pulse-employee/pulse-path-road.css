@@ -1,0 +1,872 @@
+/* EM-02 · Lộ trình "Theo lĩnh vực" (components/PathRoadmap.tsx) and the employee header of PulsePathPage.
+   Cards in the old look the team chose (white domain card, orange left edge while unmet, course cards in a row joined by
+   arrows, blue / green / amber states). Kept from the redesign, in the domain hues --c1 / --c2 (course wheel): the domain
+   medal on the timeline, the road over the courses with the flag that turns into a trophy, the "Việc tiếp theo" tag. Phases per block: is-static (no observer / reduced
+   motion: final state at once), is-armed (before it scrolls into view), is-in (plays the entrance once). */
+
+/* ── Header (employee) ──────────────────────────────────────────────── */
+.pu-pr-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  gap: 20px;
+  padding: clamp(20px, 2.6vw, 30px) clamp(18px, 2.6vw, 30px) clamp(18px, 2.2vw, 24px);
+  border: 1px solid #e2e7f3;
+  border-radius: 24px;
+  background: linear-gradient(118deg, #f3faff 0%, #f6f4ff 52%, #fff7f1 100%);
+  box-shadow: 0 2px 10px rgba(30, 41, 90, .04);
+}
+
+.pu-pr-hero::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: radial-gradient(#c9d3e6 1px, transparent 1.3px);
+  background-size: 18px 18px;
+  mask-image: linear-gradient(100deg, transparent 25%, #000 80%);
+  opacity: .55;
+}
+
+.pu-pr-blob {
+  position: absolute;
+  z-index: -1;
+  width: 280px;
+  height: 280px;
+  border-radius: 50%;
+  filter: blur(54px);
+  opacity: .42;
+  pointer-events: none;
+  animation: pr-drift 18s ease-in-out infinite alternate;
+}
+
+.pu-pr-blob.b1 { top: -150px; right: 6%; background: #7dd3fc; }
+.pu-pr-blob.b2 { right: -90px; bottom: -170px; background: #c4b5fd; animation-delay: -6s; }
+.pu-pr-blob.b3 { top: -130px; right: 36%; background: #fdba74; opacity: .22; animation-delay: -11s; }
+
+.pu-pr-hero-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.pu-pr-hero .pu-path-title-block { padding: 0; min-width: 0; }
+.pu-pr-hero .pu-path-badge-pill { background: #ffffffb8; border-color: #c7d7fb; backdrop-filter: blur(4px); }
+.pu-pr-hero .pu-path-main-title { font-size: clamp(25px, 2.8vw, 32px); text-wrap: balance; }
+
+.pu-pr-hero-road {
+  flex: 0 0 auto;
+  width: 280px;
+  height: 110px;
+  overflow: visible;
+}
+
+.pu-pr-hero-road-base { fill: none; stroke: #dfe5f0; stroke-width: 7; stroke-linecap: round; }
+.pu-pr-hero-road-line {
+  fill: none;
+  stroke-width: 4;
+  stroke-linecap: round;
+  stroke-dasharray: 2 4;
+  animation: pr-march 1.6s linear infinite;
+}
+.pu-pr-hero-stop { fill: #fff; stroke: #4766e0; stroke-width: 3; }
+.pu-pr-hero-flag path { fill: none; stroke: #b45309; stroke-width: 2.4; stroke-linecap: round; }
+.pu-pr-hero-flag .pu-pr-hero-pennant { fill: #f59e0b; stroke: none; transform-origin: 0 -16px; animation: pr-pennant 2.4s ease-in-out infinite; }
+.pu-pr-hero-flag circle { fill: #b45309; }
+.pu-pr-hero-walker { fill: #fff; stroke: #1e40af; stroke-width: 3; filter: drop-shadow(0 2px 4px rgba(30, 64, 175, .35)); }
+
+.pu-pr-hero.is-in .pu-pr-hero-road-line { animation: pr-draw-road 1.6s cubic-bezier(.65, 0, .35, 1) .2s backwards, pr-march 1.6s linear 1.8s infinite; }
+
+/* ── Domain dock (shortcuts) ─────────────────────────────────────────── */
+.pu-pr-dock ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.pu-pr-dock-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 5px 14px 5px 5px;
+  border: 1px solid #e3e8f1;
+  border-radius: 999px;
+  background: #ffffffd9;
+  backdrop-filter: blur(6px);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, .04);
+  transition: transform .22s cubic-bezier(.22, 1, .36, 1), box-shadow .22s ease, border-color .22s ease;
+}
+
+.pu-pr-dock-item:hover {
+  transform: translateY(-2px);
+  border-color: color-mix(in srgb, var(--c2) 45%, #e3e8f1);
+  box-shadow: 0 10px 20px -10px color-mix(in srgb, var(--c2) 60%, transparent);
+}
+
+.pu-pr-dock-item:focus-visible { outline: 2px solid var(--c2); outline-offset: 2px; }
+
+.pu-pr-dock-badge {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+}
+
+.pu-pr-dock-badge > svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.pu-pr-dock-track { fill: none; stroke: #e8edf5; stroke-width: 3.5; }
+.pu-pr-dock-arc { fill: none; stroke: var(--c2); stroke-width: 3.5; stroke-linecap: round; }
+
+.pu-pr-dock-chip {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  height: 27px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--c1), var(--c2));
+  color: #fff;
+  transition: transform .3s cubic-bezier(.34, 1.56, .64, 1);
+}
+
+.pu-pr-dock-item:hover .pu-pr-dock-chip { transform: rotate(-10deg) scale(1.08); }
+
+.pu-pr-dock-tick {
+  position: absolute;
+  right: -3px;
+  bottom: -2px;
+  box-sizing: content-box;
+  padding: 2px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #fcd34d, #f59e0b);
+  color: #fff;
+}
+
+.pu-pr-dock-item.is-current .pu-pr-dock-badge::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--c2);
+  border-radius: 50%;
+  animation: pr-halo 2.2s ease-out infinite;
+}
+
+.pu-pr-dock-text { display: grid; gap: 1px; min-width: 0; line-height: 1.2; }
+.pu-pr-dock-text strong { color: #0f172a; font-size: 12.5px; font-weight: 750; white-space: nowrap; }
+.pu-pr-dock-text small { color: #64748b; font-size: 11px; font-weight: 600; white-space: nowrap; }
+.pu-pr-dock-item.is-met .pu-pr-dock-text small { color: #a35a06; }
+
+.pu-pr-dock.is-armed li { opacity: 0; }
+.pu-pr-dock.is-in li { animation: pr-pop .5s cubic-bezier(.34, 1.56, .64, 1) calc(.15s + var(--i) * .06s) backwards; }
+.pu-pr-dock.is-in .pu-pr-dock-arc { animation: pr-ring 1.2s cubic-bezier(.22, 1, .36, 1) calc(.35s + var(--i) * .06s) backwards; }
+
+/* Manager: the dock sits under the navy hero, on the page. */
+.pu-path-hero + .pu-pr-dock { margin-top: -4px; }
+
+/* ── Legend ──────────────────────────────────────────────────────────── */
+.pu-pr-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.pu-pr-key { display: inline-block; width: 18px; height: 4px; border-radius: 999px; }
+.pu-pr-key.done { background: linear-gradient(90deg, #5fd8cb, #4766e0); }
+.pu-pr-key.active { background: repeating-linear-gradient(90deg, #4766e0 0 5px, transparent 5px 8px); }
+.pu-pr-key-flag { color: #b45309; }
+
+/* ── Timeline of domains ─────────────────────────────────────────────── */
+.pu-pr {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.pu-pr::before {
+  content: "";
+  position: absolute;
+  top: 40px;
+  bottom: 40px;
+  left: 31px;
+  width: 2px;
+  background: repeating-linear-gradient(180deg, #d3dbe8 0 6px, transparent 6px 12px);
+}
+
+.pu-pr-domain {
+  position: relative;
+  display: grid;
+  grid-template-columns: 64px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+  scroll-margin-top: 88px;
+}
+
+/* Domain medal on the timeline: the ring = required courses passed. */
+.pu-pr-node {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin-top: 8px;
+  border-radius: 50%;
+  background: var(--pu-canvas, #f7f7fd);
+}
+
+.pu-pr-node > svg { position: absolute; inset: 0; transform: rotate(-90deg); }
+.pu-pr-node-track { fill: #fff; stroke: #e5eaf2; stroke-width: 4; }
+.pu-pr-node-arc { fill: none; stroke: var(--c2); stroke-width: 4; stroke-linecap: round; }
+
+.pu-pr-node-chip {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--c1), var(--c2));
+  color: #fff;
+  box-shadow: 0 6px 14px -6px color-mix(in srgb, var(--c2) 75%, transparent), inset 0 1px 0 rgba(255, 255, 255, .35);
+  transition: transform .35s cubic-bezier(.34, 1.56, .64, 1);
+}
+
+.pu-pr-domain:hover .pu-pr-node-chip { transform: rotate(-8deg) scale(1.06); }
+
+.pu-pr-node-tick {
+  position: absolute;
+  right: -1px;
+  bottom: 1px;
+  display: grid;
+  place-items: center;
+  width: 21px;
+  height: 21px;
+  border: 2.5px solid #fff;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #fcd34d, #f59e0b);
+  color: #fff;
+  box-shadow: 0 2px 6px rgba(245, 158, 11, .45);
+}
+
+.pu-pr-domain.is-current .pu-pr-node::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--c2);
+  border-radius: 50%;
+  animation: pr-halo 2.4s ease-out infinite;
+}
+
+/* Domain card (old look): green when the level is met, orange left edge while it is not. */
+.pu-pr-card {
+  position: relative;
+  container-type: inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  min-width: 0;
+  padding: 18px 20px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, .03);
+  transition: border-color .2s ease, box-shadow .2s ease;
+}
+
+.pu-pr-card:hover {
+  border-color: #cbd5e1;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, .05);
+}
+
+.pu-pr-domain.is-current .pu-pr-card {
+  border-color: #bfdbfe;
+  background: linear-gradient(180deg, #fff 0%, #f8faff 100%);
+  box-shadow: 0 4px 14px rgba(30, 64, 175, .06);
+}
+
+.pu-pr-domain.is-met .pu-pr-card {
+  border-color: #d1fae5;
+  background: linear-gradient(180deg, #fff 0%, #f0fdf4 100%);
+}
+
+.pu-pr-domain.needs-attention .pu-pr-card {
+  border-color: #fcd34d;
+  box-shadow: inset 4px 0 0 #f59e0b, 0 2px 6px rgba(15, 23, 42, .03);
+}
+
+.pu-pr-domain.needs-attention .pu-pr-card:hover {
+  border-color: #f59e0b;
+  box-shadow: inset 4px 0 0 #f59e0b, 0 6px 16px rgba(217, 119, 6, .08);
+}
+
+.pu-pr-domain.is-current.needs-attention .pu-pr-card { background: linear-gradient(180deg, #fff 0%, #fffdf5 100%); }
+
+.pu-pr-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pu-pr-name {
+  margin: 0;
+  color: #0f172a;
+  font-size: 16.5px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.pu-pr-pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 750;
+  white-space: nowrap;
+}
+
+.pu-pr-pill.done { border-color: #a7f3d0; background: #ecfdf5; color: #047857; }
+.pu-pr-pill.learning { border-color: #bfdbfe; background: #eff6ff; color: #1e40af; }
+.pu-pr-pill.waiting { border-color: #e2e8f0; background: #f1f5f9; color: #475569; }
+.pu-pr-pill.attention { border-color: #fcd34d; background: #fffbeb; color: #92400e; }
+.pu-pr-pill.upcoming { border-color: #e2e8f0; background: #f8fafc; color: #64748b; }
+
+.pu-pr-live {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #2563eb;
+  animation: pr-live 1.6s ease-out infinite;
+}
+
+/* ── The road of a domain: one column per level ──────────────────────
+   Three columns in every domain, so a level sits in the same column all the way down the page. */
+.pu-pr-flow {
+  --gap: 16px;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0 var(--gap);
+}
+
+.pu-pr-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.pu-pr-stop {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  height: 40px;
+}
+
+.pu-pr-line {
+  position: relative;
+  height: 4px;
+  overflow: hidden;
+  background: #e8edf4;
+}
+
+/* Each stretch of road is two halves (end of one column + start of the next) meeting in the gap. */
+.pu-pr-line-in { margin: 0 -2px 0 calc(var(--gap) / -2); }
+.pu-pr-line-out { margin: 0 calc(var(--gap) / -2) 0 -2px; }
+.pu-pr-line.link-none { visibility: hidden; }
+
+.pu-pr-line::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform-origin: left center;
+}
+
+.pu-pr-line.link-todo { background: repeating-linear-gradient(90deg, #d3dbe8 0 7px, transparent 7px 12px); }
+.pu-pr-line.link-beyond { background: repeating-linear-gradient(90deg, #c4b5fd 0 7px, transparent 7px 12px); }
+.pu-pr-line-out.link-done::after { background: linear-gradient(90deg, var(--c1), color-mix(in srgb, var(--c1), var(--c2))); }
+.pu-pr-line-in.link-done::after { background: linear-gradient(90deg, color-mix(in srgb, var(--c1), var(--c2)), var(--c2)); }
+
+.pu-pr-line.link-active::after {
+  background: linear-gradient(90deg, var(--c2) 0 8px, transparent 8px) 0 0 / 14px 100% repeat-x;
+  animation: pr-flow .9s linear infinite;
+}
+
+/* Stops */
+.pu-pr-dot {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: 2px solid #d5dde8;
+  border-radius: 50%;
+  background: #fff;
+  color: #94a3b8;
+}
+
+.pu-pr-col.is-done .pu-pr-dot {
+  border: 0;
+  background: linear-gradient(135deg, var(--c1), var(--c2));
+  color: #fff;
+  box-shadow: 0 4px 10px -3px color-mix(in srgb, var(--c2) 75%, transparent);
+}
+
+.pu-pr-col.is-learning .pu-pr-dot,
+.pu-pr-col.is-final .pu-pr-dot,
+.pu-pr-col.is-open .pu-pr-dot { border-color: color-mix(in srgb, var(--c2) 55%, #fff); color: var(--c2); }
+
+.pu-pr-col.is-learning .pu-pr-dot { border-color: color-mix(in srgb, var(--c2) 22%, #fff); }
+
+.pu-pr-col.is-waiting .pu-pr-dot { border-color: #f59e0b; background: #fffbeb; color: #b45309; }
+.pu-pr-col.is-locked .pu-pr-dot,
+.pu-pr-col.is-blocked .pu-pr-dot { border-color: #e2e8f0; background: #f1f5f9; color: #94a3b8; }
+.pu-pr-col.is-beyond:not(.is-done) .pu-pr-dot { border-style: dashed; border-color: #a78bfa; color: #7c3aed; }
+
+.pu-pr-dot-core {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--c2);
+  animation: pr-core 1.8s ease-in-out infinite;
+}
+
+.pu-pr-dot-open { width: 8px; height: 8px; border-radius: 50%; background: color-mix(in srgb, var(--c2) 40%, #fff); }
+
+.pu-pr-dot-ring {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 40px;
+  height: 40px;
+  transform: translate(-50%, -50%) rotate(-90deg);
+  pointer-events: none;
+}
+
+.pu-pr-dot-ring circle { fill: none; stroke: var(--c2); stroke-width: 3; stroke-linecap: round; }
+
+/* You: the stop of "Việc tiếp theo" carries your initials. */
+.pu-pr-col.is-next .pu-pr-dot {
+  width: 34px;
+  height: 34px;
+  border: 0;
+  background: linear-gradient(135deg, var(--c1), var(--c2));
+  color: #fff;
+  box-shadow: 0 0 0 3px #fff, 0 6px 14px -4px color-mix(in srgb, var(--c2) 80%, transparent);
+}
+
+.pu-pr-col.is-next .pu-pr-dot::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border: 2px solid var(--c2);
+  border-radius: 50%;
+  animation: pr-halo 2s ease-out infinite;
+}
+
+.pu-pr-col.is-next .pu-pr-dot-ring { width: 50px; height: 50px; }
+.pu-pr-me { font-size: 11.5px; font-weight: 800; letter-spacing: .02em; }
+
+/* Flag at the level the position needs; a trophy once the level is met. */
+.pu-pr-flag {
+  position: absolute;
+  bottom: calc(100% - 8px);
+  left: calc(100% + 3px);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px 2px 5px;
+  border: 1px solid #fcd34d;
+  border-radius: 7px 7px 7px 2px;
+  background: #fffbeb;
+  color: #b45309;
+  font-size: 10.5px;
+  font-weight: 800;
+  white-space: nowrap;
+  transform-origin: 0 100%;
+  animation: pr-wave 3.2s ease-in-out infinite;
+}
+
+.pu-pr-flag em { font-style: normal; }
+
+.pu-pr-flag.is-won {
+  border-color: #f59e0b;
+  background: linear-gradient(135deg, #fde68a, #fbbf24);
+  color: #78350f;
+  box-shadow: 0 4px 10px -4px rgba(217, 119, 6, .6);
+  animation: none;
+}
+
+.pu-pr-burst { position: absolute; top: 50%; left: 50%; width: 0; height: 0; }
+.pu-pr-burst i {
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #f59e0b;
+  opacity: 0;
+}
+.pu-pr-burst i:nth-child(even) { background: var(--c2); }
+
+/* ── Course card (old look) ──────────────────────────────────────────── */
+.pu-pr-step {
+  position: relative;
+  display: flex;
+  flex: 1;
+  min-width: 0;
+}
+
+/* The old arrow between two courses, in the gap under the road. */
+.pu-pr-arrow {
+  position: absolute;
+  z-index: 2;
+  top: 50%;
+  left: calc(var(--gap) / -2 - 11px);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  margin-top: -11px;
+  border: 1px solid #e2e8f0;
+  border-radius: 50%;
+  background: #fff;
+  color: #94a3b8;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .05);
+}
+
+.pu-pr-arrow.beyond { border-color: #ddd6fe; color: #7c3aed; }
+
+.pu-pr-course {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  background: #fff;
+  transition: transform .2s cubic-bezier(.16, 1, .3, 1), box-shadow .2s ease, border-color .2s ease;
+}
+
+.pu-pr-course:hover {
+  transform: translateY(-3px);
+  border-color: #94a3b8;
+  box-shadow: 0 10px 22px -4px rgba(15, 23, 42, .08), 0 2px 6px -1px rgba(15, 23, 42, .03);
+}
+
+.pu-pr-course.done { border-color: #bbf7d0; background: #fcfdfc; }
+.pu-pr-course.done:hover { border-color: #10b981; box-shadow: 0 10px 22px -4px rgba(16, 185, 129, .12); }
+.pu-pr-course.learning { border-color: #93c5fd; background: #fafbff; box-shadow: 0 2px 8px rgba(37, 99, 235, .06); }
+.pu-pr-course.learning:hover { border-color: #3b82f6; box-shadow: 0 10px 22px -4px rgba(37, 99, 235, .14); }
+.pu-pr-course.pretest { border-color: #bfdbfe; background: #fbfdff; }
+.pu-pr-course.pretest:hover { border-color: #3b82f6; box-shadow: 0 10px 22px -4px rgba(30, 64, 175, .12); }
+.pu-pr-course.locked { border-style: dashed; background: #f8fafc; opacity: .85; }
+
+/* A required course still missing, and a course above the level (learning beyond). */
+.pu-pr-course.required-gap { border-color: #fcd34d; background: #fffdf7; }
+.pu-pr-course.required-gap:hover { border-color: #f59e0b; box-shadow: 0 10px 22px -4px rgba(217, 119, 6, .14); }
+.pu-pr-course.beyond { border-style: dashed; border-color: #c4b5fd; background: #fdfcff; }
+.pu-pr-course.beyond:hover { border-color: #8b5cf6; box-shadow: 0 10px 22px -4px rgba(124, 58, 237, .14); }
+.pu-pr-course.beyond.done { border-style: solid; border-color: #bbf7d0; background: #fcfdfc; }
+.pu-pr-course.beyond.learning { border-style: solid; border-color: #a78bfa; }
+
+/* The course of "Việc tiếp theo": the domain's colour around it, breathing. */
+.pu-pr-course.is-next {
+  border: 1.5px solid var(--c2);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--c2) 15%, transparent);
+  animation: pr-breathe 3s ease-in-out infinite;
+}
+
+.pu-pr-course.is-next:hover { border-color: var(--c2); }
+
+.pu-pr-next-tag {
+  position: relative;
+  overflow: hidden;
+  align-self: flex-start;
+  margin-bottom: 9px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--c2) 72%, #0f172a);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .01em;
+}
+
+.pu-pr-next-tag span { position: relative; }
+
+.pu-pr-next-tag::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, .5) 50%, transparent 70%);
+  transform: translateX(-100%);
+  animation: pr-shimmer 3s ease-in-out 1.2s infinite;
+}
+
+.pu-pr-course-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+/* Level in words, never the course code. */
+.pu-pr-level {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 1.5px 7px;
+  border-radius: 4px;
+  background: #eff6ff;
+  color: #1e40af;
+  font-size: 11px;
+  font-weight: 800;
+}
+
+.pu-pr-level .pu-level-dots i { width: 6px; height: 6px; }
+
+.pu-pr-zone,
+.pu-pr-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1.5px 6px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 700;
+}
+
+.pu-pr-zone { background: #fef3c7; color: #92400e; }
+.pu-pr-badge { margin-left: auto; }
+.pu-pr-badge.done { background: #dcfce7; color: #15803d; }
+.pu-pr-badge.learning { background: #dbeafe; color: #1d4ed8; font-variant-numeric: tabular-nums; }
+.pu-pr-badge.waiting { background: #f1f5f9; color: #475569; }
+.pu-pr-badge.locked { background: #e2e8f0; color: #64748b; }
+
+.pu-pr-course-title {
+  margin: 0 0 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #0f172a;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+  line-height: 1.35;
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  transition: color .15s ease;
+}
+
+.pu-pr-course-title:hover { color: #1e40af; text-decoration: underline; }
+.pu-pr-course-title:focus-visible { outline: 2px solid #1e40af; outline-offset: 2px; border-radius: 4px; }
+
+.pu-pr-course-meta { margin: 0 0 8px; color: #64748b; font-size: 11.5px; }
+
+.pu-pr-bar {
+  height: 5px;
+  margin-bottom: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #e2e8f0;
+}
+
+.pu-pr-bar span {
+  position: relative;
+  display: block;
+  height: 100%;
+  overflow: hidden;
+  border-radius: inherit;
+  background: #1e40af;
+  transform-origin: left center;
+}
+
+.pu-pr-bar span::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(110deg, transparent 0 35%, rgba(255, 255, 255, .45) 50%, transparent 65%) 0 0 / 200% 100%;
+  animation: pr-bar-shine 2.6s ease-in-out infinite;
+}
+
+.pu-pr-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid #f1f5f9;
+}
+
+.pu-pr-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: transform .18s cubic-bezier(.16, 1, .3, 1), box-shadow .18s ease, background .18s ease, border-color .18s ease;
+}
+
+.pu-pr-cta svg:last-child { transition: transform .2s cubic-bezier(.22, 1, .36, 1); }
+.pu-pr-cta:hover svg:last-child { transform: translateX(3px); }
+.pu-pr-cta:hover { transform: translateY(-1px); }
+.pu-pr-cta:focus-visible { outline: 2px solid #1e40af; outline-offset: 2px; }
+
+.pu-pr-cta.primary { border-color: #1e3a8a; background: #1e40af; color: #fff; }
+.pu-pr-cta.primary:hover { background: #1e3a8a; box-shadow: 0 3px 10px rgba(30, 64, 175, .3); }
+.pu-pr-cta.outline { border-color: #cbd5e1; background: #f8fafc; color: #1e40af; }
+.pu-pr-cta.outline:hover { border-color: #93c5fd; background: #eff6ff; }
+.pu-pr-cta.beyond { border-color: #c4b5fd; background: #faf5ff; color: #6d28d9; }
+.pu-pr-cta.beyond:hover { border-color: #a78bfa; background: #ede9fe; }
+.pu-pr-cta.quiet { border-color: #e2e8f0; background: #f1f5f9; color: #334155; }
+.pu-pr-cta.quiet:hover { background: #e2e8f0; }
+
+.pu-pr-done-tag { display: inline-flex; align-items: center; gap: 3px; color: #047857; font-size: 11px; font-weight: 700; }
+.pu-pr-hint { color: #64748b; font-size: 11px; font-weight: 600; line-height: 1.35; }
+
+/* ── Entrance (is-in) ───────────────────────────────────────────────── */
+.pu-pr-domain.is-armed .pu-pr-node,
+.pu-pr-domain.is-armed .pu-pr-card { opacity: 0; }
+
+.pu-pr-domain.is-in .pu-pr-node { animation: pr-pop .6s cubic-bezier(.34, 1.56, .64, 1) backwards; }
+.pu-pr-domain.is-in .pu-pr-node-arc { animation: pr-ring 1.3s cubic-bezier(.22, 1, .36, 1) .25s backwards; }
+.pu-pr-domain.is-in .pu-pr-node-tick { animation: pr-pop .5s cubic-bezier(.34, 1.56, .64, 1) 1.2s backwards; }
+.pu-pr-domain.is-in .pu-pr-card { animation: pr-slide .6s cubic-bezier(.22, 1, .36, 1) .05s backwards; }
+.pu-pr-domain.is-in .pu-pr-course { animation: pr-rise .55s cubic-bezier(.22, 1, .36, 1) var(--card-delay) backwards; }
+.pu-pr-domain.is-in .pu-pr-arrow { animation: pr-pop .4s cubic-bezier(.34, 1.56, .64, 1) calc(var(--card-delay) + .15s) backwards; }
+.pu-pr-domain.is-in .pu-pr-course.is-next {
+  animation: pr-rise .55s cubic-bezier(.22, 1, .36, 1) var(--card-delay) backwards, pr-breathe 3s ease-in-out 1.4s infinite;
+}
+.pu-pr-domain.is-in .pu-pr-dot { animation: pr-pop .45s cubic-bezier(.34, 1.56, .64, 1) var(--node-delay) backwards; }
+.pu-pr-domain.is-in .pu-pr-col.is-done .pu-pr-dot { animation-name: pr-light; animation-duration: .6s; }
+.pu-pr-domain.is-in .pu-pr-line-out.link-done::after { animation: pr-grow-x var(--half) cubic-bezier(.55, 0, 1, .45) var(--out-delay) backwards; }
+.pu-pr-domain.is-in .pu-pr-line-in.link-done::after { animation: pr-grow-x var(--half) cubic-bezier(0, .55, .45, 1) var(--in-delay) backwards; }
+.pu-pr-domain.is-in .pu-pr-line-out.link-active::after { animation: pr-fade .4s ease var(--out-delay) backwards, pr-flow .9s linear infinite; }
+.pu-pr-domain.is-in .pu-pr-line-in.link-active::after { animation: pr-fade .4s ease var(--in-delay) backwards, pr-flow .9s linear infinite; }
+.pu-pr-domain.is-in .pu-pr-bar span { animation: pr-grow-x 1s cubic-bezier(.22, 1, .36, 1) calc(var(--card-delay) + .35s) backwards; }
+.pu-pr-domain.is-in .pu-pr-dot-ring circle { animation: pr-ring 1s cubic-bezier(.22, 1, .36, 1) calc(var(--node-delay) + .2s) backwards; }
+.pu-pr-domain.is-in .pu-pr-flag { animation: pr-pop .5s cubic-bezier(.34, 1.56, .64, 1) calc(var(--node-delay) + .25s) backwards, pr-wave 3.2s ease-in-out 1.5s infinite; }
+.pu-pr-domain.is-in .pu-pr-flag.is-won { animation: pr-trophy .65s cubic-bezier(.34, 1.56, .64, 1) calc(var(--node-delay) + .3s) backwards; }
+.pu-pr-domain.is-in .pu-pr-burst i { animation: pr-burst 1s ease-out calc(var(--node-delay) + .5s) both; }
+
+@keyframes pr-pop { from { opacity: 0; transform: scale(.4); } }
+@keyframes pr-rise { from { opacity: 0; transform: translateY(12px); } }
+@keyframes pr-slide { from { opacity: 0; transform: translateX(16px); } }
+@keyframes pr-fade { from { opacity: 0; } }
+@keyframes pr-ring { from { stroke-dashoffset: 100; } }
+@keyframes pr-grow-x { from { transform: scaleX(0); } }
+@keyframes pr-grow-y { from { transform: scaleY(0); } }
+@keyframes pr-flow { to { background-position: 14px 0; } }
+@keyframes pr-flow-y { to { background-position: 0 14px; } }
+@keyframes pr-light {
+  0% { opacity: 0; transform: scale(.5); }
+  60% { opacity: 1; transform: scale(1.18); box-shadow: 0 0 0 8px color-mix(in srgb, var(--c2) 25%, transparent); }
+}
+@keyframes pr-trophy { from { opacity: 0; transform: translateY(8px) scale(.3) rotate(-12deg); } }
+@keyframes pr-burst {
+  0% { opacity: 1; transform: rotate(var(--a)) translateY(0); }
+  100% { opacity: 0; transform: rotate(var(--a)) translateY(-22px) scale(.4); }
+}
+@keyframes pr-halo {
+  0% { opacity: .75; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.45); }
+}
+@keyframes pr-live {
+  0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, .55); }
+  100% { box-shadow: 0 0 0 7px rgba(37, 99, 235, 0); }
+}
+@keyframes pr-core { 50% { transform: scale(.6); opacity: .7; } }
+@keyframes pr-wave { 0%, 100% { transform: rotate(0); } 50% { transform: rotate(-6deg); } }
+@keyframes pr-breathe {
+  0%, 100% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--c2) 15%, transparent); }
+  50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--c2) 8%, transparent); }
+}
+@keyframes pr-shimmer { 0% { transform: translateX(-100%); } 55%, 100% { transform: translateX(100%); } }
+@keyframes pr-bar-shine { 0% { background-position: 150% 0; } 70%, 100% { background-position: -50% 0; } }
+@keyframes pr-drift { to { transform: translate(-40px, 26px) scale(1.12); } }
+@keyframes pr-march { to { stroke-dashoffset: -12; } }
+@keyframes pr-draw-road { from { stroke-dasharray: 0 100; } to { stroke-dasharray: 100 0; } }
+@keyframes pr-pennant { 50% { transform: scaleX(.78); } }
+
+/* ── Narrow: the road runs down the left of the cards ───────────────── */
+@container (max-width: 600px) {
+  .pu-pr-flow { grid-template-columns: minmax(0, 1fr); gap: var(--gap) 0; }
+  .pu-pr-col { display: grid; grid-template-columns: 34px minmax(0, 1fr); gap: 0 12px; align-items: stretch; }
+  .pu-pr-stop { grid-template-columns: none; grid-template-rows: 14px auto minmax(0, 1fr); align-items: stretch; justify-items: center; height: auto; }
+  .pu-pr-line { width: 4px; height: auto; }
+  .pu-pr-line-in { margin: calc(var(--gap) / -2) 0 -2px; }
+  .pu-pr-line-out { margin: -2px 0 calc(var(--gap) / -2); }
+  .pu-pr-line::after { transform-origin: center top; }
+  .pu-pr-line.link-todo { background: repeating-linear-gradient(180deg, #d3dbe8 0 7px, transparent 7px 12px); }
+  .pu-pr-line.link-beyond { background: repeating-linear-gradient(180deg, #c4b5fd 0 7px, transparent 7px 12px); }
+  .pu-pr-line-out.link-done::after { background: linear-gradient(180deg, var(--c1), color-mix(in srgb, var(--c1), var(--c2))); }
+  .pu-pr-line-in.link-done::after { background: linear-gradient(180deg, color-mix(in srgb, var(--c1), var(--c2)), var(--c2)); }
+  .pu-pr-line.link-active::after { background: linear-gradient(180deg, var(--c2) 0 8px, transparent 8px) 0 0 / 100% 14px repeat-y; animation-name: pr-flow-y; }
+  .pu-pr-domain.is-in .pu-pr-line-out.link-done::after,
+  .pu-pr-domain.is-in .pu-pr-line-in.link-done::after { animation-name: pr-grow-y; }
+  .pu-pr-domain.is-in .pu-pr-line-out.link-active::after,
+  .pu-pr-domain.is-in .pu-pr-line-in.link-active::after { animation-name: pr-fade, pr-flow-y; }
+  .pu-pr-flag { top: calc(100% + 5px); bottom: auto; left: 50%; translate: -50% 0; border-radius: 7px; }
+  .pu-pr-arrow { display: none; }
+  .pu-pr-course { padding: 12px 13px 11px; }
+}
+
+@media (max-width: 860px) {
+  .pu-pr-hero-road { display: none; }
+}
+
+@media (max-width: 760px) {
+  .pu-pr-domain { scroll-margin-top: 128px; }
+}
+
+@media (max-width: 640px) {
+  .pu-pr::before { left: 21px; top: 30px; bottom: 30px; }
+  .pu-pr-domain { grid-template-columns: 44px minmax(0, 1fr); gap: 10px; }
+  .pu-pr-node { width: 44px; height: 44px; margin-top: 12px; }
+  .pu-pr-node-chip { width: 32px; height: 32px; }
+  .pu-pr-node-chip svg { width: 16px; height: 16px; }
+  .pu-pr-node-tick { width: 17px; height: 17px; right: -3px; bottom: -2px; border-width: 2px; }
+  .pu-pr-node-tick svg { width: 9px; height: 9px; }
+  .pu-pr-card { padding: 14px 13px 15px; border-radius: 16px; }
+  .pu-pr-name { font-size: 15.5px; }
+  .pu-pr-dock ul { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -4px; padding: 2px 4px 4px; scroll-snap-type: x proximity; mask-image: linear-gradient(90deg, #000 82%, transparent); }
+  .pu-pr-dock ul::-webkit-scrollbar { display: none; }
+  .pu-pr-dock li { flex: none; scroll-snap-align: start; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pu-pr-hero *,
+  .pu-pr-hero *::before,
+  .pu-pr-hero *::after,
+  .pu-pr-dock *,
+  .pu-pr-dock *::after,
+  .pu-pr *,
+  .pu-pr *::before,
+  .pu-pr *::after { animation: none !important; transition: none !important; }
+}
+
+@media print {
+  .pu-pr-domain.is-armed .pu-pr-node,
+  .pu-pr-domain.is-armed .pu-pr-card,
+  .pu-pr-dock.is-armed li { opacity: 1; }
+  .pu-pr-blob { display: none; }
+}
