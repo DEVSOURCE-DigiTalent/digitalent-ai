@@ -7,7 +7,6 @@ import {
   ChevronRight,
   Clock,
   GraduationCap,
-  Info,
   ListChecks,
   Lock,
   RotateCcw,
@@ -46,10 +45,6 @@ export function SkipTestIntro({ courseId, test, starting, startError, onStart }:
             {test.course.preStatus === 'REQUIRED' ? 'Bắt buộc trước khi học' : 'Vượt quá trình học'}
           </span>
           <h1 id="pu-sk-intro-title">Kiểm tra đầu vào</h1>
-          <p className="pu-sk-lead">
-            Bài trắc nghiệm tổng hợp nội dung {pad2(test.moduleCount)} mô-đun của khóa, chấm tự động ngay khi nộp — không có
-            phần tự luận, không cần camera và không chờ người chấm.
-          </p>
         </header>
 
         <ul className="pu-sk-facts" aria-label="Quy định bài kiểm tra">
@@ -92,14 +87,6 @@ export function SkipTestIntro({ courseId, test, starting, startError, onStart }:
           </div>
         )}
 
-        <p className="pu-sk-note pu-sk-rise" style={stagger(6)}>
-          <Info size={15} aria-hidden="true" />
-          <span>
-            Bài kiểm tra đầu vào không công nhận khóa học: bạn vẫn cần làm bài đánh giá cuối khóa để hoàn thành khóa. Kết quả
-            chỉ cho biết số câu đúng theo từng mô-đun, không hiển thị đáp án.
-          </span>
-        </p>
-
         {test.message && (
           <Banner tone={passed ? 'ok' : 'warn'} icon={passed ? <CheckCircle2 size={16} /> : <AlertTriangle size={16} />}>
             {test.message}
@@ -107,7 +94,7 @@ export function SkipTestIntro({ courseId, test, starting, startError, onStart }:
         )}
         {startError && !confirming && <Banner tone="bad" icon={<XCircle size={16} />} alert>{startError}</Banner>}
 
-        <div className="pu-sk-actions pu-sk-rise" style={stagger(7)}>
+        <div className="pu-sk-actions pu-sk-rise" style={stagger(6)}>
           {canStart && (
             <button type="button" className="pu-sk-btn primary lg" onClick={() => setConfirming(true)}>
               <Zap size={16} aria-hidden="true" />

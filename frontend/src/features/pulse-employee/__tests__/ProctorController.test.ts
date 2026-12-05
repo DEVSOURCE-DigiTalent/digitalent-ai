@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { createElement } from 'react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, RouterProvider, createMemoryRouter } from 'react-router-dom';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { pulseService } from '@/services/pulse.service';
 import type { PulseCourseSummary } from '@/services/pulse.service';
@@ -152,44 +152,78 @@ describe('ProctorController', () => {
     const status = within(guide).getByRole('status');
     const start = within(guide).getByRole('button', { name: 'Bắt đầu làm bài' });
     expect(screen.getByRole('checkbox').compareDocumentPosition(guide) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(status).toHaveTextContent('Còn 4 điều kiện');
-    expect(start).toBeDisabled();
-
-    fireEvent.click(within(guide).getByRole('button', { name: 'Đi đến chia sẻ màn hình' }));
+    expect(status).toHaveTextContent('Còn 4 bước');
+    // The start button is never disabled: pressed too early it takes the learner to what is missing.
+    expect(start).toBeEnabled();
+    fireEvent.click(start);
     const selectScreen = screen.getByRole('button', { name: 'Chọn màn hình' });
+    expect(selectScreen).toHaveFocus();
+    expect(guide).toHaveClass('is-nudged');
+
+    start.focus();
+    fireEvent.click(within(guide).getByRole('button', { name: 'Màn hình chưa hoàn tất' }));
     expect(selectScreen).toHaveFocus();
     surface = 'window';
     await act(async () => fireEvent.click(selectScreen));
-    expect(status).toHaveTextContent('Bạn đã chọn một tab hoặc cửa sổ');
+    expect(status).toHaveTextContent('Bạn đã chọn tab hoặc cửa sổ');
     surface = 'monitor';
     await act(async () => fireEvent.click(selectScreen));
 
-    expect(status).toHaveTextContent('Còn 3 điều kiện');
-    expect(within(guide).getByText('1/4 hoàn tất')).toBeVisible();
-    fireEvent.click(within(guide).getByRole('button', { name: 'Đi đến camera' }));
+    expect(status).toHaveTextContent('Còn 3 bước');
+    fireEvent.click(within(guide).getByRole('button', { name: 'Camera chưa hoàn tất' }));
     const enableCamera = screen.getByRole('button', { name: 'Bật camera' });
     expect(enableCamera).toHaveFocus();
     vi.mocked(navigator.mediaDevices.getUserMedia).mockRejectedValueOnce(new DOMException('Permission denied', 'NotAllowedError'));
     await act(async () => fireEvent.click(enableCamera));
-    expect(status).toHaveTextContent('Kiểm tra quyền camera');
-    expect(start).toBeDisabled();
+    expect(status).toHaveTextContent('Chưa có quyền camera');
+    start.focus();
+    fireEvent.click(start);
+    expect(enableCamera).toHaveFocus();
     await act(async () => fireEvent.click(enableCamera));
 
     fireEvent.click(within(guide).getByRole('button', { name: 'Micro chưa hoàn tất' }));
     const enableMic = screen.getByRole('button', { name: 'Bật micro' });
     expect(enableMic).toHaveFocus();
     await act(async () => fireEvent.click(enableMic));
-    fireEvent.click(within(guide).getByRole('button', { name: 'Đi đến cam kết' }));
+    fireEvent.click(within(guide).getByRole('button', { name: 'Cam kết chưa hoàn tất' }));
     expect(screen.getByRole('checkbox')).toHaveFocus();
     fireEvent.click(screen.getByRole('checkbox'));
 
-    expect(status).toHaveTextContent('Đã đủ điều kiện để bắt đầu');
+    expect(status).toHaveTextContent('Sẵn sàng');
     expect(start).toBeEnabled();
     act(() => screenTracks.at(-1)!.end());
-    expect(status).toHaveTextContent('Còn 1 điều kiện');
-    expect(within(guide).getByRole('button', { name: 'Đi đến chia sẻ màn hình' })).toBeVisible();
-    expect(start).toBeDisabled();
+    expect(status).toHaveTextContent('Còn 1 bước');
+    expect(within(guide).getByRole('button', { name: 'Màn hình chưa hoàn tất' })).toBeVisible();
+    fireEvent.click(start);
+    expect(screen.getByRole('button', { name: 'Chọn màn hình' })).toHaveFocus();
     expect(pulseService.startProctoring).not.toHaveBeenCalled();
+  });
+
+  it('leaves at once after "Hủy bài": the browser does not ask a second time', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    const exam = createElement(ProctoredExam, {
+      kind: 'FINAL', course: { courseId: 'course-1', code: 'M1-F', title: 'Dữ liệu', tier: 1 } as PulseCourseSummary,
+      domainName: 'Dữ liệu', criteria: [], choiceCount: 0, choicePassMark: 0, attemptLabel: 'Lần nộp 1/2',
+      outcomes: { pass: 'Đạt', fail: 'Chưa đạt' }, onSubmit: vi.fn(),
+    });
+    const router = createMemoryRouter([
+      { path: '/enterprise/me/courses/course-1/final', element: exam },
+      { path: '/enterprise/me/courses/course-1', element: createElement('h1', null, 'Trang khóa học') },
+    ], { initialEntries: ['/enterprise/me/courses/course-1/final'] });
+    render(createElement(RouterProvider, { router }));
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Chọn màn hình' })));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Bật camera' })));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Bật micro' })));
+    fireEvent.click(screen.getByRole('checkbox'));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: /Bắt đầu làm bài/ })));
+    expect(await screen.findByLabelText('Bài làm của bạn')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy bài làm' }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Hủy bài' })));
+
+    expect(await screen.findByRole('heading', { name: 'Trang khóa học' })).toBeInTheDocument();
+    expect(confirm).not.toHaveBeenCalled();
   });
 
   it('refuses a shared window or tab: only the entire screen is accepted', async () => {
@@ -278,8 +312,11 @@ describe('ProctorController', () => {
     try {
       visibility = 'hidden';
       document.dispatchEvent(new Event('visibilitychange'));
+      // While away the snapshot says so, so the voice alert can speak at once (not only on return).
+      expect(controller.getSnapshot().away).toBe('TAB');
       visibility = 'visible';
       document.dispatchEvent(new Event('visibilitychange'));
+      expect(controller.getSnapshot().away).toBeNull();
     } finally {
       delete (document as { visibilityState?: unknown }).visibilityState;
       if (descriptor) Object.defineProperty(Document.prototype, 'visibilityState', descriptor);

@@ -5,13 +5,15 @@ import {
   Award,
   Bell,
   BookOpen,
+  Bug,
   BriefcaseBusiness,
+  CircleHelp,
   Clock,
   Compass,
   FileText,
   LogOut,
+  MessageSquare,
   Search,
-  Sparkles,
   Target,
   UserRound,
   X,
@@ -33,10 +35,14 @@ import { trialGateOf, type TrialGateState } from '../lib/trial-gate';
 
 type NavItem = { to: string; label: string; end?: boolean; match: string[]; screenId: string };
 
-/** Mục điều hướng chính của nhân viên. */
+/**
+ * Mục điều hướng chính của nhân viên trên thanh đầu trang. Chỉ hiện khi menu bên bị ẩn (≤ 1024 px), nên phải có đủ ba
+ * trang chính; Góp ý / Báo lỗi / Hoạt động nằm trong menu tài khoản.
+ */
 const NAV: NavItem[] = [
   { to: PULSE_PATHS.today, label: 'Tổng quan', end: true, match: [PULSE_PATHS.today], screenId: 'EM-01' },
   { to: PULSE_PATHS.path, label: 'Lộ trình', match: [PULSE_PATHS.path, '/enterprise/me/courses'], screenId: 'EM-02' },
+  { to: PULSE_PATHS.outcomes, label: 'Chứng nhận', match: [PULSE_PATHS.outcomes], screenId: 'EM-08' },
 ];
 
 function getPageTitle(pathname: string): string {
@@ -44,7 +50,7 @@ function getPageTitle(pathname: string): string {
   if (pathname === PULSE_PATHS.path) return 'Lộ trình năng lực';
   if (pathname.startsWith('/enterprise/me/courses')) return 'Chi tiết khóa học';
   if (pathname === PULSE_PATHS.trialTest) return 'Báo cáo năng lực đầu vào';
-  if (pathname === PULSE_PATHS.outcomes) return 'Chứng nhận và kết quả';
+  if (pathname === PULSE_PATHS.outcomes) return 'Chứng nhận số';
   if (pathname.startsWith('/enterprise/me/outcomes/')) return 'Chi tiết chứng nhận';
   if (pathname === PULSE_PATHS.activity) return 'Hoạt động';
   if (pathname === PULSE_PATHS.profile) return 'Hồ sơ cá nhân';
@@ -53,14 +59,16 @@ function getPageTitle(pathname: string): string {
   return 'Cổng đào tạo DigiTalent AI';
 }
 
-const QUICK_SEARCH_ITEMS = [
+type QuickSearchItem = { title: string; category: string; path: string; icon: typeof Compass };
+
+const QUICK_SEARCH_PAGES: QuickSearchItem[] = [
   { title: 'Tổng quan học tập', category: 'Điều hướng', path: PULSE_PATHS.today, icon: Compass },
   { title: 'Lộ trình năng lực', category: 'Điều hướng', path: PULSE_PATHS.path, icon: BookOpen },
-  { title: 'Chứng nhận và kết quả', category: 'Hồ sơ', path: PULSE_PATHS.outcomes, icon: Award },
+  { title: 'Chứng nhận số', category: 'Hồ sơ', path: PULSE_PATHS.outcomes, icon: Award },
   { title: 'Hồ sơ cá nhân', category: 'Hồ sơ', path: PULSE_PATHS.profile, icon: UserRound },
-  { title: 'M1-F Tìm kiếm và lưu trữ thông tin cơ bản', category: 'Khóa học', path: '/enterprise/me/courses/course-a1cd1c6e-1be2-4bf9-8f8b-eb1baacfa3f1', icon: BookOpen },
-  { title: 'M5-F Xử lý sự cố và tự học công nghệ', category: 'Khóa học', path: '/enterprise/me/courses/course-e5cd1c6e-5be2-4bf9-8f8b-eb1baacfa3f5', icon: BookOpen },
 ];
+
+const LEVEL_LABELS = ['', 'Cơ bản', 'Trung cấp', 'Nâng cao'];
 
 /** Doanh nghiệp dùng thử: trang Học thử (sáu khóa Cơ bản), bài đánh giá tổng hợp ("Kết quả test" khi đã công bố) và bài đã nộp. */
 const TRIAL_NAV: NavItem[] = [
@@ -93,6 +101,18 @@ export function PulseHeader({ gate, isGateActive }: PulseHeaderProps = {}) {
   const myTrial = trial ? myTrialData : undefined;
   const { data: overview } = usePulseOverview();
   const hasRoadmap = Boolean(overview?.hasPosition && overview.hasTargets && !overview.awaitingFramework);
+  // The courses the employee can open from the roadmap (by title and level, never the course code).
+  const quickSearchItems: QuickSearchItem[] = [
+    ...QUICK_SEARCH_PAGES,
+    ...(overview?.courses ?? [])
+      .filter((course) => course.zone === 'PATH' || course.zone === 'OPTIONAL')
+      .map((course) => ({
+        title: course.title,
+        category: `Khóa học · ${LEVEL_LABELS[course.tier] ?? ''}`,
+        path: PULSE_PATHS.course(course.courseId),
+        icon: BookOpen,
+      })),
+  ];
 
   const activeGate = gate !== undefined ? gate : trialGateOf(myTrial, undefined, roles.includes(ROLES.OWNER));
   const isGated = isGateActive !== undefined ? isGateActive : Boolean(trial && activeGate);
@@ -162,11 +182,11 @@ export function PulseHeader({ gate, isGateActive }: PulseHeaderProps = {}) {
   const pageTitle = getPageTitle(pathname);
 
   const filteredSearch = searchQuery.trim()
-    ? QUICK_SEARCH_ITEMS.filter((item) =>
+    ? quickSearchItems.filter((item) =>
         item.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
         item.category.toLowerCase().includes(searchQuery.toLowerCase())
       )
-    : QUICK_SEARCH_ITEMS;
+    : quickSearchItems;
 
   return (
     <>
@@ -240,16 +260,17 @@ export function PulseHeader({ gate, isGateActive }: PulseHeaderProps = {}) {
             </button>
           )}
 
-          {/* Nút hướng dẫn - ẩn khi bị gate */}
+          {/* Nút hướng dẫn ("?" như cổng chủ doanh nghiệp; tia sáng là của trợ lý AI) - ẩn khi bị gate */}
           {!trial && !isGated && (
             <button
               type="button"
               onClick={() => useOnboardingStore.getState().startTour('EMPLOYEE')}
               className="pu-icon-btn pu-header-tour-btn"
-              aria-label="Xem lại hướng dẫn thao tác"
-              title="Xem lại hướng dẫn thao tác"
+              data-tour="help"
+              aria-label="Hướng dẫn"
+              title="Hướng dẫn"
             >
-              <Sparkles size={18} />
+              <CircleHelp size={18} />
             </button>
           )}
 
@@ -298,11 +319,13 @@ export function PulseHeader({ gate, isGateActive }: PulseHeaderProps = {}) {
                 ) : (
                   <>
                     <Link role="menuitem" to={PULSE_PATHS.profile}><UserRound size={16} /> Hồ sơ cá nhân</Link>
-                    <Link role="menuitem" to={PULSE_PATHS.outcomes}><Award size={16} /> Chứng chỉ năng lực</Link>
+                    <Link role="menuitem" to={PULSE_PATHS.outcomes}><Award size={16} /> Chứng nhận số</Link>
                     {(manager || myTrial?.status !== 'NOT_STARTED' || overview?.placementTest?.hasTaken) && (
                       <Link role="menuitem" to={PULSE_PATHS.trialTest}><FileText size={16} /> {manager ? 'Kết quả khảo sát đầu vào' : 'Kết quả đánh giá đầu vào'}</Link>
                     )}
                     {!manager && <Link role="menuitem" to={activityPath}><Bell size={16} /> Nhật ký hoạt động</Link>}
+                    {!manager && <Link role="menuitem" to={PULSE_PATHS.feedbacks}><MessageSquare size={16} /> Góp ý</Link>}
+                    {!manager && <Link role="menuitem" to={PULSE_PATHS.bugReports}><Bug size={16} /> Báo lỗi</Link>}
                     {owner && (
                       <Link role="menuitem" to="/enterprise/dashboard"><BriefcaseBusiness size={16} /> {managementLabel}</Link>
                     )}
@@ -350,7 +373,7 @@ export function PulseHeader({ gate, isGateActive }: PulseHeaderProps = {}) {
                   const Icon = item.icon;
                   return (
                     <button
-                      key={item.title}
+                      key={item.path}
                       type="button"
                       className="pu-search-item"
                       onClick={() => {

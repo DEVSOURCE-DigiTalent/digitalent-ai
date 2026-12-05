@@ -2184,15 +2184,15 @@
   .pu-capability-levels { justify-content: flex-start; }
 }
 @media (max-width: 760px) {
+  /* Hai hàng: logo + nút ở trên, ba trang chính ở dưới cho đủ chỗ (một hàng 64px cắt chữ "Tổng quan", "Lộ trình"). */
   .pu-header {
-  position: sticky; top: 0; z-index: 30;
-  display: flex; align-items: center; justify-content: space-between; gap: 18px;
-  height: 64px; padding: 0 clamp(16px, 3.5vw, 40px);
-  border-bottom: 1px solid #e2e8f0;
-  background: rgba(255, 255, 255, 0.96); backdrop-filter: blur(12px);
-  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.02);
-}
-  .pu-nav { order: 3; width: 100%; justify-content: center; overflow-x: auto; }
+    flex-wrap: wrap;
+    height: auto;
+    row-gap: 6px;
+    padding: 8px 16px 6px;
+  }
+  .pu-nav { order: 3; width: 100%; justify-content: flex-start; overflow-x: auto; gap: 4px; }
+  .pu-nav a { padding: 7px 14px; }
   .pu-profile-chip > div { display: none; }
   .pu-profile-chip { padding: 4px; }
   .pu-main { padding: 28px 16px 80px; }
@@ -2282,7 +2282,7 @@
   max-width: 1600px;
   margin: 0 auto;
   gap: 24px;
-  padding: 24px 24px 80px;
+  padding: 24px 24px 104px;
   align-items: flex-start;
   box-sizing: border-box;
   transition: all 0.22s cubic-bezier(0.2, 0, 0, 1);
@@ -2573,8 +2573,9 @@
   .pu-header-context { display: none; }
   .pu-header .pu-brand { display: flex; }
   .pu-header .pu-nav { display: flex; }
+  /* Bottom room for the assistant button, so the last card can scroll clear of it. */
   .pu-workspace-content {
-    padding: 16px 14px 60px;
+    padding: 16px 14px 104px;
   }
   .pu-workspace-content::after {
     display: none !important;
@@ -6824,4 +6825,39 @@
   outline: none;
   border-color: #1e40af;
   box-shadow: 0 0 0 3px rgba(30, 64, 175, 0.1);
+}
+
+/* ── Chứng nhận số (EM-08): tiến độ chuẩn vị trí và thẻ chứng nhận ─────────── */
+/* Thẻ tiến độ không phải một liên kết: không nhấc lên khi rê chuột, chỉ nút "Xem khóa còn lại" bấm được. */
+.pu-job-role-cert-card.pu-position-progress:hover {
+  transform: none;
+  border-color: #bfdbfe;
+  box-shadow: 0 4px 16px rgba(30, 64, 175, 0.06);
+  background: linear-gradient(135deg, #eff6ff 0%, #ffffff 50%, #f8fafc 100%);
+}
+
+.pu-position-progress .pu-job-cert-tag {
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12.5px;
+}
+
+.pu-position-progress__note {
+  margin: 0;
+  font-size: 13px;
+  color: #475569;
+}
+
+/* Lĩnh vực · cấp dưới tên khóa, chữ thường: tên khóa đọc trước. */
+.pu-cert-card .pu-cert-domain {
+  margin: -6px 0 12px;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.pu-cert-card .pu-cert-footer {
+  justify-content: flex-end;
 }

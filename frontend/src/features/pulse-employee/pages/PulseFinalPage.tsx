@@ -61,11 +61,14 @@ export function PulseFinalPage() {
         assignmentContent={data.assignment ? <CourseFinalBrief content={data.assignment} /> : undefined}
         assignmentPrompt={data.assignment?.promptHtml}
         attemptLabel={`Lần nộp ${attemptNo}/${data.maxAttempts}`}
+        retryNote={attemptNo < data.maxAttempts
+          ? `Làm lại sau ${data.cooldownHours} giờ, trong ${data.deadlineDays} ngày`
+          : 'Quản lý sẽ hỗ trợ bạn'}
         outcomes={{
           pass: `Xác nhận đạt chuẩn ${code} (mức ${levelName(data.course.tier)}) và tự động mở khóa tiếp theo.`,
           fail: attemptNo < data.maxAttempts
-            ? 'Đọc nhận xét chi tiết từ hội đồng và hoàn thiện bài làm ở lần nộp tiếp theo.'
-            : 'Hội đồng khảo thí và quản lý phòng ban sẽ hỗ trợ định hướng trước khi tiếp tục lộ trình.',
+            ? 'Đọc nhận xét của người chấm rồi làm lại.'
+            : 'Quản lý sẽ hỗ trợ bạn trước khi học tiếp.',
         }}
         intro={last?.decisionReason ? (
           <Notice tone="warning">
@@ -102,7 +105,7 @@ function FinalView({ final }: { final: PulseFinal }) {
           <span className="pu-eyebrow">{LABEL} · {course.code}</span>
           <h1>Đánh giá năng lực cuối khóa</h1>
           <p>
-            Hội đồng khảo thí trực tiếp thẩm định bài làm cùng bản ghi giám sát đa kênh (màn hình, camera, micro) nhằm bảo đảm tính liêm chính và công nhận năng lực thực tế.
+            Người chấm xem bài làm cùng bản ghi màn hình, camera và micro.
           </p>
         </div>
         <div className="pu-row"><FinalStatusPill status={status} /><Pill>{submitted}/{final.maxAttempts} lần nộp</Pill></div>
@@ -119,7 +122,7 @@ function FinalView({ final }: { final: PulseFinal }) {
         </div>
         <div className={status === 'APPROVED' ? 'done' : status === 'PENDING' ? 'current' : ''}>
           <b>03</b>
-          <span>Hội đồng thẩm định<small>{status === 'APPROVED' ? 'Đã duyệt đạt chuẩn' : 'Thẩm định minh chứng & bản ghi'}</small></span>
+          <span>Chấm bài<small>{status === 'APPROVED' ? 'Đã đạt' : 'Xem bài làm và bản ghi'}</small></span>
         </div>
       </section>
 
@@ -190,7 +193,7 @@ function FinalState({ final }: { final: PulseFinal }) {
     case 'PENDING':
       return (
         <Notice>
-          <strong>Bài của bạn đang được Hội đồng khảo thí thẩm định.</strong> Quyết định và nhận xét chi tiết sẽ được công bố tại đây trong vòng 48 giờ. Cấp tiếp theo sẽ tự động mở khi khóa học được công nhận đạt chuẩn.
+          <strong>Bài của bạn đang chờ chấm.</strong> Kết quả và nhận xét hiện tại đây khi chấm xong; đạt thì cấp tiếp theo tự mở.
         </Notice>
       );
     case 'RETRY_WAIT':
@@ -247,14 +250,14 @@ function AttemptCard({ attempt, max }: { attempt: PulseFinalAttempt; max: number
       <header>
         <span>Lần nộp {attempt.attemptNo}/{max} · {formatDateTime(attempt.submittedAt)}</span>
         <Pill tone={attempt.decision === 'PASSED' ? 'green' : attempt.decision === 'NOT_YET' ? 'coral' : 'gray'}>
-          {attempt.decision === 'PASSED' ? 'Đã duyệt' : attempt.decision === 'NOT_YET' ? 'Chưa đạt · cần sửa' : 'Chờ hội đồng đánh giá'}
+          {attempt.decision === 'PASSED' ? 'Đã duyệt' : attempt.decision === 'NOT_YET' ? 'Chưa đạt · cần sửa' : 'Chờ chấm'}
         </Pill>
       </header>
       <ChoiceScore choice={attempt.choice} />
       <blockquote>{attempt.evidenceText}</blockquote>
       {attempt.decisionReason && (
         <div className={`pu-feedback${attempt.decision === 'PASSED' ? ' ok' : ''}`}>
-          <strong>Nhận xét từ {attempt.reviewerName ?? 'Hội đồng khảo thí'}</strong>
+          <strong>Nhận xét từ {attempt.reviewerName ?? 'người chấm'}</strong>
           {attempt.reviewedAt ? ` · ${formatDateTime(attempt.reviewedAt)}` : ''}: {attempt.decisionReason}
         </div>
       )}

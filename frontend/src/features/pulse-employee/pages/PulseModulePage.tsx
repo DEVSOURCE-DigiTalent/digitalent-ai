@@ -878,7 +878,7 @@ function QuizForm({
           </span>
           <span className="pu-quiz-chip highlight">
             <Target size={13} className="text-emerald-700" />
-            Yêu cầu: Đúng {questions.length}/{questions.length} câu
+            Yêu cầu: Đúng {moduleQuizPassMark(questions.length)}/{questions.length} câu
           </span>
           <span className="pu-quiz-chip">
             <Clock3 size={13} className="text-slate-500" />

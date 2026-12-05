@@ -1,6 +1,5 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useState, useMemo } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import QRCode from 'qrcode';
 import {
   Award,
   Printer,
@@ -10,34 +9,47 @@ import {
   ArrowRight,
   ArrowLeft,
   BookOpen,
-  GraduationCap,
-  ExternalLink,
-  Copy,
-  Check,
   Search,
+  Target,
   Zap,
 } from 'lucide-react';
 import { usePulseOutcome, usePulseOutcomes, usePulseOverview } from '@/hooks/use-pulse';
-import type { PulseOutcomeKind } from '@/services/pulse.service';
+import type { PulseOutcome, PulseOutcomeKind, PulseOverview } from '@/services/pulse.service';
 import { formatDate } from '@/lib/utils';
 import { Empty, LoadError, PageSkeleton, PuLink } from '../components/ui';
 import { pulseErrorMessage } from '../lib/labels';
 import { PULSE_PATHS } from '../lib/paths';
 
+/**
+ * Nhãn của từng loại kết quả. CERTIFICATE (backend PulseOutcomeKind) là chứng nhận khóa học cấp ở luồng học trước:
+ * cũng là một khóa đã hoàn thành, không phải chứng chỉ chuẩn chức danh.
+ */
 const KIND_LABELS: Record<PulseOutcomeKind, string> = {
-  COURSE: 'Huy hiệu khóa học',
-  PRE_ASSESSMENT: 'Bài đánh giá đầu vào',
-  CERTIFICATE: 'Chứng chỉ chuẩn chức danh',
+  COURSE: 'Hoàn thành khóa học',
+  PRE_ASSESSMENT: 'Công nhận qua đánh giá đầu vào',
+  CERTIFICATE: 'Hoàn thành khóa học',
   PRACTICAL_TASK: 'Minh chứng thực tế',
 };
 
 type OutcomeFilter = 'ALL' | 'COURSE' | 'PRE_ASSESSMENT' | 'PRACTICAL_TASK';
 
+/** Bộ lọc của một kết quả: chứng nhận khóa học cũ (CERTIFICATE) nằm chung với khóa học. */
+const filterOf = (kind: PulseOutcomeKind): Exclude<OutcomeFilter, 'ALL'> => (kind === 'CERTIFICATE' ? 'COURSE' : kind);
+
+const FILTER_LABELS: Record<Exclude<OutcomeFilter, 'ALL'>, string> = {
+  COURSE: 'Khóa học',
+  PRE_ASSESSMENT: 'Đánh giá đầu vào',
+  PRACTICAL_TASK: 'Minh chứng thực tế',
+};
+
+/** Từ bao nhiêu kết quả thì có ô tìm kiếm. */
+const SEARCH_FROM = 7;
+
 /** Tiêu đề danh sách theo bộ lọc đang chọn. */
 const LIST_TITLES: Record<OutcomeFilter, string> = {
   ALL: 'Tất cả kết quả đã đạt',
-  COURSE: 'Huy hiệu khóa học',
-  PRE_ASSESSMENT: 'Kết quả đánh giá đầu vào',
+  COURSE: 'Khóa học đã hoàn thành',
+  PRE_ASSESSMENT: 'Công nhận qua đánh giá đầu vào',
   PRACTICAL_TASK: 'Minh chứng thực tế',
 };
 
@@ -45,11 +57,11 @@ const LIST_TITLES: Record<OutcomeFilter, string> = {
 const EMPTY_STATES: Record<OutcomeFilter, { title: string; body: string }> = {
   ALL: {
     title: 'Bạn chưa có kết quả nào được công nhận',
-    body: 'Khi bài thi cuối khóa của bạn được chấm đạt, huy hiệu khóa học sẽ xuất hiện ở đây.',
+    body: 'Khi bài thi cuối khóa của bạn được chấm đạt, chứng nhận của khóa sẽ xuất hiện ở đây.',
   },
   COURSE: {
-    title: 'Bạn chưa có huy hiệu khóa học nào',
-    body: 'Học xong khóa và đạt bài thi cuối khóa để nhận huy hiệu. Huy hiệu được cấp ngay khi bài thi được chấm đạt.',
+    title: 'Bạn chưa hoàn thành khóa học nào',
+    body: 'Học xong khóa và đạt bài thi cuối khóa để nhận chứng nhận. Chứng nhận được cấp ngay khi bài thi được chấm đạt.',
   },
   PRE_ASSESSMENT: {
     title: 'Chưa có kết quả đánh giá đầu vào',
@@ -62,11 +74,11 @@ const EMPTY_STATES: Record<OutcomeFilter, { title: string; body: string }> = {
 };
 
 /**
- * Hồ sơ Chứng nhận & Minh chứng Số:
- * - Khối 1: Header trang + 4 Thẻ KPI tóm tắt năng lực số.
- * - Khối 2: Chứng chỉ Chuẩn Năng lực Chức danh (Grand Milestone) với thanh tiến độ.
- * - Khối 3: Thanh công cụ Lọc phân loại & Tìm kiếm mã tra cứu.
- * - Khối 4: Danh sách Huy hiệu & Chứng nhận từng môn học với thao tác 1-Click (Xem A4 & Copy link tra cứu).
+ * Chứng nhận số (EM-08): kết quả đã được xác nhận của nhân viên.
+ * - Tiến độ đạt chuẩn vị trí = khóa bắt buộc đã đạt / khóa bắt buộc của lộ trình (chưa phải một chứng nhận).
+ * - Bộ lọc theo loại, chỉ hiện khi có từ hai loại trở lên; số trên các bộ lọc cộng lại bằng "Tất cả".
+ * - Không có tra cứu công khai hay chữ ký số (backend PulseOutcomeReader): không có QR / link tra cứu, chỉ có mã để báo
+ *   cho bộ phận nhân sự.
  */
 export function PulseOutcomesPage() {
   const { data, isLoading, error, refetch } = usePulseOutcomes();
@@ -74,34 +86,18 @@ export function PulseOutcomesPage() {
 
   const [activeFilter, setActiveFilter] = useState<OutcomeFilter>('ALL');
   const [searchQuery, setSearchQuery] = useState('');
-  const [copiedRef, setCopiedRef] = useState<string | null>(null);
 
-  const position = overview?.person.positionName ?? 'Chuyên viên Kế toán tài chính';
-  const totalCourses = overview?.stats.pathCourses ?? 8;
-  const approvedCourses = overview?.stats.approvedPathCourses ?? 1;
-  const isAllCompleted = totalCourses > 0 && approvedCourses >= totalCourses;
-  const pct = totalCourses > 0 ? Math.round((approvedCourses / totalCourses) * 100) : 0;
-
-  const allOutcomes = data ?? [];
-  const courseCerts = useMemo(() => allOutcomes.filter((o) => o.kind === 'COURSE'), [allOutcomes]);
-  const preCerts = useMemo(() => allOutcomes.filter((o) => o.kind === 'PRE_ASSESSMENT'), [allOutcomes]);
-  const taskCerts = useMemo(() => allOutcomes.filter((o) => o.kind === 'PRACTICAL_TASK'), [allOutcomes]);
-
-  const handleCopyLink = (e: React.MouseEvent, refCode: string) => {
-    e.preventDefault();
-    e.stopPropagation();
-    const url = typeof window !== 'undefined'
-      ? `${window.location.origin}/verify/${refCode}`
-      : `https://digitalent.vn/verify/${refCode}`;
-    navigator.clipboard.writeText(url).then(() => {
-      setCopiedRef(refCode);
-      setTimeout(() => setCopiedRef(null), 2000);
-    });
-  };
+  const allOutcomes = useMemo(() => data ?? [], [data]);
+  const counts = useMemo(() => {
+    const result: Record<Exclude<OutcomeFilter, 'ALL'>, number> = { COURSE: 0, PRE_ASSESSMENT: 0, PRACTICAL_TASK: 0 };
+    for (const outcome of allOutcomes) result[filterOf(outcome.kind)] += 1;
+    return result;
+  }, [allOutcomes]);
+  const filters = (['COURSE', 'PRE_ASSESSMENT', 'PRACTICAL_TASK'] as const).filter((key) => counts[key] > 0);
 
   const filteredOutcomes = useMemo(() => {
     return allOutcomes.filter((item) => {
-      const matchKind = activeFilter === 'ALL' || item.kind === activeFilter;
+      const matchKind = activeFilter === 'ALL' || filterOf(item.kind) === activeFilter;
       const query = searchQuery.trim().toLowerCase();
       const matchQuery =
         !query ||
@@ -114,112 +110,59 @@ export function PulseOutcomesPage() {
 
   return (
     <div className="pu-outcomes-container">
-      {/* ── 1. Page Header Đồng Bộ Chuẩn Pulse (pu-workbench-header) ──────── */}
       <header className="pu-workbench-header">
         <div className="pu-path-title-block">
-          <div className="pu-path-badge-pill">
-            <ShieldCheck size={13} className="text-blue-800" />
-            <span>Hệ thống Chứng nhận & Minh chứng Số</span>
-          </div>
-          <h1 className="pu-path-main-title">Chứng chỉ & Kết quả Đào tạo</h1>
+          <h1 className="pu-path-main-title">Chứng nhận số</h1>
+          <p className="pu-path-sub-title">Kết quả học tập đã được xác nhận. Mở một chứng nhận để xem và in.</p>
         </div>
       </header>
 
-      {/* ── 2. Grand Job Role Certificate Milestone Card ───────────────────── */}
-      <section className="pu-job-role-cert-card" aria-label="Chứng chỉ chuẩn chức danh">
-        <div className="pu-job-cert-body">
-          <div className="pu-job-cert-top">
-            <span className="pu-job-cert-tag">
-              <GraduationCap className="w-4 h-4 text-blue-700" />
-              CHỨNG NHẬN CHUẨN NĂNG LỰC CHỨC DANH
-            </span>
-          </div>
+      {overview && overview.stats.pathCourses > 0 && <PositionProgress overview={overview} />}
 
-          <h2 className="pu-job-cert-title">
-            {isAllCompleted ? 'Đã đạt chuẩn chức danh' : 'Tiến độ đạt chuẩn chức danh'} {position}
-          </h2>
-
-          <div className="pu-job-cert-progress-row">
-            <div className="pu-job-cert-bar-track">
-              <div className="pu-job-cert-bar-fill" style={{ width: `${pct}%` }} />
+      {(filters.length > 1 || allOutcomes.length >= SEARCH_FROM) && (
+        <div className="pu-outcomes-toolbar">
+          {filters.length > 1 ? (
+            <div className="pu-outcomes-tabs" role="group" aria-label="Lọc theo loại kết quả">
+              <button
+                type="button"
+                aria-pressed={activeFilter === 'ALL'}
+                onClick={() => setActiveFilter('ALL')}
+                className={`pu-outcomes-tab-btn${activeFilter === 'ALL' ? ' active' : ''}`}
+              >
+                <span>Tất cả</span>
+                <span className="pu-outcomes-tab-badge">{allOutcomes.length}</span>
+              </button>
+              {filters.map((key) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={activeFilter === key}
+                  onClick={() => setActiveFilter(key)}
+                  className={`pu-outcomes-tab-btn${activeFilter === key ? ' active' : ''}`}
+                >
+                  {key === 'COURSE' ? <Award size={13} /> : key === 'PRE_ASSESSMENT' ? <Zap size={13} /> : null}
+                  <span>{FILTER_LABELS[key]}</span>
+                  <span className="pu-outcomes-tab-badge">{counts[key]}</span>
+                </button>
+              ))}
             </div>
-            <span className="pu-job-cert-pct">{pct}%</span>
-          </div>
+          ) : <span />}
 
-          {isAllCompleted && (
-            <div className="pu-job-cert-actions">
-              <Link to={PULSE_PATHS.outcome('job-role-cert')} className="pu-btn-view-cert">
-                <Award size={15} />
-                <span>Xem & in chứng chỉ A4</span>
-                <ArrowRight size={14} className="pu-btn-arrow" />
-              </Link>
+          {allOutcomes.length >= SEARCH_FROM && (
+            <div className="pu-outcomes-search-wrap">
+              <Search size={14} className="pu-outcomes-search-icon" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Tìm theo tên khóa học hoặc mã chứng nhận..."
+                className="pu-outcomes-search-input"
+                aria-label="Tìm kiếm chứng nhận"
+              />
             </div>
           )}
         </div>
-
-        <div className="pu-job-cert-visual" aria-hidden="true">
-          <div className="pu-job-seal-preview">
-            <ShieldCheck size={48} className="text-blue-700" />
-            <span>DIGITALENT AI</span>
-            <small>VERIFIED</small>
-          </div>
-        </div>
-      </section>
-
-      {/* ── 4. Thanh Công Cụ: Bộ Lọc Tab & Ô Tìm Kiếm Tra Cứu ─────────────── */}
-      <div className="pu-outcomes-toolbar">
-        <div className="pu-outcomes-tabs" role="tablist" aria-label="Bộ lọc loại chứng chỉ">
-          <button
-            type="button"
-            onClick={() => setActiveFilter('ALL')}
-            className={`pu-outcomes-tab-btn${activeFilter === 'ALL' ? ' active' : ''}`}
-          >
-            <span>Tất cả</span>
-            <span className="pu-outcomes-tab-badge">{allOutcomes.length}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveFilter('COURSE')}
-            className={`pu-outcomes-tab-btn${activeFilter === 'COURSE' ? ' active' : ''}`}
-          >
-            <Award size={13} />
-            <span>Huy hiệu khóa học</span>
-            <span className="pu-outcomes-tab-badge">{courseCerts.length}</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveFilter('PRE_ASSESSMENT')}
-            className={`pu-outcomes-tab-btn${activeFilter === 'PRE_ASSESSMENT' ? ' active' : ''}`}
-          >
-            <Zap size={13} />
-            <span>Đánh giá đầu vào</span>
-            <span className="pu-outcomes-tab-badge">{preCerts.length}</span>
-          </button>
-          {taskCerts.length > 0 && (
-            <button
-              type="button"
-              onClick={() => setActiveFilter('PRACTICAL_TASK')}
-              className={`pu-outcomes-tab-btn${activeFilter === 'PRACTICAL_TASK' ? ' active' : ''}`}
-            >
-              <span>Minh chứng thực tế</span>
-              <span className="pu-outcomes-tab-badge">{taskCerts.length}</span>
-            </button>
-          )}
-        </div>
-
-        {/* Ô tìm kiếm nhanh */}
-        <div className="pu-outcomes-search-wrap">
-          <Search size={14} className="pu-outcomes-search-icon" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Tìm theo tên khóa học hoặc mã chứng chỉ..."
-            className="pu-outcomes-search-input"
-            aria-label="Tìm kiếm chứng chỉ"
-          />
-        </div>
-      </div>
+      )}
 
       {/* ── 4. Danh Sách Thẻ Chứng Nhận Môn Học & Thao Tác 1-Click ─────────── */}
       <section className="pu-course-badges-section" aria-labelledby="sec-badges-title">
@@ -282,17 +225,17 @@ export function PulseOutcomesPage() {
                     </span>
                   </div>
 
-                  {outcome.subtitle && (
-                    <div className="pu-cert-domain">
-                      {outcome.subtitle}
-                    </div>
-                  )}
-
                   <h3 className="pu-cert-title">
                     <Link to={PULSE_PATHS.outcome(outcome.id)} className="hover:underline text-inherit">
                       {outcome.title}
                     </Link>
                   </h3>
+
+                  {outcome.subtitle && (
+                    <div className="pu-cert-domain">
+                      {outcome.subtitle}
+                    </div>
+                  )}
 
                   <div className="pu-cert-meta-row">
                     <span className="pu-cert-date">
@@ -306,31 +249,12 @@ export function PulseOutcomesPage() {
                 </div>
 
                 <div className="pu-cert-footer">
-                  <button
-                    type="button"
-                    onClick={(e) => handleCopyLink(e, outcome.reference)}
-                    className={`pu-cert-copy-btn${copiedRef === outcome.reference ? ' copied' : ''}`}
-                    title="Sao chép liên kết tra cứu chứng thực"
-                  >
-                    {copiedRef === outcome.reference ? (
-                      <>
-                        <Check size={12} strokeWidth={3} />
-                        <span>Đã chép link</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy size={12} />
-                        <span>Sao chép mã</span>
-                      </>
-                    )}
-                  </button>
-
                   <Link
                     to={PULSE_PATHS.outcome(outcome.id)}
                     className="pu-cert-cta"
-                    title="Xem chi tiết và in bản chứng nhận A4"
+                    title="Xem và in chứng nhận"
                   >
-                    <span>Xem chứng nhận A4</span>
+                    <span>Xem chứng nhận</span>
                     <ArrowRight size={13} className="transition-transform group-hover:translate-x-1" />
                   </Link>
                 </div>
@@ -343,41 +267,51 @@ export function PulseOutcomesPage() {
   );
 }
 
+/** Tiến độ tới chuẩn vị trí: khóa bắt buộc đã đạt trên tổng số, còn bao nhiêu, và đường về lộ trình. */
+function PositionProgress({ overview }: { overview: PulseOverview }) {
+  const total = overview.stats.pathCourses;
+  const done = Math.min(total, overview.stats.approvedPathCourses);
+  const pct = Math.round((done / total) * 100);
+  const complete = done >= total;
+  const position = overview.person.positionName;
+
+  return (
+    <section className="pu-job-role-cert-card pu-position-progress" aria-labelledby="pu-position-progress-title">
+      <div className="pu-job-cert-body">
+        <span className="pu-job-cert-tag">
+          <Target size={14} aria-hidden="true" />
+          {position ? `Chuẩn vị trí ${position}` : 'Chuẩn vị trí của bạn'}
+        </span>
+        <h2 id="pu-position-progress-title" className="pu-job-cert-title">
+          {complete ? 'Bạn đã đạt mọi khóa bắt buộc' : `Đã đạt ${done}/${total} khóa bắt buộc`}
+        </h2>
+        <div className="pu-job-cert-progress-row">
+          <div className="pu-job-cert-bar-track" role="progressbar" aria-label="Khóa bắt buộc đã đạt" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
+            <div className="pu-job-cert-bar-fill" style={{ width: `${pct}%` }} />
+          </div>
+          <span className="pu-job-cert-pct">{pct}%</span>
+        </div>
+        <p className="pu-position-progress__note">
+          {complete
+            ? 'Các khóa học vượt vẫn mở trên lộ trình nếu bạn muốn học thêm.'
+            : `Còn ${total - done} khóa. Mỗi khóa đạt sẽ có một chứng nhận ở đây.`}
+        </p>
+      </div>
+      <PuLink to={PULSE_PATHS.path} kind="outline" small>
+        {complete ? 'Xem lộ trình' : 'Xem khóa còn lại'} <ArrowRight size={14} aria-hidden="true" />
+      </PuLink>
+    </section>
+  );
+}
+
 /**
  * Trang chi tiết Chứng nhận năng lực chuẩn A4 Landscape:
- * Thiết kế trang trọng theo chuẩn personal/certificates:
- * Khung viền Guilloche, QR code xác thực trực tuyến, Con dấu số vàng kim, chữ ký giám đốc học thuật.
+ * Khung viền trang trọng, mã chứng nhận, dấu "đã xác nhận" và người xác nhận thật (quản lý duyệt bài) khi có.
+ * Không có tra cứu công khai hay chữ ký số (backend PulseOutcomeReader): không in QR, link tra cứu hay chữ ký mẫu.
  */
 export function PulseOutcomeDetailPage() {
   const { outcomeId } = useParams<{ outcomeId: string }>();
   const { data, isLoading, error } = usePulseOutcome(outcomeId);
-  const [qrSvg, setQrSvg] = useState<string>('');
-
-  const certCode = data?.reference ?? outcomeId ?? 'DT-CERT-2026';
-  const verifyUrl = typeof window !== 'undefined'
-    ? `${window.location.origin}/verify/${certCode}`
-    : `https://digitalent.vn/verify/${certCode}`;
-
-  useEffect(() => {
-    let active = true;
-    QRCode.toString(verifyUrl, {
-      type: 'svg',
-      margin: 1,
-      color: {
-        dark: '#1c1b16',
-        light: '#00000000',
-      },
-    })
-      .then((svg) => {
-        if (active) setQrSvg(svg);
-      })
-      .catch((err) => {
-        console.error('Failed to generate QR code', err);
-      });
-    return () => {
-      active = false;
-    };
-  }, [verifyUrl]);
 
   if (isLoading) return <PageSkeleton blocks={[120, 480]} />;
   if (error || !data) {
@@ -399,7 +333,7 @@ export function PulseOutcomeDetailPage() {
         <div className="pu-detail-actions">
           <button type="button" className="pu-btn-print" onClick={() => window.print()}>
             <Printer className="w-4 h-4" />
-            <span>In bản chứng nhận (A4)</span>
+            <span>In chứng nhận</span>
           </button>
           {data.courseId && (
             <Link to={PULSE_PATHS.course(data.courseId)} className="pu-btn-course">
@@ -458,7 +392,7 @@ export function PulseOutcomeDetailPage() {
               <div className="flex items-center justify-center gap-2">
                 <span className="h-[1px] w-12 bg-[#b89758]/60" />
                 <p className="text-[10px] sm:text-[11px] font-semibold tracking-[0.25em] uppercase text-[#8c6d32]">
-                  {data.organizationName ?? 'CÔNG TY CỔ PHẦN CÔNG NGHỆ DIGITALENT VIỆT NAM'}
+                  {data.organizationName ?? 'DigiTalent AI'}
                 </p>
                 <span className="h-[1px] w-12 bg-[#b89758]/60" />
               </div>
@@ -485,7 +419,7 @@ export function PulseOutcomeDetailPage() {
                 {data.holderName}
               </h2>
               <p className="text-xs sm:text-sm text-[#57534e] max-w-lg mx-auto">
-                Đã hoàn thành xuất sắc yêu cầu đào tạo và đáp ứng tiêu chuẩn năng lực khóa học:
+                {achievementLine(data)}
               </p>
               <div className="inline-block px-4 py-1.5 rounded bg-[#f5efe6] border border-[#b89758]/40">
                 <strong className="text-sm sm:text-base font-bold text-[#8c6d32]">
@@ -499,80 +433,42 @@ export function PulseOutcomeDetailPage() {
               </div>
             </div>
 
-            {/* Footer Trio: QR Code, Digital Seal, and Signature */}
+            {/* Chân: mã chứng nhận, dấu đã xác nhận, ngày cấp */}
             <footer className="pt-2 sm:pt-4 border-t border-[#b89758]/30 grid grid-cols-3 items-end gap-2 text-left">
-              {/* Col 1: QR & Code */}
-              <div className="flex items-center gap-2.5">
-                <div
-                  className="size-16 sm:size-18 shrink-0 rounded bg-white p-1 border border-[#b89758]/30 shadow-xs flex items-center justify-center [&>svg]:size-full"
-                  dangerouslySetInnerHTML={{ __html: qrSvg }}
-                  title="Quét QR để tra cứu trực tuyến"
-                />
-                <div className="space-y-0.5 text-[10px] sm:text-[11px] text-[#57534e]">
-                  <p className="font-medium text-[#1c1917]">Mã chứng nhận:</p>
-                  <p className="font-mono font-bold tracking-tight text-[#8c6d32] text-[10.5px] sm:text-xs">
-                    {data.reference}
-                  </p>
-                  <a
-                    href={verifyUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1 text-[9.5px] text-blue-700 hover:underline print:hidden"
-                  >
-                    <span>Tra cứu bảo chứng</span>
-                    <ExternalLink className="size-2.5" />
-                  </a>
-                  <p className="hidden print:block text-[8px] text-[#78716c]">Xác thực: digitalent.vn/verify</p>
-                </div>
+              {/* Col 1: Mã chứng nhận (báo cho bộ phận nhân sự khi cần) */}
+              <div className="space-y-0.5 text-[10px] sm:text-[11px] text-[#57534e]">
+                <p className="font-medium text-[#1c1917]">Mã chứng nhận</p>
+                <p className="font-mono font-bold tracking-tight text-[#8c6d32] text-[10.5px] sm:text-xs">
+                  {data.reference}
+                </p>
               </div>
 
-              {/* Col 2: Digital Gold Seal */}
+              {/* Col 2: Dấu đã xác nhận */}
               <div className="flex flex-col items-center justify-center">
                 <div className="relative flex items-center justify-center">
-                  <svg viewBox="0 0 100 100" className="size-14 sm:size-16 text-[#b89758]">
+                  <svg viewBox="0 0 100 100" className="size-14 sm:size-16 text-[#b89758]" aria-hidden="true">
                     <circle cx="50" cy="50" r="44" fill="#fefce8" stroke="#b89758" strokeWidth="2.5" strokeDasharray="3 1" />
                     <circle cx="50" cy="50" r="37" fill="#fffbeb" stroke="#d4af37" strokeWidth="1" />
                     <circle cx="50" cy="50" r="28" fill="none" stroke="#b89758" strokeWidth="0.8" />
                   </svg>
                   <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                    <ShieldCheck className="size-5 sm:size-6 text-[#8c6d32]" />
-                    <span className="text-[7px] font-extrabold uppercase tracking-widest text-[#8c6d32] mt-0.5">
-                      VERIFIED
-                    </span>
+                    <ShieldCheck className="size-5 sm:size-6 text-[#8c6d32]" aria-hidden="true" />
                   </div>
                 </div>
                 <p className="text-[8.5px] font-semibold text-[#8c6d32] uppercase tracking-wider text-center mt-1">
-                  CHỨNG THỰC ĐIỆN TỬ
+                  Đã xác nhận trên DigiTalent AI
                 </p>
               </div>
 
-              {/* Col 3: Signature & Issue Date */}
+              {/* Col 3: Ngày cấp & người xác nhận (quản lý duyệt bài), không chữ ký mẫu */}
               <div className="text-right space-y-0.5 text-[10px] sm:text-[11px] text-[#57534e]">
                 <p>Ngày cấp: <strong className="text-[#1c1917]">{formatDate(data.issuedAt)}</strong></p>
-                <p className="text-[9.5px] text-[#78716c]">Hội đồng Đào tạo & Thẩm định</p>
-                
-                {/* Simulated Signature Vector */}
-                <div className="inline-block my-0.5">
-                  <svg viewBox="0 0 160 48" className="h-8 w-28 text-[#1e293b] ml-auto">
-                    <path
-                      d="M10,38 C35,10 40,42 65,18 C78,6 88,35 110,22 C125,12 135,30 150,15"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="2"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M25,25 C45,28 75,22 135,26"
-                      fill="none"
-                      stroke="currentColor"
-                      strokeWidth="1.2"
-                      strokeDasharray="2 4"
-                    />
-                  </svg>
-                </div>
-
-                <p className="font-serif font-bold text-[#1c1917] text-xs">TS. Nguyễn Minh Triết</p>
-                <p className="text-[9px] text-[#78716c]">Giám đốc Học thuật DigiTalent AI</p>
+                {data.reviewerName && (
+                  <>
+                    <p className="text-[9.5px] text-[#78716c] pt-1">Người xác nhận</p>
+                    <p className="font-serif font-bold text-[#1c1917] text-xs">{data.reviewerName}</p>
+                  </>
+                )}
               </div>
             </footer>
           </div>
@@ -580,6 +476,18 @@ export function PulseOutcomeDetailPage() {
       </div>
     </div>
   );
+}
+
+/** Câu trên chứng nhận theo loại kết quả: học xong khóa, được công nhận qua đánh giá đầu vào, hay nhiệm vụ thực tế. */
+function achievementLine(outcome: Pick<PulseOutcome, 'kind'>): string {
+  switch (outcome.kind) {
+    case 'PRE_ASSESSMENT':
+      return 'Đã chứng minh năng lực qua bài đánh giá đầu vào của khóa học:';
+    case 'PRACTICAL_TASK':
+      return 'Đã hoàn thành và được xác nhận nhiệm vụ thực tế:';
+    default:
+      return 'Đã hoàn thành yêu cầu đào tạo và đạt chuẩn năng lực của khóa học:';
+  }
 }
 
 function CornerOrnament({ className = '' }: { className?: string }) {

@@ -96,6 +96,35 @@ describe('owner guides follow the current flow', () => {
   });
 });
 
+describe('employee guide follows the learning flow', () => {
+  const employee = (): SessionUser => ({
+    id: 'emp-1', email: 'employee@company.test', fullName: 'Nhân viên', roles: ['EMPLOYEE'], permissions: [], workspace: 'enterprise',
+    emailVerified: true,
+  });
+
+  it('never sends the employee to the trial survey, and states the real entry test and final rules', () => {
+    const guide = TUTORIAL_CONFIGS.EMPLOYEE;
+    expect(guide.checklist).toEqual([]);
+    for (const step of guide.steps) expect(step.actionRoute ?? '').not.toMatch(/trial-test/);
+    const text = JSON.stringify(guide.steps.map((s) => [s.title, s.description]));
+    expect(text).toMatch(/20 câu, 30 phút, chỉ làm một lần\. Đạt từ 80%/);
+    // the old guide promised an automatic exemption and a mentor: neither exists for employees
+    expect(text).not.toMatch(/tự động miễn|Mentor|khảo sát/i);
+  });
+
+  it('opens on a welcome card with the 4 steps and shows no checklist pill', () => {
+    useCurrentUser.setState({ user: employee(), isAuthenticated: true });
+    render(<MemoryRouter initialEntries={['/enterprise/me']}><RoleTutorialContainer forcedRole="EMPLOYEE" /></MemoryRouter>);
+    const intro = screen.getByRole('dialog', { name: 'Học theo lộ trình của vị trí bạn' });
+    expect(within(intro).getAllByRole('listitem')).toHaveLength(4);
+    fireEvent.click(within(intro).getByRole('button', { name: /Xem từng bước/ }));
+    const card = screen.getByRole('dialog', { name: 'Bắt đầu từ "Việc tiếp theo"' });
+    // already on Tổng quan: no link to the page it is on
+    expect(within(card).queryByRole('button', { name: /Mở Tổng quan/ })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Nhiệm vụ tân thủ/ })).toBeNull();
+  });
+});
+
 describe('trial journey checklist', () => {
   it('reads each step from the real data', () => {
     expect(trialJourney({ stage: 'SETUP', participants: [] }, [{ isCustomized: false }], false)).toEqual({

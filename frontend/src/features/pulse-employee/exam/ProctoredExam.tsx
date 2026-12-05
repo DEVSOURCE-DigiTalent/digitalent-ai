@@ -1,16 +1,18 @@
 import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Link, UNSAFE_DataRouterContext, useBlocker, useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, ArrowUpRight, Check, CheckCircle2, Clock3, Lock, LogOut, Mic, Monitor, MonitorOff, ScanFace, ShieldAlert, ShieldCheck, Upload, Video, Volume2, VolumeX, Award } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Check, CheckCircle2, Clock3, LogOut, Mic, Monitor, MonitorOff, PenLine, ScanFace, ShieldAlert, ShieldCheck, Upload, Video, Volume2, VolumeX } from 'lucide-react';
 import pulseMark from '@/assets/pulse/pulse-mark.svg';
 import type { PulseAnswer, PulseCourseSummary, PulseCriterion, PulseExamKind, PulseExamQuestion, PulseReviewer } from '@/services/pulse.service';
 import { detectPromptCopy } from '@/lib/pulse-prompt-guard';
+import { useCurrentUser } from '@/hooks/use-current-user';
 import { btn } from '../lib/button';
 import { PROCTORING_EVENT_LABELS, clock, eventDetailText, formatDuration, levelName, pulseErrorMessage } from '../lib/labels';
 import { PULSE_PATHS } from '../lib/paths';
 import { ProctorController, proctoringSupported, type LockReason, type ProctorSnapshot } from './proctor';
 import { useNow } from './exam-helpers';
+import { answersForPaper, clearExamDraft, examDraftKey, readExamDraft, writeExamDraft } from './exam-draft';
 import type { FaceSignalKind } from './face-signals';
-import { useVoiceWarnings } from './voice-warning';
+import { VoiceAlerts, browserSpeaker, voiceAlertsSupported, type Speaker } from './voice-alerts';
 
 const MIN_EVIDENCE = 30;
 const MAX_EVIDENCE = 8000;
@@ -33,35 +35,13 @@ export interface ProctoredExamProps {
   intro?: ReactNode;
   assignmentContent?: ReactNode;
   assignmentPrompt?: string | null;
+  /** Chưa đạt thì sao, một dòng ngắn ("Làm lại sau 48 giờ, trong 7 ngày"). */
+  retryNote?: string;
 }
 
-/**
- * Bài tự luận đang viết được giữ trong tab này (sessionStorage) tới khi nộp hoặc hủy bài: tải lại trang, mất mạng
- * hay trang tải lại dữ liệu không làm mất bài đang viết.
- */
-function essayDraftKey(kind: PulseExamKind, courseId: string) {
-  return `dt-pulse-essay:${kind}:${courseId}`;
-}
-
-function readEssayDraft(key: string): string {
-  try {
-    return sessionStorage.getItem(key) ?? '';
-  } catch {
-    return '';
-  }
-}
-
-function saveEssayDraft(key: string, text: string) {
-  try {
-    if (text.trim()) sessionStorage.setItem(key, text);
-    else sessionStorage.removeItem(key);
-  } catch {
-    // trình duyệt chặn lưu: bài vẫn nằm trong ô đang viết
-  }
-}
-
-function toSentenceCase(str: string): string {
-  if (!str) return '';
+/** Tên khóa như soạn ("Ứng dụng AI cơ bản" giữ chữ AI); chỉ tên viết hoa toàn bộ mới đổi về dạng câu. */
+function displayTitle(str: string): string {
+  if (!str || str !== str.toUpperCase()) return str;
   const lower = str.toLowerCase();
   return lower.charAt(0).toUpperCase() + lower.slice(1);
 }
@@ -98,9 +78,12 @@ export function ProctoredExam(props: ProctoredExamProps) {
     return 'check';
   });
   const [activeSection, setActiveSection] = useState<'choice' | 'essay'>('choice');
-  const draftKey = essayDraftKey(kind, course.courseId);
-  const [text, setText] = useState(() => readEssayDraft(draftKey));
-  useEffect(() => saveEssayDraft(draftKey, text), [draftKey, text]);
+  // Bản nháp trên máy: tải lại trang hay trang dựng lại giữa bài không làm mất phần đã làm.
+  const userId = useCurrentUser((state) => state.user?.id);
+  const draftKey = examDraftKey(userId, kind, course.courseId);
+  const [restored] = useState(() => readExamDraft(draftKey));
+  const [text, setText] = useState(() => restored?.text ?? '');
+  const essayRef = useRef<HTMLTextAreaElement>(null);
   const [questions, setQuestions] = useState<PulseExamQuestion[]>(() => {
     try {
       const p = new URLSearchParams(window.location.search).get('stage');
@@ -168,7 +151,7 @@ export function ProctoredExam(props: ProctoredExamProps) {
     }
     return [];
   });
-  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [answers, setAnswers] = useState<Record<string, string>>(() => restored?.answers ?? {});
   const [agree, setAgree] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   const [submitError, setSubmitError] = useState<string | null>(null);
@@ -178,7 +161,9 @@ export function ProctoredExam(props: ProctoredExamProps) {
   const now = useNow(snapshot.phase === 'recording' || snapshot.phase === 'locked');
   const elapsed = snapshot.startedAt ? Math.max(0, now - snapshot.startedAt) : 0;
   const recording = snapshot.phase === 'recording' || snapshot.phase === 'locked';
-  const busy = recording || stage === 'submitting';
+  // Người làm bài đã xác nhận hủy: không chặn rời trang nữa (tránh hỏi lần hai bằng hộp thoại của trình duyệt).
+  const [leaving, setLeaving] = useState(false);
+  const busy = (recording || stage === 'submitting') && !leaving;
   const dataRouter = useContext(UNSAFE_DataRouterContext);
 
   useEffect(() => {
@@ -191,11 +176,34 @@ export function ProctoredExam(props: ProctoredExamProps) {
     return () => window.removeEventListener('beforeunload', warn);
   }, [busy]);
 
+  // Saved 400 ms after the last change; leaving the page or the exam sooner writes what is pending at once.
+  const pendingDraft = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    if (stage !== 'work') return;
+    const save = () => {
+      writeExamDraft(draftKey, text, answers);
+      pendingDraft.current = null;
+    };
+    pendingDraft.current = save;
+    const timer = setTimeout(save, 400);
+    return () => clearTimeout(timer);
+  }, [draftKey, stage, text, answers]);
+  useEffect(() => {
+    const flush = () => pendingDraft.current?.();
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
+    };
+  }, []);
+
   const start = async () => {
     setStartError(null);
     try {
       const session = await controller.start();
-      setQuestions(session.questions ?? []);
+      const paper = session.questions ?? [];
+      setQuestions(paper);
+      setAnswers((previous) => answersForPaper(previous, paper));
       setStage('work');
     } catch (error) {
       setStartError(pulseErrorMessage(error, 'Chưa bắt đầu được bài làm. Hãy kiểm tra thiết bị và thử lại.'));
@@ -214,8 +222,9 @@ export function ProctoredExam(props: ProctoredExamProps) {
       }
       const chosen = questions.map((q) => ({ questionId: q.questionId, optionId: answers[q.questionId]! }));
       const response = await props.onSubmit(text.trim(), result.sessionId, chosen);
+      pendingDraft.current = null;
+      clearExamDraft(draftKey);
       controller.markFinished();
-      saveEssayDraft(draftKey, '');
       setDoneDuration(response.durationMs || result.durationMs);
       setStage('done');
     } catch (error) {
@@ -224,23 +233,51 @@ export function ProctoredExam(props: ProctoredExamProps) {
   };
 
   const cancel = () => {
+    pendingDraft.current = null;
+    clearExamDraft(draftKey);
     controller.dispose();
-    saveEssayDraft(draftKey, '');
-    navigate(PULSE_PATHS.course(course.courseId));
+    setConfirmCancel(false);
+    setLeaving(true);
   };
+  // Chuyển trang ở lần dựng sau, khi bộ chặn rời trang đã tắt.
+  useEffect(() => {
+    if (leaving) navigate(PULSE_PATHS.course(course.courseId));
+  }, [leaving, navigate, course.courseId]);
 
   const length = text.trim().length;
   const unanswered = questions.filter((q) => !answers[q.questionId]).length;
   const essayShort = length < MIN_EVIDENCE;
   const essayCopiesPrompt = !essayShort && detectPromptCopy(text, props.assignmentPrompt);
   const locked = snapshot.phase === 'locked';
-  // Mọi lý do chưa nộp được, nói rõ cạnh nút Nộp bài.
-  const blockers = [
-    locked ? 'bài đang tạm khóa, hãy bật lại màn hình, camera và micro' : null,
-    unanswered > 0 ? `còn ${unanswered} câu trắc nghiệm chưa chọn` : null,
-    length === 0 ? 'chưa viết bài tự luận' : essayShort ? `bài tự luận cần ít nhất ${MIN_EVIDENCE} ký tự (hiện có ${length})` : null,
-    essayCopiesPrompt ? 'bài tự luận đang chép lại đề' : null,
-  ].filter((reason): reason is string => reason != null);
+  // Lý do chưa nộp được, hiện ngay cạnh nút Nộp bài (thanh "đang chia sẻ màn hình" của trình duyệt hay che chân trang);
+  // mỗi lý do có nút đưa thẳng tới chỗ cần làm.
+  const firstUnanswered = questions.find((q) => !answers[q.questionId]);
+  const blockers: { text: string; jump?: 'choice' | 'essay' }[] = [
+    unanswered > 0 ? { text: `Còn ${unanswered} câu trắc nghiệm chưa chọn.`, jump: 'choice' as const } : null,
+    essayCopiesPrompt
+      ? { text: 'Phần tự luận đang chép lại đề bài. Hãy viết bằng lời của bạn: việc thực tế đã làm, nguồn, cách kiểm tra và kết luận.', jump: 'essay' as const }
+      : length === 0
+        ? { text: 'Chưa viết bài tự luận: viết vào ô "Bài làm của bạn" ngay dưới đề.', jump: 'essay' as const }
+        : essayShort
+          ? { text: `Bài tự luận cần ít nhất ${MIN_EVIDENCE} ký tự (hiện có ${length}).`, jump: 'essay' as const }
+          : null,
+    locked ? { text: 'Bài đang tạm khóa: bật lại thiết bị đã tắt để làm tiếp.' } : null,
+  ].filter((reason) => reason != null);
+
+  const smooth = (): ScrollBehavior =>
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth';
+  /** Đưa tới ô viết bài tự luận và đặt con trỏ vào đó. */
+  const focusEssay = () => {
+    setActiveSection('essay');
+    const field = essayRef.current;
+    if (!field) return;
+    field.scrollIntoView?.({ behavior: smooth(), block: 'center' });
+    if (!field.disabled) field.focus({ preventScroll: true });
+  };
+  const jumpToQuestion = (questionId: string) => {
+    setActiveSection('choice');
+    document.getElementById(`q-${questionId}`)?.scrollIntoView?.({ behavior: smooth(), block: 'center' });
+  };
 
   return (
     <div className="pu-exam" data-testid="pulse-exam">
@@ -269,10 +306,8 @@ export function ProctoredExam(props: ProctoredExamProps) {
               <AlertTriangle size={24} aria-hidden />
             </div>
             <div className="pu-modal-content">
-              <h3 id="pu-cancel-title" className="pu-modal-title">Xác nhận hủy bài đánh giá?</h3>
-              <p className="pu-modal-desc">
-                Phiên làm bài và bản ghi giám sát sẽ dừng ngay lập tức. Dữ liệu chưa nộp sẽ không được lưu và bạn sẽ cần bắt đầu lại bài đánh giá từ đầu trong lần nộp tiếp theo.
-              </p>
+              <h3 id="pu-cancel-title" className="pu-modal-title">Hủy bài làm?</h3>
+              <p className="pu-modal-desc">Ghi hình dừng ngay và phần đã làm bị xóa.</p>
             </div>
             <div className="pu-modal-actions">
               <button
@@ -287,7 +322,7 @@ export function ProctoredExam(props: ProctoredExamProps) {
                 className="pu-modal-btn danger"
                 onClick={cancel}
               >
-                Xác nhận hủy bài
+                Hủy bài
               </button>
             </div>
           </div>
@@ -336,10 +371,7 @@ export function ProctoredExam(props: ProctoredExamProps) {
                   role="tab"
                   aria-selected={activeSection === 'essay'}
                   className={`pu-stepper-tab ${activeSection === 'essay' ? 'is-active' : ''}`}
-                  onClick={() => {
-                    setActiveSection('essay');
-                    document.getElementById('pu-essay-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                  }}
+                  onClick={focusEssay}
                 >
                   <span className="pu-tab-badge">02</span>
                   <span className="pu-tab-info">
@@ -370,7 +402,7 @@ export function ProctoredExam(props: ProctoredExamProps) {
                   questions={questions}
                   answers={answers}
                   passMark={props.choicePassMark}
-                  disabled={locked}
+                  disabled={snapshot.phase === 'locked'}
                   onChoose={(questionId, optionId) => setAnswers((prev) => ({ ...prev, [questionId]: optionId }))}
                 />
               </div>
@@ -394,11 +426,28 @@ export function ProctoredExam(props: ProctoredExamProps) {
                   </p>
                 )}
               </div>
-              {props.assignmentContent}
+              {props.assignmentContent && (
+                <div className="pu-essay-prompt" role="group" aria-label="Đề bài tự luận">
+                  <span className="pu-essay-eyebrow">Đề bài · chỉ để đọc</span>
+                  {props.assignmentContent}
+                </div>
+              )}
 
-              <label id="pu-answer-label" htmlFor="pu-evidence" className="pu-answer-label">Bài làm của bạn</label>
+              {restored && stage === 'work' && (
+                <p className="pu-exam-restored" role="status">
+                  <CheckCircle2 size={15} aria-hidden />
+                  Đã khôi phục phần làm dở lưu trên máy này lúc {new Date(restored.savedAt).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' })}.
+                </p>
+              )}
+
+              <div className="pu-answer-label">
+                <PenLine size={16} aria-hidden />
+                <label id="pu-answer-label" htmlFor="pu-evidence">Bài làm của bạn</label>
+                <small>Viết bài vào ô dưới đây</small>
+              </div>
               <textarea
                 id="pu-evidence"
+                ref={essayRef}
                 data-proctor-area="essay"
                 className={essayCopiesPrompt ? 'is-error' : undefined}
                 value={text}
@@ -409,39 +458,48 @@ export function ProctoredExam(props: ProctoredExamProps) {
                   ? 'Viết bài làm theo đề: việc bạn làm, nguồn hoặc số liệu bạn dùng, kết quả và bước tiếp theo.'
                   : 'Nêu nguồn, trình bày hành động hoặc phép tính của bạn, rồi giải thích kết luận và bước tiếp theo.'}
                 aria-invalid={essayCopiesPrompt || (length > 0 && essayShort) ? true : undefined}
-                aria-describedby="pu-evidence-hint"
+                aria-describedby={stage === 'work' && blockers.length > 0 ? 'pu-evidence-hint pu-submit-blockers' : 'pu-evidence-hint'}
               />
+              {stage === 'work' && blockers.length > 0 && (
+                <div id="pu-submit-blockers" className="pu-submit-blockers" role="status" aria-live="polite">
+                  <strong><AlertTriangle size={15} aria-hidden /> Chưa nộp được bài</strong>
+                  <ul>
+                    {blockers.map((reason) => (
+                      <li key={reason.text}>
+                        <span>{reason.text}</span>
+                        {reason.jump === 'essay' && (
+                          <button type="button" className="pu-blocker-jump" onClick={focusEssay}>Viết bài tự luận</button>
+                        )}
+                        {reason.jump === 'choice' && firstUnanswered && (
+                          <button type="button" className="pu-blocker-jump" onClick={() => jumpToQuestion(firstUnanswered.questionId)}>
+                            Đến câu {firstUnanswered.number}
+                          </button>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <div className="pu-answer-foot">
                 <small id="pu-evidence-hint" className={essayCopiesPrompt || (length > 0 && essayShort) ? 'error' : undefined}>
-                  {essayCopiesPrompt
-                    ? 'Bài đang lặp lại câu chữ của đề. Hãy viết bằng lời của bạn: việc bạn đã làm, nguồn hoặc số liệu, kết quả và bước tiếp theo.'
-                    : length > 0 && essayShort
-                      ? `Cần ít nhất ${MIN_EVIDENCE} ký tự (hiện có ${length}).`
-                      : `Ít nhất ${MIN_EVIDENCE} ký tự · ${length}/${MAX_EVIDENCE} · ${props.attemptLabel} · Bài viết được giữ trên trình duyệt này tới khi nộp`}
+                  Ít nhất {MIN_EVIDENCE} ký tự · {length}/{MAX_EVIDENCE} · {props.attemptLabel}
                 </small>
                 {stage === 'work' && (
                   <button
                     type="button"
                     className={btn()}
                     disabled={blockers.length > 0}
-                    aria-describedby={blockers.length > 0 ? 'pu-submit-blockers' : undefined}
                     onClick={() => setConfirmSubmit(true)}
                   >
                     Nộp bài
                   </button>
                 )}
               </div>
-              {stage === 'work' && blockers.length > 0 && (
-                <p id="pu-submit-blockers" className="pu-submit-blockers" role="status">
-                  <AlertTriangle size={15} aria-hidden />
-                  <span>Chưa nộp được: {blockers.join('; ')}.</span>
-                </p>
-              )}
               {confirmSubmit && stage === 'work' && (
                 <div className="pu-exam-confirm inline" role="alertdialog" aria-labelledby="pu-submit-title">
                   <strong id="pu-submit-title">Nộp bài và kết thúc ghi hình?</strong>
                   <span>
-                    Bài làm cùng bản ghi giám sát ({clock(elapsed)}) sẽ được chuyển đến Hội đồng khảo thí. Sau khi nộp, bạn không thể chỉnh sửa bài làm.
+                    Bài làm và bản ghi ({clock(elapsed)}) sẽ gửi tới người chấm. Nộp rồi không sửa được.
                   </span>
                   <div className="pu-row">
                     <button type="button" className={btn('primary', true)} onClick={submit}>Nộp bài</button>
@@ -466,7 +524,7 @@ export function ProctoredExam(props: ProctoredExamProps) {
               )}
             </section>
 
-            {locked && <LockOverlay controller={controller} snapshot={snapshot} elapsed={elapsed} />}
+            {snapshot.phase === 'locked' && <LockOverlay controller={controller} snapshot={snapshot} elapsed={elapsed} />}
           </div>
 
           <ProctorPanel
@@ -474,17 +532,10 @@ export function ProctoredExam(props: ProctoredExamProps) {
             snapshot={snapshot}
             questions={questions}
             answers={answers}
-            essayDone={!essayShort}
-            onJumpQuestion={(qId) => {
-              setActiveSection('choice');
-              const el = document.getElementById(`q-${qId}`);
-              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-            }}
-            onJumpEssay={() => {
-              setActiveSection('essay');
-              const el = document.getElementById('pu-essay-section');
-              if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }}
+            essayDone={!essayShort && !essayCopiesPrompt}
+            essayError={essayCopiesPrompt}
+            onJumpQuestion={jumpToQuestion}
+            onJumpEssay={focusEssay}
           />
         </main>
       )}
@@ -497,8 +548,7 @@ export function ProctoredExam(props: ProctoredExamProps) {
               {kind === 'PRE_ASSESSMENT' ? `Đã nộp bài đánh giá ${course.code}.` : `Đã nộp bài cuối khóa ${course.code}.`}
             </h1>
             <p>
-              Bài làm và bản ghi giám sát ({formatDuration(doneDuration)}) đã được gửi đến Hội đồng khảo thí. Kết quả đánh giá
-              {questions.length > 0 ? ' trắc nghiệm, tự luận' : ''} cùng nhận xét chi tiết sẽ được công bố tại trang Tổng quan và Lộ trình học tập trong vòng 48 giờ.
+              Bài làm và bản ghi ({formatDuration(doneDuration)}) đã gửi tới người chấm. Kết quả và nhận xét hiện ở trang Lộ trình khi chấm xong.
             </p>
             <div className="pu-exam-upload">
               <span><Upload size={15} aria-hidden /> Bản ghi màn hình, camera và micro <strong>Đã tải lên</strong></span>
@@ -554,8 +604,8 @@ function ExamBar({ kind, course, snapshot, elapsed, stage, onCancel }: {
         <span className="pu-exam-bar-divider" aria-hidden="true" />
         <div className="pu-exam-bar-info">
           <span className="pu-exam-type-pill">{KIND_LABEL[kind]}</span>
-          <span className="pu-exam-course-title" title={`${course.code} · ${toSentenceCase(course.title)}`}>
-            {course.code} · {toSentenceCase(course.title)}
+          <span className="pu-exam-course-title" title={`${course.code} · ${displayTitle(course.title)}`}>
+            {course.code} · {displayTitle(course.title)}
           </span>
         </div>
       </div>
@@ -603,10 +653,7 @@ function DeviceCheck(props: ProctoredExamProps & {
     ready: snapshot.screen === 'on',
     pending: snapshot.screen === 'requesting',
     needsAttention: snapshot.screen === 'wrong-surface' || snapshot.screen === 'denied',
-    action: 'Đi đến chia sẻ màn hình',
-    hint: snapshot.screen === 'wrong-surface' ? 'Bạn đã chọn một tab hoặc cửa sổ. Hãy chọn Toàn bộ màn hình.'
-      : snapshot.screen === 'denied' ? 'Bấm Chọn màn hình để mở lại hộp thoại chia sẻ.'
-      : 'Chọn Toàn bộ màn hình trong hộp thoại chia sẻ.',
+    hint: snapshot.screen === 'wrong-surface' ? 'Bạn đã chọn tab hoặc cửa sổ. Hãy chọn Toàn bộ màn hình.' : 'Chưa được phép chia sẻ. Bấm lại để thử.',
   };
   const cameraCheck = {
     id: `${checkId}-camera`,
@@ -614,9 +661,7 @@ function DeviceCheck(props: ProctoredExamProps & {
     ready: snapshot.camera === 'on',
     pending: snapshot.camera === 'requesting',
     needsAttention: snapshot.camera === 'denied',
-    action: 'Đi đến camera',
-    hint: snapshot.camera === 'denied' ? 'Kiểm tra quyền camera của trang và kết nối thiết bị, rồi thử lại.'
-      : 'Bấm Bật camera và cho phép trình duyệt truy cập.',
+    hint: 'Chưa có quyền camera. Kiểm tra quyền rồi bấm lại.',
   };
   const micCheck = {
     id: `${checkId}-mic`,
@@ -624,25 +669,18 @@ function DeviceCheck(props: ProctoredExamProps & {
     ready: snapshot.mic === 'on',
     pending: snapshot.mic === 'requesting',
     needsAttention: snapshot.mic === 'denied',
-    action: 'Đi đến micro',
-    hint: snapshot.mic === 'denied' ? 'Kiểm tra quyền micro của trang và kết nối thiết bị, rồi thử lại.'
-      : 'Bấm Bật micro và cho phép trình duyệt truy cập.',
+    hint: 'Chưa có quyền micro. Kiểm tra quyền rồi bấm lại.',
   };
-  const commitmentCheck = {
-    id: `${checkId}-commitment`,
-    label: 'Cam kết',
-    ready: props.agree,
-    pending: false,
-    needsAttention: false,
-    action: 'Đi đến cam kết',
-    hint: 'Đánh dấu ô xác nhận đã đọc quy chế và cam kết làm bài.',
-  };
+  const commitmentCheck = { id: `${checkId}-commitment`, label: 'Cam kết', ready: props.agree, pending: false, needsAttention: false, hint: '' };
   const checks = [screenCheck, cameraCheck, micCheck, commitmentCheck];
   const missing = checks.filter((item) => !item.ready);
   const next = missing.find((item) => item.pending) ?? missing.find((item) => item.needsAttention) ?? missing[0];
   const starting = snapshot.phase === 'starting';
   const canStart = supported && !next && !starting;
   const statusId = `${checkId}-status`;
+  const noticeRef = useRef<HTMLElement>(null);
+  const [nudging, setNudging] = useState(false);
+  const attempt = props.attemptLabel.replace(/^Lần nộp\s+/i, '');
 
   const focusRequirement = (id: string) => {
     const target = document.getElementById(id);
@@ -655,203 +693,137 @@ function DeviceCheck(props: ProctoredExamProps & {
     });
   };
 
+  /** Nút không bao giờ bị khóa: chưa đủ điều kiện thì đưa tới việc còn thiếu và làm khung điều kiện nháy lên để thấy lý do. */
+  const tryStart = () => {
+    if (starting) return;
+    if (canStart) {
+      props.onStart();
+      return;
+    }
+    setNudging(true);
+    window.setTimeout(() => setNudging(false), 800);
+    if (supported && next) focusRequirement(next.id);
+    else noticeRef.current?.scrollIntoView?.({ block: 'center' });
+  };
+
+  const stepButton = (check: typeof screenCheck, label: string, onClick: () => void) => (
+    <button
+      type="button"
+      className={btn(next?.id === check.id ? 'primary' : 'outline', true)}
+      disabled={!supported || check.pending}
+      onClick={onClick}
+    >
+      {label}
+    </button>
+  );
+  const status = (check: typeof screenCheck, okText: string, waitText: string) => (
+    check.ready ? <span className="pu-device-badge ok">{okText}</span>
+      : check.pending ? <span className="pu-device-badge waiting">{waitText}</span>
+      : check.needsAttention ? <span className="pu-device-badge bad" role="status">{check.hint}</span>
+      : <span className="pu-device-badge idle">Chưa bật</span>
+  );
+  const stepClass = (check: typeof screenCheck) =>
+    `pu-device ${check.ready ? 'on' : check.needsAttention ? 'error' : ''} ${next?.id === check.id ? 'is-next' : ''}`;
+  const stepMark = (check: typeof screenCheck, index: number) => (
+    <span className="pu-device-step" aria-hidden>{check.ready ? <Check size={15} strokeWidth={3} /> : index}</span>
+  );
+
   return (
     <main className="pu-exam-body">
       <div className="pu-exam-head">
         <div className="pu-step-badge">
           <ShieldCheck size={14} aria-hidden />
-          <span>Bước 1/2: Kiểm tra thiết bị</span>
+          <span>Bước 1/2 · Kiểm tra thiết bị</span>
         </div>
-        <h1>Bật đủ ba thiết bị để bắt đầu.</h1>
-        <p>
-          Hệ thống ghi nhận màn hình, camera và micro nhằm bảo đảm tính liêm chính và công nhận kết quả thi. Dữ liệu được bảo mật theo quy định khảo thí số.
-        </p>
+        <h1>4 bước để bắt đầu</h1>
       </div>
+      {!supported && <div className="pu-notice warning" role="alert">Bài này cần máy tính có Chrome hoặc Edge.</div>}
       {props.intro}
-      {props.assignmentContent}
       <div className="pu-check-grid">
-        <div className="pu-stack" style={{ gap: 14 }}>
-          {/* Device 1: Screen */}
-          <div id={screenCheck.id} tabIndex={-1}
-            className={`pu-device ${screenCheck.ready ? 'on' : screenCheck.needsAttention ? 'error' : ''}`}>
-            <span className="pu-device-icon" aria-hidden><Monitor size={22} /></span>
+        <div className="pu-check-main">
+          <div id={screenCheck.id} tabIndex={-1} className={stepClass(screenCheck)}>
+            {stepMark(screenCheck, 1)}
             <div className="pu-device-text">
-              <strong>Chia sẻ toàn bộ màn hình</strong>
-              <span>Chọn tùy chọn "Toàn bộ màn hình" (Entire Screen) khi trình duyệt yêu cầu để bắt đầu ghi hình.</span>
-              {snapshot.screen === 'on' ? (
-                <span className="pu-device-badge ok"><Check size={13} aria-hidden /> Đã chọn toàn bộ màn hình</span>
-              ) : snapshot.screen === 'requesting' ? (
-                <span className="pu-device-badge waiting">Đang chờ trình duyệt…</span>
-              ) : screenCheck.needsAttention ? (
-                <span className="pu-device-badge bad" role="status">{screenCheck.hint}</span>
-              ) : (
-                <span className="pu-device-badge bad">Chưa bật</span>
-              )}
+              <strong><Monitor size={16} aria-hidden /> Chia sẻ toàn bộ màn hình</strong>
+              {status(screenCheck, 'Đã bật', 'Đang chờ trình duyệt…')}
             </div>
             {snapshot.screen === 'on' && (
               <StreamPreview stream={controller.screenStream} version={snapshot.streamVersion} label="Xem trước màn hình đang chia sẻ" />
             )}
-            <button
-              type="button"
-              className={btn(snapshot.screen === 'on' ? 'outline' : 'primary', true)}
-              disabled={!supported || snapshot.screen === 'requesting'}
-              onClick={() => void controller.requestScreen()}
-            >
-              {snapshot.screen === 'on' ? 'Đổi màn hình' : 'Chọn màn hình'}
-            </button>
+            {stepButton(screenCheck, snapshot.screen === 'on' ? 'Đổi màn hình' : 'Chọn màn hình', () => void controller.requestScreen())}
           </div>
 
-          {/* Device 2: Camera */}
-          <div id={cameraCheck.id} tabIndex={-1}
-            className={`pu-device ${cameraCheck.ready ? 'on' : cameraCheck.needsAttention ? 'error' : ''}`}>
-            <span className="pu-device-icon" aria-hidden><Video size={22} /></span>
+          <div id={cameraCheck.id} tabIndex={-1} className={stepClass(cameraCheck)}>
+            {stepMark(cameraCheck, 2)}
             <div className="pu-device-text">
-              <strong>Bật camera</strong>
-              <span>Đảm bảo khuôn mặt luôn nằm rõ trong khung hình suốt thời gian làm bài.</span>
-              {snapshot.camera === 'on' ? (
-                <span className="pu-device-badge ok">
-                  <Check size={13} aria-hidden />
-                  {snapshot.faceCheck === 'on' ? 'Đã nhận diện khuôn mặt' : 'Camera đang hoạt động'}
-                </span>
-              ) : snapshot.camera === 'requesting' ? (
-                <span className="pu-device-badge waiting">Đang khởi động camera…</span>
-              ) : snapshot.camera === 'denied' ? (
-                <span className="pu-device-badge bad" role="status">{cameraCheck.hint}</span>
-              ) : (
-                <span className="pu-device-badge bad">Chưa bật</span>
-              )}
+              <strong><Video size={16} aria-hidden /> Camera</strong>
+              {status(cameraCheck, snapshot.faceCheck === 'on' ? 'Thấy khuôn mặt' : 'Đã bật', 'Đang bật camera…')}
             </div>
             {snapshot.camera === 'on' && (
               <StreamPreview stream={controller.cameraStream} version={snapshot.streamVersion} label="Xem trước camera" mirrored />
             )}
-            <button
-              type="button"
-              className={btn(snapshot.camera === 'on' ? 'outline' : 'primary', true)}
-              disabled={!supported || snapshot.camera === 'requesting'}
-              onClick={() => void controller.requestCamera()}
-            >
-              {snapshot.camera === 'on' ? 'Đổi camera' : 'Bật camera'}
-            </button>
+            {stepButton(cameraCheck, snapshot.camera === 'on' ? 'Đổi camera' : 'Bật camera', () => void controller.requestCamera())}
           </div>
 
-          {/* Device 3: Mic */}
-          <div id={micCheck.id} tabIndex={-1}
-            className={`pu-device ${micCheck.ready ? 'on' : micCheck.needsAttention ? 'error' : ''}`}>
-            <span className="pu-device-icon" aria-hidden><Mic size={22} /></span>
+          <div id={micCheck.id} tabIndex={-1} className={stepClass(micCheck)}>
+            {stepMark(micCheck, 3)}
             <div className="pu-device-text">
-              <strong>Bật micro</strong>
-              <span>Thu âm thanh môi trường xung quanh phục vụ hậu kiểm liêm chính bài đánh giá.</span>
-              {snapshot.mic === 'on' ? (
-                <span className="pu-device-badge ok"><Check size={13} aria-hidden /> Đang thu âm tốt</span>
-              ) : snapshot.mic === 'requesting' ? (
-                <span className="pu-device-badge waiting">Đang kiểm tra micro…</span>
-              ) : snapshot.mic === 'denied' ? (
-                <span className="pu-device-badge bad" role="status">{micCheck.hint}</span>
-              ) : (
-                <span className="pu-device-badge bad">Chưa bật</span>
-              )}
+              <strong><Mic size={16} aria-hidden /> Micro</strong>
+              {status(micCheck, 'Đã bật', 'Đang bật micro…')}
             </div>
             {snapshot.mic === 'on' && <MicMeter level={snapshot.micLevel} />}
-            <button
-              type="button"
-              className={btn(snapshot.mic === 'on' ? 'outline' : 'primary', true)}
-              disabled={!supported || snapshot.mic === 'requesting'}
-              onClick={() => void controller.requestMic()}
-            >
-              {snapshot.mic === 'on' ? 'Kiểm tra lại' : 'Bật micro'}
-            </button>
+            {stepButton(micCheck, snapshot.mic === 'on' ? 'Kiểm tra lại' : 'Bật micro', () => void controller.requestMic())}
           </div>
 
-          {/* Khung Quy chế Giám sát & Cam kết Liêm chính Năng lực Số */}
-          <div className="pu-compliance-section" role="region" aria-label="Quy chế đánh giá có giám sát">
-            <div className="pu-compliance-header">
-              <div className="pu-compliance-title-group">
-                <ShieldCheck size={20} className="text-blue-600" aria-hidden />
-                <div>
-                  <h3 className="pu-compliance-h3">Quy chế đánh giá có giám sát</h3>
-                  <p className="pu-compliance-sub">
-                    Bảo đảm tính minh bạch, công bằng và giá trị chuẩn hóa chứng nhận số
-                  </p>
-                </div>
-              </div>
-              <span className="pu-compliance-badge">
-                <ScanFace size={14} className="text-emerald-600" aria-hidden />
-                Edge AI · Xử lý tại chỗ
-              </span>
-            </div>
+          <section className="pu-rules" aria-labelledby={`${checkId}-rules`}>
+            <h2 id={`${checkId}-rules`}>Quy chế</h2>
+            <ul>
+              <li><Video size={15} aria-hidden />Ghi màn hình, camera, micro. Chỉ người chấm xem.</li>
+              <li><LogOut size={15} aria-hidden />Rời trang, sao chép, dán đều được ghi lại.</li>
+              <li><Volume2 size={15} aria-hidden />Máy nhắc bằng giọng nói khi có bất thường.</li>
+              <li><Upload size={15} aria-hidden />Bài làm tự lưu trên máy này.</li>
+            </ul>
+          </section>
 
-            <div className="pu-rules-grid">
-              <div className="pu-rule-card">
-                <div className="pu-rule-icon indigo">
-                  <Monitor size={17} aria-hidden />
-                </div>
-                <div className="pu-rule-content">
-                  <strong>Độc lập làm bài</strong>
-                  <p>Tự làm bài 100%, không chuyển tab hoặc rời màn hình quá 10 giây. Sao chép, dán và màn hình phụ cũng được ghi vào nhật ký. Máy sẽ đọc to lời nhắc khi bạn rời bài hoặc không thấy khuôn mặt (tắt được trong bảng giám sát).</p>
-                </div>
-              </div>
+        </div>
 
-              <div className="pu-rule-card">
-                <div className="pu-rule-icon emerald">
-                  <ScanFace size={17} aria-hidden />
-                </div>
-                <div className="pu-rule-content">
-                  <strong>Bảo vệ quyền riêng tư</strong>
-                  <p>Mô hình Edge AI phân tích tại máy, không gửi video đời tư thô về máy chủ.</p>
-                </div>
+        <div className="pu-check-side">
+          <section className="pu-exam-summary" aria-label="Thông tin bài">
+            <span className="pu-summary-code">{course.code} · {levelName(course.tier)}</span>
+            <strong>{displayTitle(course.title)}</strong>
+            <dl>
+              <div><dt>Đề</dt><dd>{props.choiceCount > 0 ? `${props.choiceCount} trắc nghiệm + tự luận` : 'Tự luận'}</dd></div>
+              <div>
+                <dt>Đạt</dt>
+                <dd>{props.choiceCount > 0 ? `Đúng ≥ ${Math.min(props.choicePassMark, props.choiceCount)}/${props.choiceCount}, tự luận đạt` : 'Tự luận đạt'}</dd>
               </div>
+              <div><dt>Thời gian</dt><dd>Không giới hạn</dd></div>
+              <div><dt>Lần nộp</dt><dd>{attempt}</dd></div>
+              {props.retryNote && <div><dt>Chưa đạt</dt><dd>{props.retryNote}</dd></div>}
+              {props.reviewer && <div><dt>Người chấm</dt><dd>{props.reviewer.name}</dd></div>}
+            </dl>
+          </section>
 
-              <div className="pu-rule-card">
-                <div className="pu-rule-icon amber">
-                  <Lock size={17} aria-hidden />
-                </div>
-                <div className="pu-rule-content">
-                  <strong>Tự động lưu & Dự phòng</strong>
-                  <p>Hệ thống tự lưu liên tục. Cho phép 05 phút kết nối lại nếu gặp sự cố mạng.</p>
-                </div>
-              </div>
-
-              <div className="pu-rule-card">
-                <div className="pu-rule-icon sky">
-                  <Award size={17} aria-hidden />
-                </div>
-                <div className="pu-rule-content">
-                  <strong>Đánh giá & Phúc khảo</strong>
-                  <p>Hội đồng khảo thí đánh giá và phản hồi trong 48h. Nhân viên có quyền phúc khảo trong 05 ngày.</p>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="pu-exam-preflight-footer">
+          <div className="pu-check-decide">
             <label id={commitmentCheck.id} className="pu-commit">
-              <input
-                type="checkbox"
-                checked={props.agree}
-                onChange={(event) => props.onAgree(event.target.checked)}
-              />
-              <span>Tôi xác nhận đã hiểu rõ quy chế đánh giá và cam kết tự hoàn thành bài làm bằng năng lực thực tế.</span>
+              <input type="checkbox" checked={props.agree} onChange={(event) => props.onAgree(event.target.checked)} />
+              <span>Tôi tự làm bài và tuân thủ quy chế.</span>
             </label>
 
-            <section className={`pu-preflight-notice ${supported && !next ? 'is-complete' : ''}`}
+            <section ref={noticeRef}
+              className={`pu-preflight-notice ${canStart || (supported && !next) ? 'is-complete' : ''} ${nudging && !canStart ? 'is-nudged' : ''}`}
               aria-label="Điều kiện bắt đầu làm bài">
-              <div className="pu-preflight-overview">
-                <span className="pu-preflight-icon" aria-hidden="true">
-                  {next?.pending ? <Clock3 size={19} /> : supported && !next ? <CheckCircle2 size={19} /> : <AlertTriangle size={19} />}
-                </span>
-                <div className="pu-preflight-copy" id={statusId} role="status" aria-atomic="true">
-                  <strong>{!supported ? 'Trình duyệt chưa hỗ trợ ghi màn hình'
-                    : next ? `Còn ${missing.length} điều kiện để bắt đầu` : 'Đã đủ điều kiện để bắt đầu'}</strong>
-                  {!supported ? <p>Mở bài bằng Chrome hoặc Edge trên máy tính rồi kiểm tra lại thiết bị.</p>
-                    : next && <p>{next.pending ? `Đang chờ ${next.label.toLowerCase()}. Kiểm tra hộp thoại quyền của trình duyệt.` : next.hint}</p>}
-                </div>
-                {supported && <span className="pu-preflight-count">
-                  {checks.length - missing.length}/{checks.length} hoàn tất
-                </span>}
+              <div className="pu-preflight-copy" id={statusId} role="status" aria-atomic="true">
+                <strong>
+                  {next?.pending ? <Clock3 size={16} aria-hidden /> : supported && !next ? <CheckCircle2 size={16} aria-hidden /> : <AlertTriangle size={16} aria-hidden />}
+                  {!supported ? 'Trình duyệt không hỗ trợ' : next ? `Còn ${missing.length} bước` : 'Sẵn sàng'}
+                </strong>
+                {supported && next?.pending && <p>Đang chờ {next.label.toLowerCase()}: xem hộp thoại của trình duyệt.</p>}
+                {supported && next?.needsAttention && <p>{next.hint}</p>}
               </div>
 
-              {supported && (
-                <ul className="pu-checklist-chips" aria-label="Tiến độ kiểm tra thiết bị và cam kết">
+              {supported && missing.length > 0 && (
+                <ul className="pu-checklist-chips" aria-label="Các bước còn thiếu">
                   {checks.map((item) => (
                     <li key={item.id}>
                       {item.ready ? (
@@ -870,54 +842,20 @@ function DeviceCheck(props: ProctoredExamProps & {
                 </ul>
               )}
 
-              <div className="pu-action-row">
-                {supported && next && (
-                  <button type="button" className="pu-preflight-link" aria-controls={next.id}
-                    onClick={() => focusRequirement(next.id)}>
-                    {next.action} <ArrowUpRight size={16} aria-hidden="true" />
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className={`pu-start-btn ${canStart ? 'is-ready' : 'is-disabled'}`}
-                  disabled={!canStart}
-                  aria-describedby={statusId}
-                  onClick={props.onStart}
-                >
-                  {!canStart && !starting && <Lock size={15} aria-hidden="true" />}
-                  <span>{starting ? 'Đang bắt đầu…' : 'Bắt đầu làm bài'}</span>
-                  {canStart && <ArrowRight size={16} aria-hidden="true" />}
-                </button>
-              </div>
+              <button
+                type="button"
+                className={`pu-start-btn ${canStart ? 'is-ready' : 'is-waiting'}`}
+                aria-busy={starting || undefined}
+                aria-describedby={statusId}
+                onClick={tryStart}
+              >
+                <span>{starting ? 'Đang bắt đầu…' : 'Bắt đầu làm bài'}</span>
+                {!starting && <ArrowRight size={16} aria-hidden="true" />}
+              </button>
             </section>
+            {props.startError && <div className="pu-notice warning" role="alert">{props.startError}</div>}
           </div>
-
-          {props.startError && <div className="pu-notice warning" role="alert">{props.startError}</div>}
         </div>
-
-        {/* Right Card: Exam Brief */}
-        <aside className="pu-exam-summary" aria-label="Thông tin bài đánh giá">
-          <h2 className="pu-summary-title">Thông tin bài đánh giá</h2>
-          <strong>{course.code} · {toSentenceCase(course.title)}</strong>
-          <span className="pu-summary-sub">{props.domainName} · Cấp độ {levelName(course.tier)}</span>
-          <dl>
-            <div><dt>Hình thức đánh giá</dt><dd>{KIND_LABEL[props.kind]}</dd></div>
-            <div><dt>Cấu trúc đề</dt><dd>{props.choiceCount > 0 ? `${props.choiceCount} câu trắc nghiệm + tự luận` : 'Tự luận'}</dd></div>
-            <div><dt>Lượt làm</dt><dd>{props.attemptLabel}</dd></div>
-            <div><dt>Người đánh giá</dt><dd>{props.reviewer?.name ?? 'Chưa phân công'}</dd></div>
-            <div><dt>Giám sát</dt><dd>Màn hình, camera, micro</dd></div>
-          </dl>
-          <div className="pu-summary-outcomes">
-            <div className="pu-outcome-item ok">
-              <span className="pu-outcome-pill ok">Đạt</span>
-              <p>Mở khóa cấp độ tiếp theo và công nhận chuẩn năng lực số.</p>
-            </div>
-            <div className="pu-outcome-item no">
-              <span className="pu-outcome-pill no">Chưa đạt</span>
-              <p>Xem nhận xét từ hội đồng và được làm lại bài 01 lần.</p>
-            </div>
-          </div>
-        </aside>
       </div>
     </main>
   );
@@ -1050,6 +988,49 @@ function FaceRow({ snapshot }: { snapshot: ProctorSnapshot }) {
   );
 }
 
+const VOICE_KEY = 'dt-exam-voice';
+
+/** Đọc to lời nhắc khi có bất thường (bật mặc định, người làm bài tắt được; lựa chọn nhớ trên máy). */
+function useVoiceAlerts(snapshot: ProctorSnapshot) {
+  const [supported] = useState(voiceAlertsSupported);
+  const [speaker] = useState<Speaker | null>(() => (supported ? browserSpeaker() : null));
+  const [alerts] = useState(() => (speaker ? new VoiceAlerts(speaker) : null));
+  const [enabled, setEnabled] = useState(() => {
+    try {
+      return localStorage.getItem(VOICE_KEY) !== 'off';
+    } catch {
+      return true;
+    }
+  });
+  const latest = useRef(snapshot);
+
+  useEffect(() => {
+    latest.current = snapshot;
+    alerts?.update(snapshot, enabled);
+  }, [alerts, snapshot, enabled]);
+
+  // Nhắc lại khi bất thường còn kéo dài (không thấy mặt, đang rời trang, bài đang khóa…).
+  useEffect(() => {
+    if (!alerts || !enabled) return;
+    const timer = setInterval(() => alerts.update(latest.current, true), 1000);
+    return () => clearInterval(timer);
+  }, [alerts, enabled]);
+
+  useEffect(() => () => speaker?.cancel(), [speaker]);
+
+  const toggle = () => {
+    const next = !enabled;
+    if (!next) speaker?.cancel();
+    try {
+      localStorage.setItem(VOICE_KEY, next ? 'on' : 'off');
+    } catch {
+      // ignore
+    }
+    setEnabled(next);
+  };
+  return { supported, enabled, toggle };
+}
+
 function getEventBadge(kind: string): 'ok' | 'warn' | 'crit' {
   if (['TAB_HIDDEN', 'FOCUS_LOST', 'SHARE_STOPPED', 'CAMERA_STOPPED', 'MIC_STOPPED'].includes(kind)) return 'crit';
   if (['LOOKING_AWAY', 'MULTIPLE_FACES', 'FACE_MISSING', 'COPY', 'PASTE', 'SECOND_SCREEN', 'IDLE'].includes(kind)) return 'warn';
@@ -1062,6 +1043,7 @@ export function ProctorPanel({
   questions = [],
   answers = {},
   essayDone = false,
+  essayError = false,
   onJumpQuestion,
   onJumpEssay,
 }: {
@@ -1070,12 +1052,14 @@ export function ProctorPanel({
   questions?: PulseExamQuestion[];
   answers?: Record<string, string>;
   essayDone?: boolean;
+  /** Phần tự luận đang có lỗi chặn nộp bài (chép lại đề). */
+  essayError?: boolean;
   onJumpQuestion?: (qId: string) => void;
   onJumpEssay?: () => void;
 }) {
   const screenOff = snapshot.lockReasons.includes('SCREEN');
   const answeredCount = questions.filter((q) => answers[q.questionId]).length;
-  const voice = useVoiceWarnings(snapshot);
+  const voice = useVoiceAlerts(snapshot);
 
   return (
     <aside className="pu-proctor" aria-label="Giám sát bài làm">
@@ -1096,18 +1080,14 @@ export function ProctorPanel({
         <b>{screenOff ? 'Đã ngừng' : 'Đang chia sẻ'}</b>
       </div>
       <FaceRow snapshot={snapshot} />
-      {voice.available && (
-        <button
-          type="button"
-          className="pu-proctor-row pu-proctor-voice"
-          aria-pressed={voice.enabled}
-          onClick={() => voice.setEnabled(!voice.enabled)}
-          title="Máy đọc to lời nhắc khi bạn rời trang, không thấy khuôn mặt hoặc bài bị tạm khóa"
-        >
+      {voice.supported && (
+        <div className="pu-proctor-row">
           {voice.enabled ? <Volume2 size={17} aria-hidden /> : <VolumeX size={17} aria-hidden />}
-          <span>Cảnh báo bằng giọng nói</span>
-          <b>{voice.enabled ? 'Bật' : 'Tắt'}</b>
-        </button>
+          <span>Nhắc bằng giọng nói</span>
+          <button type="button" className="pu-proctor-switch" aria-pressed={voice.enabled} onClick={voice.toggle}>
+            {voice.enabled ? 'Đang bật' : 'Đã tắt'}
+          </button>
+        </div>
       )}
       {snapshot.uploadError && <div className="pu-proctor-row off">{snapshot.uploadError}</div>}
 
@@ -1137,8 +1117,8 @@ export function ProctorPanel({
             <button
               type="button"
               onClick={() => onJumpEssay?.()}
-              className={`pu-q-btn pu-q-essay ${essayDone ? 'is-done' : ''}`}
-              title={`Tự luận: ${essayDone ? 'Đã viết' : 'Chưa đủ điều kiện'}`}
+              className={`pu-q-btn pu-q-essay ${essayError ? 'is-error' : essayDone ? 'is-done' : ''}`}
+              title={`Tự luận: ${essayError ? 'Đang chép lại đề bài' : essayDone ? 'Đã viết' : 'Chưa đủ điều kiện'}`}
             >
               TL
             </button>

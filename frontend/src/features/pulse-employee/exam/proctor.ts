@@ -64,6 +64,10 @@ export interface ProctorSnapshot {
   faceAlert: FaceSignalKind | null;
   /** Tăng mỗi khi luồng camera / màn hình đổi — để gắn lại vào thẻ <video>. */
   streamVersion: number;
+  /** Đang rời trang bài làm: sang tab khác (TAB) hoặc sang cửa sổ / ứng dụng khác (WINDOW); null = đang ở bài làm. */
+  away: 'TAB' | 'WINDOW' | null;
+  /** Lúc bắt đầu rời trang (Date.now()). */
+  awaySince: number | null;
 }
 
 /** Trình duyệt có đủ API để làm bài có giám sát không. */
@@ -214,6 +218,8 @@ export class ProctorController {
     faceCheck: 'idle',
     faceAlert: null,
     streamVersion: 0,
+    away: null,
+    awaySince: null,
   };
 
   private readonly listeners = new Set<() => void>();
@@ -501,11 +507,13 @@ export class ProctorController {
       this.noteActivity();
       this.hiddenAt = Date.now();
       this.blurAt = null;
+      this.set({ away: 'TAB', awaySince: this.hiddenAt });
     } else if (this.hiddenAt != null) {
       const start = this.hiddenAt;
       this.hiddenAt = null;
       this.lastActivity = Date.now();
       this.log('TAB_HIDDEN', Math.max(0, start - (this.snapshot.startedAt ?? start)), Date.now() - start);
+      this.set({ away: null, awaySince: null });
       void this.flushEvents();
     }
   };
@@ -514,10 +522,12 @@ export class ProctorController {
     if (this.snapshot.phase !== 'recording' || document.visibilityState === 'hidden') return;
     this.noteActivity();
     this.blurAt = Date.now();
+    this.set({ away: 'WINDOW', awaySince: this.blurAt });
   };
 
   private onFocus = () => {
     this.lastActivity = Date.now();
+    if (this.snapshot.away === 'WINDOW') this.set({ away: null, awaySince: null });
     if (this.blurAt == null || this.snapshot.phase !== 'recording') {
       this.blurAt = null;
       return;
@@ -620,7 +630,7 @@ export class ProctorController {
     if (!sessionId) throw new Error('Chưa bắt đầu phiên làm bài.');
     const durationMs = this.offset();
     this.noteActivity();
-    this.set({ phase: 'finishing' });
+    this.set({ phase: 'finishing', away: null, awaySince: null });
     // Khép các khoảng khuôn mặt đang theo dõi để chúng vào nhật ký trước lần gửi cuối.
     this.face?.stop();
     await Promise.all([...this.segments.keys()].map((track) => this.stopSegment(track, durationMs)));

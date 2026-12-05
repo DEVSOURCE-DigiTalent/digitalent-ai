@@ -10,11 +10,13 @@ import { MANAGER_SIDEBAR, sidebarFor } from '@/lib/sidebars';
 import { EMPLOYEE_SCREENS } from '@/lib/screens/enterprise/employee';
 import { PulseTodayPage } from '../pages/PulseTodayPage';
 import { PulsePathPage } from '../pages/PulsePathPage';
+import { PulseOutcomeDetailPage, PulseOutcomesPage } from '../pages/PulseOutcomesPage';
 import {
   pulseService,
   type PulseCourseSummary,
   type PulseDomain,
   type PulseFinal,
+  type PulseOutcome,
   type PulseOverview,
   type PulsePreAssessment,
 } from '@/services/pulse.service';
@@ -199,6 +201,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
   sessionStorage.clear();
+  // Exam drafts are kept on the device between visits; one test's draft must not fill the next exam.
+  Object.keys(localStorage).filter((key) => key.startsWith('dt-exam-draft')).forEach((key) => localStorage.removeItem(key));
 });
 
 describe('Pulse employee routes', () => {
@@ -238,7 +242,7 @@ describe('Pulse employee routes', () => {
       <Route path={PULSE_PATHS.path} element={<><PulseHeader /><PulseSidebar manager /><PulsePathPage /></>} />
     ));
 
-    fireEvent.click(await screen.findByRole('tab', { name: 'Bảng Ma trận Cấp độ' }));
+    fireEvent.click(await screen.findByRole('tab', { name: 'Bảng ma trận' }));
     expect(screen.getByRole('heading', { name: 'Bảng ma trận lộ trình năng lực số · Kế toán' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Về không gian quản lý' })).toHaveAttribute('href', '/enterprise/team');
     expect(screen.getByRole('link', { name: 'Hoạt động' })).toHaveAttribute('href', '/enterprise/notifications');
@@ -257,7 +261,7 @@ describe('enterprise trial detection', () => {
 
     renderAt(PULSE_PATHS.today, <PulseTodayPage />);
 
-    expect(await screen.findByRole('link', { name: /Xem bản đồ lộ trình chi tiết/ })).toHaveAttribute('href', PULSE_PATHS.path);
+    expect(await screen.findByRole('link', { name: /Xem lộ trình chi tiết/ })).toHaveAttribute('href', PULSE_PATHS.path);
     expect(sidebarFor({ id: 'm', email: 'm@x.test', fullName: 'M', roles: [ROLES.MANAGER], permissions: [], enterpriseTrialStatus: null })).toBe(MANAGER_SIDEBAR);
   });
 });
@@ -365,6 +369,9 @@ describe('PulsePathPage roadmap', () => {
     // Không còn thẻ nhiệm vụ ưu tiên / tóm tắt mức tối thiểu ở đầu trang, tiêu chí chi tiết hay dải yêu cầu trong lĩnh vực:
     // lĩnh vực chưa đạt hiện bằng viền vàng + nhãn "Bắt buộc" trên khóa còn thiếu.
     const data = await screen.findByRole('article', { name: /Lĩnh vực 01/ });
+    // Bố cục thẻ cũ team chọn: tiêu đề "Lĩnh vực 0X: tên" trên một dòng, các khóa nối bằng mũi tên.
+    expect(within(data).getByRole('heading', { level: 2, name: /^Lĩnh vực 01: / })).toBeInTheDocument();
+    expect(data.querySelectorAll('.pu-pr-arrow').length).toBe(within(data).getAllByText(/^Khóa (Cơ bản|Trung cấp|Nâng cao)/).length - 1);
     expect(screen.queryByText('Nhiệm vụ ưu tiên tiếp theo')).not.toBeInTheDocument();
     expect(screen.queryByRole('status', { name: 'Lĩnh vực chưa đạt mức tối thiểu' })).not.toBeInTheDocument();
     expect(screen.queryByText(/Mục tiêu:/)).not.toBeInTheDocument();
@@ -384,6 +391,13 @@ describe('PulsePathPage roadmap', () => {
     expect(within(communication).getByText('Đạt mức yêu cầu')).toBeInTheDocument();
     expect(within(communication).getByRole('link', { name: /Học vượt/ })).toHaveAttribute('href', PULSE_PATHS.course('i2'));
     expect(within(communication).queryByText('Lãnh đạo cộng tác số')).not.toBeInTheDocument();
+
+    // Lối tắt ở đầu trang: một huy hiệu mỗi lĩnh vực, nói lĩnh vực đang ở đâu; khóa đang học là việc tiếp theo.
+    const jumps = within(screen.getByRole('navigation', { name: 'Đi tới lĩnh vực' })).getAllByRole('link');
+    expect(jumps.map((link) => link.getAttribute('href'))).toEqual(['#pu-domain-cat-1', '#pu-domain-cat-2']);
+    expect(jumps[0]).toHaveTextContent(/Đang học/);
+    expect(jumps[1]).toHaveTextContent('Đạt chuẩn');
+    expect(within(data).getByText('Việc tiếp theo')).toBeInTheDocument();
   });
 
   it('suggests learning beyond the requirement once every minimum is met', async () => {
@@ -418,7 +432,7 @@ describe('PulseTodayPage', () => {
     course({ courseId: 'c-a', code: 'A1-A', title: 'Quản trị dữ liệu nâng cao', tier: 3, zone: 'ABOVE_CEILING', slotStatus: 'ABOVE_CEILING', finalStatus: 'NOT_STARTED', preStatus: 'LOCKED', enrollmentId: null, progressPercent: 0 }),
   ];
 
-  it('shows the position hero, domain radar progress and hides above-ceiling course codes', async () => {
+  it('shows the position hero, the journey progress and hides above-ceiling course codes', async () => {
     const courses = ladder();
     vi.spyOn(pulseService, 'getOverview').mockResolvedValue(ok(overview({
       domains: [domain({ ceiling: 2, pathTop: 2, verified: 1 })],
@@ -433,14 +447,13 @@ describe('PulseTodayPage', () => {
     expect(screen.getByText('Phòng Operations')).toBeTruthy();
     expect(screen.getByText('Kế toán')).toBeTruthy();
     expect(screen.getByText('Khai thác dữ liệu và thông tin')).toBeTruthy();
-    expect(screen.getByText('1/2 khóa đạt')).toBeTruthy();
-    expect(screen.getByText('50%')).toBeTruthy();
-    expect(screen.getAllByText('Đang học').length).toBeGreaterThan(0);
+    expect(screen.getByRole('img', { name: 'Đã đạt 1/2 khóa bắt buộc' })).toBeTruthy();
+    expect(screen.getByText('Đang học · 40%')).toBeTruthy();
     expect(screen.queryByText('A1-A')).toBeNull();
     expect(screen.queryByText('Ngoài trần')).toBeNull();
   });
 
-  it('shows the waiting exams by name, without stat cards, next steps or course codes', async () => {
+  it('shows the waiting exams by name, without stat cards, quick links or course codes', async () => {
     const waiting = course({ courseId: 'course-2', code: 'A2-F', title: 'Giao tiếp số cơ bản', slotStatus: 'IN_REVIEW' });
     vi.spyOn(pulseService, 'getOverview').mockResolvedValue(ok(overview({ courses: [course(), waiting] })));
 
@@ -449,57 +462,70 @@ describe('PulseTodayPage', () => {
     const queue = await screen.findByRole('region', { name: 'Bài đang chờ chấm' });
     expect(within(queue).getByRole('link', { name: /Giao tiếp số cơ bản/ })).toHaveAttribute('href', PULSE_PATHS.final('course-2'));
     expect(screen.queryByRole('region', { name: 'Tiến độ của bạn' })).toBeNull();
-    expect(screen.queryByText('Việc nên làm tiếp')).toBeNull();
     expect(screen.queryByRole('navigation', { name: 'Truy cập nhanh' })).toBeNull();
     expect(screen.queryByText(/\bA[12]-F\b/)).toBeNull();
   });
 
-  it('renders the domain radar chart and compact progress cards linking to the path', async () => {
+  it('puts the next step first: the course, why, the action and what comes after', async () => {
+    const entry = course({
+      courseId: 'course-3', code: 'A2-F', title: 'Giao tiếp số cơ bản', domainName: 'Giao tiếp và hợp tác',
+      slotStatus: 'PRE_ASSESSMENT', finalStatus: 'NOT_STARTED', enrollmentId: null, progressPercent: 0,
+    });
+    vi.spyOn(pulseService, 'getOverview').mockResolvedValue(ok(overview({ courses: [course(), entry], nextSteps: [course(), entry] })));
+
+    renderAt(PULSE_PATHS.today, <PulseTodayPage />);
+
+    const next = await screen.findByRole('region', { name: 'Việc tiếp theo' });
+    expect(within(next).getByRole('heading', { level: 2 })).toHaveTextContent('Tìm kiếm và lưu trữ thông tin cơ bản');
+    expect(within(next).getByText('Đã qua 1/3 mô đun.')).toBeInTheDocument();
+    expect(within(next).getByRole('link', { name: /Học tiếp/ })).toHaveAttribute('href', PULSE_PATHS.course('course-1'));
+    expect(within(next).getByRole('link', { name: /Giao tiếp số cơ bản/ })).toHaveAttribute('href', PULSE_PATHS.skipTest('course-3'));
+  });
+
+  it('says who grades when nothing is left but waiting, and opens the domain on the path', async () => {
+    const waiting = course({ courseId: 'course-2', title: 'Giao tiếp số cơ bản', slotStatus: 'IN_REVIEW' });
+    vi.spyOn(pulseService, 'getOverview').mockResolvedValue(ok(overview({ courses: [waiting], nextSteps: [], nextCourse: null })));
+
+    renderAt(PULSE_PATHS.today, <PulseTodayPage />);
+
+    const next = await screen.findByRole('region', { name: 'Việc tiếp theo' });
+    expect(within(next).getByRole('heading', { level: 2 })).toHaveTextContent('1 bài đang chờ chấm');
+    expect(within(next).getByText(/Trần Quản Lý sẽ chấm/)).toBeInTheDocument();
+    const domainLinks = screen.getAllByRole('link', { name: /Khai thác dữ liệu và thông tin/ });
+    expect(domainLinks.map((link) => link.getAttribute('href'))).toContain(`${PULSE_PATHS.path}#pu-domain-cat-1`);
+  });
+
+  it('draws one road per domain on the same Cơ bản → Nâng cao scale, each opening the domain on the path', async () => {
     vi.spyOn(pulseService, 'getOverview').mockResolvedValue(ok(overview()));
 
     renderAt(PULSE_PATHS.today, <PulseTodayPage />);
 
-    const radar = await screen.findByRole('img', { name: 'Biểu đồ năng lực số theo từng lĩnh vực' });
-    const rings = [...radar.querySelectorAll('polygon.pu-radar-ring')];
-    expect(rings.map((ring) => ring.getAttribute('data-level'))).toEqual(['3', '2', '1']);
-    expect(new Set(rings.map((ring) => ring.getAttribute('points'))).size).toBe(3);
-    const levels = screen.getByRole('list', { name: 'Cấp độ từ vòng trong ra vòng ngoài' });
-    expect(within(levels).getAllByRole('listitem').map((level) => level.textContent))
-      .toEqual(['Cơ bản', 'Trung cấp', 'Nâng cao']);
-    expect(screen.getByText('Khai thác dữ liệu và thông tin')).toBeTruthy();
-    expect(screen.getByText('0/1 khóa đạt')).toBeTruthy();
-    expect(screen.getByText('Đang học')).toBeTruthy();
-    expect(screen.getByRole('link', { name: /Xem bản đồ lộ trình chi tiết/ })).toHaveAttribute('href', PULSE_PATHS.path);
+    const journey = await screen.findByRole('region', { name: 'Hành trình tới chuẩn vị trí' });
+    const lane = within(journey).getByRole('link', { name: /^Khai thác dữ liệu và thông tin: Đang học · 40%, cần đạt Nâng cao/ });
+    expect(lane).toHaveAttribute('href', `${PULSE_PATHS.path}#pu-domain-cat-1`);
+    // the course of "Việc tiếp theo" is in this domain: you stand under it
+    expect(within(lane).getByText('Bạn ở đây')).toBeInTheDocument();
+    expect(within(journey).getByText('Còn', { exact: false })).toHaveTextContent('Còn 3 khóa để đạt chuẩn');
+    expect(within(journey).getByRole('list', { name: 'Lĩnh vực đạt chuẩn 0/1' })).toBeInTheDocument();
+    expect(within(journey).getByRole('link', { name: /Xem lộ trình chi tiết/ })).toHaveAttribute('href', PULSE_PATHS.path);
   });
 
-  it('shows the verified level and the effective position requirement for the selected domain', async () => {
-    const data = domain({ verified: 1, source: 'PRACTICAL_EVIDENCE', target: 3, pathTop: 2, requiredByPosition: true });
-    const communication = domain({
-      categoryId: 'cat-2', code: 'TT02_D2', name: 'Giao tiếp và hợp tác', verified: 0, pathTop: 3,
-    });
-    vi.spyOn(pulseService, 'getOverview').mockResolvedValue(ok(overview({ domains: [data, communication] })));
+  it('turns a met domain into a won medal and a trophy, without "you are here"', async () => {
+    const met = domain({ verified: 2, pathTop: 2, status: 'MET', gap: 0 });
+    const done = course({ approved: true, slotStatus: 'COMPLETED', finalStatus: 'APPROVED' });
+    const intermediate = course({ courseId: 'course-i', code: 'A1-I', tier: 2, approved: true, slotStatus: 'COMPLETED', finalStatus: 'APPROVED' });
+    vi.spyOn(pulseService, 'getOverview').mockResolvedValue(ok(overview({
+      domains: [met], courses: [done, intermediate], nextSteps: [], nextCourse: null,
+      stats: { ...stats, pathCourses: 2, approvedPathCourses: 2 },
+    })));
+
     renderAt(PULSE_PATHS.today, <PulseTodayPage />);
 
-    const dataButton = await screen.findByRole('button', { name: data.name });
-    const communicationButton = screen.getByRole('button', { name: communication.name });
-    expect(screen.queryByRole('region', { name: data.name })).toBeNull();
-
-    fireEvent.click(dataButton);
-    const dataDetail = screen.getByRole('region', { name: data.name });
-    expect(within(dataDetail).getByText('Cơ bản')).toBeVisible();
-    expect(within(dataDetail).getByText('Trung cấp')).toBeVisible();
-    expect(within(dataDetail).queryByText('Nâng cao')).toBeNull();
-    expect(dataButton).toHaveAttribute('aria-expanded', 'true');
-
-    fireEvent.click(communicationButton);
-    const communicationDetail = screen.getByRole('region', { name: communication.name });
-    expect(within(communicationDetail).getByText('Chưa xác nhận')).toBeVisible();
-    expect(within(communicationDetail).getByText('Nâng cao')).toBeVisible();
-    expect(dataButton).toHaveAttribute('aria-expanded', 'false');
-
-    fireEvent.click(within(communicationDetail).getByRole('button', { name: 'Đóng chi tiết lĩnh vực' }));
-    expect(screen.queryByRole('region', { name: communication.name })).toBeNull();
-    expect(communicationButton).toHaveFocus();
+    const journey = await screen.findByRole('region', { name: 'Hành trình tới chuẩn vị trí' });
+    expect(within(journey).getByRole('link', { name: /Khai thác dữ liệu và thông tin: Đã đạt chuẩn/ })).toBeInTheDocument();
+    expect(within(journey).getByRole('listitem', { name: 'Khai thác dữ liệu và thông tin: đã đạt chuẩn' })).toBeInTheDocument();
+    expect(within(journey).getByText('Bạn đã đạt chuẩn vị trí')).toBeInTheDocument();
+    expect(within(journey).queryByText('Bạn ở đây')).toBeNull();
   });
 
   it('explains a missing position instead of an empty path', async () => {
@@ -508,6 +534,53 @@ describe('PulseTodayPage', () => {
     renderAt(PULSE_PATHS.today, <PulseTodayPage />);
 
     expect(await screen.findByText('Bạn chưa được gán vị trí công việc')).toBeTruthy();
+  });
+});
+
+describe('PulseOutcomesPage', () => {
+  const outcome = (over: Partial<PulseOutcome> = {}): PulseOutcome => ({
+    id: 'o1', kind: 'COURSE', title: 'Tìm kiếm và lưu trữ thông tin cơ bản', subtitle: 'Khai thác dữ liệu và thông tin',
+    level: 1, issuedAt: '2026-11-20T08:00:00Z', source: 'COURSE', reference: 'DT-0001', reviewerName: 'Trần Quản Lý',
+    holderName: 'Nguyễn An', organizationName: 'DigiTalent Demo', courseId: 'course-1', ...over,
+  });
+
+  it('shows the position progress and filters only when there is more than one kind', async () => {
+    vi.spyOn(pulseService, 'getOverview').mockResolvedValue(ok(overview({ stats: { ...stats, pathCourses: 3, approvedPathCourses: 1 } })));
+    vi.spyOn(pulseService, 'getOutcomes').mockResolvedValue(ok({ items: [outcome(), outcome({ id: 'o2', kind: 'CERTIFICATE' })] }));
+
+    renderAt(PULSE_PATHS.outcomes, null, <Route path={PULSE_PATHS.outcomes} element={<PulseOutcomesPage />} />);
+
+    expect(await screen.findByRole('heading', { name: 'Đã đạt 1/3 khóa bắt buộc' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Xem khóa còn lại/ })).toHaveAttribute('href', PULSE_PATHS.path);
+    expect(await screen.findAllByRole('link', { name: 'Tìm kiếm và lưu trữ thông tin cơ bản' })).toHaveLength(2);
+    // a course certificate and a course completion are the same kind for the employee: no filter, no search for 2 items
+    expect(screen.queryByRole('group', { name: 'Lọc theo loại kết quả' })).toBeNull();
+    expect(screen.queryByRole('textbox', { name: 'Tìm kiếm chứng nhận' })).toBeNull();
+  });
+
+  it('counts each kind in the filter once two kinds exist', async () => {
+    vi.spyOn(pulseService, 'getOverview').mockResolvedValue(ok(overview()));
+    vi.spyOn(pulseService, 'getOutcomes').mockResolvedValue(ok({ items: [outcome(), outcome({ id: 'o2', kind: 'PRACTICAL_TASK', title: 'Báo cáo thực tế' })] }));
+
+    renderAt(PULSE_PATHS.outcomes, null, <Route path={PULSE_PATHS.outcomes} element={<PulseOutcomesPage />} />);
+
+    const filters = await screen.findByRole('group', { name: 'Lọc theo loại kết quả' });
+    expect(within(filters).getAllByRole('button').map((b) => b.textContent)).toEqual(['Tất cả2', 'Khóa học1', 'Minh chứng thực tế1']);
+    fireEvent.click(within(filters).getByRole('button', { name: /Minh chứng thực tế/ }));
+    expect(screen.queryByRole('link', { name: 'Tìm kiếm và lưu trữ thông tin cơ bản' })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Báo cáo thực tế' })).toBeInTheDocument();
+  });
+
+  it('prints the certificate with its code and the person who confirmed it, without a QR or a public link', async () => {
+    vi.spyOn(pulseService, 'getOutcome').mockResolvedValue(ok(outcome()));
+
+    renderAt(PULSE_PATHS.outcome('o1'), null, <Route path="/enterprise/me/outcomes/:outcomeId" element={<PulseOutcomeDetailPage />} />);
+
+    expect(await screen.findByText('DT-0001')).toBeInTheDocument();
+    expect(screen.getByText('Trần Quản Lý')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /In chứng nhận/ })).toBeInTheDocument();
+    expect(screen.queryByText(/QR|tra cứu|verify/i)).toBeNull();
+    expect(screen.queryByText('TS. Nguyễn Minh Triết')).toBeNull();
   });
 });
 
@@ -522,7 +595,7 @@ describe('PulsePreAssessmentPage', () => {
     );
 
     expect(await screen.findByText('Trang kiểm tra đầu vào')).toBeTruthy();
-    expect(screen.queryByText('Bật đủ ba thiết bị để bắt đầu.')).toBeNull();
+    expect(screen.queryByText('4 bước để bắt đầu')).toBeNull();
     expect(screen.queryByText('10 câu trắc nghiệm + tự luận')).toBeNull();
   });
 
@@ -570,9 +643,12 @@ describe('PulseFinalPage', () => {
 
     renderAt(PULSE_PATHS.final('course-1'), <PulseFinalPage />);
 
-    expect(await screen.findByText('Bật đủ ba thiết bị để bắt đầu.')).toBeTruthy();
+    expect(await screen.findByText('4 bước để bắt đầu')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Thoát' })).toBeTruthy();
-    expect((screen.getByRole('button', { name: /Bắt đầu làm bài/ }) as HTMLButtonElement).disabled).toBe(true);
+    const start = screen.getByRole('button', { name: /Bắt đầu làm bài/ }) as HTMLButtonElement;
+    expect(start.disabled).toBe(false);
+    fireEvent.click(start);
+    expect(screen.getByRole('region', { name: 'Điều kiện bắt đầu làm bài' }).classList.contains('is-nudged')).toBe(true);
   });
 
   it('points to the entry test while the course still needs it', async () => {
@@ -661,7 +737,10 @@ describe('PulseFinalPage', () => {
     const textarea = screen.getByLabelText('Bài làm của bạn');
     const submitBtn = screen.getByRole('button', { name: 'Nộp bài' }) as HTMLButtonElement;
     expect(submitBtn.disabled).toBe(true);
-    expect(screen.getByText('Chưa nộp được: chưa viết bài tự luận.')).toBeTruthy();
+    // Nothing written yet: the reason says where to write, and its button puts the cursor in the essay field.
+    expect(screen.getByText('Chưa viết bài tự luận: viết vào ô "Bài làm của bạn" ngay dưới đề.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Viết bài tự luận' }));
+    expect(textarea).toHaveFocus();
 
     fireEvent.change(textarea, {
       target: {
@@ -669,9 +748,8 @@ describe('PulseFinalPage', () => {
       },
     });
     expect(
-      screen.getByText('Bài đang lặp lại câu chữ của đề. Hãy viết bằng lời của bạn: việc bạn đã làm, nguồn hoặc số liệu, kết quả và bước tiếp theo.'),
+      screen.getByText('Phần tự luận đang chép lại đề bài. Hãy viết bằng lời của bạn: việc thực tế đã làm, nguồn, cách kiểm tra và kết luận.'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Chưa nộp được: bài tự luận đang chép lại đề.')).toBeTruthy();
     expect(submitBtn.disabled).toBe(true);
 
     fireEvent.change(textarea, {
