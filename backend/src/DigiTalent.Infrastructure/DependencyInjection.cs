@@ -162,6 +162,16 @@ public static class DependencyInjection
             provider.GetRequiredService<DigiTalent.Infrastructure.BackgroundServices.BehaviorAnalysisQueue>());
         services.AddHostedService<DigiTalent.Infrastructure.BackgroundServices.BehaviorAnalysisBackgroundService>();
 
+        // Bản tin năng lực số & AI (canonical v3.15): đọc RSS / Atom của các nguồn chính thống ở nền (mục "DigitalNews").
+        var digitalNewsOptions = configuration.GetSection(DigiTalent.Application.UseCases.News.DigitalNewsOptions.SectionName)
+            .Get<DigiTalent.Application.UseCases.News.DigitalNewsOptions>() ?? new DigiTalent.Application.UseCases.News.DigitalNewsOptions();
+        services.AddSingleton(digitalNewsOptions);
+        services.AddHttpClient<INewsFeedReader, DigiTalent.Infrastructure.NewsFeeds.RssNewsFeedReader>(
+                // Each read sets its own limit (FeedTimeoutSeconds); this is only the outer bound.
+                client => client.Timeout = TimeSpan.FromMinutes(2))
+            .ConfigurePrimaryHttpMessageHandler(DigiTalent.Infrastructure.NewsFeeds.RssNewsFeedReader.CreateHandler);
+        services.AddHostedService<DigiTalent.Infrastructure.BackgroundServices.DigitalNewsBackgroundService>();
+
         return services;
     }
 

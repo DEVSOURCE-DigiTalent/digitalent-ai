@@ -48,6 +48,7 @@ public static class DbSeeder
         await SkillGapSeeder.SeedReferenceAsync(db);
         await PlatformCatalogSeeder.SeedAsync(db);
         await CircularSeeder.SeedAsync(db);
+        await NewsSourceSeeder.SeedAsync(db);
     }
 
     private static async Task<Organization> SeedOrganizationAsync(AppDbContext db)

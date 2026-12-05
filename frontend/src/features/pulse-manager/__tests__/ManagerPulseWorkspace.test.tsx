@@ -209,7 +209,7 @@ describe('Manager sidebar (Pulse)', () => {
   it('has the two prototype groups with their items in order', () => {
     expect(labelsOf(MANAGER_SIDEBAR)).toEqual([
       'Quản lý đội', 'Tổng quan', 'Nhân viên', 'Năng lực đội ngũ', 'Kết quả bài làm', 'Báo cáo chu kỳ',
-      'Các công cụ khác', 'Học tập của tôi', 'Góp ý', 'Báo lỗi',
+      'Các công cụ khác', 'Học tập của tôi', 'Bản tin số & AI', 'Góp ý', 'Báo lỗi',
     ]);
   });
 

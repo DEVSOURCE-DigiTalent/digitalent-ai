@@ -17,6 +17,7 @@ const SELF_SERVICE = [
 const EMPLOYEE = [
   ...SELF_SERVICE,
   P.ASSISTANT_CHAT,
+  P.DIGITAL_NEWS_READ,
   P.COMPETENCY_READ,
   P.EMPLOYEE_COMPETENCY_PROFILE_READ,
   P.EVIDENCE_READ,
@@ -44,6 +45,7 @@ const EMPLOYEE = [
 const MANAGER = [
   ...SELF_SERVICE,
   P.ASSISTANT_CHAT,
+  P.DIGITAL_NEWS_READ,
   P.DEPARTMENT_READ,
   P.EMPLOYEE_READ,
   P.JOB_FAMILY_READ,
@@ -93,6 +95,8 @@ const MANAGER = [
 const OWNER = [
   ...SELF_SERVICE,
   P.ASSISTANT_CHAT,
+  P.DIGITAL_NEWS_READ,
+  P.DIGITAL_NEWS_REFRESH,
   // User & Role
   P.USER_READ,
   P.USER_CREATE,
@@ -183,12 +187,15 @@ const OWNER = [
   P.BEHAVIOR_REPORT_ANALYZE,
 ];
 
-/** Personal workspace users: the employee capabilities, without any organization data. */
-export const PERSONAL_PERMISSIONS: string[] = [...new Set(EMPLOYEE)];
+/** Personal workspace users: the employee capabilities, without any organization data (nor the enterprise news page). */
+export const PERSONAL_PERMISSIONS: string[] = [...new Set(EMPLOYEE)].filter((key) => key !== P.DIGITAL_NEWS_READ);
 
 const MATRIX: Record<Role, string[]> = {
   [ROLES.OWNER]: [...OWNER, 'rnd.course.manage', 'rnd.configure'],
-  [ROLES.RND]: ['rnd.course.manage', 'account.view_own', 'account.update_own_profile', 'account.change_own_password'],
+  [ROLES.RND]: [
+    'rnd.course.manage', 'account.view_own', 'account.update_own_profile', 'account.change_own_password',
+    P.DIGITAL_NEWS_READ, P.DIGITAL_NEWS_REFRESH,
+  ],
   [ROLES.MANAGER]: MANAGER,
   [ROLES.EMPLOYEE]: EMPLOYEE,
   // Platform Admin console (Pulse) — same keys as the backend default matrix

@@ -5,6 +5,7 @@ import {
   FileCheck2,
   LayoutDashboard,
   MessageSquare,
+  Newspaper,
   TrendingUp,
   Users,
 } from 'lucide-react';
@@ -27,6 +28,7 @@ export const MANAGER_SIDEBAR: SidebarConfig = [
   // ── CÁC CÔNG CỤ KHÁC ──
   { label: 'Các công cụ khác' },
   { label: 'Học tập của tôi', icon: BookOpen, screenId: 'EM-01' },
+  { label: 'Bản tin số & AI', icon: Newspaper, screenId: 'SHR-06' },
   { label: 'Góp ý', icon: MessageSquare, screenId: 'SHR-04' },
   { label: 'Báo lỗi', icon: Bug, screenId: 'SHR-05' },
 ];

@@ -137,4 +137,13 @@ export const EMPLOYEE_SCREENS: ScreenDef[] = [
     allowUnpaid: true,
     priority: 'P1',
   },
+  {
+    id: 'EM-16',
+    title: 'Bản tin số & AI',
+    path: '/enterprise/me/digital-news',
+    roles: EMPLOYEE_ROLES,
+    permission: P.DIGITAL_NEWS_READ,
+    allowUnpaid: true,
+    priority: 'P1',
+  },
 ];

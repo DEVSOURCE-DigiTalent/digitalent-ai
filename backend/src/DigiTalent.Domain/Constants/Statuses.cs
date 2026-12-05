@@ -354,6 +354,25 @@ public static class Statuses
         public const string Archived = "ARCHIVED";
     }
 
+    /// <summary>news_sources.status (schema v3.15): only ACTIVE sources are read; ARCHIVED ones stay for their articles.</summary>
+    public static class NewsSource
+    {
+        public const string Active = "ACTIVE";
+        public const string Paused = "PAUSED";
+        public const string Archived = "ARCHIVED";
+
+        public static readonly string[] All = { Active, Paused, Archived };
+    }
+
+    /// <summary>news_articles.status (schema v3.15): HIDDEN articles are kept but never shown.</summary>
+    public static class NewsArticle
+    {
+        public const string Visible = "VISIBLE";
+        public const string Hidden = "HIDDEN";
+
+        public static readonly string[] All = { Visible, Hidden };
+    }
+
     /// <summary>sign_glosses.status — only PUBLISHED signs are used for learners (schema v3.12).</summary>
     public static class SignGloss
     {

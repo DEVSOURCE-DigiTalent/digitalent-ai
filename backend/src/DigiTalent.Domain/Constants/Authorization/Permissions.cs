@@ -237,6 +237,16 @@ public static class Permissions
         public const string Analyze = "behavior_report.analyze";
     }
 
+    /// <summary>
+    /// Bản tin năng lực số &amp; AI (canonical v3.15): đọc tin từ các nguồn chính thống trong nước và quốc tế đã phân tích theo
+    /// 6 lĩnh vực của Khung năng lực số; yêu cầu đọc lại các nguồn ngay (có thời gian chờ giữa hai lần).
+    /// </summary>
+    public static class DigitalNews
+    {
+        public const string Read = "digital_news.read";
+        public const string Refresh = "digital_news.refresh";
+    }
+
     public static class Feedback
     {
         public const string Create = "feedback.create";

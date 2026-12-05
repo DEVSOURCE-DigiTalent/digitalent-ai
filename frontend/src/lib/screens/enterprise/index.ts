@@ -65,6 +65,16 @@ export const ENTERPRISE_SHARED_SCREENS: ScreenDef[] = [
     permission: PERMISSIONS.FEEDBACK_READ_OWN,
     priority: 'P1',
   },
+  {
+    // Employees read the same page in their own portal (EM-16).
+    id: 'SHR-06',
+    title: 'Bản tin số & AI',
+    path: '/enterprise/digital-news',
+    roles: [ROLES.OWNER, ROLES.MANAGER, ROLES.RND],
+    permission: PERMISSIONS.DIGITAL_NEWS_READ,
+    allowUnpaid: true,
+    priority: 'P1',
+  },
 ];
 
 /** Combined enterprise screens driving router and page resolution */
