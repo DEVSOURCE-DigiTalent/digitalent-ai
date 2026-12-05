@@ -181,7 +181,8 @@ function ApplyDialog({ data, open, onClose }: { data: CourseUpdates; open: boole
   const [graceDays, setGraceDays] = useState<GraceDays>(DEFAULT_GRACE_DAYS);
   const submit = async () => {
     try {
-      await apply.mutateAsync({ versionNo: data.latestVersionNo, graceDays });
+      // Only people half-way keep the old content for a while: with nobody half-way the new version applies at once.
+      await apply.mutateAsync({ versionNo: data.latestVersionNo, graceDays: learning > 0 ? graceDays : 0 });
       toast.success(learning > 0 && graceDays > 0
         ? translateUi(`Đã áp dụng v${data.latestVersionNo}. Người đang học có tới ${switchDay(graceDays)} để học xong bản cũ.`)
         : translateUi(`Đã áp dụng v${data.latestVersionNo} cho công ty`));
@@ -221,7 +222,7 @@ function ApplyDialog({ data, open, onClose }: { data: CourseUpdates; open: boole
           <li>{translateUi(`${companyVersions} khóa đang dùng bản doanh nghiệp sẽ đổi sang nội dung DigiTalent mới; bản doanh nghiệp được giữ làm bản nháp để R&D xem lại.`)}</li>
         )}
       </ul>
-      <GraceDaysChoice value={graceDays} onChange={setGraceDays} disabled={apply.isPending} />
+      {learning > 0 && <GraceDaysChoice value={graceDays} onChange={setGraceDays} disabled={apply.isPending} />}
       <p className="mt-3 text-xs text-ent-fg-2">{translateUi('Mọi nhân viên nhận thông báo về nội dung mới.')}</p>
     </Modal>
   );

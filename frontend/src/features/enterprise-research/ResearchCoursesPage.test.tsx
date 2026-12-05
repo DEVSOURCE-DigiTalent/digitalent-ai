@@ -207,8 +207,9 @@ it('applies every edited course at once, asking only the change size and the tim
 });
 
 function serveWaiting(access: Partial<typeof ACCESS> = {}) {
+  // Just bought: nobody could start it yet.
   const course = { courseId: 'inter-1', code: 'M1-I', tier: 2, title: 'Phân tích dữ liệu', modules: ['Nguồn dữ liệu'], draft: null, applied: null,
-    reviewPendingSince: '2026-12-07T08:00:00Z' };
+    reviewPendingSince: '2026-12-07T08:00:00Z', learnersInProgress: 0, learnersFinished: 0 };
   vi.mocked(apiClient.get).mockImplementation(async (path) => ({
     data: {
       data: path.endsWith('/content-ai/circulars') ? CIRCULARS : path.endsWith('/access') ? { ...ACCESS, ...access }
@@ -298,6 +299,25 @@ it('turns the approve button into Apply once R&D edits a course waiting for revi
   expect(screen.queryByRole('button', { name: 'Duyệt, dùng bản chuẩn' })).toBeNull();
   expect(screen.getByRole('button', { name: /Áp dụng cho doanh nghiệp/ })).toBeInTheDocument();
   expect(screen.getByText('Chờ duyệt')).toBeInTheDocument();
+});
+
+it('applies an edited course just bought at once: nobody is half-way, so no time to choose', async () => {
+  serveWaiting();
+  vi.mocked(apiClient.post).mockResolvedValue({
+    data: { data: { course: { ...detail(), courseId: 'inter-1', code: 'M1-I', level: 2 }, revision: 2, hasDraft: false, hasApplied: true, problems: [] } },
+  });
+  renderPage();
+
+  await screen.findByRole('button', { name: 'Duyệt, dùng bản chuẩn' });
+  const content = { title: '', objective: 'Áp dụng vào quy trình của công ty', practice: '' };
+  fireEvent.change(screen.getByRole('textbox', { name: 'Mục tiêu học tập của doanh nghiệp' }), { target: { value: content.objective } });
+  fireEvent.click(screen.getByRole('button', { name: /Áp dụng cho doanh nghiệp/ }));
+
+  const dialog = await screen.findByRole('dialog', { name: 'Áp dụng cho doanh nghiệp?' });
+  expect(dialog).toHaveTextContent('Chưa ai đang học dở khóa này, nên nhân viên học nội dung mới ngay từ bây giờ.');
+  expect(within(dialog).queryByRole('radio')).toBeNull();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Áp dụng' }));
+  await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/enterprise/rnd/courses/inter-1/apply', { revision: 1, info: content, graceDays: 0 }));
 });
 
 it('shows the owner of a company with R&D which bought courses wait, without the approve button', async () => {
