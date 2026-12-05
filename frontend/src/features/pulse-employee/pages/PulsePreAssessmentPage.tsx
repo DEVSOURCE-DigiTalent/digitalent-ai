@@ -34,7 +34,8 @@ export function PulsePreAssessmentPage() {
   if (isLoading) {
     return <ExamShell label={translateUi(LABEL)} backTo={backTo}><PageSkeleton blocks={[160, 320]} /></ExamShell>;
   }
-  if (error || !data) {
+  // Chỉ báo lỗi khi chưa có dữ liệu: lần tải lại thất bại (vd. khi quay lại tab) không được đóng bài đang làm.
+  if (!data) {
     return (
       <ExamShell label={translateUi(LABEL)} backTo={backTo}>
         <LoadError message={translateUi(pulseErrorMessage(error, 'Không tải được bài đánh giá.'))} onRetry={() => refetch()} />

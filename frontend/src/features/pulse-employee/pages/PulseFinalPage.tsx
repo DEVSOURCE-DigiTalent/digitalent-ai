@@ -18,7 +18,7 @@ const LABEL = 'Bài cuối khóa';
 
 /**
  * EM-07 · Bài cuối khóa trên trang riêng (§9.3, §10): khi mở, nhân viên làm bài có giám sát (toàn bộ màn hình + camera +
- * micro): phần trắc nghiệm và ghi chú minh chứng; người chấm quyết định kèm lý do, kết quả chỉ hiện sau khi chấm. Lần 1 chưa đạt → chờ rồi nộp lần cuối trong hạn;
+ * micro): phần trắc nghiệm và bài tự luận; người chấm quyết định kèm lý do, kết quả chỉ hiện sau khi chấm. Lần 1 chưa đạt → chờ rồi nộp lần cuối trong hạn;
  * lần 2 chưa đạt → cờ hỗ trợ. Khi chưa / không làm được bài, trang cho thấy trạng thái và các lần nộp.
  */
 export function PulseFinalPage() {
@@ -35,7 +35,8 @@ export function PulseFinalPage() {
   if (isLoading) {
     return <ExamShell label={LABEL} backTo={backTo}><PageSkeleton blocks={[140, 80, 280]} /></ExamShell>;
   }
-  if (error || !data) {
+  // Chỉ báo lỗi khi chưa có dữ liệu: lần tải lại thất bại (vd. khi quay lại tab) không được đóng bài đang làm.
+  if (!data) {
     return (
       <ExamShell label={LABEL} backTo={backTo}>
         <LoadError message={pulseErrorMessage(error, 'Không tải được bài cuối khóa.')} onRetry={() => refetch()} />
@@ -125,7 +126,7 @@ function FinalView({ final }: { final: PulseFinal }) {
       <section className="pu-surface pu-pad">
         <Mini>{course.domainName} · {levelName(course.tier)} · đánh giá cuối khóa</Mini>
         {final.assignment && <CourseFinalBrief content={final.assignment} />}
-        <h2 className="pu-panel-title">{final.choiceCount > 0 ? 'Trắc nghiệm & Tự luận thực hành có thể kiểm chứng' : 'Ghi chú công việc có thể kiểm tra'}</h2>
+        <h2 className="pu-panel-title">{final.choiceCount > 0 ? 'Trắc nghiệm & Tự luận thực hành có thể kiểm chứng' : 'Tự luận thực hành có thể kiểm chứng'}</h2>
         <p className="pu-panel-desc">
           {examStructure(final.choiceCount, final.choicePassMark, final.criteria.length)} Phần tự luận yêu cầu giải quyết tình huống công việc thực tế của vị trí {position}, nêu rõ nguồn dữ liệu, quy trình xử lý và kết luận dựa trên minh chứng.
         </p>

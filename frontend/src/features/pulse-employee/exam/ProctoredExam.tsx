@@ -1,6 +1,6 @@
 import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Link, UNSAFE_DataRouterContext, useBlocker, useNavigate } from 'react-router-dom';
-import { AlertTriangle, ArrowRight, ArrowUpRight, Check, CheckCircle2, Clock3, Lock, LogOut, Mic, Monitor, MonitorOff, ScanFace, ShieldAlert, ShieldCheck, Upload, Video, Award } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ArrowUpRight, Check, CheckCircle2, Clock3, Lock, LogOut, Mic, Monitor, MonitorOff, ScanFace, ShieldAlert, ShieldCheck, Upload, Video, Volume2, VolumeX, Award } from 'lucide-react';
 import pulseMark from '@/assets/pulse/pulse-mark.svg';
 import type { PulseAnswer, PulseCourseSummary, PulseCriterion, PulseExamKind, PulseExamQuestion, PulseReviewer } from '@/services/pulse.service';
 import { detectPromptCopy } from '@/lib/pulse-prompt-guard';
@@ -10,6 +10,7 @@ import { PULSE_PATHS } from '../lib/paths';
 import { ProctorController, proctoringSupported, type LockReason, type ProctorSnapshot } from './proctor';
 import { useNow } from './exam-helpers';
 import type { FaceSignalKind } from './face-signals';
+import { useVoiceWarnings } from './voice-warning';
 
 const MIN_EVIDENCE = 30;
 const MAX_EVIDENCE = 8000;
@@ -32,6 +33,31 @@ export interface ProctoredExamProps {
   intro?: ReactNode;
   assignmentContent?: ReactNode;
   assignmentPrompt?: string | null;
+}
+
+/**
+ * Bài tự luận đang viết được giữ trong tab này (sessionStorage) tới khi nộp hoặc hủy bài: tải lại trang, mất mạng
+ * hay trang tải lại dữ liệu không làm mất bài đang viết.
+ */
+function essayDraftKey(kind: PulseExamKind, courseId: string) {
+  return `dt-pulse-essay:${kind}:${courseId}`;
+}
+
+function readEssayDraft(key: string): string {
+  try {
+    return sessionStorage.getItem(key) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+function saveEssayDraft(key: string, text: string) {
+  try {
+    if (text.trim()) sessionStorage.setItem(key, text);
+    else sessionStorage.removeItem(key);
+  } catch {
+    // trình duyệt chặn lưu: bài vẫn nằm trong ô đang viết
+  }
 }
 
 function toSentenceCase(str: string): string {
@@ -72,7 +98,9 @@ export function ProctoredExam(props: ProctoredExamProps) {
     return 'check';
   });
   const [activeSection, setActiveSection] = useState<'choice' | 'essay'>('choice');
-  const [text, setText] = useState('');
+  const draftKey = essayDraftKey(kind, course.courseId);
+  const [text, setText] = useState(() => readEssayDraft(draftKey));
+  useEffect(() => saveEssayDraft(draftKey, text), [draftKey, text]);
   const [questions, setQuestions] = useState<PulseExamQuestion[]>(() => {
     try {
       const p = new URLSearchParams(window.location.search).get('stage');
@@ -187,6 +215,7 @@ export function ProctoredExam(props: ProctoredExamProps) {
       const chosen = questions.map((q) => ({ questionId: q.questionId, optionId: answers[q.questionId]! }));
       const response = await props.onSubmit(text.trim(), result.sessionId, chosen);
       controller.markFinished();
+      saveEssayDraft(draftKey, '');
       setDoneDuration(response.durationMs || result.durationMs);
       setStage('done');
     } catch (error) {
@@ -196,6 +225,7 @@ export function ProctoredExam(props: ProctoredExamProps) {
 
   const cancel = () => {
     controller.dispose();
+    saveEssayDraft(draftKey, '');
     navigate(PULSE_PATHS.course(course.courseId));
   };
 
@@ -203,6 +233,14 @@ export function ProctoredExam(props: ProctoredExamProps) {
   const unanswered = questions.filter((q) => !answers[q.questionId]).length;
   const essayShort = length < MIN_EVIDENCE;
   const essayCopiesPrompt = !essayShort && detectPromptCopy(text, props.assignmentPrompt);
+  const locked = snapshot.phase === 'locked';
+  // Mọi lý do chưa nộp được, nói rõ cạnh nút Nộp bài.
+  const blockers = [
+    locked ? 'bài đang tạm khóa, hãy bật lại màn hình, camera và micro' : null,
+    unanswered > 0 ? `còn ${unanswered} câu trắc nghiệm chưa chọn` : null,
+    length === 0 ? 'chưa viết bài tự luận' : essayShort ? `bài tự luận cần ít nhất ${MIN_EVIDENCE} ký tự (hiện có ${length})` : null,
+    essayCopiesPrompt ? 'bài tự luận đang chép lại đề' : null,
+  ].filter((reason): reason is string => reason != null);
 
   return (
     <div className="pu-exam" data-testid="pulse-exam">
@@ -308,10 +346,12 @@ export function ProctoredExam(props: ProctoredExamProps) {
                     <strong>Phần 2: Tự luận</strong>
                     <small>
                       {essayCopiesPrompt
-                        ? 'Đang lặp lại đề bài'
-                        : essayShort
-                          ? 'Chưa đủ điều kiện'
-                          : `${length}/${MAX_EVIDENCE} ký tự`}
+                        ? 'Đang chép lại đề'
+                        : length === 0
+                          ? 'Chưa viết'
+                          : essayShort
+                            ? `Cần ít nhất ${MIN_EVIDENCE} ký tự`
+                            : `${length}/${MAX_EVIDENCE} ký tự`}
                     </small>
                   </span>
                 </button>
@@ -330,7 +370,7 @@ export function ProctoredExam(props: ProctoredExamProps) {
                   questions={questions}
                   answers={answers}
                   passMark={props.choicePassMark}
-                  disabled={snapshot.phase === 'locked'}
+                  disabled={locked}
                   onChoose={(questionId, optionId) => setAnswers((prev) => ({ ...prev, [questionId]: optionId }))}
                 />
               </div>
@@ -342,15 +382,21 @@ export function ProctoredExam(props: ProctoredExamProps) {
                 <span className="text-xs font-bold uppercase tracking-wider text-blue-700">
                   {questions.length > 0 ? 'Phần 2 · Tự luận' : 'Tự luận'}
                 </span>
-                <h2 id="pu-essay-title" className="pu-panel-title mt-1.5">Tạo ghi chú công việc có thể kiểm tra.</h2>
-                <p className="pu-panel-desc max-w-2xl">
-                  Mô tả một nhiệm vụ thực tế của vị trí {props.positionName ?? 'của bạn'} thuộc lĩnh vực {props.domainName.trim().toLowerCase()}: nêu nguồn,
-                  hành động hoặc phép tính người khác kiểm tra lại được, kết luận và bước tiếp theo.
-                </p>
+                <h2 id="pu-essay-title" className="pu-panel-title mt-1.5">Bài làm tự luận</h2>
+                {props.assignmentContent ? (
+                  <p className="pu-panel-desc max-w-2xl">
+                    Đọc đề bên dưới rồi viết bài làm vào ô Bài làm của bạn. Viết bằng lời của bạn, không chép lại đề.
+                  </p>
+                ) : (
+                  <p className="pu-panel-desc max-w-2xl">
+                    Mô tả một nhiệm vụ thực tế của vị trí {props.positionName ?? 'của bạn'} thuộc lĩnh vực {props.domainName.trim().toLowerCase()}: nêu nguồn,
+                    hành động hoặc phép tính người khác kiểm tra lại được, kết luận và bước tiếp theo.
+                  </p>
+                )}
               </div>
               {props.assignmentContent}
 
-              <label id="pu-answer-label" htmlFor="pu-evidence" className="pu-answer-label">Ghi chú minh chứng</label>
+              <label id="pu-answer-label" htmlFor="pu-evidence" className="pu-answer-label">Bài làm của bạn</label>
               <textarea
                 id="pu-evidence"
                 data-proctor-area="essay"
@@ -358,31 +404,39 @@ export function ProctoredExam(props: ProctoredExamProps) {
                 value={text}
                 onChange={(event) => setText(event.target.value)}
                 maxLength={MAX_EVIDENCE}
-                disabled={snapshot.phase === 'locked'}
-                placeholder="Nêu nguồn, trình bày hành động hoặc phép tính của bạn, rồi giải thích kết luận và bước tiếp theo."
+                disabled={locked}
+                placeholder={props.assignmentContent
+                  ? 'Viết bài làm theo đề: việc bạn làm, nguồn hoặc số liệu bạn dùng, kết quả và bước tiếp theo.'
+                  : 'Nêu nguồn, trình bày hành động hoặc phép tính của bạn, rồi giải thích kết luận và bước tiếp theo.'}
                 aria-invalid={essayCopiesPrompt || (length > 0 && essayShort) ? true : undefined}
                 aria-describedby="pu-evidence-hint"
               />
               <div className="pu-answer-foot">
                 <small id="pu-evidence-hint" className={essayCopiesPrompt || (length > 0 && essayShort) ? 'error' : undefined}>
                   {essayCopiesPrompt
-                    ? 'Nội dung đang lặp lại câu chữ đề bài. Hãy mô tả tình huống công việc thực tế và kết quả kiểm chứng.'
+                    ? 'Bài đang lặp lại câu chữ của đề. Hãy viết bằng lời của bạn: việc bạn đã làm, nguồn hoặc số liệu, kết quả và bước tiếp theo.'
                     : length > 0 && essayShort
                       ? `Cần ít nhất ${MIN_EVIDENCE} ký tự (hiện có ${length}).`
-                      : `Ít nhất ${MIN_EVIDENCE} ký tự · ${length}/${MAX_EVIDENCE} · ${props.attemptLabel}`}
-                  {unanswered > 0 && <span className="pu-answer-missing"> · Còn {unanswered} câu trắc nghiệm chưa chọn</span>}
+                      : `Ít nhất ${MIN_EVIDENCE} ký tự · ${length}/${MAX_EVIDENCE} · ${props.attemptLabel} · Bài viết được giữ trên trình duyệt này tới khi nộp`}
                 </small>
                 {stage === 'work' && (
                   <button
                     type="button"
                     className={btn()}
-                    disabled={essayShort || essayCopiesPrompt || unanswered > 0 || snapshot.phase === 'locked'}
+                    disabled={blockers.length > 0}
+                    aria-describedby={blockers.length > 0 ? 'pu-submit-blockers' : undefined}
                     onClick={() => setConfirmSubmit(true)}
                   >
                     Nộp bài
                   </button>
                 )}
               </div>
+              {stage === 'work' && blockers.length > 0 && (
+                <p id="pu-submit-blockers" className="pu-submit-blockers" role="status">
+                  <AlertTriangle size={15} aria-hidden />
+                  <span>Chưa nộp được: {blockers.join('; ')}.</span>
+                </p>
+              )}
               {confirmSubmit && stage === 'work' && (
                 <div className="pu-exam-confirm inline" role="alertdialog" aria-labelledby="pu-submit-title">
                   <strong id="pu-submit-title">Nộp bài và kết thúc ghi hình?</strong>
@@ -412,7 +466,7 @@ export function ProctoredExam(props: ProctoredExamProps) {
               )}
             </section>
 
-            {snapshot.phase === 'locked' && <LockOverlay controller={controller} snapshot={snapshot} elapsed={elapsed} />}
+            {locked && <LockOverlay controller={controller} snapshot={snapshot} elapsed={elapsed} />}
           </div>
 
           <ProctorPanel
@@ -733,7 +787,7 @@ function DeviceCheck(props: ProctoredExamProps & {
                 </div>
                 <div className="pu-rule-content">
                   <strong>Độc lập làm bài</strong>
-                  <p>Tự làm bài 100%, không chuyển tab hoặc rời màn hình quá 10 giây. Sao chép, dán và màn hình phụ cũng được ghi vào nhật ký.</p>
+                  <p>Tự làm bài 100%, không chuyển tab hoặc rời màn hình quá 10 giây. Sao chép, dán và màn hình phụ cũng được ghi vào nhật ký. Máy sẽ đọc to lời nhắc khi bạn rời bài hoặc không thấy khuôn mặt (tắt được trong bảng giám sát).</p>
                 </div>
               </div>
 
@@ -1021,6 +1075,7 @@ export function ProctorPanel({
 }) {
   const screenOff = snapshot.lockReasons.includes('SCREEN');
   const answeredCount = questions.filter((q) => answers[q.questionId]).length;
+  const voice = useVoiceWarnings(snapshot);
 
   return (
     <aside className="pu-proctor" aria-label="Giám sát bài làm">
@@ -1041,6 +1096,19 @@ export function ProctorPanel({
         <b>{screenOff ? 'Đã ngừng' : 'Đang chia sẻ'}</b>
       </div>
       <FaceRow snapshot={snapshot} />
+      {voice.available && (
+        <button
+          type="button"
+          className="pu-proctor-row pu-proctor-voice"
+          aria-pressed={voice.enabled}
+          onClick={() => voice.setEnabled(!voice.enabled)}
+          title="Máy đọc to lời nhắc khi bạn rời trang, không thấy khuôn mặt hoặc bài bị tạm khóa"
+        >
+          {voice.enabled ? <Volume2 size={17} aria-hidden /> : <VolumeX size={17} aria-hidden />}
+          <span>Cảnh báo bằng giọng nói</span>
+          <b>{voice.enabled ? 'Bật' : 'Tắt'}</b>
+        </button>
+      )}
       {snapshot.uploadError && <div className="pu-proctor-row off">{snapshot.uploadError}</div>}
 
       {/* Bảng câu hỏi nhanh (Question Navigator) */}
