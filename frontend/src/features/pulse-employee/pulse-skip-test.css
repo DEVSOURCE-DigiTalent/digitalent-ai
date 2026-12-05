@@ -167,7 +167,6 @@
 /* ── Giới thiệu ───────────────────────────────────────────────────────── */
 .pu-sk-intro-head { display: grid; gap: 12px; max-width: 680px; }
 .pu-sk-intro h1 { margin: 0; font-size: clamp(26px, 3.4vw, 34px); line-height: 1.15; }
-.pu-sk-lead { margin: 0; color: var(--sk-muted); font-size: 15px; line-height: 1.6; text-wrap: pretty; }
 
 .pu-sk-facts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 26px 0 0; padding: 0; list-style: none; }
 .pu-sk-fact {
@@ -196,8 +195,6 @@
 .pu-sk-outcome strong { display: block; color: var(--sk-ink); font-size: 14px; }
 .pu-sk-outcome p { margin: 3px 0 0; color: var(--sk-muted); font-size: 13px; line-height: 1.5; }
 
-.pu-sk-note { display: flex; gap: 10px; margin: 18px 0 0; padding: 12px 14px; border-radius: 14px; background: var(--sk-sunk); color: var(--sk-muted); font-size: 13px; line-height: 1.55; }
-.pu-sk-note svg { flex: none; margin-top: 2px; color: var(--sk-accent); }
 
 /* ── Hộp thoại ────────────────────────────────────────────────────────── */
 .pu-sk-overlay {
