@@ -1,4 +1,5 @@
-import { BookOpen, ChartColumn, CircleHelp, ClipboardCheck, Compass, LayoutDashboard, TrendingUp, Users } from 'lucide-react';
+import { Award, BookOpen, ChartColumn, CircleHelp, ClipboardCheck, Compass, LayoutDashboard, Route, TrendingUp, Users } from 'lucide-react';
+import { skipTestSummary } from '@/features/pulse-employee/lib/next-step';
 import type { RoleTutorialConfig } from './types';
 
 export const TUTORIAL_CONFIGS: Record<string, RoleTutorialConfig> = {
@@ -244,95 +245,74 @@ export const TUTORIAL_CONFIGS: Record<string, RoleTutorialConfig> = {
     ],
   },
 
+  /**
+   * Nhân viên (và quản lý khi tự học) ở cổng Pulse. Chỉ hiện khi công ty không còn ở giai đoạn khảo sát dùng thử
+   * (PulseEmployeeLayout), nên không có bước khảo sát. Không có danh sách tích tay: "Việc tiếp theo" ở Tổng quan đọc
+   * tiến độ thật. Mỗi bước chỉ vào menu bên (máy tính) rồi thanh đầu trang (điện thoại).
+   */
   EMPLOYEE: {
     role: 'EMPLOYEE',
-    roleName: 'Nhân viên (Cổng DigiTalent AI)',
-    welcomeTitle: 'Chào mừng bạn đến với Lộ trình Học tập DigiTalent AI',
-    welcomeDescription:
-      'Tại đây, bạn được trang bị lộ trình phát triển năng lực số rõ ràng theo đúng chức danh công việc, với cơ chế đánh giá năng lực đầu vào giúp miễn học phần đã vững.',
+    roleName: 'Nhân viên',
+    intro: { eyebrow: 'Nhân viên' },
+    welcomeTitle: 'Học theo lộ trình của vị trí bạn',
+    welcomeDescription: 'Công ty đặt mức năng lực số mà vị trí của bạn cần đạt. Bạn học từng khóa tới mức đó; mỗi khóa đạt có một chứng nhận.',
     steps: [
       {
-        id: 'emp-step-1',
-        title: 'Bước 1: Làm bài Test Khảo sát Năng lực 6 Lĩnh vực số',
-        description:
-          'Hoàn thành bài đánh giá đầu vào theo TT02/2025 để xác định năng lực hiện tại và nội dung cần học.',
-        badge: '1. Khảo sát đầu vào',
-        targetSelector: '[data-tour="EM-01"]',
-        targetPosition: 'bottom',
-        actionRoute: '/enterprise/me/trial-test',
-        actionText: 'Làm bài khảo sát đầu vào',
-        tips: 'Mẹo: Đạt điểm chuẩn ở lĩnh vực nào, bạn sẽ được tự động miễn học khóa tương ứng!',
+        id: 'emp-next',
+        badge: 'Tổng quan',
+        icon: LayoutDashboard,
+        title: 'Bắt đầu từ "Việc tiếp theo"',
+        description: 'Trang Tổng quan luôn cho biết việc nên làm ngay: học tiếp, làm bài kiểm tra đầu vào hay làm bài cuối khóa.',
+        targetSelector: ['[data-tour="emp-next-step"]', '[data-tour="side-EM-01"]', '[data-tour="EM-01"]'],
+        targetPosition: 'left',
+        actionRoute: '/enterprise/me',
+        actionText: 'Mở Tổng quan',
       },
       {
-        id: 'emp-step-2',
-        title: 'Bước 2: Xem Bản đồ Lộ trình & Khoảng trống Kỹ năng',
-        description:
-          'Khám phá bản đồ năng lực cá nhân: Xem khoảng cách giữa năng lực hiện tại của bạn và chuẩn năng lực yêu cầu của doanh nghiệp cho vị trí công tác.',
-        badge: '2. Bản đồ năng lực',
-        targetSelector: '[data-tour="EM-02"]',
-        targetPosition: 'bottom',
+        id: 'emp-path',
+        badge: 'Lộ trình năng lực',
+        icon: Route,
+        title: 'Xem lộ trình của bạn',
+        description: 'Mỗi lĩnh vực đi từ Cơ bản tới mức vị trí của bạn cần đạt. Khóa cao hơn mở khi bạn đạt khóa bên dưới.',
+        targetSelector: ['[data-tour="side-EM-02"]', '[data-tour="EM-02"]'],
+        targetPosition: 'right',
         actionRoute: '/enterprise/me/path',
-        actionText: 'Xem bản đồ lộ trình',
-        tips: 'Các chặng học được sắp xếp logic từ Cơ bản đến Nâng cao theo 6 lĩnh vực số.',
+        actionText: 'Mở Lộ trình',
       },
       {
-        id: 'emp-step-3',
-        title: 'Bước 3: Tham gia Khóa học & Bài Đánh giá đầu vào',
-        description:
-          'Học trực tuyến với tài liệu đào tạo, slide, bài học số và làm câu hỏi kiểm tra mô-đun. Trước mỗi khóa học, bạn có thể làm bài đánh giá đầu vào để được công nhận năng lực nhanh.',
-        badge: '3. Đào tạo & Đánh giá',
-        targetSelector: '[data-tour="EM-02"]',
-        targetPosition: 'bottom',
+        id: 'emp-entry-test',
+        badge: 'Lộ trình năng lực',
+        icon: ClipboardCheck,
+        title: 'Kiểm tra đầu vào trước mỗi khóa',
+        description: `${skipTestSummary()} Chưa đạt thì học lần lượt từng mô đun như bình thường.`,
+        targetSelector: ['[data-tour="side-EM-02"]', '[data-tour="EM-02"]'],
+        targetPosition: 'right',
         actionRoute: '/enterprise/me/path',
-        actionText: 'Khám phá bài học & bài đánh giá',
-        tips: 'Làm câu hỏi kiểm tra đạt chuẩn để hoàn thành khóa học mà không mất nhiều thời gian.',
+        actionText: 'Xem các khóa',
       },
       {
-        id: 'emp-step-4',
-        title: 'Bước 4: Nộp Minh chứng Thực hành & Nhận Chứng nhận',
-        description:
-          'Nộp sản phẩm thực tế, bài thực hành cuối khóa để Mentor và AI DigiTalent thẩm định, sau đó nhận chứng nhận số hoàn thành chuẩn năng lực.',
-        badge: '4. Minh chứng & Chứng nhận',
-        targetSelector: '[data-tour="EM-01"]',
-        targetPosition: 'bottom',
+        id: 'emp-certificate',
+        badge: 'Chứng nhận số',
+        icon: Award,
+        title: 'Thi cuối khóa và nhận chứng nhận',
+        description: 'Bài cuối khóa làm có giám sát qua camera và màn hình. Người đánh giá của bạn (thường là quản lý phòng ban) chấm; đạt thì chứng nhận hiện ở mục Chứng nhận số.',
+        targetSelector: ['[data-tour="side-EM-08"]', '[data-tour="EM-08"]'],
+        targetPosition: 'right',
         actionRoute: '/enterprise/me/outcomes',
-        actionText: 'Xem kết quả & Chứng nhận',
-        tips: 'Chứng nhận năng lực số được ghi nhận chính thức vào hồ sơ phát triển nghề nghiệp của bạn.',
+        actionText: 'Mở Chứng nhận số',
+      },
+      {
+        id: 'emp-help',
+        kind: 'tip',
+        badge: 'Hướng dẫn',
+        icon: CircleHelp,
+        title: 'Xem lại khi cần',
+        description: 'Bấm nút "?" trên thanh đầu trang để mở lại các bước này. Gặp lỗi thì gửi ở mục Báo lỗi.',
+        targetSelector: '[data-tour="help"]',
+        targetPosition: 'bottom',
       },
     ],
-    checklist: [
-      {
-        id: 'task-emp-1',
-        title: '1. Làm bài Khảo sát Năng lực 6 Lĩnh vực',
-        subtitle: 'Hoàn thành bài khảo sát phân loại đầu vào để được miễn học khóa đã vững',
-        route: '/enterprise/me/trial-test',
-        targetSelector: '[data-tour="EM-01"]',
-        badge: 'Ưu tiên 1',
-      },
-      {
-        id: 'task-emp-2',
-        title: '2. Xem Bản đồ Lộ trình & Khoảng trống Kỹ năng',
-        subtitle: 'Đối chiếu năng lực thực tế với chuẩn năng lực của vị trí công việc',
-        route: '/enterprise/me/path',
-        targetSelector: '[data-tour="EM-02"]',
-        badge: 'Lộ trình',
-      },
-      {
-        id: 'task-emp-3',
-        title: '3. Bắt đầu Khóa học & Bài Đánh giá đầu vào',
-        subtitle: 'Học trực tuyến và tận dụng bài đánh giá công nhận năng lực thông minh',
-        route: '/enterprise/me/path',
-        targetSelector: '[data-tour="EM-02"]',
-        badge: 'Đào tạo',
-      },
-      {
-        id: 'task-emp-4',
-        title: '4. Nộp Minh chứng Thực hành & Nhận Chứng nhận',
-        subtitle: 'Hoàn thành sản phẩm và tích lũy chứng nhận năng lực số',
-        route: '/enterprise/me/outcomes',
-        targetSelector: '[data-tour="EM-01"]',
-        badge: 'Chứng nhận',
-      },
-    ],
+    // "Việc tiếp theo" on Tổng quan already reads the real progress: no checklist to tick by hand.
+    checklist: [],
   },
 };
