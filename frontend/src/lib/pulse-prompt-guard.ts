@@ -32,9 +32,29 @@ function normalizeFold(input?: string | null): string {
     .trim();
 }
 
+/** Giải mã thực thể HTML (&#225; → á, &amp; → &…): nội dung đề lưu chữ có dấu dưới dạng thực thể. */
+function decodeEntities(text: string): string {
+  if (!text.includes('&')) return text;
+  if (typeof DOMParser !== 'undefined') {
+    return new DOMParser().parseFromString(`<body>${text.replace(/</g, '&lt;')}</body>`, 'text/html').body.textContent ?? text;
+  }
+  return text
+    .replace(/&#(\d+);/g, (_, n: string) => String.fromCodePoint(Number(n)))
+    .replace(/&#x([0-9a-f]+);/gi, (_, h: string) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&amp;/gi, '&');
+}
+
+/**
+ * Như máy chủ (PulseEssayRubric.StripHtml): thẻ thành khoảng trắng rồi giải mã thực thể. Không giải mã thì từ của đề như
+ * "khai th&#225;c" thành các mảnh "th", "225"… và trang cho nộp một bài mà máy chủ từ chối là chép đề.
+ */
 function stripHtmlTags(html?: string | null): string {
   if (!html) return '';
-  return html.replace(/<[^>]+>/g, ' ').replace(/&nbsp;/gi, ' ').trim();
+  return decodeEntities(html.replace(/<[^>]+>/g, ' ')).trim();
 }
 
 function extractTokens(normalized: string): string[] {
