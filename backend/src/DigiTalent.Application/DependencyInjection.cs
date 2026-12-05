@@ -101,6 +101,8 @@ public static class DependencyInjection
 
         // Bản tin năng lực số & AI: bản phân tích dựng lại chỉ khi kho tin đổi (một bản cho cả máy chủ).
         services.AddSingleton<DigiTalent.Application.UseCases.News.DigitalNewsCorpusCache>();
+        // ... và phân tích xu hướng bằng AI: một bản cho mọi doanh nghiệp, giữ trong bộ nhớ.
+        services.AddSingleton<DigiTalent.Application.UseCases.News.DigitalNewsInsightCache>();
         services.TryAddSingleton(new DigiTalent.Application.UseCases.News.DigitalNewsOptions());
 
         // 8. Trần nhà năng lực của doanh nghiệp / phòng ban (OW-05)

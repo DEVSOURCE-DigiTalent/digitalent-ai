@@ -1,5 +1,6 @@
 using DigiTalent.Application.UseCases.BehaviorReports;
 using DigiTalent.Application.UseCases.Learning.ContentAi;
+using DigiTalent.Application.UseCases.News;
 using DigiTalent.Application.UseCases.Pulse;
 using DigiTalent.Application.UseCases.TrialProgram;
 
@@ -74,6 +75,14 @@ public interface IGeminiService
     Task<RewrittenPageOutput?> RewriteModulePageAsync(
         ModuleContentAiRequest request, int pageNumber, IReadOnlyList<string> notes, CancellationToken cancellationToken = default) =>
         Task.FromResult<RewrittenPageOutput?>(null);
+
+    /// <summary>
+    /// Bản tin năng lực số &amp; AI: reads the numbered articles and figures of a window and writes its trends, early
+    /// signals and what a company should do, each trend and signal citing the numbers of its articles (checked by the
+    /// caller). Null when no key is configured or the AI did not answer — never a made-up analysis.
+    /// </summary>
+    Task<NewsTrendAiResult?> AnalyzeNewsTrendsAsync(NewsTrendAiInput input, CancellationToken cancellationToken = default) =>
+        Task.FromResult<NewsTrendAiResult?>(null);
 }
 
 public sealed record ProctoringEventInfo(string Kind, long OffsetMs, long? DurationMs);
