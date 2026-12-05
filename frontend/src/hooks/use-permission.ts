@@ -190,6 +190,10 @@ export const PERMISSIONS = {
   // AI assistant chatbot (read-only, scoped to the caller)
   ASSISTANT_CHAT: 'assistant.chat',
 
+  // Bản tin năng lực số & AI (SHR-06 / EM-16): read for every enterprise role, refresh for owner and R&D
+  DIGITAL_NEWS_READ: 'digital_news.read',
+  DIGITAL_NEWS_REFRESH: 'digital_news.refresh',
+
   // Feedback
   FEEDBACK_CREATE: 'feedback.create',
   FEEDBACK_READ_OWN: 'feedback.read_own',
