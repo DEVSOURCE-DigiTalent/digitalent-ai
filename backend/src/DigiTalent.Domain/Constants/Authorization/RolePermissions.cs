@@ -18,6 +18,9 @@ public static class RolePermissions
             Permissions.Account.ViewOwn,
             Permissions.Account.UpdateOwnProfile,
             Permissions.Account.ChangeOwnPassword,
+            // Bản tin năng lực số & AI: R&D đọc tin để cập nhật nội dung khóa học.
+            Permissions.DigitalNews.Read,
+            Permissions.DigitalNews.Refresh,
         },
         [Roles.Owner] = new[]
         {
@@ -138,6 +141,9 @@ public static class RolePermissions
             Permissions.BehaviorReport.Read,
             Permissions.BehaviorReport.Analyze,
 
+            Permissions.DigitalNews.Read,
+            Permissions.DigitalNews.Refresh,
+
             Permissions.Feedback.Create,
             Permissions.Feedback.ReadOwn,
         },
@@ -208,6 +214,8 @@ public static class RolePermissions
             Permissions.System.AuditLogReadDepartment,
 
             Permissions.Assistant.Chat,
+
+            Permissions.DigitalNews.Read,
 
             Permissions.Feedback.Create,
             Permissions.Feedback.ReadOwn,
@@ -299,6 +307,7 @@ public static class RolePermissions
             Permissions.System.FileDownloadAuthorized,
 
             Permissions.Assistant.Chat,
+            Permissions.DigitalNews.Read,
 
             Permissions.Feedback.Create,
             Permissions.Feedback.ReadOwn,
