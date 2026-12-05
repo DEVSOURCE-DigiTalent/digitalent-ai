@@ -11,6 +11,7 @@ namespace DigiTalent.Infrastructure.Persistence.Seed;
 ///
 /// employee@ (Kế toán):
 ///   - M2-F đã hoàn thành: đạt bài cuối khóa + có chứng chỉ.
+///   - M4-F đã đạt: bài cuối khóa được quản lý duyệt (lộ trình chỉ mở M4-I khi đã đạt M4-F).
 ///   - M4-I đang học: 1/4 bài đã xong, có quiz luyện tập + bài cuối khóa (mở khi học đủ), hạn 10 ngày.
 ///   - M1-I mới được giao từ skill gap, chưa bắt đầu, hạn 20 ngày.
 ///   - 3 nhiệm vụ thực tế: chưa nộp / cần chỉnh sửa / đã đạt. Hồ sơ năng lực giữ nguyên (mức Cơ bản mọi năng lực).
@@ -258,6 +259,34 @@ public static class EmployeeJourneySeeder
             IssuedAt = completedAt,
             ExpiresAt = completedAt.AddDays(730),
             Status = Statuses.Certificate.Valid,
+        });
+
+        // ── M4-F: An toàn số cơ bản (đã đạt, quản lý duyệt bài cuối khóa) ─────────────────────
+        // The Pulse roadmap opens a level only once the level below is passed: M4-I is learned after M4-F.
+        var securityBasicsDoneAt = now.AddDays(-8);
+        var securityBasicsEnrollment = new Enrollment
+        {
+            EmployeeId = employee.Id,
+            CourseId = securityBasicsCourse.Id,
+            Status = Statuses.Enrollment.Completed,
+            ProgressPercent = 100,
+            StartedAt = now.AddDays(-16),
+            CompletedAt = securityBasicsDoneAt,
+        };
+        db.Enrollments.Add(securityBasicsEnrollment);
+        db.CourseFinalSubmissions.Add(new CourseFinalSubmission
+        {
+            EnrollmentId = securityBasicsEnrollment.Id,
+            AttemptNo = 1,
+            EvidenceText = "Rà soát máy tính làm việc của phòng kế toán: bật xác thực hai lớp cho email và phần mềm kế toán, "
+                + "đặt khóa màn hình tự động sau 5 phút, gỡ hai tiện ích trình duyệt không rõ nguồn. Đã ghi lại các bước và ảnh chụp cấu hình.",
+            ChoiceScore = 17,
+            ChoiceTotal = 20,
+            SubmittedAt = securityBasicsDoneAt.AddDays(-1),
+            Decision = Statuses.FinalSubmissionDecision.Passed,
+            DecisionReason = "Các bước bảo vệ tài khoản và thiết bị đúng, có minh chứng rõ ràng.",
+            ReviewedByUserId = managerUserId,
+            ReviewedAt = securityBasicsDoneAt,
         });
 
         var securityAssignment = new CourseAssignment
