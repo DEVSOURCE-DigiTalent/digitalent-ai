@@ -6,6 +6,7 @@ import {
   ClipboardCheck,
   LayoutDashboard,
   MessageSquare,
+  Newspaper,
   TrendingUp,
   Users,
 } from 'lucide-react';
@@ -16,6 +17,7 @@ import type { SidebarConfig } from './types';
  * Two groups: primary owner tasks + secondary tools.
  * Enterprise trial: only the survey, "Khung năng lực số", the courses, "Góp ý" and "Báo lỗi" are open, every other item
  * shows locked; the survey is a trial screen and disappears once the organization uses the platform for real.
+ * "Bản tin số & AI" (SHR-06) stays open during the trial: it reads public news, nothing of the organization.
  * "Báo cáo chu kỳ" (OW-40) and "Thông báo" (SHR-03) are not in the owner menu (pages still exist: links, the bell).
  */
 export const OWNER_SIDEBAR: SidebarConfig = [
@@ -33,6 +35,7 @@ export const OWNER_SIDEBAR: SidebarConfig = [
   // ── CÁC CÔNG CỤ KHÁC ──
   { label: 'Các công cụ khác' },
   { label: 'Chứng nhận', icon: Award, screenId: 'OW-46', activeFor: ['OW-47'] },
+  { label: 'Bản tin số & AI', icon: Newspaper, screenId: 'SHR-06', trial: 'open' },
   { label: 'Góp ý', icon: MessageSquare, screenId: 'SHR-04', trial: 'open' },
   { label: 'Báo lỗi', icon: Bug, screenId: 'SHR-05', trial: 'open' },
 ];

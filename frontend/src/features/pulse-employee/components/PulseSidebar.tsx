@@ -7,6 +7,7 @@ import {
   Bug,
   LayoutDashboard,
   MessageSquare,
+  Newspaper,
   PanelLeftClose,
   PanelLeftOpen,
   Route,
@@ -61,6 +62,13 @@ const SIDEBAR_ITEMS: NavItem[] = [
     icon: Bell,
     screenId: 'EM-10',
     match: [PULSE_PATHS.activity],
+  },
+  {
+    to: PULSE_PATHS.digitalNews,
+    label: 'Bản tin số & AI',
+    icon: Newspaper,
+    screenId: 'EM-16',
+    match: [PULSE_PATHS.digitalNews],
   },
   // Hồ sơ cá nhân (EM-11) chỉ mở từ menu ảnh đại diện ở thanh trên cùng, không nằm trong menu bên.
   {

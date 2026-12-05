@@ -11,6 +11,7 @@ const OwnerReviewDetailPage = lazyPage(() => import('../../../features/organizat
 const AccountProfilePage = lazyPage(() => import('../../../features/account/pages/AccountProfilePage'), 'AccountProfilePage');
 const MyFeedbacksPage = lazyPage(() => import('../../../features/feedback/pages/MyFeedbacksPage'), 'MyFeedbacksPage');
 const MyBugReportsPage = lazyPage(() => import('../../../features/feedback/pages/MyBugReportsPage'), 'MyBugReportsPage');
+const DigitalNewsPage = lazyPage(() => import('../../../features/digital-news/pages/DigitalNewsPage'), 'DigitalNewsPage');
 const SecuritySettingsPage = lazyPage(() => import('../../../features/account/pages/SecuritySettingsPage'), 'SecuritySettingsPage');
 const ManagerEvidencePage = lazyPage(() => import('../../../features/pulse-manager/pages/ManagerEvidencePage'), 'ManagerEvidencePage');
 const RoleAwareNotificationsPage = lazyPage(() => import('../../../features/pulse-manager/components/RoleAwarePages'), 'RoleAwareNotificationsPage');
@@ -40,4 +41,5 @@ export const WORK_PAGES: PageRegistry = {
   'SHR-03': RoleAwareNotificationsPage,
   'SHR-04': MyFeedbacksPage,
   'SHR-05': MyBugReportsPage,
+  'SHR-06': DigitalNewsPage,
 };
