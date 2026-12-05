@@ -314,7 +314,7 @@ it('applies an edited course just bought at once: nobody is half-way, so no time
   fireEvent.click(screen.getByRole('button', { name: /Áp dụng cho doanh nghiệp/ }));
 
   const dialog = await screen.findByRole('dialog', { name: 'Áp dụng cho doanh nghiệp?' });
-  expect(dialog).toHaveTextContent('Chưa ai đang học dở khóa này, nên nhân viên học nội dung mới ngay từ bây giờ.');
+  expect(dialog).toHaveTextContent('Khóa sẽ mở cho nhân viên với nội dung bạn vừa sửa.');
   expect(within(dialog).queryByRole('radio')).toBeNull();
   fireEvent.click(within(dialog).getByRole('button', { name: 'Áp dụng' }));
   await waitFor(() => expect(apiClient.post).toHaveBeenCalledWith('/enterprise/rnd/courses/inter-1/apply', { revision: 1, info: content, graceDays: 0 }));
