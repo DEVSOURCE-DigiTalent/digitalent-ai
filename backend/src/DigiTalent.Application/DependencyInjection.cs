@@ -99,6 +99,10 @@ public static class DependencyInjection
         services.AddScoped<DigiTalent.Application.UseCases.BehaviorReports.BehaviorReportReader>();
         services.AddScoped<DigiTalent.Application.UseCases.BehaviorReports.ProctoringBehaviorAnalyzer>();
 
+        // Bản tin năng lực số & AI: bản phân tích dựng lại chỉ khi kho tin đổi (một bản cho cả máy chủ).
+        services.AddSingleton<DigiTalent.Application.UseCases.News.DigitalNewsCorpusCache>();
+        services.TryAddSingleton(new DigiTalent.Application.UseCases.News.DigitalNewsOptions());
+
         // 8. Trần nhà năng lực của doanh nghiệp / phòng ban (OW-05)
         services.AddScoped<CapabilityCeilingReader>();
         services.AddScoped<ReferencePositionMatrixService>();
