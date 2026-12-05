@@ -366,6 +366,39 @@ public class CircularTests
         (await choose.Should().ThrowAsync<BadRequestException>()).Which.Errors.Single().Code.Should().Be("CIRCULAR_CHOICE_NO_COMPANY");
     }
 
+    [Fact]
+    public async Task The_whole_circular_can_be_read_beside_the_picker()
+    {
+        await using var db = NewDb();
+        var standard = await AddAsync(db, "02/2025/TT-BGDĐT", CircularStatus.Published, isDefault: true);
+        var draft = await AddAsync(db, "09/2028/TT-BGDĐT", CircularStatus.Draft);
+        var archived = await AddAsync(db, "01/2024/TT-BGDĐT", CircularStatus.Archived);
+        var orgId = Guid.NewGuid();
+        var ownerRole = new Role { Code = "OWNER", Name = "Owner" };
+        var owner = new User { OrganizationId = orgId, Email = "o@x.vn", Status = "ACTIVE" };
+        db.AddRange(ownerRole, owner, new UserRole { UserId = owner.Id, RoleId = ownerRole.Id },
+            new CourseOrder { OrganizationId = orgId, CourseId = Guid.NewGuid(), Amount = 100 });
+        await db.SaveChangesAsync();
+        var read = (ICurrentUser who, Guid id) => new GetContentAiCircularUseCase(db, who).ExecuteAsync(new GetContentAiCircularUseCaseInput { Id = id });
+
+        var text = await read(Member(orgId, owner.Id), standard.Id);
+        text.Name.Should().Be("Thông tư 02/2025/TT-BGDĐT");
+        text.IsDefault.Should().BeTrue();
+        text.Content.Domains.Single().Competencies.Single().Levels.Should().HaveCount(6);
+
+        // A company reads only what it can scan with; staff also read the drafts; nobody reads an archived one.
+        await FluentActions.Awaiting(() => read(Member(orgId, owner.Id), draft.Id)).Should().ThrowAsync<NotFoundException>();
+        (await read(Staff(), draft.Id)).Status.Should().Be(CircularStatus.Draft);
+        await FluentActions.Awaiting(() => read(Staff(), archived.Id)).Should().ThrowAsync<NotFoundException>();
+
+        // Same people as the picker: a company that bought nothing has no course customisation yet.
+        var other = Guid.NewGuid();
+        var stranger = new User { OrganizationId = other, Email = "s@x.vn", Status = "ACTIVE" };
+        db.AddRange(stranger, new UserRole { UserId = stranger.Id, RoleId = ownerRole.Id });
+        await db.SaveChangesAsync();
+        await FluentActions.Awaiting(() => read(Member(other, stranger.Id), standard.Id)).Should().ThrowAsync<ForbiddenException>();
+    }
+
     // ── Seed ───────────────────────────────────────────────────────────────────────────────────────
 
     [Fact]

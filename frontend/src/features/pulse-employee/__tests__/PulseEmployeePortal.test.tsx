@@ -1,7 +1,7 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { useCurrentUser } from '@/hooks/use-current-user';
@@ -198,6 +198,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
+  sessionStorage.clear();
 });
 
 describe('Pulse employee routes', () => {
@@ -656,9 +657,11 @@ describe('PulseFinalPage', () => {
 
     renderAt('/enterprise/me/courses/course-1/final?stage=work', <PulseFinalPage />);
 
-    const textarea = await screen.findByLabelText('Ghi chú minh chứng');
+    expect(await screen.findByRole('heading', { name: 'Bài làm tự luận' })).toBeTruthy();
+    const textarea = screen.getByLabelText('Bài làm của bạn');
     const submitBtn = screen.getByRole('button', { name: 'Nộp bài' }) as HTMLButtonElement;
     expect(submitBtn.disabled).toBe(true);
+    expect(screen.getByText('Chưa nộp được: chưa viết bài tự luận.')).toBeTruthy();
 
     fireEvent.change(textarea, {
       target: {
@@ -666,8 +669,9 @@ describe('PulseFinalPage', () => {
       },
     });
     expect(
-      screen.getByText('Nội dung đang lặp lại câu chữ đề bài. Hãy mô tả tình huống công việc thực tế và kết quả kiểm chứng.'),
+      screen.getByText('Bài đang lặp lại câu chữ của đề. Hãy viết bằng lời của bạn: việc bạn đã làm, nguồn hoặc số liệu, kết quả và bước tiếp theo.'),
     ).toBeInTheDocument();
+    expect(screen.getByText('Chưa nộp được: bài tự luận đang chép lại đề.')).toBeTruthy();
     expect(submitBtn.disabled).toBe(true);
 
     fireEvent.change(textarea, {
@@ -676,5 +680,31 @@ describe('PulseFinalPage', () => {
       },
     });
     expect(submitBtn.disabled).toBe(false);
+    expect(screen.queryByText(/Chưa nộp được/)).toBeNull();
+  });
+
+  it('keeps the essay being written through a failed reload and a page reload', async () => {
+    const essay = 'Tôi đối chiếu báo cáo doanh thu Q3 trên CRM với bảng công nợ ERP, lọc ra 14 đơn trùng và gửi kế toán đối soát.';
+    window.history.replaceState(null, '', '/enterprise/me/courses/course-1/final?stage=work');
+    const getFinal = vi.spyOn(pulseService, 'getFinal').mockResolvedValue(ok(final({ canSubmit: true, choiceCount: 0 })));
+
+    const view = renderAt('/enterprise/me/courses/course-1/final?stage=work', <PulseFinalPage />);
+    fireEvent.change(await screen.findByLabelText('Bài làm của bạn'), { target: { value: essay } });
+
+    // Back on the tab, the reload fails: the exam stays open with the essay, no "could not load" page.
+    getFinal.mockRejectedValue(new Error('offline'));
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    await waitFor(() => expect(getFinal).toHaveBeenCalledTimes(2));
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 30)); });
+    focusManager.setFocused(undefined);
+    expect(screen.queryByText('Không tải được bài cuối khóa.')).toBeNull();
+    expect((screen.getByLabelText('Bài làm của bạn') as HTMLTextAreaElement).value).toBe(essay);
+
+    // The page is opened again in this tab: the essay comes back.
+    view.unmount();
+    getFinal.mockResolvedValue(ok(final({ canSubmit: true, choiceCount: 0 })));
+    renderAt('/enterprise/me/courses/course-1/final?stage=work', <PulseFinalPage />);
+    expect(((await screen.findByLabelText('Bài làm của bạn')) as HTMLTextAreaElement).value).toBe(essay);
   });
 });

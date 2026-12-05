@@ -190,6 +190,8 @@ export function useModuleAi(course: CatalogCourseDetail, module: CatalogModule, 
   };
 
   return {
+    /** Where the module sits in the circular (course code → domain + level, module k → competency domain.k). */
+    courseCode: course.code, moduleIndex: module.index,
     circular, busy, check, pageOf, questionFlags, suggestion, added, rewrites,
     runCheck, runSuggest, rewritePage, replacePage, discardRewrite: (blockId: string) => setRewrite(blockId, null), addLesson, addQuestion,
   };

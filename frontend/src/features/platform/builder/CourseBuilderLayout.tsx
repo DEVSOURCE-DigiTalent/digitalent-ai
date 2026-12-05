@@ -28,7 +28,8 @@ export function CourseCodeBadge({ code }: { code: string }) {
 
 export function CourseBuilderHeader({ title, code, level, levelName, status, subtitle, actions, stacked }: {
   title: string;
-  code: string;
+  /** Left out where courses are named by domain and level (company R&D). */
+  code?: string;
   level: number;
   levelName?: string;
   status: ReactNode;
@@ -44,7 +45,7 @@ export function CourseBuilderHeader({ title, code, level, levelName, status, sub
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
           <h1 aria-label={title}>{translateUi(title) || translateUi('Khóa học mới')}</h1>
           <CourseLevelBadge level={level} fallback={levelName} />
-          <CourseCodeBadge code={code} />
+          {code && <CourseCodeBadge code={code} />}
           {status}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 14, flexWrap: 'wrap', marginTop: 4 }}>

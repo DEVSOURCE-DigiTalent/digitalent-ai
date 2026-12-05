@@ -1645,6 +1645,167 @@ function MentorReviewDetailPane({
     }
   };
 
+  // "Gợi ý chấm tự luận": shown under "Chấm chi tiết tự luận" (the mentor scores first, then reads the AI and its draft note).
+  const aiCard = (
+    <section className="mw-ai-card" aria-label="Gợi ý chấm tự luận">
+      <div className="mw-ai-head">
+        <div className="mw-ai-title">
+          <span className="mw-ai-icon" aria-hidden="true">
+            <Sparkles size={14} />
+          </span>
+          <span>Gợi ý chấm tự luận</span>
+        </div>
+        <div className="mw-ai-head-right">
+          <span
+            className={`mw-ai-mode-pill${essayReport.mode === 'GEMINI' ? '' : ' is-fallback'}`}
+            title={essayReport.model ? `Model: ${essayReport.model}` : undefined}
+          >
+            {essayReport.mode === 'GEMINI' ? 'Trợ lý phân tích' : 'Dò từ khóa'}
+          </span>
+          {essayReport.mode === 'GEMINI' && activeItem.aiHint?.reviewedAt && (
+            <span style={{ fontSize: 11, color: 'var(--mw-slate-500, #64748b)' }}>
+              AI phân tích lúc {formatDateTime(activeItem.aiHint.reviewedAt)}
+            </span>
+          )}
+          {isPending && latestAttempt?.evidenceText?.trim() && (
+            <button
+              type="button"
+              className="mw-ai-refresh-btn"
+              disabled={refreshAiMutation.isPending}
+              onClick={() => void handleRefreshAi()}
+              aria-label="Phân tích lại bài nộp"
+            >
+              <RefreshCw
+                size={12}
+                className={refreshAiMutation.isPending ? 'animate-spin' : ''}
+                aria-hidden="true"
+              />
+              <span>{refreshAiMutation.isPending ? 'Đang chạy' : 'Phân tích lại'}</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {essayReport.isPromptCopy ? (
+        <div className="mw-ai-alert-compact">
+          <AlertCircle size={14} aria-hidden="true" />
+          <span>
+            <strong>Cảnh báo:</strong> Bài nộp lặp lại nội dung đề bài, chưa có minh chứng công việc thực tế.
+          </span>
+        </div>
+      ) : organizationId ? null : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+          <strong style={{ fontSize: 13, color: '#0f172a' }}>{essayReport.verdictTitle}</strong>
+          {essayReport.summaryText && (
+            <p style={{ margin: 0, fontSize: 12.5, color: '#334155', lineHeight: 1.5 }}>
+              {essayReport.summaryText}
+            </p>
+          )}
+        </div>
+      )}
+
+      {!(organizationId && activeItem.recording) &&
+        activeItem.aiHint?.fraud &&
+        activeItem.aiHint.fraud.items.length > 0 && (
+        <div
+          style={{
+            background: '#fff1f2',
+            border: '1px solid #fecdd3',
+            borderRadius: 10,
+            padding: '9px 11px',
+            fontSize: 12,
+            color: '#9f1239',
+          }}
+        >
+          <strong>Cảnh báo hành vi thi: {activeItem.aiHint.fraud.summary}</strong>
+          <ul style={{ margin: '5px 0 0', paddingLeft: 16 }}>
+            {activeItem.aiHint.fraud.items.map((fi, idx) => (
+              <li key={idx}>
+                [{fi.time}] {fi.event}: {fi.note}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
+      {activeItem.aiHint?.detail && (
+        <details className="mw-ai-details">
+          <summary>
+            <ListFilter size={15} aria-hidden="true" />
+            <span>
+              Chi tiết 5 chỉ số phân tích bài nộp (trọng tâm {activeItem.aiHint.detail.relevanceScore}/100)
+            </span>
+            <ChevronDown size={14} className="mw-disclosure-chevron" aria-hidden="true" />
+          </summary>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 8 }}>
+            {AI_DETAIL_METRICS.map((m) => {
+              const score = activeItem.aiHint!.detail![m.scoreKey];
+              const note = activeItem.aiHint!.detail![m.noteKey];
+              const badScore = m.invert ? score : 100 - score;
+              const barColor = badScore >= 70 ? '#e11d48' : badScore >= 40 ? '#d97706' : '#059669';
+              return (
+                <button
+                  key={m.key}
+                  type="button"
+                  className="mw-ai-evidence-btn"
+                  aria-label={`Xem dẫn chứng: ${m.label}`}
+                  aria-pressed={selectedMetric?.metric === m.key}
+                  onClick={() => showAiEvidence(m.key, m.label, note)}
+                >
+                  <span className="mw-ai-evidence-head">
+                    <strong>{m.label}</strong>
+                    <span style={{ color: barColor }}>{score}/100</span>
+                    <Search size={14} aria-hidden="true" />
+                  </span>
+                  <span className="mw-ai-evidence-track" aria-hidden="true">
+                    <span style={{ width: `${score}%`, background: barColor }} />
+                  </span>
+                  {note && <span className="mw-ai-evidence-note">{note}</span>}
+                </button>
+              );
+            })}
+            {activeItem.aiHint.detail.verdict && (
+              <button
+                type="button"
+                className="mw-ai-evidence-btn"
+                aria-label="Xem dẫn chứng: Kết luận sơ bộ"
+                aria-pressed={selectedMetric?.metric === 'verdict'}
+                onClick={() => showAiEvidence('verdict', 'Kết luận sơ bộ', activeItem.aiHint?.detail?.verdict ?? '')}
+              >
+                <span className="mw-ai-evidence-head">
+                  <strong>Kết luận sơ bộ</strong>
+                  <Search size={14} aria-hidden="true" />
+                </span>
+                <span className="mw-ai-evidence-note">{activeItem.aiHint.detail.verdict}</span>
+              </button>
+            )}
+          </div>
+        </details>
+      )}
+
+      <details className="mw-ai-draft-details">
+        <summary>
+          <MessageSquarePlus size={15} aria-hidden="true" />
+          <span>Nhận xét nháp đề xuất</span>
+          <ChevronDown size={14} className="mw-disclosure-chevron" aria-hidden="true" />
+        </summary>
+        <div className="mw-ai-draft-box">
+          <p className="mw-ai-draft-text">{essayReport.draftFeedback}</p>
+          {isPending && (
+            <button
+              type="button"
+              className="mw-ai-insert-btn"
+              onClick={handleApplyAiDraft}
+            >
+              <Sparkles size={13} aria-hidden="true" />
+              <span>Chèn gợi ý vào nhận xét</span>
+            </button>
+          )}
+        </div>
+      </details>
+    </section>
+  );
+
   return (
     <>
       {/* Compact Learner & Queue Stepper Banner */}
@@ -2237,165 +2398,6 @@ function MentorReviewDetailPane({
 
         {/* Action, Detailed Rubric & Guidance Column */}
         <aside className="mw-action-col" aria-label="Gợi ý thẩm định và khung quyết định">
-          {/* Compact Honest Guidance Card */}
-          <section className="mw-ai-card" aria-label="Gợi ý chấm tự luận">
-            <div className="mw-ai-head">
-              <div className="mw-ai-title">
-                <span className="mw-ai-icon" aria-hidden="true">
-                  <Sparkles size={14} />
-                </span>
-                <span>Gợi ý chấm tự luận</span>
-              </div>
-              <div className="mw-ai-head-right">
-                <span
-                  className={`mw-ai-mode-pill${essayReport.mode === 'GEMINI' ? '' : ' is-fallback'}`}
-                  title={essayReport.model ? `Model: ${essayReport.model}` : undefined}
-                >
-                  {essayReport.mode === 'GEMINI' ? 'Trợ lý phân tích' : 'Dò từ khóa'}
-                </span>
-                {essayReport.mode === 'GEMINI' && activeItem.aiHint?.reviewedAt && (
-                  <span style={{ fontSize: 11, color: 'var(--mw-slate-500, #64748b)' }}>
-                    AI phân tích lúc {formatDateTime(activeItem.aiHint.reviewedAt)}
-                  </span>
-                )}
-                {isPending && latestAttempt?.evidenceText?.trim() && (
-                  <button
-                    type="button"
-                    className="mw-ai-refresh-btn"
-                    disabled={refreshAiMutation.isPending}
-                    onClick={() => void handleRefreshAi()}
-                    aria-label="Phân tích lại bài nộp"
-                  >
-                    <RefreshCw
-                      size={12}
-                      className={refreshAiMutation.isPending ? 'animate-spin' : ''}
-                      aria-hidden="true"
-                    />
-                    <span>{refreshAiMutation.isPending ? 'Đang chạy' : 'Phân tích lại'}</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {essayReport.isPromptCopy ? (
-              <div className="mw-ai-alert-compact">
-                <AlertCircle size={14} aria-hidden="true" />
-                <span>
-                  <strong>Cảnh báo:</strong> Bài nộp lặp lại nội dung đề bài, chưa có minh chứng công việc thực tế.
-                </span>
-              </div>
-            ) : organizationId ? null : (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
-                <strong style={{ fontSize: 13, color: '#0f172a' }}>{essayReport.verdictTitle}</strong>
-                {essayReport.summaryText && (
-                  <p style={{ margin: 0, fontSize: 12.5, color: '#334155', lineHeight: 1.5 }}>
-                    {essayReport.summaryText}
-                  </p>
-                )}
-              </div>
-            )}
-
-            {!(organizationId && activeItem.recording) &&
-              activeItem.aiHint?.fraud &&
-              activeItem.aiHint.fraud.items.length > 0 && (
-              <div
-                style={{
-                  background: '#fff1f2',
-                  border: '1px solid #fecdd3',
-                  borderRadius: 10,
-                  padding: '9px 11px',
-                  fontSize: 12,
-                  color: '#9f1239',
-                }}
-              >
-                <strong>Cảnh báo hành vi thi: {activeItem.aiHint.fraud.summary}</strong>
-                <ul style={{ margin: '5px 0 0', paddingLeft: 16 }}>
-                  {activeItem.aiHint.fraud.items.map((fi, idx) => (
-                    <li key={idx}>
-                      [{fi.time}] {fi.event}: {fi.note}
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-
-            {activeItem.aiHint?.detail && (
-              <details className="mw-ai-details">
-                <summary>
-                  <ListFilter size={15} aria-hidden="true" />
-                  <span>
-                    Chi tiết 5 chỉ số phân tích bài nộp (trọng tâm {activeItem.aiHint.detail.relevanceScore}/100)
-                  </span>
-                  <ChevronDown size={14} className="mw-disclosure-chevron" aria-hidden="true" />
-                </summary>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 7, marginTop: 8 }}>
-                  {AI_DETAIL_METRICS.map((m) => {
-                    const score = activeItem.aiHint!.detail![m.scoreKey];
-                    const note = activeItem.aiHint!.detail![m.noteKey];
-                    const badScore = m.invert ? score : 100 - score;
-                    const barColor = badScore >= 70 ? '#e11d48' : badScore >= 40 ? '#d97706' : '#059669';
-                    return (
-                      <button
-                        key={m.key}
-                        type="button"
-                        className="mw-ai-evidence-btn"
-                        aria-label={`Xem dẫn chứng: ${m.label}`}
-                        aria-pressed={selectedMetric?.metric === m.key}
-                        onClick={() => showAiEvidence(m.key, m.label, note)}
-                      >
-                        <span className="mw-ai-evidence-head">
-                          <strong>{m.label}</strong>
-                          <span style={{ color: barColor }}>{score}/100</span>
-                          <Search size={14} aria-hidden="true" />
-                        </span>
-                        <span className="mw-ai-evidence-track" aria-hidden="true">
-                          <span style={{ width: `${score}%`, background: barColor }} />
-                        </span>
-                        {note && <span className="mw-ai-evidence-note">{note}</span>}
-                      </button>
-                    );
-                  })}
-                  {activeItem.aiHint.detail.verdict && (
-                    <button
-                      type="button"
-                      className="mw-ai-evidence-btn"
-                      aria-label="Xem dẫn chứng: Kết luận sơ bộ"
-                      aria-pressed={selectedMetric?.metric === 'verdict'}
-                      onClick={() => showAiEvidence('verdict', 'Kết luận sơ bộ', activeItem.aiHint?.detail?.verdict ?? '')}
-                    >
-                      <span className="mw-ai-evidence-head">
-                        <strong>Kết luận sơ bộ</strong>
-                        <Search size={14} aria-hidden="true" />
-                      </span>
-                      <span className="mw-ai-evidence-note">{activeItem.aiHint.detail.verdict}</span>
-                    </button>
-                  )}
-                </div>
-              </details>
-            )}
-
-            <details className="mw-ai-draft-details">
-              <summary>
-                <MessageSquarePlus size={15} aria-hidden="true" />
-                <span>Nhận xét nháp đề xuất</span>
-                <ChevronDown size={14} className="mw-disclosure-chevron" aria-hidden="true" />
-              </summary>
-              <div className="mw-ai-draft-box">
-                <p className="mw-ai-draft-text">{essayReport.draftFeedback}</p>
-                {isPending && (
-                  <button
-                    type="button"
-                    className="mw-ai-insert-btn"
-                    onClick={handleApplyAiDraft}
-                  >
-                    <Sparkles size={13} aria-hidden="true" />
-                    <span>Chèn gợi ý vào nhận xét</span>
-                  </button>
-                )}
-              </div>
-            </details>
-          </section>
-
           {/* Decision / Support / Reviewed Panel */}
           <section className="mw-decide-card" aria-label="Quyết định chấm bài">
             {isPending && (
@@ -2640,6 +2642,9 @@ function MentorReviewDetailPane({
                     </div>
                   )}
                 </div>
+
+                {/* AI suggestion under the rubric, right before the decision and the note it can fill in */}
+                {aiCard}
 
                 {!organizationId && (
                   <div style={{ paddingBottom: 10, borderBottom: '1px solid #f1f5f9' }}>
@@ -2977,6 +2982,8 @@ function MentorReviewDetailPane({
               </>
             )}
           </section>
+          {/* Reviewed or support: the AI notes stay to read, under the decision */}
+          {!isPending && aiCard}
         </aside>
       </div>
     </>

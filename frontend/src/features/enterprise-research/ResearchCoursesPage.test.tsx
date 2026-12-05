@@ -132,8 +132,10 @@ it('uses the shared module editor for adding, renaming and removing a module in 
   await screen.findByRole('button', { name: /Quy trình nội bộ/ });
   await waitFor(() => expect(course.modules[0]?.title).toBe('Quy trình nội bộ'));
   // The course list learns about the draft at once (no reload): it is marked and counted for "apply them all".
-  expect(await screen.findByText(/Còn 1 khóa có bản nháp chưa áp dụng: M1-F/)).toBeInTheDocument();
-  expect(screen.getByRole('option', { name: 'M1-F · Khóa Basic · Bản nháp' })).toBeInTheDocument();
+  expect(await screen.findByText(/Còn 1 khóa có bản nháp chưa áp dụng: Khóa Basic/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: /Khóa đang sửa/ }));
+  expect(within(screen.getByRole('group', { name: /Chọn khóa học/ })).getByRole('button', { name: /Cơ bản\s*Khóa Basic\s*Bản nháp/ })).toBeInTheDocument();
+  fireEvent.keyDown(document, { key: 'Escape' });
   // R&D gets the same AI help as the admin builder on its company draft.
   expect(screen.getByRole('heading', { name: 'Trợ lý soạn nội dung theo thông tư' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Kiểm tra theo Thông tư' })).toBeInTheDocument();
@@ -188,11 +190,12 @@ it('applies every edited course at once, asking only the change size and the tim
   vi.mocked(apiClient.post).mockResolvedValue({ data: { data: { applied: ['M1-F', 'M2-F'] } } });
   renderPage();
 
-  expect(await screen.findByText(/Còn 1 khóa có bản nháp chưa áp dụng: M2-F/)).toBeInTheDocument();
-  expect(screen.getByRole('option', { name: 'M2-F · Giao tiếp số · Bản nháp' })).toBeInTheDocument();
+  expect(await screen.findByText(/Còn 1 khóa có bản nháp chưa áp dụng: Giao tiếp số/)).toBeInTheDocument();
   fireEvent.click(await screen.findByRole('button', { name: /Áp dụng cho doanh nghiệp/ }));
   const dialog = await screen.findByRole('dialog', { name: 'Áp dụng cho doanh nghiệp?' });
-  expect(dialog).toHaveTextContent('Áp dụng cùng lúc 2 khóa đã sửa: M1-F, M2-F.');
+  expect(dialog).toHaveTextContent('Áp dụng cùng lúc 2 khóa đã sửa: Khai thác dữ liệu, Giao tiếp số.');
+  // The note about who learns what is gone; the choice speaks for itself (its question stays for screen readers).
+  expect(dialog).not.toHaveTextContent('Người bắt đầu học từ giờ');
   expect(within(dialog).queryByRole('checkbox')).toBeNull();
   expect(within(dialog).queryByRole('radio', { name: /Nhỏ|Lớn/ })).toBeNull();
   expect(within(dialog).getByRole('radio', { name: /30 ngày/ })).toBeChecked();
@@ -220,7 +223,7 @@ it('lets R&D approve a course just bought with the standard content', async () =
   vi.mocked(apiClient.post).mockResolvedValue({ data: { data: true } });
   renderPage();
 
-  expect(await screen.findByText(/1 khóa vừa mua chờ duyệt/)).toHaveTextContent('1 khóa vừa mua chờ duyệt: M1-I.');
+  expect(await screen.findByText(/1 khóa vừa mua chờ duyệt/)).toHaveTextContent('1 khóa vừa mua chờ duyệt: Phân tích dữ liệu.');
   expect(screen.getByText('Chờ duyệt')).toBeInTheDocument();
   // Not edited: approving is the only main action, no second button to press by mistake.
   expect(screen.queryByRole('button', { name: /Áp dụng cho doanh nghiệp/ })).toBeNull();
@@ -248,8 +251,41 @@ it('opens on the course waiting for R&D and switches to the other one from the n
 
   expect(await screen.findByRole('heading', { name: 'Nội dung số' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Duyệt, dùng bản chuẩn' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'M4-I' }));
+  fireEvent.click(screen.getByRole('button', { name: 'An toàn số' }));
   expect(await screen.findByRole('heading', { name: 'An toàn số' })).toBeInTheDocument();
+});
+
+it('picks a course from the tree of domains and levels, without course codes', async () => {
+  const list = [
+    { courseId: 'basic-1', code: 'M1-F', tier: 1, title: 'Tìm kiếm cơ bản', modules: ['Nguồn dữ liệu'], draft: null, applied: null },
+    { courseId: 'inter-1', code: 'M1-I', tier: 2, title: 'Chiến lược tìm kiếm', modules: ['Nguồn'], draft: null, applied: null, reviewPendingSince: '2026-12-07T08:00:00Z' },
+    { courseId: 'basic-4', code: 'M4-F', tier: 1, title: 'An toàn số cơ bản', modules: ['Mật khẩu'], draft: null, applied: null },
+  ];
+  vi.mocked(apiClient.get).mockImplementation(async (path) => ({
+    data: {
+      data: path.endsWith('/content-ai/circulars') ? CIRCULARS : path.endsWith('/access') ? ACCESS
+        : path.endsWith('/editor') ? { course: detail(), revision: 1, hasDraft: false, hasApplied: false, problems: [] }
+        : list,
+    },
+  }));
+  renderPage();
+
+  expect(await screen.findByRole('heading', { name: 'Chiến lược tìm kiếm' })).toBeInTheDocument();
+  expect(screen.getByRole('region', { name: 'Cách áp dụng nội dung cho nhân viên' })).toHaveTextContent('Duyệt, dùng bản chuẩn');
+  const trigger = screen.getByRole('button', { name: /Khóa đang sửa/ });
+  expect(trigger).toHaveTextContent('Khai thác dữ liệu và thông tin · Trung cấp');
+  fireEvent.click(trigger);
+  const tree = screen.getByRole('group', { name: /Chọn khóa học/ });
+  expect(tree).not.toHaveTextContent(/M\d-[FIA]/);
+  // The open course's domain is unfolded: its three levels, the one not bought locked.
+  expect(within(tree).getByRole('button', { name: /Khai thác dữ liệu và thông tin/ })).toHaveAttribute('aria-expanded', 'true');
+  expect(within(tree).getByRole('button', { name: /Trung cấp\s*Chiến lược tìm kiếm\s*Chờ duyệt/ })).toHaveAttribute('aria-current', 'true');
+  expect(within(tree).getByText('Chưa mua')).toBeInTheDocument();
+
+  fireEvent.click(within(tree).getByRole('button', { name: 'An toàn' }));
+  fireEvent.click(within(tree).getByRole('button', { name: /Cơ bản\s*An toàn số cơ bản/ }));
+  expect(await screen.findByRole('heading', { name: 'An toàn số cơ bản' })).toBeInTheDocument();
+  expect(screen.queryByRole('group', { name: /Chọn khóa học/ })).toBeNull();
 });
 
 it('turns the approve button into Apply once R&D edits a course waiting for review', async () => {

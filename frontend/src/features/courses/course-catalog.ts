@@ -1,7 +1,7 @@
 import type { CourseListItem } from '@/services/assignment.service';
 import type { CompetencyCategory } from '@/services/competency.service';
 
-const TT02_DOMAIN_NAMES = [
+export const TT02_DOMAIN_NAMES = [
   'Khai thác dữ liệu và thông tin',
   'Giao tiếp và hợp tác trong môi trường số',
   'Sáng tạo nội dung số',

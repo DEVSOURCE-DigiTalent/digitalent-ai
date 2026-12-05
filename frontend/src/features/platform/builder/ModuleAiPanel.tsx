@@ -1,5 +1,5 @@
-import { useId } from 'react';
-import { AlertTriangle, CheckCircle2, CircleDashed, CircleHelp, Loader2, ShieldCheck, Sparkles, Wand2, XCircle } from 'lucide-react';
+import { useId, useState } from 'react';
+import { AlertTriangle, BookOpenText, CheckCircle2, CircleDashed, CircleHelp, Loader2, ShieldCheck, Sparkles, Wand2, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import type { ContentAiCircularOption, ContentOutcomeStatus, ModuleContentCheck, PageReviewStatus } from '@/services/content-ai.service';
 import { errorMessage, formatDate } from '../components/pulse-format';
@@ -7,6 +7,7 @@ import type { AiCircular } from './use-ai-circular';
 import type { CatalogBlock } from '@/services/platform-catalog.service';
 import type { ModuleAi } from './use-module-ai';
 import { SuggestionBoard } from './suggestion-build/SuggestionBoard';
+import { CircularTextDialog } from './CircularTextDialog';
 import { pageTitle } from './suggestion-build/page-title';
 import './module-ai-panel.css';
 
@@ -52,8 +53,11 @@ function circularLabel(option: ContentAiCircularOption): string {
  * course and every R&D account; whoever only views the company's courses sees it without changing it. DigiTalent staff
  * pick for this browser, drafts included.
  */
-function CircularPicker({ circular, disabled }: { circular: AiCircular; disabled: boolean }) {
+function CircularPicker({ circular, disabled, courseCode, moduleIndex }: {
+  circular: AiCircular; disabled: boolean; courseCode?: string; moduleIndex?: number;
+}) {
   const id = useId();
+  const [reading, setReading] = useState(false);
   const { options, effective, chosenId, defaultOption, canChoose, saving } = circular;
   if (circular.isLoading) return <p className="ai-circular" role="status">Đang tải danh sách thông tư…</p>;
   if (!options) return null; // the AI actions report their own errors
@@ -85,9 +89,17 @@ function CircularPicker({ circular, disabled }: { circular: AiCircular; disabled
       ) : (
         <strong id={id}>{effective?.name ?? 'Chưa có thông tư'}</strong>
       )}
+      {effective && (
+        <button type="button" className="ai-circular__read" onClick={() => setReading(true)} aria-haspopup="dialog">
+          <BookOpenText size={14} aria-hidden="true" />Xem toàn văn
+        </button>
+      )}
       <span className="ai-circular__scope">
         {saving ? 'Đang lưu…' : options.company ? (canChoose ? 'Áp dụng cho cả công ty' : 'R&D chọn cho cả công ty') : 'Chỉ trên trình duyệt này'}
       </span>
+      {reading && effective && (
+        <CircularTextDialog circularId={effective.id} courseCode={courseCode} moduleIndex={moduleIndex} onClose={() => setReading(false)} />
+      )}
       {options.chosenUnavailable && (
         <p className="ai-circular__note" role="status">Thông tư công ty chọn trước đây đã ngừng dùng, AI đang quét theo bản mặc định.</p>
       )}
@@ -115,7 +127,7 @@ export function ModuleAiPanel({ ai, editable, moduleId }: { ai: ModuleAi; editab
       <header className="ai-panel__head">
         <div>
           <h3 id={`ai-panel-${moduleId}`}><Sparkles size={16} aria-hidden="true" />Trợ lý soạn nội dung theo thông tư</h3>
-          <CircularPicker circular={ai.circular} disabled={busy !== null} />
+          <CircularPicker circular={ai.circular} disabled={busy !== null} courseCode={ai.courseCode} moduleIndex={ai.moduleIndex} />
           <p>
             {competency?.length === 1
               ? `Năng lực ${competency[0].code} ${competency[0].name} · mức ${competency[0].levelName} (bậc ${competency[0].bac})`

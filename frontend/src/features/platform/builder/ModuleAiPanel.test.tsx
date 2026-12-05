@@ -219,4 +219,42 @@ describe('ModuleAiPanel', () => {
     expect(screen.getByText('Thông tư 02/2025/TT-BGDĐT')).toBeInTheDocument();
     expect(screen.getByText(/đã ngừng dùng, AI đang quét theo bản mặc định/)).toBeInTheDocument();
   });
+
+  it('opens the whole circular to read, on the domain, level and competency of the module', async () => {
+    const level = (bac: number) => ({ bac, tier: bac <= 2 ? 'Cơ bản' : bac <= 4 ? 'Trung cấp' : 'Nâng cao', context: 'Người học có thể:', outcomes: [`Yêu cầu bậc ${bac}`] });
+    const read = vi.spyOn(contentAiService, 'circular').mockResolvedValue({
+      ...TT02, documentNumber: '02/2025/TT-BGDĐT', issuer: 'Bộ GD&ĐT',
+      content: {
+        systemLevels: { 1: { name: 'Cơ bản', bac: [1, 2] }, 2: { name: 'Trung cấp', bac: [3, 4] }, 3: { name: 'Nâng cao', bac: [5, 6] } },
+        domains: [
+          { number: 1, name: 'Khai thác dữ liệu và thông tin', competencies: [{ code: '1.1', name: 'Tìm kiếm', description: '', levels: [level(1)] }] },
+          { number: 5, name: 'Giải quyết vấn đề', competencies: [
+            { code: '5.1', name: 'Giải quyết vấn đề kỹ thuật', description: '', levels: [1, 3, 5].map(level) },
+            { code: '5.2', name: 'Xác định nhu cầu và giải pháp công nghệ', description: 'Chọn công cụ phù hợp.', levels: [1, 2, 3, 4, 5, 6].map(level) },
+          ] },
+        ],
+      },
+    });
+    renderPanel({}, { ...STAFF, items: [TT02], company: true, canChoose: false });
+    fireEvent.click(await screen.findByRole('button', { name: 'Xem toàn văn' }));
+
+    const dialog = await screen.findByRole('dialog', { name: 'Thông tư 02/2025/TT-BGDĐT' });
+    expect(read).toHaveBeenCalledWith('tt02');
+    expect(dialog).toHaveTextContent('Chỉ để đọc');
+    // M5-I module 2 → domain 5, Trung cấp (bậc 3–4), competency 5.2.
+    expect(within(dialog).getByRole('button', { name: /Miền 5/ })).toHaveAttribute('aria-current', 'true');
+    expect(within(dialog).getByRole('button', { name: /Trung cấp/ })).toHaveAttribute('aria-pressed', 'true');
+    const competency = within(dialog).getByText('Mô-đun đang sửa').closest('section')!;
+    expect(competency).toHaveTextContent('5.2. Xác định nhu cầu và giải pháp công nghệ');
+    expect(competency).toHaveTextContent('Yêu cầu bậc 3');
+    expect(competency).toHaveTextContent('Yêu cầu bậc 4');
+    expect(competency).not.toHaveTextContent('Yêu cầu bậc 5');
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tất cả bậc' }));
+    expect(competency).toHaveTextContent('Yêu cầu bậc 6');
+    fireEvent.click(within(dialog).getByRole('button', { name: /Miền 1/ }));
+    expect(dialog).toHaveTextContent('1.1. Tìm kiếm');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Đóng' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
 });

@@ -23,6 +23,14 @@ public class ContentAiController : ControllerBase
         [FromServices] IUseCase<GetContentAiCircularsUseCaseInput, ContentAiCircularOptionsDto> useCase) =>
         Ok(ApiResponse<ContentAiCircularOptionsDto>.Ok(await useCase.ExecuteAsync(new GetContentAiCircularsUseCaseInput())));
 
+    // GET api/v1/content-ai/circulars/{id} — the whole text of one of those circulars, to read (nothing changes)
+    [HttpGet("circulars/{id:guid}")]
+    [HasPermission(Permissions.Platform.CatalogManage, Permissions.Research.ManageCourses)]
+    public async Task<ActionResult<ApiResponse<ContentAiCircularDocumentDto>>> Circular(
+        Guid id,
+        [FromServices] IUseCase<GetContentAiCircularUseCaseInput, ContentAiCircularDocumentDto> useCase) =>
+        Ok(ApiResponse<ContentAiCircularDocumentDto>.Ok(await useCase.ExecuteAsync(new GetContentAiCircularUseCaseInput { Id = id })));
+
     // PUT api/v1/content-ai/circular — body { circularId } (null = the default); the whole company scans with it
     [HttpPut("circular")]
     [HasPermission(Permissions.Research.ManageCourses)]

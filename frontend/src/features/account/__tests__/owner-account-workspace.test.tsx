@@ -41,18 +41,19 @@ describe('owner account workspace',()=>{
     await waitFor(()=>expect(state.passwordSave).toHaveBeenCalledWith({currentPassword:'Current123!',newPassword:'NextPassword123!'}));
     await waitFor(()=>expect(screen.getByLabelText('Mật khẩu mới',{exact:true})).toHaveValue(''));
   });
-  it('validates organization deadlines before saving and supports reverting a draft',async()=>{
+  it('saves the organization settings without a course deadline field and supports reverting a draft',async()=>{
     mount(<OrganizationSettingsPage/>,'/enterprise/settings');
-    const days=screen.getByLabelText(/Số ngày mặc định/);
-    fireEvent.change(days,{target:{value:'0'}});
-    fireEvent.click(screen.getByRole('button',{name:'Lưu cài đặt'}));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Ít nhất 1 ngày');
-    expect(state.orgSave).not.toHaveBeenCalled();
+    // Courses are no longer assigned with a deadline: the page has no default number of days.
+    expect(screen.queryByLabelText(/Số ngày mặc định/)).not.toBeInTheDocument();
+    expect(screen.queryByText('Thời hạn hoàn thành khóa học')).not.toBeInTheDocument();
+    const zone=screen.getByLabelText('Múi giờ');
+    fireEvent.change(zone,{target:{value:'UTC'}});
     fireEvent.click(screen.getByRole('button',{name:'Hoàn tác'}));
-    await waitFor(()=>expect(days).toHaveValue(30));
-    fireEvent.change(days,{target:{value:'45'}});
+    await waitFor(()=>expect(zone).toHaveValue('Asia/Ho_Chi_Minh'));
+    fireEvent.change(zone,{target:{value:'UTC'}});
     fireEvent.click(screen.getByRole('button',{name:'Lưu cài đặt'}));
-    await waitFor(()=>expect(state.orgSave).toHaveBeenCalledWith(expect.objectContaining({defaultAssignmentDays:45,name:'DigiTalent'})));
+    // The stored value is sent back unchanged.
+    await waitFor(()=>expect(state.orgSave).toHaveBeenCalledWith(expect.objectContaining({timezone:'UTC',defaultAssignmentDays:30,name:'DigiTalent'})));
   });
 });
 
