@@ -100,10 +100,6 @@
 .aw-org-fields{display:grid;gap:23px}
 .aw-org-defaults{display:grid;gap:23px}
 .aw-org-defaults .aw-section-title{margin-bottom:0}
-.aw-deadline-preview{display:flex;align-items:center;gap:18px;padding:22px;background:linear-gradient(120deg,#fff9ed,#fcfaf5);border:1px solid #f0e6d1;border-radius:17px;color:#b18f4d}
-.aw-deadline-preview strong{display:block;font-size:36px;font-weight:800;line-height:1;letter-spacing:-.03em;color:#9c793a}
-.aw-deadline-preview strong small{margin-left:8px;font-size:13px;font-weight:550;letter-spacing:0;color:#bc9f69}
-.aw-deadline-preview span{display:block;font-size:11px;margin-top:8px}
 .aw-org-actions{grid-column:1/-1;margin-top:0;padding:20px 24px;border:1px solid var(--aw-line);border-radius:18px;background:#ffffffbd}
 .aw-field-error{color:#b3614d;font-size:12px;font-weight:450}
 .account-workspace :is(a,button):focus-visible{outline:3px solid #4ca8a980;outline-offset:3px}

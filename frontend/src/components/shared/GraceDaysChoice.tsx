@@ -6,15 +6,17 @@ interface GraceDaysChoiceProps {
   value: GraceDays;
   onChange: (days: GraceDays) => void;
   disabled?: boolean;
+  /** The dialog already says what the choice is about: the question is kept for screen readers only. */
+  hideLegend?: boolean;
 }
 
 /** The choice in the "apply new content" dialogs (course updates, R&D apply / remove). */
-export function GraceDaysChoice({ value, onChange, disabled }: GraceDaysChoiceProps) {
+export function GraceDaysChoice({ value, onChange, disabled, hideLegend }: GraceDaysChoiceProps) {
   useUiLanguage();
   const name = useId();
   return (
-    <fieldset className="mt-4 space-y-2" disabled={disabled}>
-      <legend className="mb-2 text-sm font-semibold text-ent-fg">{translateUi('Người đang học có bao lâu để học xong bản cũ?')}</legend>
+    <fieldset className={`${hideLegend ? '' : 'mt-4 '}space-y-2`} disabled={disabled}>
+      <legend className={hideLegend ? 'sr-only' : 'mb-2 text-sm font-semibold text-ent-fg'}>{translateUi('Người đang học có bao lâu để học xong bản cũ?')}</legend>
       {GRACE_DAY_CHOICES.map((days) => (
         <label
           key={days}

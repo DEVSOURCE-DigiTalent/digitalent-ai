@@ -1,6 +1,7 @@
 import apiClient from './api-client';
 import type { ApiResponse } from '@/types/api';
 import { readServerEvents, type ServerEvent } from '@/lib/server-events';
+import type { CircularContent } from './platform-circulars.service';
 
 /**
  * AI help of the course builder (`/content-ai`), shared by the platform admin (catalog draft) and the company R&D
@@ -53,6 +54,17 @@ export interface ContentAiCircularOptions {
   defaultId: string | null;
   /** What a scan without a circular uses. */
   effectiveId: string | null;
+}
+
+/** The whole text of a circular the AI can scan with, to read beside "AI quét theo" (nothing changes). */
+export interface ContentAiCircularDocument extends ContentAiCircular {
+  documentNumber: string;
+  issuer: string | null;
+  issuedOn: string | null;
+  effectiveOn: string | null;
+  status: 'PUBLISHED' | 'DRAFT';
+  isDefault: boolean;
+  content: CircularContent;
 }
 
 export interface ContentAiCompetency {
@@ -168,6 +180,8 @@ export function parseErrorBody(error: unknown): unknown {
 export const contentAiService = {
   /** The circulars the AI can scan with, and the company's choice. */
   circulars: () => unwrap<ContentAiCircularOptions>(apiClient.get('/content-ai/circulars')),
+  /** The whole text of one of those circulars, to read. */
+  circular: (id: string) => unwrap<ContentAiCircularDocument>(apiClient.get(`/content-ai/circulars/${id}`)),
   /** The company's choice for every course and every R&D account; null = back to the default. */
   chooseCircular: (circularId: string | null) =>
     unwrap<ContentAiCircularOptions>(apiClient.put('/content-ai/circular', { circularId })),

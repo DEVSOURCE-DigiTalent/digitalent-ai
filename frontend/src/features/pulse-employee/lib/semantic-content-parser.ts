@@ -27,6 +27,33 @@ export type SectionKind =
   | 'SOURCE'
   | 'PROSE';
 
+const looksLikeHtml = (body: string) => /<\s*(p|ul|ol|li|h[1-6]|strong|em|table|div|br)\b[^>]*>/i.test(body);
+const squash = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
+
+/**
+ * Content written in the course builder is HTML (TipTap); the seeded curriculum is plain text with "- " bullets.
+ * For HTML a card takes the list items only when the body is nothing but a list (null = not HTML); otherwise it gets
+ * [] and the card shows the formatted text instead (RichText) — never the tags as text.
+ */
+function htmlListItems(body: string): string[] | null {
+  if (!looksLikeHtml(body)) return null;
+  if (typeof DOMParser === 'undefined') return [];
+  const doc = new DOMParser().parseFromString(body, 'text/html');
+  const items = Array.from(doc.body.querySelectorAll('li')).map((li) => squash(li.textContent));
+  const bare = (text: string) => text.replace(/\s+/g, '');
+  const onlyList = items.length > 0 && bare(doc.body.textContent ?? '') === bare(items.join(''));
+  return onlyList ? items.filter(Boolean) : [];
+}
+
+/** A step: a short first sentence becomes its title. */
+function stepOf(step: number, content: string): StepperStep {
+  const firstSentenceEnd = content.indexOf('.');
+  if (firstSentenceEnd > 0 && firstSentenceEnd < 40) {
+    return { step, title: content.slice(0, firstSentenceEnd).trim(), text: content.slice(firstSentenceEnd + 1).trim() };
+  }
+  return { step, title: `Bước ${step}`, text: content };
+}
+
 export function detectSectionKind(title: string): SectionKind {
   const t = title.trim();
   if (/^Tự kiểm tra$/i.test(t)) return 'CHECK';
@@ -43,6 +70,8 @@ export function detectSectionKind(title: string): SectionKind {
 /** Trích xuất các gạch đầu dòng mục tiêu học tập */
 export function parseObjectives(body: string): string[] {
   if (!body) return [];
+  const html = htmlListItems(body);
+  if (html) return html;
   const lines = body.replace(/\r\n/g, '\n').split('\n');
   const items: string[] = [];
   for (const line of lines) {
@@ -58,7 +87,8 @@ export function parseObjectives(body: string): string[] {
 /** Trích xuất danh mục định nghĩa quy chuẩn & điều luật TT02 */
 export function parseGlossary(body: string): GlossaryTerm[] {
   if (!body) return [];
-  const lines = body.replace(/\r\n/g, '\n').split('\n');
+  const html = htmlListItems(body);
+  const lines = html ? html.map((item) => `- ${item}`) : body.replace(/\r\n/g, '\n').split('\n');
   const terms: GlossaryTerm[] = [];
 
   for (const line of lines) {
@@ -90,6 +120,8 @@ export function parseGlossary(body: string): GlossaryTerm[] {
 /** Trích xuất các bước quy trình tác nghiệp (1. ... 2. ... 3. ...) */
 export function parseStepper(body: string): StepperStep[] {
   if (!body) return [];
+  const html = htmlListItems(body);
+  if (html) return html.slice(0, 20).map((content, index) => stepOf(index + 1, content));
   const cleanBody = body.replace(/\r\n/g, '\n').trim();
 
   // Kiểm tra nếu có dạng: "1. Thao tác... 2. Thao tác..."
@@ -102,14 +134,7 @@ export function parseStepper(body: string): StepperStep[] {
     const stepContent = match[2]!.trim();
     if (stepContent && stepNum >= 1 && stepNum <= 20) {
       // Tách tiêu đề ngắn nếu có chấm câu
-      const firstSentenceEnd = stepContent.indexOf('.');
-      let title = `Bước ${stepNum}`;
-      let text = stepContent;
-      if (firstSentenceEnd > 0 && firstSentenceEnd < 40) {
-        title = stepContent.slice(0, firstSentenceEnd).trim();
-        text = stepContent.slice(firstSentenceEnd + 1).trim();
-      }
-      steps.push({ step: stepNum, title, text });
+      steps.push(stepOf(stepNum, stepContent));
     }
   }
 
@@ -119,6 +144,8 @@ export function parseStepper(body: string): StepperStep[] {
 /** Trích xuất các lỗi thường gặp / bẫy dữ liệu */
 export function parsePitfalls(body: string): string[] {
   if (!body) return [];
+  const html = htmlListItems(body);
+  if (html) return html;
   const cleanBody = body.replace(/^Lỗi thường gặp[\.\:]\s*/i, '').replace(/\r\n/g, '\n').trim();
 
   // Thử tách theo dấu chấm phẩy ; nếu viết liền một đoạn
@@ -149,4 +176,3 @@ export function parsePitfalls(body: string): string[] {
     .map((s) => s.trim())
     .filter((s) => s.length > 5);
 }
-

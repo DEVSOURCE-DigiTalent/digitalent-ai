@@ -19,12 +19,9 @@ import {
   Phone,
   RotateCcw,
   ShieldCheck,
-  Sparkles,
   User,
   X,
 } from 'lucide-react';
-import { SuggestionTag } from '../components/CourseSuggestions';
-import { useCourseSuggestions } from '../hooks/use-course-suggestions';
 import { useCourseCatalog, usePurchaseCourse } from '@/hooks/use-assignments';
 import { useOrganization } from '@/hooks/use-organization';
 import { useCurrentUser } from '@/hooks/use-current-user';
@@ -235,26 +232,6 @@ export function CourseCheckoutPage() {
 
   // Tính toán chi phí: mỗi khóa trả một lần cho cả doanh nghiệp
   const totalAmount = useMemo(() => cartItems.reduce((sum, item) => sum + item.price, 0), [cartItems]);
-  // Courses worth buying from the survey result that are not in the order yet: one button adds them (with the
-  // Intermediate course an Advanced one is bought with).
-  const suggestions = useCourseSuggestions();
-  const missingSuggested = useMemo(() => {
-    const items = coursesData?.items ?? [];
-    return suggestions.list
-      .filter((suggestion) => !cartItems.some((item) => item.canonicalCode === suggestion.code))
-      .map((suggestion) => ({ suggestion, course: items.find((course) => courseCodeKey(course.code) === suggestion.code && !isOwned(course)) }))
-      .filter((row): row is { suggestion: (typeof suggestions.list)[number]; course: CourseListItem } => Boolean(row.course));
-  }, [suggestions.list, cartItems, coursesData?.items]);
-  const addSuggested = () => {
-    const inOrder = (course: CourseListItem) => cartItems.some((item) => item.canonicalCode === canonicalCourseCode(course.code));
-    const { courses } = withBoughtWith(missingSuggested.map((row) => row.course), coursesData?.items ?? [], (course) => isOwned(course) || inOrder(course));
-    const added = courses.filter((course) => !inOrder(course)).map((course) => {
-      const level = levelOf(course.code);
-      return { course, canonicalCode: canonicalCourseCode(course.code), level, price: coursePrice(course, level) };
-    });
-    setCartItems((prev) => [...prev, ...added]);
-  };
-
   /** The Advanced course in the order an Intermediate course is bought with. */
   const boughtFor = (code: string) => cartItems.find((other) => boughtWithCode(other.canonicalCode) === courseCodeKey(code))?.canonicalCode;
 
@@ -921,9 +898,6 @@ export function CourseCheckoutPage() {
                           {boughtFor(item.canonicalCode) && (
                             <p className="mt-0.5 text-[10px] font-semibold text-amber-700">{translateUi(`Mua kèm ${boughtFor(item.canonicalCode)}`)}</p>
                           )}
-                          {suggestions.byCode.get(item.canonicalCode) && (
-                            <div className="mt-1"><SuggestionTag suggestion={suggestions.byCode.get(item.canonicalCode)!} /></div>
-                          )}
                         </div>
                         {cartItems.length > 1 && (
                           <button
@@ -944,31 +918,6 @@ export function CourseCheckoutPage() {
                     </div>
                   ))}
                 </div>
-
-                {/* Khóa nên mua theo kết quả khảo sát chưa có trong đơn */}
-                {missingSuggested.length > 0 && (
-                  <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-3 text-xs space-y-2" role="region" aria-label={translateUi('Khóa nên mua chưa có trong đơn')}>
-                    <p className="font-bold text-amber-900 flex items-center gap-1.5">
-                      <Sparkles className="size-3.5 text-amber-600" aria-hidden="true" />
-                      {translateUi(`Còn ${missingSuggested.length} khóa nên mua theo kết quả khảo sát`)}
-                    </p>
-                    <ul className="space-y-1">
-                      {missingSuggested.slice(0, 4).map(({ suggestion, course }) => (
-                        <li key={suggestion.code} className="flex items-center justify-between gap-2 text-amber-900">
-                          <span className="min-w-0 truncate">{translateUi(course.title)}</span>
-                          <span className="shrink-0 font-semibold text-amber-700">{translateUi(`${suggestion.people.length} người cần`)}</span>
-                        </li>
-                      ))}
-                      {missingSuggested.length > 4 && (
-                        <li className="text-amber-700 font-semibold">{translateUi(`và ${missingSuggested.length - 4} khóa khác`)}</li>
-                      )}
-                    </ul>
-                    <button type="button" onClick={addSuggested}
-                      className="w-full rounded-xl bg-amber-600 px-3 py-2 font-bold text-white hover:bg-amber-700 transition-colors">
-                      {translateUi(missingSuggested.length > 1 ? `Thêm cả ${missingSuggested.length} khóa vào đơn` : 'Thêm vào đơn')}
-                    </button>
-                  </div>
-                )}
 
                 {/* Tóm lược chi phí */}
                 <div className="rounded-2xl bg-slate-50 p-4 space-y-2 text-xs border border-slate-200/70">

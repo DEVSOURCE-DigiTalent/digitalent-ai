@@ -1,0 +1,197 @@
+/* R&D course picker: 6 domains → 3 levels (Cơ bản → Nâng cao), no course codes. */
+.rd-tree-root { position: relative; }
+
+.rd-tree-root .rd-tree-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  max-width: min(100%, 460px);
+  padding: 4px 12px 4px 6px;
+  border: 1px solid #d5dde8;
+  border-radius: 12px;
+  background: #fff;
+  color: #172442;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rd-tree-root .rd-tree-trigger:hover { border-color: #a9bccd; background: #f8fafc; }
+.rd-tree-root .rd-tree-trigger:focus-visible,
+.rd-tree-root .rd-tree-domain:focus-visible,
+.rd-tree-root .rd-tree-course:focus-visible { outline: 2px solid var(--pa-accent, #156c70); outline-offset: 2px; }
+.rd-tree-root .rd-tree-trigger-text { display: grid; min-width: 0; line-height: 1.2; }
+.rd-tree-root .rd-tree-trigger-text small { font-size: 11px; color: #64748b; font-weight: 500; }
+.rd-tree-root .rd-tree-trigger-text b { overflow: hidden; font-size: 13.5px; font-weight: 700; white-space: nowrap; text-overflow: ellipsis; }
+.rd-tree-root .rd-tree-caret { flex: none; color: #64748b; transition: transform .16s ease; }
+.rd-tree-root .rd-tree-caret.is-open { transform: rotate(180deg); }
+
+.rd-tree-root .rd-tree-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: linear-gradient(135deg, var(--from), var(--to));
+  color: #fff;
+}
+
+.rd-tree-root .rd-tree {
+  position: absolute;
+  z-index: 40;
+  top: calc(100% + 6px);
+  left: 0;
+  width: min(440px, calc(100vw - 32px));
+  max-height: min(70vh, 560px);
+  overflow-y: auto;
+  padding: 10px;
+  border: 1px solid #d5dde8;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 18px 40px -18px rgba(15, 23, 42, .35);
+}
+.rd-tree-root .rd-tree-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 4px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: #172442;
+}
+.rd-tree-root .rd-tree-head span { font-size: 12px; font-weight: 500; color: #64748b; }
+.rd-tree-root ul { margin: 0; padding: 0; list-style: none; }
+.rd-tree-root .rd-tree-domains { display: grid; gap: 2px; }
+
+.rd-tree-root .rd-tree-domain {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 40px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #172442;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.rd-tree-root .rd-tree-domain:hover { background: #f1f5f9; }
+.rd-tree-root .rd-tree-arrow { flex: none; color: #64748b; transition: transform .16s ease; }
+.rd-tree-root .rd-tree-arrow.is-open { transform: rotate(90deg); }
+.rd-tree-root .rd-tree-name { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; }
+
+/* The levels hang off the domain like branches of a tree. */
+.rd-tree-root .rd-tree-levels {
+  display: grid;
+  gap: 2px;
+  margin: 2px 0 6px 21px;
+  padding-left: 14px;
+  border-left: 1.5px solid #e2e8f0;
+}
+.rd-tree-root .rd-tree-levels.is-flat { margin-left: 4px; }
+.rd-tree-root .rd-tree-levels > li { position: relative; }
+.rd-tree-root .rd-tree-levels:not(.is-flat) > li::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: -14px;
+  width: 10px;
+  border-top: 1.5px solid #e2e8f0;
+}
+
+.rd-tree-root .rd-tree-course {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 38px;
+  padding: 6px 8px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  background: transparent;
+  color: #172442;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+.rd-tree-root button.rd-tree-course:hover { background: #f1f5f9; }
+.rd-tree-root .rd-tree-course[aria-current='true'] { border-color: #a7d7d2; background: #ecf8f6; }
+.rd-tree-root .rd-tree-course.is-locked { color: #94a3b8; cursor: default; }
+.rd-tree-root .rd-tree-title { flex: 1; min-width: 0; line-height: 1.35; }
+
+.rd-tree-root .rd-tree-level {
+  flex: none;
+  min-width: 70px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  text-align: center;
+}
+.rd-tree-root .rd-tree-level[data-level='1'] { background: #e6f6f4; color: #0f766e; }
+.rd-tree-root .rd-tree-level[data-level='2'] { background: #e8eefc; color: #3651c7; }
+.rd-tree-root .rd-tree-level[data-level='3'] { background: #f2ebfd; color: #6d3fd6; }
+.rd-tree-root .rd-tree-course.is-locked .rd-tree-level { background: #f1f5f9; color: #94a3b8; }
+
+.rd-tree-root .rd-tree-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.rd-tree-root .rd-tree-chip.is-wait { background: #fff4e0; color: #b45309; }
+.rd-tree-root .rd-tree-chip.is-draft { background: #eef2ff; color: #4338ca; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rd-tree-root .rd-tree-caret,
+  .rd-tree-root .rd-tree-arrow { transition: none; }
+}
+
+/* "Cách áp dụng": the steps from editing to employees learning the company version */
+.rd-guide {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 12px 14px;
+  border: 1px solid #d9e7e5;
+  border-radius: 12px;
+  background: #f6fbfa;
+  font-size: 13px;
+  color: #334155;
+}
+.rd-guide-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; margin: 0; font-weight: 700; color: #172442; }
+.rd-guide-head span { font-weight: 500; color: #b45309; }
+.rd-guide ol { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; counter-reset: rd-step; }
+.rd-guide li { display: grid; grid-template-columns: auto 1fr; gap: 2px 8px; align-items: start; counter-increment: rd-step; }
+.rd-guide li::before {
+  content: counter(rd-step);
+  grid-row: span 2;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--pa-accent, #156c70);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+}
+.rd-guide li b { font-weight: 700; color: #172442; }
+.rd-guide li span { color: #475569; line-height: 1.4; }
+@media (max-width: 900px) {
+  .rd-guide ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 520px) {
+  .rd-guide ol { grid-template-columns: 1fr; }
+}

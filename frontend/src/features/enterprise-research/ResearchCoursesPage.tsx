@@ -11,7 +11,7 @@ import { useCurrentUser } from '@/hooks/use-current-user';
 import { apiErrorMessage } from '@/lib/utils';
 import { LessonSlide } from '@/features/pulse-employee/components/LessonSlide';
 import { BUY_COURSES_PATH } from '@/features/trial-program/lib/buy-courses';
-import { CourseBuilderHeader, CourseBuilderLayout, CourseBuilderPanel, CourseCodeBadge, CourseLevelBadge, CourseOutlineItem } from '@/features/platform/builder/CourseBuilderLayout';
+import { CourseBuilderHeader, CourseBuilderLayout, CourseBuilderPanel, CourseLevelBadge, CourseOutlineItem } from '@/features/platform/builder/CourseBuilderLayout';
 import { CourseBuilderServiceContext } from '@/features/platform/builder/course-builder-service';
 import { FinalEditor } from '@/features/platform/builder/FinalEditor';
 import { LearnerPreview } from '@/features/platform/builder/LearnerPreview';
@@ -27,6 +27,8 @@ import '@/features/platform/pulse-admin-owner-look.css';
 import '@/features/pulse-employee/pulse-lesson.css';
 import { hasUnappliedDraft, useApproveResearchReview, useResearchAccess, useResearchCourses, useResearchPreview, useSaveResearchCourse, type ResearchCourse } from './research-api';
 import { useResearchAuthoring } from './research-authoring';
+import { ResearchCourseTree } from './ResearchCourseTree';
+import { domainName, domainOf } from './research-domains';
 
 const smallButton = 'btn btn-outline btn-small inline-flex items-center gap-1.5';
 const two = (value: number) => String(value).padStart(2, '0');
@@ -98,9 +100,9 @@ export function ResearchCoursesPage() {
                 <span key={course.code}>
                   {index > 0 && ', '}
                   {course.code === selected.code
-                    ? <b>{course.code}</b>
+                    ? <b>{course.title}</b>
                     : <button type="button" className="font-semibold underline" onClick={() => setParams({ course: course.code })}>
-                      {course.code}
+                      {course.title}
                     </button>}
                 </span>
               ))}.
@@ -111,28 +113,43 @@ export function ResearchCoursesPage() {
           )}
           {!readOnly && drafts.length > 0 && (
             <p className="notice" role="status" style={{ margin: '0 0 12px' }}>
-              Còn {drafts.length} khóa có bản nháp chưa áp dụng: {drafts.map((course) => course.code).join(', ')}. Nhân viên chỉ thấy
+              Còn {drafts.length} khóa có bản nháp chưa áp dụng: {drafts.map((course) => course.title).join(', ')}. Nhân viên chỉ thấy
               nội dung mới sau khi bấm Áp dụng cho doanh nghiệp; có thể áp dụng cùng lúc.
             </p>
           )}
+          {!readOnly && <ApplyGuide course={selected} />}
           <ResearchEditor
             key={selected.code}
             course={selected}
             courses={courses.data ?? []}
             readOnly={readOnly}
             actions={<>
-              <select className="pa-cb-input max-w-full sm:max-w-[440px]" style={{ width: 'auto' }} aria-label="Chọn khóa học R&D" value={selected.code}
-                onChange={(event) => setParams({ course: event.target.value })}>
-                {courses.data?.map((course) => (
-                  <option key={course.code} value={course.code}>{course.code} · {course.title}{course.reviewPendingSince ? ' · Chờ duyệt' : ''}{hasUnappliedDraft(course) ? ' · Bản nháp' : ''}</option>
-                ))}
-              </select>
+              <ResearchCourseTree courses={courses.data ?? []} selected={selected} onSelect={(course) => setParams({ course: course.code })} />
               {settingsLink}
             </>}
           />
         </>
       )}
     </div>
+  );
+}
+
+/** "Cách áp dụng": from picking a course to employees learning the company version (shown to whoever edits). */
+function ApplyGuide({ course }: { course: ResearchCourse }) {
+  const waitsOnly = Boolean(course.reviewPendingSince) && !hasUnappliedDraft(course);
+  return (
+    <section className="rd-guide" aria-label="Cách áp dụng nội dung cho nhân viên">
+      <p className="rd-guide-head">
+        Cách áp dụng nội dung cho nhân viên
+        {waitsOnly && <span>Khóa này đang chờ duyệt: không cần sửa thì bấm "Duyệt, dùng bản chuẩn".</span>}
+      </p>
+      <ol>
+        <li><b>Chọn khóa</b><span>Bấm ô "Khóa đang sửa", mở lĩnh vực rồi chọn mức.</span></li>
+        <li><b>Sửa nội dung</b><span>Thông tin, mô-đun, bài cuối khóa. Thay đổi lưu thành bản nháp, nhân viên chưa thấy.</span></li>
+        <li><b>Xem thử</b><span>Bấm "Xem thử như nhân viên" để xem trang học.</span></li>
+        <li><b>Áp dụng</b><span>Bấm "Áp dụng cho doanh nghiệp" và chọn thời hạn cho người đang học dở.</span></li>
+      </ol>
+    </section>
   );
 }
 
@@ -158,7 +175,7 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
     if (approve.isPending) return;
     try {
       await approve.mutateAsync(course.courseId);
-      toast.success(`Đã duyệt. Nhân viên học được khóa ${course.code} với bản chuẩn.`);
+      toast.success(`Đã duyệt. Nhân viên học được khóa "${course.title}" với bản chuẩn.`);
     } catch (error) {
       toast.error(apiErrorMessage(error, 'Không duyệt được khóa học.'));
     }
@@ -259,7 +276,7 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
   return (
     <>
       <CourseBuilderHeader
-        title={course.title} code={course.code} level={course.tier}
+        title={course.title} level={course.tier}
         stacked
         status={<>
           {/* A course waiting for R&D and not edited still uses the standard content: one badge says both. */}
@@ -271,7 +288,7 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
           )}
           {course.reviewPendingSince && <span className="pa-cb-review-badge"><Clock size={12} aria-hidden="true" />Chờ duyệt</span>}
         </>}
-        subtitle={<p className="pa-ov-subtitle" style={{ margin: 0 }}>R&D doanh nghiệp · {modules.length} mô đun</p>}
+        subtitle={<p className="pa-ov-subtitle" style={{ margin: 0 }}>{domainName(domainOf(course))} · {modules.length} mô đun</p>}
         actions={<>
           {actions}
           <button type="button" className={smallButton} onClick={() => setPreviewIndex(typeof section === 'number' ? section : 0)}
@@ -333,7 +350,7 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
           {section === 'info' && <>
             <CourseBuilderPanel icon={<Layers size={18} aria-hidden="true" />} title="Phân loại" description="Cấp độ và quyền truy cập khóa học.">
               <div className="pa-cb-grid-3">
-                <div className="pa-cb-meta-cell"><span className="pa-cb-meta-label">Mã khóa</span><div><CourseCodeBadge code={course.code} /></div></div>
+                <div className="pa-cb-meta-cell"><span className="pa-cb-meta-label">Lĩnh vực</span><span className="pa-cb-meta-value">{domainName(domainOf(course))}</span></div>
                 <div className="pa-cb-meta-cell"><span className="pa-cb-meta-label">Cấp độ</span><div><CourseLevelBadge level={course.tier} /></div></div>
                 <div className="pa-cb-meta-cell"><span className="pa-cb-meta-label">Quyền truy cập</span><span className="pa-cb-meta-value">{accessLabel}</span></div>
               </div>
@@ -394,7 +411,7 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
           </div>
         </Modal>
       )}
-      {editorAction && <EditorActionDialog action={editorAction} busy={busy} problems={problems} hasDraft={hasDraft} hasApplied={hasApplied}
+      {editorAction && <EditorActionDialog action={editorAction} busy={busy} problems={problems}
         graceDays={graceDays} onGraceDays={setGraceDays}
         current={course} otherDrafts={otherDrafts}
         onCancel={() => !busy && setEditorAction(undefined)} onConfirm={() => void runEditorAction(editorAction)}
@@ -403,9 +420,9 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
   );
 }
 
-function EditorActionDialog({ action, busy, problems, hasDraft, hasApplied, graceDays, onGraceDays,
+function EditorActionDialog({ action, busy, problems, graceDays, onGraceDays,
   current, otherDrafts, onCancel, onConfirm, onFix }: {
-  action: EditorAction; busy: boolean; problems: string[]; hasDraft: boolean; hasApplied: boolean;
+  action: EditorAction; busy: boolean; problems: string[];
   graceDays: GraceDays; onGraceDays: (days: GraceDays) => void;
   current: ResearchCourse; otherDrafts: ResearchCourse[];
   onCancel: () => void; onConfirm: () => void; onFix: (target: Section) => void;
@@ -416,7 +433,6 @@ function EditorActionDialog({ action, busy, problems, hasDraft, hasApplied, grac
   const choices = <GraceDaysChoice value={graceDays} onChange={onGraceDays} disabled={busy} />;
   const title = blocked ? 'Chưa áp dụng được'
     : action === 'apply' ? 'Áp dụng cho doanh nghiệp?' : action === 'discard' ? 'Bỏ bản nháp?' : 'Gỡ bản doanh nghiệp?';
-  const what = hasDraft ? 'bản nháp đang soạn' : hasApplied ? 'bản doanh nghiệp đang dùng' : 'nội dung chuẩn';
   return (
     <Modal open onClose={onCancel} title={title}
       footer={<>
@@ -438,11 +454,10 @@ function EditorActionDialog({ action, busy, problems, hasDraft, hasApplied, grac
           })}
         </ul>
       </> : action === 'apply' ? <>
-        <p>Người bắt đầu học từ giờ sẽ học, làm câu hỏi ôn tập, bài kiểm tra đầu vào và bài cuối khóa theo {what}, cùng tên, mục tiêu và hướng dẫn thực hành bạn đang nhập. Mentor chấm như cũ.</p>
         {otherDrafts.length > 0 && (
-          <p className="mt-3 text-sm">Áp dụng cùng lúc {involved.length} khóa đã sửa: {involved.map((item) => item.code).join(', ')}.</p>
+          <p className="mb-3 text-sm">Áp dụng cùng lúc {involved.length} khóa đã sửa: {involved.map((item) => item.title).join(', ')}.</p>
         )}
-        {choices}
+        <GraceDaysChoice value={graceDays} onChange={onGraceDays} disabled={busy} hideLegend />
       </> : action === 'discard'
         ? <p>Bỏ các thay đổi chưa áp dụng (nội dung và thông tin khóa học). Nhân viên không bị ảnh hưởng.</p>
         : <>
