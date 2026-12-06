@@ -318,16 +318,6 @@
 .trial-detail-toggle svg { transition: transform .25s; }
 .trial-detail-toggle[aria-expanded=true] svg { transform: rotate(180deg); }
 
-
-
-/* Khóa cần học nối nhau bằng mũi tên; khóa đầu (học trước) đậm hơn. Không gắn với khung trang vì hộp thoại từng người cũng dùng. */
-.trial-course-path { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 0; margin: 0; padding: 0; list-style: none; }
-.trial-course-path li { display: inline-flex; align-items: center; }
-.trial-course-path__arrow { flex-shrink: 0; margin: 0 5px; color: #7a98a6; }
-.trial-course-link { display: inline-flex; align-items: center; gap: 7px; padding: 6px 10px; border: 1px solid #b9ddd7; border-radius: 10px; background: #effaf8; color: #0f5960; font-size: 13px; font-weight: 700; white-space: nowrap; transition: background .2s, border-color .2s; }
-.trial-course-link:hover { background: #ddf3ee; border-color: #8fcac1; }
-.trial-course-path li + li .trial-course-link { background: #fff; color: #276a70; font-weight: 650; }
-
 @media (max-width: 640px) {
   .trial-progress { padding: 14px 4px 12px; }
   .trial-progress__dot { width: 26px; height: 26px; font-size: 12px; }
@@ -349,9 +339,9 @@
   .owner-team-assessment .trial-domain-table, .owner-team-assessment .trial-domain-table tbody { display: block; }
   .owner-team-assessment .trial-domain-table tbody tr:not(.trial-domain-detail) { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px; padding: 16px 8px; }
   .owner-team-assessment .trial-domain-table td { display: block; padding: 0 !important; }
-  .owner-team-assessment .trial-domain-table td:is([data-cell=domain],[data-cell=course],[data-cell=toggle]) { grid-column: 1 / -1; text-align: left; }
+  .owner-team-assessment .trial-domain-table td:is([data-cell=domain],[data-cell=toggle]) { grid-column: 1 / -1; text-align: left; }
   .owner-team-assessment .trial-domain-table td[data-cell=toggle] .trial-detail-toggle { width: 100%; justify-content: center; }
-  .owner-team-assessment .trial-domain-table td:is([data-cell=current],[data-cell=target],[data-cell=course])::before { content: attr(data-label); display: block; margin-bottom: 4px; font-size: 11px; font-weight: 600; color: #5d7686; }
+  .owner-team-assessment .trial-domain-table td:is([data-cell=current],[data-cell=target])::before { content: attr(data-label); display: block; margin-bottom: 4px; font-size: 11px; font-weight: 600; color: #5d7686; }
   .owner-team-assessment .trial-domain-table .trial-domain-detail > td { padding: 16px 8px 18px !important; }
   .trial-domain-detail__body { flex-direction: column; align-items: stretch; gap: 16px; }
   .trial-dist__plot, .trial-dist__groups { grid-template-columns: repeat(4, minmax(0, 1fr)); }
