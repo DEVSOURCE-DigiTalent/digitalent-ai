@@ -51,10 +51,9 @@ describe('owner assessment interactions', () => {
     expect(screen.queryByText('Ưu tiên học trước')).not.toBeInTheDocument();
     // Everyone is in one (unnamed) department, so there is nothing to filter.
     expect(screen.queryByRole('combobox', { name: 'Lọc theo phòng ban' })).not.toBeInTheDocument();
-    // The company's courses sit in the row: Giao tiếp needs the Basic course; the two domains everyone meets need none.
-    expect(screen.getByRole('columnheader', { name: 'Khóa nên học' })).toBeInTheDocument();
-    expect(priority.getByRole('link', { name: /Khóa Cơ bản/ })).toHaveAttribute('href', '/enterprise/courses?focus=M2-F&level=1');
-    expect(screen.getAllByText('Không cần thêm khóa')).toHaveLength(2);
+    // The survey suggests no course: courses worth buying are shown where they are bought.
+    expect(screen.queryByRole('columnheader', { name: 'Khóa nên học' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: /Khóa Cơ bản|Khóa Trung cấp|Khóa Nâng cao/ })).not.toBeInTheDocument();
     // "Chi tiết": a summary tile (how many are below the standard, split below / met) and a column chart of people per level.
     fireEvent.click(priority.getByRole('button', { name: /Chi tiết/ }));
     const detail = within(document.getElementById('trial-domain-detail-communication')!);
@@ -78,7 +77,7 @@ describe('owner assessment interactions', () => {
     // Without position standards there is nothing to compare: a link to set the standard instead.
     expect(screen.getByRole('link', { name: /Đặt mức cho vị trí/ })).toHaveAttribute('href', '/enterprise/setup?tab=positions');
   });
-  it('suggests M2-A only when the position requires advanced level', () => {
+  it('shows the current level next to the required level, without a course column', () => {
     const summary = { categoryId: 'communication', number: 2, name: 'Giao tiếp', counts: [0, 0, 1, 0], average: 2, level: 2 };
     const result = (target: number): TrialReport => ({
       ...report, assessed: 1, summary: [summary],
@@ -90,29 +89,14 @@ describe('owner assessment interactions', () => {
     // Current level (Trung cấp, meets the standard) next to the required level (Trung cấp).
     expect(within(screen.getByRole('table')).getAllByText('Trung cấp')).toHaveLength(2);
     expect(screen.queryByRole('columnheader', { name: 'Đạt chuẩn vị trí' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: /M2-A/ })).not.toBeInTheDocument();
 
+    // A higher standard changes the required level only: still no course to take in the table.
     view.rerender(<MemoryRouter><CompetencyReport report={result(3)} /></MemoryRouter>);
-    expect(within(screen.getByRole('table')).getByRole('link', { name: /M2-A/ }))
-      .toHaveAttribute('href', '/enterprise/courses?focus=M2-A&level=3');
+    expect(within(screen.getByRole('table')).getByText('Nâng cao')).toBeInTheDocument();
+    expect(within(screen.getByRole('table')).queryByRole('link')).not.toBeInTheDocument();
   });
 
-  it('lists every course from the next level up to a higher standard, in order', () => {
-    // Courses are chained, so a person at Cơ bản with a Nâng cao standard needs Trung cấp then Nâng cao.
-    const summary = { categoryId: 'data', number: 1, name: 'Dữ liệu', counts: [0, 1, 0, 0], average: 1, level: 1 };
-    render(<MemoryRouter><CompetencyReport report={{
-      ...report, assessed: 1, summary: [summary],
-      employees: [{ ...report.employees[0], domainDetails: [comparedDomain('data', 1, 3)] }],
-    }} /></MemoryRouter>);
-    const path = screen.getByRole('list', { name: 'Khóa cần học, lần lượt' });
-    expect(within(path).getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
-      '/enterprise/courses?focus=M1-I&level=2',
-      '/enterprise/courses?focus=M1-A&level=3',
-    ]);
-    expect(within(path).getByRole('link', { name: /Khóa Trung cấp/ })).toBeInTheDocument();
-  });
-
-  it('filters the domain table by department and recomputes levels and courses', () => {
+  it('filters the domain table by department and recomputes the levels', () => {
     const summary = { categoryId: 'data', number: 1, name: 'Dữ liệu', counts: [1, 1, 1, 0], average: 1, level: 1 };
     const person = (id: string, departmentName: string, level: number) => ({
       ...report.employees[0], employeeId: id, fullName: id, departmentName, domainDetails: [comparedDomain('data', level, 2)],
@@ -122,19 +106,20 @@ describe('owner assessment interactions', () => {
       employees: [person('a', 'Kế toán', 0), person('b', 'Kế toán', 1), person('c', 'Marketing', 2)],
     }} /></MemoryRouter>);
     const row = () => within(screen.getByRole('button', { name: 'Chi tiết Dữ liệu' }).closest('tr')!);
-    // Whole company: the weakest person starts at Cơ bản, the standard is Trung cấp.
-    expect(row().getAllByRole('link').map((link) => link.getAttribute('href'))).toEqual([
-      '/enterprise/courses?focus=M1-F&level=1', '/enterprise/courses?focus=M1-I&level=2',
-    ]);
+    const current = () => screen.getByRole('button', { name: 'Chi tiết Dữ liệu' }).closest('tr')!.querySelector('[data-cell=current] [data-tone]');
+    // Whole company: levels 0, 1, 2 average Cơ bản, below the Trung cấp standard.
+    expect(current()).toHaveTextContent('Cơ bản');
+    expect(current()).toHaveAttribute('data-tone', 'below');
     const filter = screen.getByRole('combobox', { name: 'Lọc theo phòng ban' });
     fireEvent.click(filter);
     fireEvent.click(screen.getByRole('option', { name: 'Marketing (1 người)' }));
     // Marketing alone already meets the standard.
-    expect(row().getByText('Không cần thêm khóa')).toBeInTheDocument();
-    expect(row().queryByRole('link')).not.toBeInTheDocument();
+    expect(current()).toHaveTextContent('Trung cấp');
+    expect(current()).toHaveAttribute('data-tone', 'met');
     fireEvent.click(filter);
     fireEvent.click(screen.getByRole('option', { name: 'Kế toán (2 người)' }));
-    expect(row().getAllByRole('link')).toHaveLength(2);
+    expect(current()).toHaveAttribute('data-tone', 'below');
+    expect(row().queryByRole('link')).not.toBeInTheDocument();
     fireEvent.click(row().getByRole('button', { name: 'Chi tiết Dữ liệu' }));
     expect(within(document.getElementById('trial-domain-detail-data')!).getByText('2/2')).toBeInTheDocument();
   });

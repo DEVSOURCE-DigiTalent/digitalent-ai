@@ -6,7 +6,6 @@ import {
   Check,
   Eye,
   Award,
-  BookOpen,
   ArrowRight,
   FileText,
   Search,
@@ -163,40 +162,6 @@ export function Steps({ steps, current, progress = 0, complete = false, label = 
   );
 }
 
-const nextCourseSuffix = ['F', 'I', 'A'];
-const courseCode = (domainNumber: number, level: number) => `M${domainNumber}-${nextCourseSuffix[level - 1]}`;
-
-/**
- * Khóa cần học theo thứ tự, từ mức kế tiếp tới mức chuẩn. Khóa của một lĩnh vực nối tiếp nhau
- * (Cơ bản → Trung cấp → Nâng cao), nên người đang ở Cơ bản với chuẩn Nâng cao cần "Trung cấp → Nâng cao".
- */
-function CoursePath({ domainNumber, from, to }: { domainNumber: number; from: number; to: number }) {
-  useUiLanguage();
-  const levels = from > to ? [] : Array.from({ length: to - from + 1 }, (_, index) => from + index);
-  if (!levels.length) return null;
-  return (
-    <ol className="trial-course-path" aria-label={translateUi(levels.length > 1 ? 'Khóa cần học, lần lượt' : 'Khóa cần học')}>
-      {levels.map((level, index) => {
-        const code = courseCode(domainNumber, level);
-        return (
-          <li key={code}>
-            {index > 0 && <ArrowRight size={13} className="trial-course-path__arrow" aria-hidden="true" />}
-            <Link
-              to={`/enterprise/courses?focus=${code}&level=${level}`}
-              className="trial-course-link"
-              aria-label={translateUi(`Khóa ${LEVEL_LABELS[level]} (${code})`)}
-              title={code}
-            >
-              {index === 0 && <BookOpen size={14} aria-hidden="true" />}
-              {translateUi(index === 0 ? `Khóa ${LEVEL_LABELS[level]}` : LEVEL_LABELS[level])}
-            </Link>
-          </li>
-        );
-      })}
-    </ol>
-  );
-}
-
 type DomainPerson = { level: number; target: number };
 
 /** Filter value for employees without a department (never a real department name). */
@@ -204,7 +169,8 @@ const NO_DEPARTMENT = '__no_department__';
 
 /**
  * Một lĩnh vực tính lại từ danh sách người đang xem (cả công ty hoặc một phòng ban): số người ở từng mức, mức trung bình
- * (làm tròn như backend: 1 chữ số rồi tới mức gần nhất), chuẩn và khóa cần học.
+ * (làm tròn như backend: 1 chữ số rồi tới mức gần nhất) và chuẩn. The survey suggests no course: buying happens on
+ * the course pages ("Nên mua").
  * `index`: position of the domain in the report, which is also its position in each employee's `levels`.
  */
 function summarizeDomain(domain: TrialReport['summary'][number], index: number, employees: TrialReport['employees']) {
@@ -218,11 +184,6 @@ function summarizeDomain(domain: TrialReport['summary'][number], index: number, 
   const gaps = compared.filter((person) => person.level < person.target);
   const targets = compared.map((person) => person.target);
   const targetRange = targets.length ? [Math.min(...targets), Math.max(...targets)] as const : null;
-  // Courses the company needs here, in order (a paid course is bought once for everyone): from the next level of the
-  // weakest person below the standard up to the highest standard.
-  const courseRange = gaps.length
-    ? [Math.min(...gaps.map((person) => person.level + 1)), Math.max(...gaps.map((person) => person.target))] as const
-    : null;
   // One standard for everyone → the detail's level scale can colour the levels below it; mixed or missing stay neutral.
   const standard = targetRange && targetRange[0] === targetRange[1] && compared.length === people.length ? targetRange[0] : null;
   // Average required level of the people who have a standard, for the line chart (same rounding as `average`).
@@ -231,7 +192,7 @@ function summarizeDomain(domain: TrialReport['summary'][number], index: number, 
   const targetLevel = targetAverage == null ? null : Math.max(0, Math.min(3, Math.round(targetAverage)));
   return {
     ...domain, counts, average, level: Math.round(average),
-    hasStandard: compared.length > 0, compared: compared.length, gapCount: gaps.length, targetRange, courseRange, standard, targetAverage, targetLevel,
+    hasStandard: compared.length > 0, compared: compared.length, gapCount: gaps.length, targetRange, standard, targetAverage, targetLevel,
   };
 }
 
@@ -270,16 +231,6 @@ function TargetCell({ row }: { row: DomainRow }) {
   const [low, high] = row.targetRange;
   const spread = high !== low ? translateUi(`Mỗi người cần từ ${LEVEL_LABELS[low]} tới ${LEVEL_LABELS[high]}`) : undefined;
   return <span className="trial-target" title={spread}>{translateUi(LEVEL_LABELS[row.targetLevel])}</span>;
-}
-
-/** Khóa công ty cần cho lĩnh vực, lần lượt; mọi người đã đạt chuẩn thì không cần; chưa có chuẩn thì chưa gợi ý được. */
-function CourseCell({ row }: { row: DomainRow }) {
-  useUiLanguage();
-  if (row.courseRange) return <CoursePath domainNumber={row.number} from={row.courseRange[0]} to={row.courseRange[1]} />;
-  if (row.hasStandard) {
-    return <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-emerald-700"><Check size={14} aria-hidden="true" />{translateUi('Không cần thêm khóa')}</span>;
-  }
-  return <span className="text-slate-400" aria-label={translateUi('Chưa có gợi ý')}>—</span>;
 }
 
 /**
@@ -460,7 +411,7 @@ function LevelLadder({ level, target }: { level: number; target: number }) {
   );
 }
 
-/** Một lĩnh vực trong hộp kết quả của một người: mức, thang bậc so với chuẩn, trắc nghiệm, khóa cần học. */
+/** Một lĩnh vực trong hộp kết quả của một người: mức, thang bậc so với chuẩn, trắc nghiệm. */
 function PersonDomainCard({ detail }: { detail: PersonDomain }) {
   useUiLanguage();
   const theme = DOMAIN_THEMES[detail.number - 1] || DOMAIN_THEMES[0];
@@ -501,9 +452,6 @@ function PersonDomainCard({ detail }: { detail: PersonDomain }) {
           </span>
         </p>
       )}
-
-      {/* Every course up to the standard, in order (not only the next one), as in the domain table. */}
-      {gap > 0 && <CoursePath domainNumber={detail.number} from={detail.level + 1} to={target} />}
     </article>
   );
 }
@@ -577,7 +525,7 @@ export function CompetencyReport({ report, participantCount, provisional = false
 
   return (
     <div className="trial-competency-report space-y-5">
-      {/* ── KẾT QUẢ THEO 6 LĨNH VỰC: mức hiện tại · mức cần đạt · khóa nên học; "Chi tiết" mở bậc thang số người ở từng mức ── */}
+      {/* ── KẾT QUẢ THEO 6 LĨNH VỰC: mức hiện tại · mức cần đạt; "Chi tiết" mở bậc thang số người ở từng mức ── */}
       <section aria-labelledby="trial-report-title" className="trial-domain-report rounded-2xl border border-slate-200/90 bg-white p-5 sm:p-6 shadow-xs">
         <div className="trial-domain-report__head">
           <div>
@@ -621,7 +569,6 @@ export function CompetencyReport({ report, participantCount, provisional = false
                 <th scope="col" className="trial-domain-table__domain">{translateUi('Lĩnh vực')}</th>
                 <th scope="col">{translateUi('Mức hiện tại')}</th>
                 <th scope="col">{translateUi(targetLabel)}</th>
-                <th scope="col">{translateUi('Khóa nên học')}</th>
                 <th scope="col"><span className="sr-only">{translateUi('Chi tiết')}</span></th>
               </tr>
             </thead>
@@ -647,7 +594,6 @@ export function CompetencyReport({ report, participantCount, provisional = false
                       </td>
                       <td className="py-3.5 px-3" data-cell="current" data-label={translateUi('Mức hiện tại')}><CurrentLevelCell row={row} /></td>
                       <td className="py-3.5 px-3" data-cell="target" data-label={translateUi(targetLabel)}><TargetCell row={row} /></td>
-                      <td className="py-3.5 px-3" data-cell="course" data-label={translateUi('Khóa nên học')}><CourseCell row={row} /></td>
                       <td className="py-3.5 px-4 text-right" data-cell="toggle">
                         <button type="button" className="trial-detail-toggle" aria-expanded={open} aria-controls={detailId} onClick={() => toggleDomain(row.categoryId)}>
                           {translateUi(open ? 'Thu gọn' : 'Chi tiết')}<span className="sr-only"> {translateUi(row.name)}</span>
@@ -656,7 +602,7 @@ export function CompetencyReport({ report, participantCount, provisional = false
                       </td>
                     </tr>
                     <tr className="trial-domain-detail" id={detailId} hidden={!open}>
-                      <td colSpan={5}>{open && <DomainDetail row={row} />}</td>
+                      <td colSpan={4}>{open && <DomainDetail row={row} />}</td>
                     </tr>
                   </Fragment>
                 );

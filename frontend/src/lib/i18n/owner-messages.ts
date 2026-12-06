@@ -88,22 +88,17 @@ Không nộp bài|Did not submit
 có kết quả|with results
 Tạm thời · tự cập nhật khi có thêm bài nộp|Provisional · updates as more tests come in
 Mức cần đạt|Required level
-Khóa nên học|Courses to take
 Đã đạt chuẩn vị trí|Meets the position standard
 Dưới chuẩn|Below standard
 Chưa có chuẩn vị trí để so sánh|No position standard to compare with
 Đặt chuẩn vị trí|Set position standards
 Chưa đạt chuẩn vị trí|Below the position standard
-Không cần thêm khóa|No course needed
-Chưa có gợi ý|No suggestion yet
 Số người ở từng mức|People at each level
 Các vị trí có chuẩn khác nhau nên không tô màu.|Positions have different standards, so levels are not coloured.
 Khóa Cơ bản|Basic course
 Khóa Trung cấp|Intermediate course
 Khóa Nâng cao|Advanced course
 Chuẩn|Standard
-Khóa cần học, lần lượt|Courses to take, in order
-Khóa cần học|Course to take
 , mức chuẩn vị trí|, position standard level
 Chưa đạt cấp nào|No level reached
 Tiếp tục đặt hạn|Continue to deadline
