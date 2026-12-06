@@ -50,7 +50,7 @@ public class MyGrowthJourneyTests
 
         path.Steps.Select(s => s.Order).Should().Equal(Enumerable.Range(1, path.Steps.Count));
         path.Steps.Where(s => s.Source != "RECOMMENDED").Select(s => s.CourseCode)
-            .Should().BeEquivalentTo(new[] { "M2-F", "M4-I", "M1-I" });
+            .Should().BeEquivalentTo(new[] { "M2-F", "M4-F", "M4-I", "M1-I" });
         path.Steps.Where(s => s.Source == "RECOMMENDED").Should().NotBeEmpty()
             .And.OnlyContain(s => s.Status == "RECOMMENDED" && s.ProgressPercent == 0 && s.Rationale.Length > 0);
         var orderByCode = path.Steps.ToDictionary(s => s.CourseCode, s => s.Order);
@@ -72,9 +72,9 @@ public class MyGrowthJourneyTests
         var path = await me.LearningPath.ExecuteAsync(new GetMyLearningPathUseCaseInput());
 
         path.Summary.TotalSteps.Should().Be(path.Steps.Count);
-        path.Summary.CompletedSteps.Should().Be(path.Steps.Count(s => s.Status == Statuses.Enrollment.Completed)).And.Be(1);
+        path.Summary.CompletedSteps.Should().Be(path.Steps.Count(s => s.Status == Statuses.Enrollment.Completed)).And.Be(2);
         path.Summary.RecommendedSteps.Should().Be(path.Steps.Count(s => s.Source == "RECOMMENDED"));
-        path.Summary.RemainingMinutes.Should().BeLessThan(path.Summary.TotalMinutes, "the completed course no longer counts");
+        path.Summary.RemainingMinutes.Should().BeLessThan(path.Summary.TotalMinutes, "completed courses no longer count");
         path.OpenGapCount.Should().BeGreaterThan(0);
     }
 
@@ -91,7 +91,7 @@ public class MyGrowthJourneyTests
         certificate.Status.Should().Be("VALID");
         certificate.HolderName.Should().NotBeNullOrEmpty();
         achievements.Stats.ValidCertificates.Should().Be(1);
-        achievements.Stats.CompletedCourses.Should().Be(1);
+        achievements.Stats.CompletedCourses.Should().Be(2, "M2-F and M4-F");
         achievements.Stats.PassedAssessments.Should().BeGreaterThanOrEqualTo(1);
         achievements.Stats.ConfirmedCompetencies.Should().Be(achievements.ConfirmedCompetencies.Count);
         achievements.Milestones.Select(m => m.OccurredAt).Should().BeInDescendingOrder();

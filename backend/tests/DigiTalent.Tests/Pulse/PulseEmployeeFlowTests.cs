@@ -39,7 +39,8 @@ public class PulseEmployeeFlowTests
         overview.Reviewer.Role.Should().Be("Mentor DigiTalent");
         overview.Domains.Select(d => d.Target).Should().Equal(3, 2, 1, 3, 2, 1);
         overview.Domains.Select(d => d.PathTop).Should().Equal(new[] { 3, 2, 1, 3, 2, 1 }, "vị trí chưa đặt mức: lộ trình đi tới chuẩn vị trí");
-        overview.Domains.Should().OnlyContain(d => d.Status == PulseDomainStatus.Pending || d.Number == 2, "chưa có bài nào được chấm; M2-F đã xong ở luồng cũ");
+        overview.Domains.Should().OnlyContain(d => d.Status == PulseDomainStatus.Pending || d.Number == 2 || d.Number == 4,
+            "M2-F đã xong ở luồng cũ, M4-F đã đạt bài cuối khóa; các lĩnh vực khác chưa có bài nào được chấm");
         overview.Domains.Sum(d => d.Competencies.Count).Should().Be(21);
         overview.Stats.RequiredCompetencies.Should().Be(21);
         overview.Domains[3].Competencies.Where(c => c.Core).Select(c => c.Code).Should().Equal("4.1", "4.2");
@@ -202,7 +203,7 @@ public class PulseEmployeeFlowTests
         var employee = await world.AsAsync(PulseTestWorld.EmployeeEmail);
         var manager = await world.AsAsync(PulseTestWorld.OwnerEmail, Roles.Owner);
 
-        var course = await world.OpenForLearningAsync(employee, "M4-F");
+        var course = await world.OpenForLearningAsync(employee, "M1-F");
         course.PreStatus.Should().Be(PulsePreStatus.NotNeeded, "đã làm bài kiểm tra đầu vào");
         course.SlotStatus.Should().Be(PulseSlotStatus.InProgress);
         course.CanWork.Should().BeTrue();
@@ -210,7 +211,7 @@ public class PulseEmployeeFlowTests
             .Status.Should().Be(PulseSkipTestStatus.Exhausted, "chỉ một lần làm, chưa đạt thì học tuần tự");
 
         await world.PassAllModulesAsync(employee, course.CourseId);
-        var ready = await world.CourseAsync(employee, "M4-F");
+        var ready = await world.CourseAsync(employee, "M1-F");
         ready.SlotStatus.Should().Be(PulseSlotStatus.FinalReady);
         ready.CanStartFinal.Should().BeTrue();
         ready.ProgressPercent.Should().Be(100);
@@ -231,14 +232,13 @@ public class PulseEmployeeFlowTests
         world.Context.ChangeTracker.Clear();
 
         var after = await employee.Overview.ExecuteAsync(new GetPulseOverviewUseCaseInput());
-        var passed = after.Courses.Single(c => c.Code == "M4-F");
+        var passed = after.Courses.Single(c => c.Code == "M1-F");
         passed.SlotStatus.Should().Be(PulseSlotStatus.Completed);
         passed.ApprovedVia.Should().Be(PulseApprovedVia.Final);
-        after.Domains[3].Verified.Should().Be(1);
+        after.Domains[0].Verified.Should().Be(1);
         after.LatestOutcome!.Via.Should().Be(PulseApprovedVia.Final);
-        var next = after.Courses.Single(c => c.Code == "M4-I");
-        next.SlotStatus.Should().Be(PulseSlotStatus.InProgress, "M4-I đã học dở từ luồng cũ, không cần bài đánh giá");
-        next.CanWork.Should().BeTrue();
+        var next = after.Courses.Single(c => c.Code == "M1-I");
+        next.SlotStatus.Should().Be(PulseSlotStatus.PreAssessment, "đã đạt M1-F: cấp Trung cấp mở, bắt đầu bằng bài kiểm tra đầu vào");
         (await employee.Outcomes.ExecuteAsync(new GetPulseOutcomesUseCaseInput())).Items.Should().Contain(o => o.Kind == PulseOutcomeKind.Course);
     }
 

@@ -519,14 +519,14 @@ public class TrialProgramFlowTests
 
         result.TotalEnterprises.Should().Be(2);
         result.PendingCount.Should().Be(1);
-        result.ReviewedCount.Should().Be(0);
+        result.ReviewedCount.Should().Be(1, "the demo seed has employee@'s M4-F final already passed");
         result.Items.Select(i => i.OrganizationId).Should().BeEquivalentTo(new[] { officialOrg.Id, assignedTrialOrg.Id });
         result.Items.Should().NotContain(i => i.OrganizationId == foreignTrialOrg.Id);
 
         var officialItem = result.Items.Single(i => i.OrganizationId == officialOrg.Id);
         officialItem.Stage.Should().Be("OFFICIAL");
         officialItem.PendingCount.Should().Be(1);
-        officialItem.TotalSubmissions.Should().Be(1);
+        officialItem.TotalSubmissions.Should().Be(2, "the new M1-F final and the seeded M4-F final");
         officialItem.EmployeeCount.Should().BeGreaterThan(0);
         officialItem.DepartmentCount.Should().BeGreaterThan(0);
         officialItem.OwnerEmail.Should().Be(PulseTestWorld.OwnerEmail);
