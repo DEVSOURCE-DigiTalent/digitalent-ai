@@ -18,7 +18,7 @@ public class MyCompetencyOverviewTests
         var dashboard = await me.Dashboard.ExecuteAsync(new GetMyDashboardUseCaseInput());
 
         dashboard.Employee.JobPositionName.Should().NotBeNullOrEmpty();
-        dashboard.Courses.Should().BeEquivalentTo(new { Total = 3, Completed = 1, InProgress = 1, NotStarted = 1 },
+        dashboard.Courses.Should().BeEquivalentTo(new { Total = 4, Completed = 2, InProgress = 1, NotStarted = 1 },
             options => options.ExcludingMissingMembers());
         dashboard.ContinueLearning!.CourseCode.Should().Be("M4-I");
         dashboard.ContinueLearning.CompletedLessons.Should().BeLessThan(dashboard.ContinueLearning.TotalLessons);
@@ -94,7 +94,7 @@ public class MyCompetencyOverviewTests
         gap.SkipReason.Should().Be("NO_JOB_POSITION");
         gap.Items.Should().BeEmpty();
         dashboard.Competency.SkipReason.Should().Be("NO_JOB_POSITION");
-        dashboard.Courses.Total.Should().Be(3, "courses and tasks still show without a position");
+        dashboard.Courses.Total.Should().Be(4, "courses and tasks still show without a position");
     }
 
     [Fact]

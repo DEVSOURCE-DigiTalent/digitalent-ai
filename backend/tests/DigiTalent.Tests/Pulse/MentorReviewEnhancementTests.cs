@@ -350,7 +350,7 @@ public class MentorReviewEnhancementTests
         fallbackGemini.CallCount.Should().Be(3);
         failedRefresh.Items.Single().AiHint!.Source.Should().Be("GEMINI");
 
-        var otherCode = targetCode == "M1-F" ? "M4-F" : "M1-F";
+        var otherCode = targetCode == "M1-F" ? "M5-F" : "M1-F";
         var otherCourse = await world.OpenForLearningAsync(employee, otherCode);
         await world.PassAllModulesAsync(employee, otherCourse.CourseId);
         await world.SubmitFinalAsync(employee, otherCourse.CourseId);

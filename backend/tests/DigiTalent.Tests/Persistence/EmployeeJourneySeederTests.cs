@@ -23,7 +23,7 @@ public class EmployeeJourneySeederTests
     }
 
     [Fact]
-    public async Task DevelopmentSeed_GivesDemoEmployeeACompletedAnInProgressAndANewCourse()
+    public async Task DevelopmentSeed_GivesDemoEmployeeCompletedCoursesAnInProgressAndANewCourse()
     {
         using var context = await SeededTwiceAsync();
         var employee = await context.Employees.SingleAsync(e => e.WorkEmail == "employee@digitalent.ai");
@@ -37,9 +37,13 @@ public class EmployeeJourneySeederTests
         enrollments.Should().BeEquivalentTo(new[]
         {
             new { Code = "M2-F", Status = Statuses.Enrollment.Completed },
+            new { Code = "M4-F", Status = Statuses.Enrollment.Completed },
             new { Code = "M4-I", Status = Statuses.Enrollment.InProgress },
             new { Code = "M1-I", Status = Statuses.Enrollment.NotStarted },
         });
+        // M4-I is learned after M4-F: its final was passed by the manager.
+        (await context.CourseFinalSubmissions.CountAsync(s => s.Decision == Statuses.FinalSubmissionDecision.Passed
+            && context.Enrollments.Any(e => e.Id == s.EnrollmentId && e.EmployeeId == employee.Id))).Should().Be(1);
 
         (await context.Certificates.CountAsync(c => c.EmployeeId == employee.Id)).Should().Be(1);
         // Bài cấp khóa của hành trình demo; bài ôn tập theo mô đun (module_id) là của PulseContentSeeder.
