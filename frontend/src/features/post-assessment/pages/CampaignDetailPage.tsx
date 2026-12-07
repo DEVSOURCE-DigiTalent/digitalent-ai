@@ -13,7 +13,7 @@ import {
   useSetTaskHandler,
 } from '@/hooks/use-post-assessments';
 import type { CampaignDetail, TaskSummary } from '@/services/post-assessment.service';
-import { CampaignStatusPill, CriteriaList, FlagPills, Pill, TaskStatusPill, Timeline } from '../components/parts';
+import { CampaignStatusPill, CriteriaList, FlagPills, LoadError, Pill, TaskStatusPill, Timeline } from '../components/parts';
 import { dueLabel, errorText, formatDay, formFromDetail, levelLabel, missingToOpen, todayInVietnam } from '../lib/post-assessment';
 import { POST_ASSESSMENT_PATHS } from '../lib/paths';
 import '../post-assessment.css';
@@ -28,13 +28,13 @@ const REASON_MIN = 10;
  */
 export function CampaignDetailPage() {
   const { id } = useParams();
-  const { data, isLoading, isError } = usePostAssessmentCampaign(id);
+  const { data, isLoading, isError, error } = usePostAssessmentCampaign(id);
   if (isLoading) return <PageLoading label="Đang tải đợt đánh giá" variant="detail" />;
   if (isError || !data) {
     return (
       <div className="pas-page">
         <Link className="pas-back" to={POST_ASSESSMENT_PATHS.list}><ArrowLeft size={15} aria-hidden="true" />Đánh giá sau học</Link>
-        <p role="alert" className="pas-problems" style={{ listStyle: 'none', paddingLeft: 14 }}>Không tìm thấy đợt đánh giá.</p>
+        <LoadError error={error} fallback="Không tìm thấy đợt đánh giá." />
       </div>
     );
   }

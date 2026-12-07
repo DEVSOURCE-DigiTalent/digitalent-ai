@@ -89,6 +89,7 @@ html[data-theme='dark'] .pas-link { color: var(--po-accent-strong); }
 .pas-grid2 { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
 .pas-grid4 { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .pas-lock { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 12px; background: var(--po-soft, #eef3f6); color: var(--po-muted, #5b6b7f); font-size: 13px; }
+.pas-problems--single { list-style: none; padding-left: 14px; }
 .pas-problems { display: grid; gap: 4px; margin: 0; padding: 10px 14px 10px 30px; border-radius: 12px; background: var(--pas-bad-bg); color: var(--pas-bad); font-size: 13px; font-weight: 650; }
 
 /* ── Wizard ── */

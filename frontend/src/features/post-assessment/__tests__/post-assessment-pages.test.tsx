@@ -133,6 +133,14 @@ describe('Đánh giá sau học — department head', () => {
     expect(campaign.tasks.some((t) => t.kind === 'MANAGERS')).toBe(true);
   });
 
+  it('says why the page is closed instead of a generic failure (trial without a course)', async () => {
+    signInAsMock(MOCK_EMAILS.manager);
+    const message = 'Đánh giá sau học mở khi doanh nghiệp mua khóa học đầu tiên.';
+    vi.spyOn(postAssessmentService, 'myTasks').mockRejectedValue({ response: { status: 403, data: { success: false, message, errors: [] } } });
+    renderAt(path('MG-15'));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+  });
+
   it('shows an empty list when no campaign covers the department', async () => {
     signInAsMock(MOCK_EMAILS.manager);
     renderAt(path('MG-15'));

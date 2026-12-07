@@ -7,7 +7,7 @@ import { PageLoading } from '@/components/shared/LoadingState';
 import { useOpenCampaign, usePostAssessmentCampaign, usePostAssessmentFormOptions, useSaveCampaign } from '@/hooks/use-post-assessments';
 import type { CampaignDetail, CampaignForm, FormOptions } from '@/services/post-assessment.service';
 import { CriteriaEditor } from '../components/CriteriaEditor';
-import { CriteriaList } from '../components/parts';
+import { CriteriaList, LoadError } from '../components/parts';
 import { ScopeStep } from '../components/ScopeStep';
 import {
   emptyForm,
@@ -39,7 +39,7 @@ export function CampaignFormPage() {
   if (options.isError || !options.data || (id && (campaign.isError || !campaign.data))) {
     return (
       <div className="pas-page pas-page--narrow">
-        <p role="alert" className="pas-problems" style={{ listStyle: 'none', paddingLeft: 14 }}>Không tải được đợt đánh giá.</p>
+        <LoadError error={options.error ?? campaign.error} fallback="Không tải được đợt đánh giá." />
         <Link className="pas-back" to={POST_ASSESSMENT_PATHS.list}><ArrowLeft size={15} aria-hidden="true" />Đánh giá sau học</Link>
       </div>
     );
