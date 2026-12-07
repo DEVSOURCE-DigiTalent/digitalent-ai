@@ -4,6 +4,7 @@ import {
   FileBarChart,
   FileCheck2,
   LayoutDashboard,
+  LayoutTemplate,
   MessageSquare,
   Newspaper,
   TrendingUp,
@@ -24,6 +25,7 @@ export const MANAGER_SIDEBAR: SidebarConfig = [
   { label: 'Năng lực đội ngũ', icon: TrendingUp, screenId: 'MG-05', activeFor: ['MG-04'] },
   { label: 'Kết quả bài làm', icon: FileCheck2, screenId: 'MG-13' },
   { label: 'Báo cáo chu kỳ', icon: FileBarChart, screenId: 'MG-14' },
+  { label: 'Report Studio', icon: LayoutTemplate, screenId: 'MG-16' },
 
   // ── CÁC CÔNG CỤ KHÁC ──
   { label: 'Các công cụ khác' },

@@ -71,4 +71,12 @@ export const MANAGER_SCREENS: ScreenDef[] = [
     permission: P.DASHBOARD_DEPARTMENT_READ,
     priority: 'P1',
   },
+  {
+    id: 'MG-16',
+    title: 'Report Studio',
+    path: '/enterprise/team/report-studio',
+    roles: MANAGER_ROLES,
+    permission: P.DASHBOARD_DEPARTMENT_READ,
+    priority: 'P1',
+  },
 ];

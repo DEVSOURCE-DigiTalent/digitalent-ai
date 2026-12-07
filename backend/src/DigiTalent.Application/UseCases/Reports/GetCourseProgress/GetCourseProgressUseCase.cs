@@ -6,6 +6,7 @@ using DigiTalent.Application.UseCases.Competency.Common;
 using DigiTalent.Application.UseCases.JobArchitecture.JobPositions;
 using DigiTalent.Application.UseCases.Pulse;
 using DigiTalent.Domain.Constants;
+using DigiTalent.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace DigiTalent.Application.UseCases.Reports.GetCourseProgress;
@@ -27,11 +28,14 @@ public sealed class GetCourseProgressUseCase(
 {
     private static readonly string[] DomainCodes = ["TT02_D1", "TT02_D2", "TT02_D3", "TT02_D4", "TT02_D5", "TT02_D6"];
 
-    public async Task<GetCourseProgressOutput> ExecuteAsync(GetCourseProgressInput input)
+    public Task<GetCourseProgressOutput> ExecuteAsync(GetCourseProgressInput input) =>
+        ReadAsync(scope.VisibleEmployees());
+
+    internal async Task<GetCourseProgressOutput> ReadAsync(IQueryable<Employee> employees)
     {
         var organizationId = user.GetRequiredOrganizationId();
         var placements = await EffectiveJobPositions.Resolve(context,
-                scope.VisibleEmployees().AsNoTracking().Where(e => e.Status == Statuses.Employee.Active))
+                employees.AsNoTracking().Where(e => e.Status == Statuses.Employee.Active))
             .OrderBy(row => row.Employee.FullName).ThenBy(row => row.Employee.Id)
             .Select(row => new { row.Employee.Id, row.Employee.FullName, row.PositionId })
             .ToListAsync();
