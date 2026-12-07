@@ -208,7 +208,7 @@ describe('Manager sidebar (Pulse)', () => {
 
   it('has the two prototype groups with their items in order', () => {
     expect(labelsOf(MANAGER_SIDEBAR)).toEqual([
-      'Quản lý đội', 'Tổng quan', 'Nhân viên', 'Năng lực đội ngũ', 'Kết quả bài làm', 'Báo cáo chu kỳ',
+      'Quản lý đội', 'Tổng quan', 'Nhân viên', 'Năng lực đội ngũ', 'Kết quả bài làm', 'Báo cáo chu kỳ', 'Report Studio',
       'Các công cụ khác', 'Học tập của tôi', 'Bản tin số & AI', 'Góp ý', 'Báo lỗi',
     ]);
   });
@@ -235,6 +235,7 @@ describe('Manager sidebar (Pulse)', () => {
     ['/enterprise/team/competency', 'Năng lực đội ngũ'],
     ['/enterprise/team/final-reviews', 'Kết quả bài làm'],
     ['/enterprise/team/reports', 'Báo cáo chu kỳ'],
+    ['/enterprise/team/report-studio', 'Report Studio'],
   ])('on %s highlights exactly "%s"', (path, label) => {
     render(
       <MemoryRouter initialEntries={[path]}>

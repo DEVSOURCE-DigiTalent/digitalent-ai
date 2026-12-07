@@ -1,5 +1,9 @@
 using DigiTalent.Application.Common.Events;
 using DigiTalent.Application.Common.Interfaces;
+using DigiTalent.Application.UseCases.Reports.GetCourseProgress;
+using DigiTalent.Application.UseCases.Reports.GetLearningActivity;
+using DigiTalent.Application.UseCases.ReportStudio;
+using DigiTalent.Application.UseCases.ReportStudio.SuggestInsight;
 using DigiTalent.Infrastructure.Events;
 using DigiTalent.Infrastructure.Auth;
 using DigiTalent.Infrastructure.FileStorage;
@@ -125,6 +129,11 @@ public static class DependencyInjection
 
         // Circulars of the course builder's AI downloaded as Word (PA-19, schema v3.14)
         services.AddSingleton<ICircularDocumentWriter, DigiTalent.Infrastructure.Documents.CircularWordWriter>();
+        services.AddSingleton<IReportStudioWorkbookWriter, DigiTalent.Infrastructure.Documents.ReportStudioWorkbookWriter>();
+        services.AddHttpClient<IReportStudioInsightProvider, DigiTalent.Infrastructure.AI.ReportStudioGeminiProvider>();
+        services.AddScoped<GetLearningActivityUseCase>();
+        services.AddScoped<GetCourseProgressUseCase>();
+        services.AddScoped<ReportStudioDataReader>();
         // ... and read from a Word file by the AI into the framework template (the same Gemini client)
         services.AddSingleton<IDocumentTextReader, DigiTalent.Infrastructure.Documents.DocumentTextReader>();
         services.AddTransient<ICircularAiReader>(provider => (DigiTalent.Infrastructure.AI.GeminiService)provider.GetRequiredService<IGeminiService>());
