@@ -4,7 +4,7 @@ import { PageLoading } from '@/components/shared/LoadingState';
 import { usePostAssessmentTask } from '@/hooks/use-post-assessments';
 import { personInitials } from '@/lib/utils';
 import type { TaskDetail } from '@/services/post-assessment.service';
-import { CriteriaList, FlagPills, Pill, TaskStatusPill, Timeline } from '../components/parts';
+import { CriteriaList, FlagPills, LoadError, Pill, TaskStatusPill, Timeline } from '../components/parts';
 import { dueLabel, formatDay, levelLabel } from '../lib/post-assessment';
 import { POST_ASSESSMENT_PATHS } from '../lib/paths';
 import '../post-assessment.css';
@@ -18,7 +18,7 @@ const STEPS = ['Người làm bài', 'Bài đánh giá', 'Hạn & người chấ
  */
 export function AssessmentTaskPage() {
   const { id: campaignId, taskId } = useParams();
-  const { data, isLoading, isError } = usePostAssessmentTask(taskId);
+  const { data, isLoading, isError, error } = usePostAssessmentTask(taskId);
   const back = campaignId
     ? { to: POST_ASSESSMENT_PATHS.campaign(campaignId), label: data?.campaign.name ?? 'Đợt đánh giá' }
     : { to: POST_ASSESSMENT_PATHS.managerTasks, label: 'Đánh giá sau học' };
@@ -28,7 +28,7 @@ export function AssessmentTaskPage() {
     return (
       <div className="pas-page">
         <Link className="pas-back" to={back.to}><ArrowLeft size={15} aria-hidden="true" />{back.label}</Link>
-        <p role="alert" className="pas-problems" style={{ listStyle: 'none', paddingLeft: 14 }}>Không tìm thấy nhiệm vụ đánh giá.</p>
+        <LoadError error={error} fallback="Không tìm thấy nhiệm vụ đánh giá." />
       </div>
     );
   }

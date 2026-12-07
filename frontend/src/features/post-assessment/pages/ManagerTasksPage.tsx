@@ -3,7 +3,7 @@ import { ArrowRight, ClipboardCheck } from 'lucide-react';
 import { PageLoading } from '@/components/shared/LoadingState';
 import { useMyPostAssessmentTasks } from '@/hooks/use-post-assessments';
 import type { MyTask } from '@/services/post-assessment.service';
-import { FlagPills, Pill, TaskStatusPill } from '../components/parts';
+import { FlagPills, LoadError, Pill, TaskStatusPill } from '../components/parts';
 import { daysUntil, dueLabel, formatDay } from '../lib/post-assessment';
 import { POST_ASSESSMENT_PATHS } from '../lib/paths';
 import '../post-assessment.css';
@@ -13,7 +13,7 @@ import '../post-assessment.css';
  * head now. Grading ("Cần chấm / cần duyệt") comes with G4.
  */
 export function ManagerTasksPage() {
-  const { data, isLoading, isError } = useMyPostAssessmentTasks();
+  const { data, isLoading, isError, error } = useMyPostAssessmentTasks();
   if (isLoading) return <PageLoading label="Đang tải nhiệm vụ đánh giá" variant="list" />;
 
   const tasks = data ?? [];
@@ -33,7 +33,7 @@ export function ManagerTasksPage() {
       </header>
 
       {isError ? (
-        <p role="alert" className="pas-problems" style={{ listStyle: 'none', paddingLeft: 14 }}>Không tải được nhiệm vụ đánh giá.</p>
+        <LoadError error={error} fallback="Không tải được nhiệm vụ đánh giá." />
       ) : tasks.length === 0 ? (
         <div className="pas-empty">
           <ClipboardCheck size={34} aria-hidden="true" />

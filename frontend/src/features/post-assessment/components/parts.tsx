@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { CampaignCriterion, CampaignStatus, TaskFlag, TaskStatus } from '@/services/post-assessment.service';
-import { CAMPAIGN_STATUS, FLAG_LABEL, formatDay, levelLabel, TASK_STATUS, type Tone } from '../lib/post-assessment';
+import { CAMPAIGN_STATUS, errorText, FLAG_LABEL, formatDay, levelLabel, TASK_STATUS, type Tone } from '../lib/post-assessment';
 
 export function Pill({ tone, children }: { tone: Tone; children: ReactNode }) {
   return <span className={`pas-pill pas-pill--${tone}`}>{children}</span>;
@@ -65,4 +65,9 @@ export function CriteriaList({ criteria }: { criteria: CampaignCriterion[] }) {
       ))}
     </ul>
   );
+}
+
+/** A page that could not load: the server's reason (e.g. the trial lock, out of scope), else the fallback. */
+export function LoadError({ error, fallback }: { error: unknown; fallback: string }) {
+  return <p role="alert" className="pas-problems pas-problems--single">{errorText(error, fallback)}</p>;
 }

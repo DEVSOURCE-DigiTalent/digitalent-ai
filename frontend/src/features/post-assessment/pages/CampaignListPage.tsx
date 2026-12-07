@@ -5,7 +5,7 @@ import { PageLoading } from '@/components/shared/LoadingState';
 import { PERMISSIONS, usePermission } from '@/hooks/use-permission';
 import { usePostAssessmentCampaigns } from '@/hooks/use-post-assessments';
 import type { CampaignListItem, CampaignStatus } from '@/services/post-assessment.service';
-import { CampaignStatusPill, Pill, Timeline } from '../components/parts';
+import { CampaignStatusPill, LoadError, Pill, Timeline } from '../components/parts';
 import { dueLabel, FLAG_LABEL, formatDay } from '../lib/post-assessment';
 import { POST_ASSESSMENT_PATHS } from '../lib/paths';
 import '../post-assessment.css';
@@ -47,7 +47,7 @@ export function CampaignListPage() {
     return () => window.clearTimeout(timer);
   }, [text, search, setParams]);
 
-  const { data, isLoading, isError } = usePostAssessmentCampaigns({ pageIndex: page, pageSize: PAGE_SIZE, search: search || undefined, status });
+  const { data, isLoading, isError, error } = usePostAssessmentCampaigns({ pageIndex: page, pageSize: PAGE_SIZE, search: search || undefined, status });
 
   const setFilter = (value: string, key: 'status' | 'page') => setParams((current) => {
     const next = new URLSearchParams(current);
@@ -111,7 +111,7 @@ export function CampaignListPage() {
       </div>
 
       {isError ? (
-        <p role="alert" className="pas-problems" style={{ listStyle: 'none', paddingLeft: 14 }}>Không tải được danh sách đợt đánh giá.</p>
+        <LoadError error={error} fallback="Không tải được danh sách đợt đánh giá." />
       ) : !campaigns || campaigns.items.length === 0 ? (
         <div className="pas-empty">
           <ClipboardCheck size={34} aria-hidden="true" />
