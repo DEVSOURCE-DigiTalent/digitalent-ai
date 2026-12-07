@@ -96,7 +96,8 @@ public static class DependencyInjection
         services.AddScoped<DigiTalent.Application.IndividualCommerce.IOtpHashingService, DigiTalent.Infrastructure.IndividualCommerce.OtpHashingService>();
         services.AddSingleton<DigiTalent.Application.IndividualCommerce.IIndividualPlanCatalog, DigiTalent.Infrastructure.IndividualCommerce.IndividualPlanCatalog>();
         services.AddScoped<DigiTalent.Application.IndividualCommerce.IIndividualEmailSender, DigiTalent.Infrastructure.IndividualCommerce.SmtpIndividualEmailSender>();
-        services.AddHttpClient<DigiTalent.Application.IndividualCommerce.IPayOSService, DigiTalent.Infrastructure.IndividualCommerce.PayOSService>();
+        services.AddHttpClient<DigiTalent.Application.IndividualCommerce.IPayOSService, DigiTalent.Infrastructure.IndividualCommerce.PayOSService>(
+            client => client.Timeout = TimeSpan.FromSeconds(20));
         services.AddScoped<DigiTalent.Application.IndividualCommerce.IndividualCommerceService>();
 
         // Personal Learning (Learner Workspace)
@@ -155,6 +156,11 @@ public static class DependencyInjection
 
         // New course content with a grace period: hourly reminders, then the move to the new content.
         services.AddHostedService<DigiTalent.Infrastructure.BackgroundServices.CourseGraceBackgroundService>();
+
+        // Mua khóa học qua payOS (canonical v3.16): khóa chỉ mở khi đã nhận tiền; job đối soát hỏi payOS các giao dịch còn chờ.
+        services.Configure<DigiTalent.Application.UseCases.Learning.Courses.CoursePayments.CoursePaymentOptions>(
+            configuration.GetSection(DigiTalent.Application.UseCases.Learning.Courses.CoursePayments.CoursePaymentOptions.SectionName));
+        services.AddHostedService<DigiTalent.Infrastructure.BackgroundServices.CoursePaymentReconciliationService>();
 
         // Báo cáo hành vi khi làm bài cuối khóa: AI phân tích nhật ký giám sát ở nền sau khi nộp bài (canonical v3.10).
         services.AddSingleton<DigiTalent.Infrastructure.BackgroundServices.BehaviorAnalysisQueue>();

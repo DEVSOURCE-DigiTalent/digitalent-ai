@@ -1,6 +1,6 @@
-using System.Text.Json;
 using DigiTalent.Api.Common;
-using DigiTalent.Application.IndividualCommerce;
+using DigiTalent.Application.Common.UseCases;
+using DigiTalent.Application.UseCases.Learning.Courses.CoursePayments.HandlePayOSWebhook;
 using Microsoft.AspNetCore.Mvc;
 
 namespace DigiTalent.Api.Controllers;
@@ -9,23 +9,15 @@ namespace DigiTalent.Api.Controllers;
 [Route("api/v1/payment-webhooks")]
 public class PaymentWebhooksController : ControllerBase
 {
-    private readonly IndividualCommerceService _commerceService;
-    private readonly ILogger<PaymentWebhooksController> _logger;
-
-    public PaymentWebhooksController(
-        IndividualCommerceService commerceService,
-        ILogger<PaymentWebhooksController> logger)
-    {
-        _commerceService = commerceService;
-        _logger = logger;
-    }
-
     /// <summary>
-    /// Webhook tiếp nhận thông báo thanh toán thành công từ cổng PayOS.
-    /// Tự động xác thực chữ ký số HMAC-SHA256 và kích hoạt gói học.
+    /// Webhook của cổng payOS (công khai, không đăng nhập: chữ ký HMAC-SHA256 trên object "data" là bằng chứng).
+    /// Giao dịch mua khóa học của doanh nghiệp → mở khóa; đơn gói cá nhân → kích hoạt gói; mã lạ → 200 (payOS gọi thử
+    /// khi xác nhận URL webhook). Chữ ký sai / body hỏng → 400, không đổi gì.
     /// </summary>
     [HttpPost("payos")]
-    public async Task<IActionResult> HandlePayosWebhook(CancellationToken cancellationToken)
+    public async Task<IActionResult> HandlePayosWebhook(
+        [FromServices] IUseCase<HandlePayOSWebhookUseCaseInput, HandlePayOSWebhookUseCaseOutput> useCase,
+        CancellationToken cancellationToken)
     {
         string rawBody;
         using (var reader = new StreamReader(Request.Body))
@@ -38,29 +30,9 @@ public class PaymentWebhooksController : ControllerBase
             return BadRequest(ApiResponse<object?>.Fail("Empty payload."));
         }
 
-        PayOSWebhookRequest? webhookRequest;
-        try
-        {
-            var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-            webhookRequest = JsonSerializer.Deserialize<PayOSWebhookRequest>(rawBody, options);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Failed to deserialize PayOS webhook payload");
-            return BadRequest(ApiResponse<object?>.Fail("Invalid JSON payload."));
-        }
-
-        if (webhookRequest == null)
-        {
-            return BadRequest(ApiResponse<object?>.Fail("Invalid webhook payload."));
-        }
-
-        var success = await _commerceService.HandlePayOSWebhookAsync(webhookRequest, rawBody, cancellationToken);
-        if (!success)
-        {
-            return BadRequest(ApiResponse<object?>.Fail("Webhook processing failed or invalid signature."));
-        }
-
-        return Ok(ApiResponse<object?>.Ok(null, "Webhook processed successfully."));
+        var result = await useCase.ExecuteAsync(new HandlePayOSWebhookUseCaseInput { RawBody = rawBody });
+        return result.Accepted
+            ? Ok(ApiResponse<object?>.Ok(null, result.Message))
+            : BadRequest(ApiResponse<object?>.Fail(result.Message));
     }
 }

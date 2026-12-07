@@ -1,6 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { learningContentQueryOptions } from '@/lib/learning-content-query';
-import { useRefreshSession } from './use-refresh-session';
 import {
   assignmentService, type AssignmentListParams, type CreateAssignmentRequest,
 } from '../services/assignment.service';
@@ -84,7 +83,7 @@ export function useAssignmentSummary() {
 }
 
 /** Everything that depends on who is enrolled in what. */
-function useRefreshLearningData() {
+export function useRefreshLearningData() {
   const queryClient = useQueryClient();
   return () =>
     Promise.all(
@@ -110,7 +109,6 @@ export function useCancelAssignment() {
   });
 }
 
-/** Buys a paid course for the whole organization (OW-23). */
 /** The owner opens a bought course waiting for R&D at once (standard content; R&D may still apply its version later). */
 export function useOpenCourseReview() {
   const refresh = useRefreshLearningData();
@@ -120,20 +118,6 @@ export function useOpenCourseReview() {
     onSuccess: async () => {
       await refresh();
       await queryClient.invalidateQueries({ queryKey: ['enterprise-rnd'] });
-    },
-  });
-}
-
-export function usePurchaseCourse() {
-  const refresh = useRefreshLearningData();
-  const refreshSession = useRefreshSession();
-  return useMutation({
-    mutationFn: async ({ courseId, note }: { courseId: string; note?: string }) =>
-      (await assignmentService.purchase(courseId, note)).data.data!,
-    onSuccess: async () => {
-      await refresh();
-      // A trial organization that buys a course becomes a customer: /auth/me opens the whole owner menu.
-      await refreshSession().catch(() => undefined);
     },
   });
 }

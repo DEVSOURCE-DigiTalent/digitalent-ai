@@ -257,6 +257,8 @@ export interface OrgData {
   capabilityCeilings?: CapabilityCeilingRecord;
   /** Ids of the paid courses the organization bought; every employee may learn them. */
   courseOrders?: string[];
+  /** Course payments (mock = a server without a payment gateway: paid at once, no invented QR code). */
+  coursePayments?: MockCoursePayment[];
   /** Plan changes made after sign-up (seeded organizations have their plan in code). */
   subscriptionOverride?: {
     planCode: string;
@@ -266,3 +268,6 @@ export interface OrgData {
     cancelAtPeriodEnd?: boolean;
   };
 }
+
+/** A course payment as the API returns it (see services/course-payment.service.ts). */
+export type MockCoursePayment = import('../../course-payment.service').CoursePayment;

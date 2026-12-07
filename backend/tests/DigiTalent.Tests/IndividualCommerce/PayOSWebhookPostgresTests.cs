@@ -170,9 +170,7 @@ public class PayOSWebhookPostgresTests
         await ShouldBePaidOnceAsync(userId, order);
     }
 
-    [Fact(Skip = "Known defect IT-12: HandlePayOSWebhookAsync checks the signature over JsonSerializer.Serialize(request.Data), "
-        + "whose keys are PascalCase (Amount, OrderCode…) and limited to the fields of PayOSWebhookData, while PayOS signs the "
-        + "camelCase fields it sent (amount, orderCode…). A webhook signed by PayOS is refused and the order never becomes PAID.")]
+    [Fact]
     [Trait("Case", "IT-12")]
     public async Task HandlePayOSWebhookAsync_SignedTheWayPayOSSignsIt_PaysTheOrder()
     {

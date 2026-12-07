@@ -720,14 +720,33 @@ public class IndividualCommerceService
         );
     }
 
+    /// <summary>The "data" object of a webhook body as PayOS sent it, or null when the body has none.</summary>
+    private static JsonElement? RawWebhookData(string rawJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(rawJson);
+            return document.RootElement.ValueKind == JsonValueKind.Object
+                   && document.RootElement.TryGetProperty("data", out var data) && data.ValueKind == JsonValueKind.Object
+                ? data.Clone()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
     public async Task<bool> HandlePayOSWebhookAsync(
         PayOSWebhookRequest request,
         string rawJson,
         CancellationToken cancellationToken = default)
     {
-        // 1. Kiểm tra chữ ký HMAC-SHA256
-        var dataJson = JsonSerializer.Serialize(request.Data);
-        var isValid = _payOSService.VerifyWebhookSignature(dataJson, request.Signature);
+        // 1. Kiểm tra chữ ký HMAC-SHA256 trên đúng object "data" PayOS gửi (khóa camelCase, mọi trường);
+        //    chỉ khi body không có "data" (gọi trực tiếp) mới ký lại từ request.Data.
+        var isValid = RawWebhookData(rawJson) is { } rawData
+            ? _payOSService.VerifyWebhookData(rawData, request.Signature)
+            : _payOSService.VerifyWebhookSignature(JsonSerializer.Serialize(request.Data), request.Signature);
         if (!isValid)
         {
             _logger.LogWarning("PayOS webhook signature verification failed for OrderCode {OrderCode}", request.Data.OrderCode);

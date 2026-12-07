@@ -1,5 +1,5 @@
 import { canonicalCourseCode, courseCodeKey, distinctCourseCodes } from '@/features/courses/course-code';
-import { boughtWithCode, byPurchaseOrder, leavingWith, withBoughtWith } from '@/features/courses/course-bundle';
+import { boughtWithCode, leavingWith, withBoughtWith } from '@/features/courses/course-bundle';
 import { translateUi, useUiLanguage } from '@/lib/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -9,7 +9,6 @@ import {
   Building2,
   Check,
   CheckCircle2,
-  Copy,
   CreditCard,
   Download,
   FileCheck,
@@ -22,11 +21,20 @@ import {
   User,
   X,
 } from 'lucide-react';
-import { useCourseCatalog, usePurchaseCourse } from '@/hooks/use-assignments';
+import { useCourseCatalog } from '@/hooks/use-assignments';
+import { useCancelCoursePayment, useCoursePayment, useCreateCoursePayment } from '@/hooks/use-course-payments';
 import { useOrganization } from '@/hooks/use-organization';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { PULSE_TOKENS } from '../owner-theme';
+import { PayOSPaymentPanel } from '../components/checkout/PayOSPaymentPanel';
 import type { CourseListItem } from '@/services/assignment.service';
+import type { CoursePayment } from '@/services/course-payment.service';
+
+/** The server's message of a failed request (ApiResponse), else a generic one. */
+const errorMessage = (err: unknown, fallback: string) => {
+  const response = (err as { response?: { data?: { message?: string } } })?.response;
+  return response?.data?.message || (err instanceof Error && err.message) || fallback;
+};
 
 /** One paid course bought for the whole organization: one price, every employee may learn it. */
 interface CartItem {
@@ -43,10 +51,16 @@ const isOwned = (course: CourseListItem) => levelOf(course.code) === 1 || Boolea
 export function CourseCheckoutPage() {
   useUiLanguage();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { data: orgData } = useOrganization();
   const currentUser = useCurrentUser((s) => s.user);
-  const purchaseMutation = usePurchaseCourse();
+  const createPayment = useCreateCoursePayment();
+  const cancelPayment = useCancelCoursePayment();
+
+  // The payment in progress lives in the address (?payment=…): payOS sends the buyer back there, a reload keeps it.
+  const paymentId = searchParams.get('payment');
+  const paymentQuery = useCoursePayment(paymentId);
+  const payment: CoursePayment | null = paymentQuery.data ?? null;
 
   const { data: coursesData, isLoading: coursesLoading } = useCourseCatalog({});
 
@@ -105,23 +119,22 @@ export function CourseCheckoutPage() {
   // 2. Thông tin pháp lý & đại diện doanh nghiệp
   const [customerInfo, setCustomerInfo] = useState({
     companyName: '',
-    taxId: '0109988223',
     representativeName: '',
     roleTitle: 'Đại diện Doanh nghiệp',
     phone: '',
     email: '',
-    address: 'Hà Nội, Việt Nam',
     needInvoice: true,
   });
 
-  // Tự động điền từ thông tin tài khoản hiện tại
+  // Tự động điền từ tài khoản hiện tại (không điền dữ liệu mẫu: thông tin này được gửi sang payOS).
   useEffect(() => {
+    const phoneNumber = (currentUser as { phoneNumber?: string } | null)?.phoneNumber;
     setCustomerInfo((prev) => ({
       ...prev,
-      companyName: prev.companyName || orgData?.name || currentUser?.organization?.name || 'Công ty TNHH Giải pháp Số',
-      representativeName: prev.representativeName || currentUser?.fullName || 'Nguyễn Hoàng',
-      email: prev.email || currentUser?.email || 'contact@digitalent.vn',
-      phone: prev.phone || (currentUser as any)?.phoneNumber || '0988776655',
+      companyName: prev.companyName || orgData?.name || currentUser?.organization?.name || '',
+      representativeName: prev.representativeName || currentUser?.fullName || '',
+      email: prev.email || currentUser?.email || '',
+      phone: prev.phone || phoneNumber || '',
     }));
   }, [orgData, currentUser]);
 
@@ -216,19 +229,10 @@ export function CourseCheckoutPage() {
     toast.success('Đã xác thực chữ ký số điện tử của doanh nghiệp!');
   };
 
-  // 4. Trạng thái thanh toán (Step 1: Info & Sign -> Step 2: VietQR Payment -> Step 3: Success)
-  const [step, setStep] = useState<'form' | 'payment' | 'completed'>('form');
-  const [isProcessing, setIsProcessing] = useState(false);
+  // 4. Bước: 1 hợp đồng & ký → 2 thanh toán payOS (chờ tiền về) → 3 hoàn tất (chỉ khi payOS đã báo nhận tiền).
+  const step: 'form' | 'payment' | 'completed' = payment?.status === 'PAID' ? 'completed' : payment ? 'payment' : 'form';
+  const isProcessing = createPayment.isPending;
   const [showAgreementModal, setShowAgreementModal] = useState(false);
-  const [paymentResult, setPaymentResult] = useState<{
-    orderId: string;
-    orderCode: string;
-    totalAmount: number;
-    checkoutUrl?: string;
-    qrCode?: string;
-    /** The company reviews the courses (R&D, else the owner) before employees learn them: when the wait started (ISO). */
-    reviewPendingSince?: string | null;
-  } | null>(null);
 
   // Tính toán chi phí: mỗi khóa trả một lần cho cả doanh nghiệp
   const totalAmount = useMemo(() => cartItems.reduce((sum, item) => sum + item.price, 0), [cartItems]);
@@ -272,43 +276,71 @@ export function CourseCheckoutPage() {
       return;
     }
 
-    setIsProcessing(true);
+    const signerNote = `[Hợp đồng điện tử: ${docHash}] Đại diện: ${customerInfo.representativeName} (${customerInfo.phone})`;
+    await startPayment(cartItems.map((item) => item.course.id), signerNote);
+  };
+
+  /** One payment for the whole cart (the server adds the Intermediate course an Advanced one needs). */
+  const startPayment = async (courseIds: string[], note?: string) => {
     try {
-      // Thực thi lưu đơn và mở bản quyền trên backend
-      let lastOrderId = '';
-      let reviewPendingSince: string | null = null;
-      const signerNote = `[Hợp đồng điện tử: ${docHash}] Đại diện: ${customerInfo.representativeName} (${customerInfo.phone})`;
-
-      // Cấp thấp trước: khóa Trung cấp được mua trước khóa Nâng cao cùng lĩnh vực; một khóa đã được mua kèm thì bỏ qua.
-      const bought = new Set<string>();
-      for (const item of [...cartItems].sort((a, b) => byPurchaseOrder(a.canonicalCode, b.canonicalCode))) {
-        if (bought.has(courseCodeKey(item.canonicalCode))) continue;
-        const res = await purchaseMutation.mutateAsync({ courseId: item.course.id, note: signerNote });
-        lastOrderId = res.orderId;
-        reviewPendingSince = res.reviewPendingSince ?? reviewPendingSince;
-        (res.purchasedCodes ?? [item.canonicalCode]).forEach((code) => bought.add(courseCodeKey(code)));
-      }
-
-      const generatedCode = 'DT' + Math.floor(100000 + Math.random() * 900000);
-      setPaymentResult({
-        orderId: lastOrderId,
-        orderCode: generatedCode,
-        totalAmount,
-        reviewPendingSince,
+      const created = await createPayment.mutateAsync({
+        courseIds,
+        buyerName: customerInfo.representativeName.trim() || undefined,
+        buyerEmail: customerInfo.email.trim() || undefined,
+        buyerPhone: customerInfo.phone.trim() || undefined,
+        note,
       });
-
-      setStep('payment');
-      toast.success('Hợp đồng đã ký thành công! Vui lòng quét mã VietQR để thanh toán.');
-    } catch (err: any) {
-      toast.error(err?.response?.data?.message || err?.message || 'Có lỗi xảy ra khi tạo đơn hàng.');
-    } finally {
-      setIsProcessing(false);
+      setSearchParams((prev) => {
+        const next = new URLSearchParams(prev);
+        next.set('payment', created.id);
+        next.delete('cancelled');
+        return next;
+      });
+      toast.success(created.status === 'PAID'
+        ? translateUi('Đã mua khóa học cho doanh nghiệp.')
+        : translateUi('Đã tạo mã thanh toán payOS. Quét mã VietQR để chuyển khoản.'));
+    } catch (err) {
+      toast.error(errorMessage(err, 'Có lỗi xảy ra khi tạo mã thanh toán.'));
     }
   };
 
-  const copyToClipboard = (text: string, label: string) => {
-    navigator.clipboard.writeText(text);
-    toast.success(`Đã sao chép ${label}: ${text}`);
+  /** The catalog courses of a payment that the organization still does not own (to make a new code for them). */
+  const unpaidCourseIds = (lines: CoursePayment['lines']) => {
+    const codes = new Set(lines.map((line) => courseCodeKey(line.code)));
+    return (coursesData?.items ?? [])
+      .filter((course) => codes.has(courseCodeKey(course.code)) && !isOwned(course))
+      .map((course) => course.id);
+  };
+
+  /** Back to the form with the payment's courses in the cart. */
+  const backToForm = (lines: CoursePayment['lines']) => {
+    setSearchParams(() => new URLSearchParams({ courses: lines.map((line) => line.code).join(',') }));
+    setCartInitialized(false);
+  };
+
+  const handleCancelPayment = async () => {
+    if (!payment) return;
+    try {
+      const result = await cancelPayment.mutateAsync({ id: payment.id });
+      if (result.status === 'PAID') {
+        toast.success(translateUi('payOS đã nhận tiền trước khi hủy: khóa học đã được mở.'));
+        return;
+      }
+      backToForm(result.lines);
+      toast.info(translateUi('Đã hủy giao dịch. Sửa đơn rồi tạo mã thanh toán mới.'));
+    } catch (err) {
+      toast.error(errorMessage(err, 'Chưa hủy được giao dịch.'));
+    }
+  };
+
+  const handleRetryPayment = async () => {
+    if (!payment) return;
+    const ids = unpaidCourseIds(payment.lines);
+    if (ids.length === 0) {
+      toast.info(translateUi('Doanh nghiệp đã có các khóa này, không cần thanh toán lại.'));
+      return;
+    }
+    await startPayment(ids, `[Hợp đồng điện tử: ${docHash}] Đại diện: ${customerInfo.representativeName} (${customerInfo.phone})`);
   };
 
   return (
@@ -377,9 +409,18 @@ export function CourseCheckoutPage() {
           </h1>
         </header>
 
-        {coursesLoading ? (
+        {paymentId && paymentQuery.isLoading ? (
+          <div className="py-24 text-center text-sm text-slate-500">{translateUi('Đang tải giao dịch…')}</div>
+        ) : paymentId && !payment ? (
+          <div className="mx-auto max-w-xl rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-sm space-y-4" role="alert">
+            <p className="text-sm text-slate-700">{translateUi('Không tìm thấy giao dịch này.')}</p>
+            <Link to="/enterprise/courses" className="inline-flex rounded-xl border border-slate-200 px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">
+              {translateUi('Về trang Khóa học')}
+            </Link>
+          </div>
+        ) : coursesLoading && !payment ? (
           <div className="py-24 text-center text-sm text-slate-500">Đang chuẩn bị hồ sơ hợp đồng…</div>
-        ) : step === 'completed' ? (
+        ) : step === 'completed' && payment ? (
           /* ── BƯỚC 3: HOÀN TẤT THÀNH CÔNG ── */
           <div className="rounded-3xl border border-emerald-200 bg-white p-8 sm:p-12 shadow-xl text-center max-w-2xl mx-auto space-y-6 animate-in zoom-in-95 duration-300">
             <div className="mx-auto grid size-20 place-items-center rounded-full bg-emerald-100 text-emerald-600 ring-8 ring-emerald-50">
@@ -392,28 +433,38 @@ export function CourseCheckoutPage() {
                 Ký hợp đồng & Mở rộng phạm vi năng lực thành công!
               </h2>
               <p className="text-sm text-slate-600">
-                Đơn hàng và chữ ký điện tử số hiệu <b>{paymentResult?.orderCode || docHash}</b>{translateUi(" của ")}<b>{customerInfo.companyName}</b> đã được lưu trữ hợp lệ trên hệ thống DigiTalent AI.
+                {payment.provider === 'PAYOS'
+                  ? <>{translateUi('payOS đã xác nhận nhận tiền cho giao dịch ')}<b>{payment.orderCode}</b>{translateUi(' của ')}<b>{customerInfo.companyName || orgData?.name}</b>.</>
+                  : translateUi('Máy chủ này chưa nối cổng thanh toán (bản demo): khóa học được mở ngay, không thu tiền.')}
               </p>
             </div>
 
             <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-left text-xs space-y-2">
-              <div className="flex justify-between">
-                <span className="text-slate-500">Người đại diện ký kết:</span>
-                <span className="font-bold text-slate-900">{customerInfo.representativeName} ({customerInfo.phone})</span>
-              </div>
+              {payment.buyerName && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500">{translateUi('Người đại diện:')}</span>
+                  <span className="font-bold text-slate-900">{payment.buyerName}</span>
+                </div>
+              )}
               <div className="flex justify-between">
                 <span className="text-slate-500">{translateUi("Khóa học đã mua:")}</span>
-                <span className="font-bold text-slate-900">{cartItems.length}{paymentResult?.reviewPendingSince
+                <span className="font-bold text-slate-900">{payment.lines.length}{payment.reviewPendingSince
                   ? translateUi(' khóa · chờ duyệt nội dung rồi mới mở cho nhân viên')
                   : translateUi(" khóa · mọi nhân viên đều học được")}</span>
               </div>
               <div className="flex justify-between">
-                <span className="text-slate-500">{translateUi("Tổng thanh toán:")}</span>
-                <span className="font-bold text-emerald-700">{totalAmount.toLocaleString('vi-VN')} ₫</span>
+                <span className="text-slate-500">{translateUi("Đã thanh toán:")}</span>
+                <span className="font-bold text-emerald-700">{(payment.paidAmount ?? payment.amount).toLocaleString('vi-VN')} ₫</span>
               </div>
+              {payment.paidAt && (
+                <div className="flex justify-between">
+                  <span className="text-slate-500">{translateUi('Nhận tiền lúc:')}</span>
+                  <span className="font-semibold text-slate-800">{new Date(payment.paidAt).toLocaleString('vi-VN')}</span>
+                </div>
+              )}
               <div className="flex justify-between border-t border-slate-200 pt-2">
-                <span className="text-slate-500">Mã chứng thực e-Sign:</span>
-                <span className="font-mono text-slate-700 font-semibold">{docHash}</span>
+                <span className="text-slate-500">{translateUi('Mã giao dịch:')}</span>
+                <span className="font-mono text-slate-700 font-semibold">{payment.orderCode}</span>
               </div>
             </div>
 
@@ -447,144 +498,46 @@ export function CourseCheckoutPage() {
               </button>
             </div>
           </div>
-        ) : step === 'payment' ? (
-          /* ── BƯỚC 2: CỔNG THANH TOÁN VIETQR PRO PAYOS ── */
+        ) : step === 'payment' && payment ? (
+          /* ── BƯỚC 2: THANH TOÁN QUA PAYOS (mã VietQR thật, tự cập nhật khi tiền về) ── */
           <div className="grid gap-6 lg:grid-cols-[1.1fr_0.9fr] items-start">
-            {/* Cột trái: Mã VietQR chuyển khoản */}
-            <div className="rounded-3xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm space-y-6">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-4">
-                <div>
-                  <h2 className="text-lg font-bold text-slate-900">Quét mã VietQR chuyển khoản 24/7</h2>
-                  <p className="text-xs text-slate-500">Hỗ trợ tất cả ứng dụng Ngân hàng (Vietcombank, MB, Techcombank...) và ví điện tử</p>
-                </div>
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 border border-emerald-200">
-                  <span className="size-2 rounded-full bg-emerald-500 animate-ping" />{translateUi("Chờ thanh toán")}</span>
-              </div>
+            <PayOSPaymentPanel
+              payment={payment}
+              onCancel={handleCancelPayment}
+              cancelling={cancelPayment.isPending}
+              onRetry={handleRetryPayment}
+              retrying={createPayment.isPending}
+            />
 
-              {/* Khung mã QR nổi bật */}
-              <div className="flex flex-col items-center justify-center p-6 rounded-2xl bg-gradient-to-b from-slate-50 to-amber-50/30 border border-amber-200/70">
-                <div className="rounded-2xl border-4 border-white bg-white p-3 shadow-lg">
-                  <img
-                    src={`https://api.vietqr.io/image/970422-03889988868-compact2.jpg?amount=${totalAmount}&addInfo=${encodeURIComponent(
-                      `${paymentResult?.orderCode || 'DT'} ${customerInfo.phone}`
-                    )}&accountName=DIGITALENT%20AI%20PLATFORM`}
-                    alt="Mã thanh toán VietQR"
-                    className="size-56 sm:size-64 object-contain rounded-lg"
-                  />
-                </div>
-                <p className="mt-3 text-xs text-slate-500 font-medium">Mở App Ngân hàng của bạn và chọn <b>Quét mã QR</b></p>
-              </div>
-
-              {/* Thông tin chuyển khoản chi tiết kèm nút Copy */}
-              <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 space-y-3 text-xs">
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Ngân hàng thụ hưởng:</span>
-                  <span className="font-bold text-slate-900">MB Bank (Ngân hàng TMCP Quân Đội)</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">{translateUi("Chủ tài khoản:")}</span>
-                  <span className="font-bold text-slate-900 uppercase">CONG TY CP CONG NGHE DIGITALENT AI</span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Số tài khoản:</span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-bold text-slate-900 text-sm">03889988868</span>
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard('03889988868', 'Số tài khoản')}
-                      className="p-1 rounded text-slate-400 hover:text-slate-800"
-                    >
-                      <Copy className="size-3.5" />
-                    </button>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-slate-500">Số tiền chính xác:</span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-extrabold text-emerald-700 text-base">{totalAmount.toLocaleString('vi-VN')} ₫</span>
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard(totalAmount.toString(), 'Số tiền')}
-                      className="p-1 rounded text-slate-400 hover:text-slate-800"
-                    >
-                      <Copy className="size-3.5" />
-                    </button>
-                  </div>
-                </div>
-                <div className="flex items-center justify-between bg-amber-50 p-2.5 rounded-xl border border-amber-200">
-                  <span className="text-amber-900 font-medium">Nội dung chuyển khoản (bắt buộc):</span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono font-extrabold text-amber-900">{paymentResult?.orderCode || 'DT'} {customerInfo.phone}</span>
-                    <button
-                      type="button"
-                      onClick={() => copyToClipboard(`${paymentResult?.orderCode || 'DT'} ${customerInfo.phone}`, 'Nội dung CK')}
-                      className="p-1 rounded text-amber-700 hover:text-amber-900"
-                    >
-                      <Copy className="size-3.5" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              {/* Nút hoàn tất */}
-              <div className="flex items-center justify-between pt-2">
-                <button
-                  type="button"
-                  onClick={() => setStep('form')}
-                  className="rounded-xl border border-slate-200 px-4 py-2.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
-                >
-                  ← Điều chỉnh hợp đồng
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStep('completed');
-                    toast.success('Hệ thống đã ghi nhận thanh toán thành công!');
-                  }}
-                  className="flex items-center gap-2 rounded-xl px-6 py-2.5 text-xs font-bold text-white shadow-md hover:brightness-105"
-                  style={{ background: 'var(--po-accent)' }}
-                >
-                  <CheckCircle2 className="size-4" />
-                  <span>Tôi đã chuyển khoản thành công</span>
-                </button>
-              </div>
-            </div>
-
-            {/* Cột phải: Hợp đồng đã ký tóm tắt */}
+            {/* Cột phải: đơn hàng của giao dịch */}
             <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm space-y-4">
               <div className="flex items-center gap-2 text-xs font-bold text-slate-900 border-b pb-3">
                 <FileCheck className="size-4 text-emerald-600" />
-                <span>Hồ sơ Hợp đồng đào tạo điện tử</span>
+                <span>{translateUi('Đơn hàng')} · {payment.orderCode}</span>
               </div>
 
-              <div className="space-y-2 text-xs text-slate-600">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">{translateUi("Doanh nghiệp:")}</span>
-                  <span className="font-semibold text-slate-800">{customerInfo.companyName}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Người đại diện ký:</span>
-                  <span className="font-semibold text-slate-800">{customerInfo.representativeName}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Mã chữ ký điện tử:</span>
-                  <span className="font-mono text-emerald-700 font-semibold">{docHash}</span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Thời gian ký:</span>
-                  <span className="font-semibold text-slate-800">{signatureDate || translateUi('Hôm nay')}</span>
-                </div>
+              <ul className="space-y-2.5 text-xs">
+                {payment.lines.map((line) => (
+                  <li key={line.code} className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="font-semibold text-slate-800 line-clamp-2">{translateUi(line.title)}</p>
+                      {line.boughtWith && (
+                        <p className="text-[10px] font-semibold text-amber-700">{translateUi(`Mua kèm ${line.boughtWith}`)}</p>
+                      )}
+                    </div>
+                    <span className="shrink-0 font-bold text-slate-900">{line.amount.toLocaleString('vi-VN')} ₫</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="flex justify-between border-t border-slate-200 pt-3 text-sm font-bold text-slate-900">
+                <span>{translateUi('Tổng thanh toán')}</span>
+                <span className="text-emerald-700">{payment.amount.toLocaleString('vi-VN')} ₫</span>
               </div>
 
-              <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3 text-xs text-emerald-900 space-y-1">
-                <div className="font-bold flex items-center gap-1.5">
-                  <ShieldCheck className="size-4 text-emerald-700" />
-                  <span>{translateUi("Chứng thực số hợp lệ")}</span>
-                </div>
-                <p className="text-[11px] text-emerald-800 leading-relaxed">
-                  Chữ ký điện tử của doanh nghiệp đã được đóng dấu thời gian (Timestamp) theo quy định Luật Giao dịch điện tử.
-                </p>
-              </div>
+              <p className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-[11px] leading-relaxed text-slate-600">
+                {translateUi('Khóa học chỉ mở cho doanh nghiệp sau khi payOS xác nhận đã nhận đủ tiền. Có thể đóng trang này: khi tiền về, khóa vẫn được mở và bạn nhận được thông báo.')}
+              </p>
             </div>
           </div>
         ) : (
