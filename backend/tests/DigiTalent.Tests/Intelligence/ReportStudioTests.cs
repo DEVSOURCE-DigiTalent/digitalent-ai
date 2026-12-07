@@ -205,7 +205,7 @@ public class ReportStudioTests
     }
 
     [Fact]
-    public async Task ReportInsightUsesItsOwnProviderKeyAndModelWhenConfigured()
+    public async Task ReportInsightUsesTheSharedGeminiKeyAndModel()
     {
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
@@ -226,8 +226,8 @@ public class ReportStudioTests
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Assert.Equal("report-test-key", request.Headers.GetValues("x-goog-api-key").Single());
-            Assert.Equal("/v1beta/models/report-test-model:generateContent", request.RequestUri?.AbsolutePath);
+            Assert.Equal("shared-test-key", request.Headers.GetValues("x-goog-api-key").Single());
+            Assert.Equal("/v1beta/models/shared-test-model:generateContent", request.RequestUri?.AbsolutePath);
             var text = JsonSerializer.Serialize(new { insight = "Xem lại tiến độ học tập." });
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {

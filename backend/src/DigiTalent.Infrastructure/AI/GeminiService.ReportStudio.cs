@@ -25,7 +25,8 @@ public sealed partial class GeminiService
 public sealed class ReportStudioGeminiProvider(
     HttpClient http, IConfiguration config, ILogger<ReportStudioGeminiProvider> logger) : IReportStudioInsightProvider
 {
-    private readonly GeminiService _client = CreateClient(http, config);
+    // Share the application's Gemini configuration while keeping report responses out of logs.
+    private readonly GeminiService _client = new(http, config, NullLogger<GeminiService>.Instance);
 
     public bool IsConfigured => _client.IsConfigured;
 
@@ -50,28 +51,5 @@ public sealed class ReportStudioGeminiProvider(
             logger.LogWarning("Report Studio insight request failed ({ErrorType}).", ex.GetType().Name);
             return null;
         }
-    }
-
-    private static GeminiService CreateClient(HttpClient http, IConfiguration config)
-    {
-        var reportKey = config["ReportStudio:GeminiApiKey"];
-        var reportModel = config["ReportStudio:GeminiModel"];
-        var sharedModel = config["Gemini:Model"];
-        var fallbackModels = config.GetSection("Gemini:FallbackModels").Get<string[]>() ?? [];
-        if (!string.IsNullOrWhiteSpace(reportModel) && !string.IsNullOrWhiteSpace(sharedModel))
-            fallbackModels = [sharedModel, .. fallbackModels];
-
-        var settings = new Dictionary<string, string?>
-        {
-            ["Gemini:ApiKey"] = string.IsNullOrWhiteSpace(reportKey) ? GeminiService.ResolveApiKey(config) : reportKey,
-            ["Gemini:Model"] = string.IsNullOrWhiteSpace(reportModel) ? sharedModel : reportModel,
-        };
-        for (var i = 0; i < fallbackModels.Length; i++)
-            settings[$"Gemini:FallbackModels:{i}"] = fallbackModels[i];
-
-        using var reportConfig = new ConfigurationManager();
-        reportConfig.AddInMemoryCollection(settings);
-        // Provider response bodies may echo report data. The report client logs only sanitized failures.
-        return new GeminiService(http, reportConfig, NullLogger<GeminiService>.Instance);
     }
 }
