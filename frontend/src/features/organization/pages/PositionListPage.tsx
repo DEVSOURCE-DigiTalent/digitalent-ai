@@ -199,7 +199,7 @@ export function PositionListPage() {
           <Link to={back.path} className="positions-back"><ArrowLeft className="size-4" />{translateUi(back.label)}</Link>
           <div className="positions-eyebrow"><BriefcaseBusiness className="size-4" />{translateUi(" CẤU TRÚC TỔ CHỨC")}</div>
           <h1 className="text-2xl sm:text-3xl font-black tracking-[-0.04em] heading-gradient">{translateUi("Quản lý vị trí công việc")}</h1>
-          <p className="mt-1 text-sm text-slate-600">{translateUi("Mỗi phòng ban có một vị trí công việc. Nhân sự dùng vị trí của phòng ban mình.")}</p>
+          <p className="mt-1 text-sm text-slate-600">{translateUi("5 vị trí chuẩn dùng chung cho mọi phòng ban. Mỗi nhân viên giữ một vị trí.")}</p>
         </div>
         {canManagePositions && (
           <button

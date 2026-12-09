@@ -67,13 +67,13 @@ describe('useNotificationHub', () => {
     await waitFor(() => expect(hub.connection.start).toHaveBeenCalledOnce());
 
     hub.handlers.get('ReceiveNotification')!({
-      title: 'Skill gap updated',
-      message: '2 competency gap(s) remaining.',
+      title: 'Đã cập nhật khoảng trống năng lực',
+      message: 'Kết quả so với chuẩn vị trí vừa được cập nhật: còn 2 năng lực chưa đạt.',
       type: 'SKILL_GAP_UPDATED',
       timestamp: '2026-09-29T08:00:00Z',
     });
 
-    expect(toast.info).toHaveBeenCalledWith('Skill gap updated', { description: '2 competency gap(s) remaining.' });
+    expect(toast.info).toHaveBeenCalledWith('Đã cập nhật khoảng trống năng lực', { description: 'Kết quả so với chuẩn vị trí vừa được cập nhật: còn 2 năng lực chưa đạt.' });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['skill-gaps'] });
     expect(invalidate).toHaveBeenCalledWith({ queryKey: ['recommendations'] });
   });

@@ -253,7 +253,7 @@ describe('PulseProfilePage', () => {
     expect(within(kpiRegion).getByText('2 lĩnh vực')).toBeInTheDocument();
     expect(within(kpiRegion).getByText('1 lĩnh vực')).toBeInTheDocument();
     expect(within(kpiRegion).getByText('2 bài làm')).toBeInTheDocument();
-    expect(within(kpiRegion).getByText('Quản lý đang đánh giá')).toBeInTheDocument();
+    expect(within(kpiRegion).getByText('Mentor đang chấm')).toBeInTheDocument();
 
     // The comparison matrix is gone (it lives on the roadmap): the profile lists the recognized level per domain.
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
@@ -384,13 +384,13 @@ describe('PulseProfilePage', () => {
     const confirmInput = screen.getByLabelText(/^Xác nhận mật khẩu mới/i, { selector: 'input' });
     const submitBtn = screen.getByRole('button', { name: /Lưu mật khẩu mới/i });
 
-    // Rejects short password (< 12 chars)
+    // Rejects short password (< 8 chars)
     fireEvent.change(curInput, { target: { value: 'OldPass12345!' } });
-    fireEvent.change(newInput, { target: { value: 'Short123!' } });
-    fireEvent.change(confirmInput, { target: { value: 'Short123!' } });
+    fireEvent.change(newInput, { target: { value: 'Sh0rt!' } });
+    fireEvent.change(confirmInput, { target: { value: 'Sh0rt!' } });
     expect(screen.getByText('Độ mạnh: Yếu')).toBeInTheDocument();
     fireEvent.submit(submitBtn.closest('form')!);
-    expect(toast.error).toHaveBeenCalledWith('Mật khẩu mới phải từ 12 đến 128 ký tự.');
+    expect(toast.error).toHaveBeenCalledWith('Mật khẩu mới phải từ 8 đến 128 ký tự.');
     expect(changePasswordSpy).not.toHaveBeenCalled();
 
     // Rejects reusing current password

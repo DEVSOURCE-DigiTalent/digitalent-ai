@@ -110,10 +110,10 @@ public class SkillGapRecalculationHandler :
             return;
         }
 
-        const string title = "Skill gap updated";
+        const string title = "Đã cập nhật khoảng trống năng lực";
         var message = run.GapCount == 0
-            ? "Your competencies now meet your position standard."
-            : $"Your skill gap analysis was updated: {run.GapCount} competency gap(s) remaining.";
+            ? "Năng lực của bạn đã đạt chuẩn vị trí."
+            : $"Kết quả so với chuẩn vị trí vừa được cập nhật: còn {run.GapCount} năng lực chưa đạt.";
 
         _context.Notifications.Add(new Notification
         {

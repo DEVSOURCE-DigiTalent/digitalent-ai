@@ -105,12 +105,12 @@ export function CourseCheckoutPage() {
   // 2. Thông tin pháp lý & đại diện doanh nghiệp
   const [customerInfo, setCustomerInfo] = useState({
     companyName: '',
-    taxId: '0109988223',
+    taxId: '',
     representativeName: '',
     roleTitle: 'Đại diện Doanh nghiệp',
     phone: '',
     email: '',
-    address: 'Hà Nội, Việt Nam',
+    address: '',
     needInvoice: true,
   });
 
@@ -118,10 +118,13 @@ export function CourseCheckoutPage() {
   useEffect(() => {
     setCustomerInfo((prev) => ({
       ...prev,
-      companyName: prev.companyName || orgData?.name || currentUser?.organization?.name || 'Công ty TNHH Giải pháp Số',
-      representativeName: prev.representativeName || currentUser?.fullName || 'Nguyễn Hoàng',
-      email: prev.email || currentUser?.email || 'contact@digitalent.vn',
-      phone: prev.phone || (currentUser as any)?.phoneNumber || '0988776655',
+      // The organization's own name and invoice details, never a sample company: the page may render before /organization answers
+      companyName: prev.companyName || orgData?.name || currentUser?.organization?.name || '',
+      taxId: prev.taxId || orgData?.taxCode || '',
+      address: prev.address || orgData?.taxAddress || '',
+      representativeName: prev.representativeName || currentUser?.fullName || '',
+      email: prev.email || orgData?.invoiceEmail || currentUser?.email || '',
+      phone: prev.phone || (currentUser as any)?.phoneNumber || '',
     }));
   }, [orgData, currentUser]);
 
@@ -370,7 +373,7 @@ export function CourseCheckoutPage() {
         <header className="mb-8">
           <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.14em] mb-1.5" style={{ color: 'var(--po-accent)' }}>
             <ShieldCheck className="size-4 text-emerald-600" />
-            Hợp đồng đào tạo chuẩn hóa năng lực số · Nghị định 130/2018/NĐ-CP
+            Hợp đồng đào tạo chuẩn hóa năng lực số · Nghị định 23/2025/NĐ-CP
           </div>
           <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.03em] heading-gradient">
             Thanh toán & Ký kết Hợp đồng mua khóa học
@@ -925,10 +928,6 @@ export function CourseCheckoutPage() {
                     <span>{translateUi("Tạm tính (")}{cartItems.length}{translateUi(" khóa):")}</span>
                     <span className="font-semibold text-slate-900">{totalAmount.toLocaleString('vi-VN')} ₫</span>
                   </div>
-                  <div className="flex justify-between text-slate-600">
-                    <span>{translateUi("Ưu đãi dùng thử doanh nghiệp:")}</span>
-                    <span className="font-semibold text-emerald-600">{translateUi("Miễn phí mở rộng phạm vi Cấp 1")}</span>
-                  </div>
                   <div className="border-t border-slate-200 pt-2 flex justify-between text-sm font-bold text-slate-900">
                     <span>{translateUi("Tổng đầu tư đào tạo:")}</span>
                     <span className="text-emerald-700 text-base font-extrabold">{totalAmount.toLocaleString('vi-VN')} ₫</span>
@@ -990,7 +989,7 @@ export function CourseCheckoutPage() {
               <div>
                 <h4 className="font-bold text-slate-800">Điều 1: Phạm vi và Mục tiêu đào tạo</h4>
                 <p>
-                  Bên A cấp quyền truy cập nền tảng đào tạo trực tuyến DigiTalent AI, các học phần bài giảng số hóa và hệ thống đánh giá theo Khung năng lực số quốc gia (Thông tư 02/2025/TT-BTTTT).
+                  Bên A cấp quyền truy cập nền tảng đào tạo trực tuyến DigiTalent AI, các học phần bài giảng số hóa và hệ thống đánh giá theo Khung năng lực số cho người học (Thông tư 02/2025/TT-BGDĐT).
                 </p>
               </div>
 
@@ -1004,7 +1003,7 @@ export function CourseCheckoutPage() {
               <div>
                 <h4 className="font-bold text-slate-800">Điều 3: Tính pháp lý của Chữ ký điện tử</h4>
                 <p>
-                  Hợp đồng này được xác lập dưới dạng thông điệp dữ liệu điện tử có giá trị pháp lý tương đương bản gốc theo Luật Giao dịch điện tử số 20/2023/QH15 và Nghị định số 130/2018/NĐ-CP.
+                  Hợp đồng này được xác lập dưới dạng thông điệp dữ liệu điện tử có giá trị pháp lý tương đương bản gốc theo Luật Giao dịch điện tử số 20/2023/QH15 và Nghị định số 23/2025/NĐ-CP.
                 </p>
               </div>
             </div>

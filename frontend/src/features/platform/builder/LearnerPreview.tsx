@@ -534,7 +534,7 @@ export function LearnerPreview({
                       </span>
                       <span style={{ color: '#cbd5e1' }}>•</span>
                       <span style={{ fontSize: 12.5, color: '#64748b' }}>
-                        {translateUi('Quản lý phòng ban chấm · Tối đa 2 lần nộp')}
+                        {translateUi('Mentor chấm · Tối đa 2 lần nộp')}
                       </span>
                     </div>
 

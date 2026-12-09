@@ -134,7 +134,7 @@ function parseNotificationItem(notification: {
       courseName,
       displayTitle: courseName ? `Duyệt đạt chuẩn: ${courseName}` : title,
       explanation: courseName
-        ? `Bài thực hành cuối khóa ${courseName} đã được hội đồng duyệt đạt chuẩn năng lực.`
+        ? `Bài thực hành cuối khóa ${courseName} đã được Mentor chấm đạt chuẩn năng lực.`
         : `Bài làm cuối khóa của bạn đã được duyệt đạt chuẩn năng lực.`,
       reviewerNote: reviewerNote || undefined,
       actionText: 'Xem chứng nhận',

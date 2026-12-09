@@ -982,7 +982,7 @@ function FaceRow({ snapshot }: { snapshot: ProctorSnapshot }) {
   return (
     <div className={`pu-proctor-row${alert ? ' off' : ''}`} role={alert ? 'alert' : undefined}>
       <ScanFace size={17} aria-hidden />
-      <span>{alert ? FACE_ALERT_TEXT[alert] : 'Nhận diện khuôn mặt'}</span>
+      <span>{alert ? FACE_ALERT_TEXT[alert] : 'Phát hiện khuôn mặt'}</span>
       <b>{text}</b>
     </div>
   );

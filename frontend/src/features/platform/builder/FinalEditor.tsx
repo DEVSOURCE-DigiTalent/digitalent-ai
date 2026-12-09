@@ -97,7 +97,7 @@ export function FinalEditor({ course, editable, edit, internal = false, showWeig
               border: '1px solid var(--pa-accent-border, #efc69b)',
             }}
           >
-            {translateUi(internal ? 'Thực hành nội bộ' : 'Quản lý phòng ban chấm · Tối đa 2 lần nộp')}
+            {translateUi(internal ? 'Thực hành nội bộ' : 'Mentor chấm · Tối đa 2 lần nộp')}
           </span>
         </div>
 
