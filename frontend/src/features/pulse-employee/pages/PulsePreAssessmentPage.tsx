@@ -120,7 +120,7 @@ function PreAssessmentStatus({ data }: { data: PulsePreAssessment }) {
             <blockquote>{submission.evidenceText}</blockquote>
             {submission.decisionReason && (
               <div className={`pu-feedback${submission.decision === 'PASSED' ? ' ok' : ''}`}>
-                <strong>Nhận xét từ {submission.reviewerName ?? 'Hội đồng khảo thí'}</strong>: {submission.decisionReason}
+                <strong>Nhận xét từ {submission.reviewerName ?? 'người chấm'}</strong>: {submission.decisionReason}
               </div>
             )}
           </div>
