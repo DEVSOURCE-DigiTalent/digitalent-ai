@@ -775,36 +775,24 @@ route('PUT', '/platform/users/:id/status', (context) => {
   return { ...user, status, lockReason: status === 'LOCKED' ? reason : undefined };
 }, { message: 'Đã cập nhật trạng thái tài khoản thành công.' });
 
-route('POST', '/platform/users/:id/reset-password-assistance', (context) => {
-  const { id } = context.params;
-  const user = getAllUsers().find((u) => u.id === id);
+// PA-08: e-mails the account a reset link, as the API does — the administrator never sees the link nor a password.
+route('POST', '/platform/users/:id/password-reset', (context) => {
+  const user = getAllUsers().find((u) => u.id === context.params.id);
   if (!user) throw notFound('Không tìm thấy tài khoản người dùng.');
-
-  const tempPassword = 'Reset@' + Math.floor(100000 + Math.random() * 900000);
-
-  updateDb((db) => {
-    const dbUser = db.users.find((u) => u.id === id);
-    if (dbUser) {
-      dbUser.password = tempPassword;
-    }
-  });
 
   platformState.auditLogs.unshift({
     id: `aud-${Date.now()}`,
     timestamp: new Date().toISOString(),
     actorEmail: context.session.email,
     actorName: context.session.fullName,
-    action: 'USER_PASSWORD_RESET_ASSISTED',
+    action: 'PLATFORM_USER_PASSWORD_RESET_SENT',
     targetType: 'User',
     targetName: user.fullName,
-    details: `Hỗ trợ đặt lại mật khẩu tạm thời cho người dùng ${user.email}`,
+    details: `Gửi liên kết đặt lại mật khẩu đến ${user.email}`,
   });
 
-  return {
-    tempPassword,
-    message: `Đã cấp mật khẩu tạm thành công cho ${user.email}: ${tempPassword}`,
-  };
-}, { message: 'Hỗ trợ đặt lại mật khẩu thành công.' });
+  return { email: user.email, expiresAt: new Date(Date.now() + 30 * 60_000).toISOString() };
+}, { message: 'Đã gửi liên kết đặt lại mật khẩu.' });
 
 // ── PLT-10: Plans & Entitlements ──
 route('GET', '/platform/plans', () => {

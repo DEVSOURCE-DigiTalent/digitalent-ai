@@ -60,6 +60,7 @@ public class ResearchAccessTests
         var allowed = new[]
         {
             "api/v1/auth/", "api/v1/account/", "api/v1/me/dashboard", "api/v1/enterprise/rnd/", "api/v1/course-updates", "api/v1/content-ai/", "api/v1/digital-news",
+            "api/v1/notifications",
         };
         EndpointCatalog.All.Where(e => e.Permissions.Count > 0 && EndpointCatalog.RoleCanCall(Role, e))
             .Where(e => !allowed.Any(prefix => e.Route.StartsWith(prefix))).Select(e => e.ToString())
@@ -75,8 +76,8 @@ public class ResearchAccessTests
             .Should().BeEmpty();
     }
 
-    [Theory(Skip = "Known defect IT-03: RolePermissions.Defaults gives RND neither notification.read_own nor notification.mark_read, "
-        + "yet RND_REVIEW_REQUESTED and COURSE_UPDATE_AVAILABLE are sent to R&D and its topbar bell calls GET /notifications (403).")]
+    // IT-03: RND_REVIEW_REQUESTED and COURSE_UPDATE_AVAILABLE are sent to R&D and its topbar bell calls GET /notifications.
+    [Theory]
     [InlineData("GET", "api/v1/notifications")]
     [InlineData("PUT", "api/v1/notifications/{id:guid}/read")]
     public void Can_read_the_notifications_sent_to_RnD(string verb, string route) =>

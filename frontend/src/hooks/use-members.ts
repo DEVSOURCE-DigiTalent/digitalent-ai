@@ -42,7 +42,9 @@ function useMemberMutation<TInput, TResult>(call: (input: TInput) => Promise<{ d
   });
 }
 
-export const useInviteMembers = () => useMemberMutation((rows: InviteRowInput[]) => memberService.invite(rows));
+export const useInviteMembers = () =>
+  useMemberMutation((input: InviteRowInput[] | { rows: InviteRowInput[]; sendEmail: boolean }) =>
+    Array.isArray(input) ? memberService.invite(input) : memberService.invite(input.rows, input.sendEmail));
 export const useResendInvitation = () => useMemberMutation((id: string) => memberService.resendInvitation(id));
 export const useRevokeInvitation = () => useMemberMutation((id: string) => memberService.revokeInvitation(id));
 export const useUpdateMember = () =>

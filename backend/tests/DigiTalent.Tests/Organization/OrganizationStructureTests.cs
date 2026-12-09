@@ -279,6 +279,41 @@ public class OrganizationStructureTests
 
     [Fact]
     [Trait("Category", "Integration")]
+    public async Task InviteLater_SavesPendingInvitationsWithoutEmail_UntilResent()
+    {
+        var f = await Fixture.CreateAsync();
+        var department = await f.Context.Departments.FindAsync(f.World.DepartmentA.Id);
+        department!.ManagerEmployeeId ??= f.World.Unassigned.Id;
+        await f.Context.SaveChangesAsync();
+
+        var invite = await new InviteMembersUseCase(f.Context, f.CurrentUser, f.Permissions.Object, f.Sender.Object, f.Audit.Object, f.Directory)
+            .ExecuteAsync(new InviteMembersUseCaseInput
+            {
+                SendEmail = false,
+                Rows = new()
+                {
+                    new InviteMemberRow { Email = "later@test.local", FullName = "Later", DepartmentId = f.World.DepartmentA.Id, JobPositionId = f.World.DataAnalyst.Id },
+                },
+            });
+
+        var created = invite.Created.Should().ContainSingle().Subject;
+        created.EmailSent.Should().BeFalse();
+        created.Token.Should().BeNull();
+        created.DebugLink.Should().BeNull();
+        f.Sender.Verify(s => s.SendAsync(It.IsAny<InvitationMessage>(), It.IsAny<CancellationToken>()), Times.Never);
+        (await f.ListMembers(new GetPagedMembersUseCaseInput { Status = MemberStatuses.Pending })).Items
+            .Should().ContainSingle().Which.Email.Should().Be("later@test.local");
+
+        // "Nhắc lại" sends the first e-mail with a link that activates the account.
+        var resent = await new ResendInvitationUseCase(f.Context, f.CurrentUser, f.Sender.Object, f.Audit.Object)
+            .ExecuteAsync(new ResendInvitationUseCaseInput { Id = created.Id });
+        f.Sender.Verify(s => s.SendAsync(It.Is<InvitationMessage>(m => m.Email == "later@test.local"), It.IsAny<CancellationToken>()), Times.Once);
+        (await new GetInvitationUseCase(f.Context).ExecuteAsync(new GetInvitationUseCaseInput { Token = resent.Token! }))
+            .Should().NotBeNull();
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
     public async Task UpdateMember_ChangesRolesAndPlacement_ButKeepsTheLastOwner()
     {
         var f = await Fixture.CreateAsync();
