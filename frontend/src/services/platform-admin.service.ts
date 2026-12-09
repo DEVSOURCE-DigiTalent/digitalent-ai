@@ -291,6 +291,9 @@ export const platformAdminService = {
   getUser: (id: string) => unwrap<PlatformUserDetail>(apiClient.get(`/platform/users/${id}`)),
   lockUser: (id: string, reason: string) => unwrap<PlatformUserDetail>(apiClient.post(`/platform/users/${id}/lock`, { reason })),
   unlockUser: (id: string, reason: string) => unwrap<PlatformUserDetail>(apiClient.post(`/platform/users/${id}/unlock`, { reason })),
+  /** E-mails the account the same reset link as "Quên mật khẩu"; the administrator never sees the link. */
+  sendPasswordReset: (id: string) =>
+    unwrap<{ email: string; expiresAt: string }>(apiClient.post(`/platform/users/${id}/password-reset`)),
 
   getCommerce: (query: PageQuery = {}) =>
     unwrap<PlatformCommerce>(apiClient.get('/platform/commerce', { params: params(query) })),
