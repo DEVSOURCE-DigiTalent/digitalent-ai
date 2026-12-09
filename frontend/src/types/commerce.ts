@@ -162,6 +162,8 @@ export interface InvitationSummary extends InviteRow {
   debugLink?: string | null;
   expiresAt?: string;
   status: 'pending' | 'accepted';
+  /** false when the invitation was saved to be sent later: no e-mail went out yet. */
+  emailSent?: boolean;
 }
 
 export interface InviteResult {

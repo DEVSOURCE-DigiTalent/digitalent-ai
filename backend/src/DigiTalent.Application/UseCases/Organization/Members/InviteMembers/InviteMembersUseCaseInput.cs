@@ -7,6 +7,12 @@ public class InviteMembersUseCaseInput
 {
     public List<InviteMemberRow> Rows { get; set; } = new();
 
+    /// <summary>
+    /// false = "Lưu danh sách, gửi lời mời sau": the invitations are saved pending but no e-mail is sent; the Owner sends
+    /// each one later with "Nhắc lại" (resend-invitation, which issues the link).
+    /// </summary>
+    public bool SendEmail { get; set; } = true;
+
     /// <summary>Extra line added to every invitation email (trial: the assessment deadline). Not exposed by the API.</summary>
     [System.Text.Json.Serialization.JsonIgnore]
     public string? EmailNote { get; set; }

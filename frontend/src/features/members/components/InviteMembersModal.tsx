@@ -263,8 +263,9 @@ export function InviteMembersModal({ open, onClose, defaultDepartmentId }: Invit
     if (queue.length === 0) return;
     setSubmitError(undefined);
     try {
-      const outcome = await invite.mutateAsync(
-        queue.map(({ key: _key, ...person }) => isResearchRole(person.role) ? {
+      const outcome = await invite.mutateAsync({
+        sendEmail: sendInviteNow,
+        rows: queue.map(({ key: _key, ...person }) => isResearchRole(person.role) ? {
           fullName: person.fullName,
           email: person.email,
           employeeCode: person.employeeCode?.trim() || undefined,
@@ -277,7 +278,7 @@ export function InviteMembersModal({ open, onClose, defaultDepartmentId }: Invit
           jobPositionId: person.jobPositionId?.startsWith('new:') ? undefined : person.jobPositionId || undefined,
           jobPositionName: person.positionName || (person.jobPositionId?.startsWith('new:') ? person.jobPositionId.replace('new:', '') : undefined),
         })),
-      );
+      });
       setResult(outcome);
       const rejected = new Set(outcome.rejected.map((row) => row.email.toLowerCase()));
       setQueue((current) => current.filter((person) => rejected.has(person.email)));
@@ -975,7 +976,7 @@ export function InviteMembersModal({ open, onClose, defaultDepartmentId }: Invit
               <div>
                 <strong className="block text-slate-900">Lưu danh sách, gửi lời mời sau</strong>
                 <span className="text-[11px] text-slate-500 leading-relaxed block mt-0.5">
-                  Lưu vào phòng ban ở trạng thái chờ. Bạn có thể bấm mời từng người hoặc mời cả phòng ban sau.
+                  Lưu ở trạng thái Chờ kích hoạt, chưa gửi email. Gửi sau bằng nút "Nhắc lại" ở trang Nhân sự.
                 </span>
               </div>
             </label>
@@ -999,9 +1000,9 @@ export function InviteMembersModal({ open, onClose, defaultDepartmentId }: Invit
                   Đã thêm thành công {result.created.length} nhân sự vào tổ chức!
                 </p>
                 <p className="text-slate-600 text-[11px] leading-relaxed">
-                  {sendInviteNow
+                  {result.created.some((item) => item.emailSent !== false)
                     ? 'Hệ thống đã gửi email mời kích hoạt tài khoản thật đến từng nhân sự. Nhân viên chỉ cần mở hộp thư để tự thiết lập mật khẩu và tham gia.'
-                    : 'Nhân sự đã được phân bổ vào đúng phòng ban ở trạng thái Chờ kích hoạt. Bạn có thể gửi email mời bất cứ lúc nào.'}
+                    : 'Nhân sự đã được phân bổ vào đúng phòng ban ở trạng thái Chờ kích hoạt, chưa có email nào được gửi. Gửi lời mời bằng nút "Nhắc lại" ở trang Nhân sự.'}
                 </p>
               </div>
             )}
