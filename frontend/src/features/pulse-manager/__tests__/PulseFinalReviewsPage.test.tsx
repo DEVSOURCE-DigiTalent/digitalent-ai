@@ -308,7 +308,7 @@ describe('PulseFinalReviewsPage · pre-assessments and recordings', () => {
     const panel = await within(card).findByRole('region', { name: 'Phân tích rủi ro gian lận' });
     expect(within(panel).getByText('3 điểm đáng ngờ — bấm để tua bản ghi tới đúng đoạn.')).toBeTruthy();
     expect(within(panel).getByRole('list', { name: 'Yếu tố đóng góp' }).children).toHaveLength(3);
-    expect(within(panel).getByText(/Nhận diện khuôn mặt chạy trên máy nhân viên/)).toBeTruthy();
+    expect(within(panel).getByText(/Phát hiện khuôn mặt chạy trên máy nhân viên/)).toBeTruthy();
 
     fireEvent.click(within(panel).getByRole('button', { name: /12:00\s*Có nhiều người trước camera/ }));
     const player = within(card).getByRole('region', { name: 'Bản ghi bài làm' });

@@ -968,7 +968,7 @@ function DeviceCheck({
           <div className={`pu-device ${snapshot.camera === 'on' ? 'on' : snapshot.camera === 'idle' ? '' : 'error'}`}>
             <span className="pu-device-icon" aria-hidden><Video size={22} /></span>
             <div className="pu-device-text">
-              <strong>Camera nhận diện khuôn mặt</strong>
+              <strong>Camera phát hiện khuôn mặt</strong>
               <span>Giữ khuôn mặt luôn rõ trong khung hình và đủ ánh sáng.</span>
               {snapshot.camera === 'on' ? (
                 <span className="pu-device-badge ok"><Check size={13} aria-hidden /> Camera đang hoạt động ổn định</span>
@@ -1163,7 +1163,7 @@ function DeviceCheck({
               <div className="pu-modal-rule-item">
                 <div className="pu-modal-rule-num">2</div>
                 <div className="pu-modal-rule-text">
-                  <strong>Camera nhận diện khuôn mặt liên tục</strong>
+                  <strong>Camera phát hiện khuôn mặt liên tục</strong>
                   <p>Khuôn mặt thí sinh phải luôn xuất hiện trọn vẹn trong khung hình với ánh sáng rõ ràng. Tránh quay mặt đi nơi khác hoặc để người khác vào khung hình.</p>
                 </div>
               </div>
