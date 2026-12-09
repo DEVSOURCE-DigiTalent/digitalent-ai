@@ -418,7 +418,9 @@ function KpiCards({ data }: { data: PlatformOverview }) {
           )}
         </div>
         <div className="pa-ov-kpi-sub">
-          {translateUi(`${formatNumber(trialOrganizations)} doanh nghiệp · ${formatNumber(trialPeople)} cá nhân`)}
+          {translateUi(trialPeople > 0
+            ? `${formatNumber(trialOrganizations)} doanh nghiệp · ${formatNumber(trialPeople)} cá nhân`
+            : `${formatNumber(trialOrganizations)} doanh nghiệp`)}
         </div>
       </Link>
     </div>
