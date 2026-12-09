@@ -18,6 +18,12 @@ import {
 import type { CompetencyListItem } from '@/services/competency.service';
 import { PULSE_TOKENS } from '../owner-theme';
 import './owner-framework-polish.css';
+
+/** Short name for a domain chip: the name without its leading number ("1. Khai thác dữ liệu…" → "Dữ liệu"). */
+const DOMAIN_CHIP_NAMES = ['Dữ liệu', 'Giao tiếp', 'Nội dung số', 'An toàn', 'Giải quyết vấn đề', 'Trí tuệ nhân tạo'];
+function domainChipLabel(sortOrder: number, name: string): string {
+  return DOMAIN_CHIP_NAMES[sortOrder - 1] ?? name.replace(/^\s*\d+(\.\d+)*[.)]?\s*/, '');
+}
 import { SectionLoading } from '@/components/shared/LoadingState';
 
 export function OwnerFrameworkPage() {
@@ -70,9 +76,9 @@ export function OwnerFrameworkPage() {
           <div>
             <span className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-[0.14em] mb-1.5 text-teal-700">
               <Compass className="size-3.5 inline text-teal-600" />
-              Thông tư 02/2025/TT-BTTTT · Bộ Thông tin & Truyền thông
+              Thông tư 02/2025/TT-BGDĐT · Bộ Giáo dục và Đào tạo
             </span>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.03em] heading-gradient">{translateUi("Từ điển Chuẩn Năng lực Số Quốc gia")}</h1>
+            <h1 className="text-xl sm:text-2xl font-bold tracking-[-0.03em] heading-gradient">{translateUi("Từ điển Khung năng lực số")}</h1>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -146,7 +152,7 @@ export function OwnerFrameworkPage() {
                     : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
-                0{cat.sortOrder}. {cat.name.split(' ')[0]}
+                0{cat.sortOrder}. {domainChipLabel(cat.sortOrder, cat.name)}
               </button>
             ))}
           </div>
