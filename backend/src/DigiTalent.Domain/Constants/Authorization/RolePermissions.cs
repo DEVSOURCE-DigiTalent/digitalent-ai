@@ -18,6 +18,10 @@ public static class RolePermissions
             Permissions.Account.ViewOwn,
             Permissions.Account.UpdateOwnProfile,
             Permissions.Account.ChangeOwnPassword,
+            // R&D receives RND_REVIEW_REQUESTED and COURSE_UPDATE_AVAILABLE: the topbar bell reads them.
+            Permissions.Notification.ReadOwn,
+            Permissions.Notification.MarkRead,
+            Permissions.Notification.SignalRConnect,
             // Bản tin năng lực số & AI: R&D đọc tin để cập nhật nội dung khóa học.
             Permissions.DigitalNews.Read,
             Permissions.DigitalNews.Refresh,
