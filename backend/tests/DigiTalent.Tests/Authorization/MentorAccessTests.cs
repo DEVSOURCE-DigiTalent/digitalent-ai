@@ -20,6 +20,7 @@ public class MentorAccessTests
     [InlineData("POST", FinalReviewAnalysisRoute)] // MT-03 phân tích bài cuối khóa
     [InlineData("POST", "api/v1/pulse/final-reviews/{submissionId:guid}/decision")] // MT-03 quyết định bài cuối khóa
     [InlineData("POST", "api/v1/pulse/final-reviews/pre-assessments/{preAssessmentId:guid}/decision")] // MT-03 quyết định bài đầu vào
+    [InlineData("POST", "api/v1/pulse/final-reviews/{submissionId:guid}/support")] // MT-03 hướng hỗ trợ khi hết lượt
     [InlineData("GET", "api/v1/auth/me")] // Phiên đăng nhập
     [InlineData("GET", "api/v1/account/profile")] // Hồ sơ của tôi
     [InlineData("GET", "api/v1/notifications")] // Thông báo
