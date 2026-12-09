@@ -1,4 +1,4 @@
-import { translateUi, useUiLanguage } from '@/lib/i18n';
+import { languageSwitchEnabled, translateUi, useUiLanguage } from '@/lib/i18n';
 import { useState, useEffect, useRef } from 'react';
 import { Search, Menu, Plus, HelpCircle } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
@@ -175,7 +175,7 @@ export function Topbar({ portal, sidebarConfig, onOpenMobileNav, isMobileNavOpen
 
           {/* Right actions: Hiệu ứng tươi sáng, linh động */}
           <div className="flex items-center gap-2 sm:gap-2.5">
-            {!isManager && <div className="hidden sm:flex"><LanguageSwitcher /></div>}
+            {!isManager && languageSwitchEnabled() && <div className="hidden sm:flex"><LanguageSwitcher /></div>}
             {/* Quick Search Pill (Ctrl+K) */}
             <button
               type="button"

@@ -18,7 +18,7 @@ describe('NotFoundPage', () => {
 
     // Verify quote
     expect(
-      screen.getByText("We're sorry. We can't connect to the outer reaches of the web right now.")
+      screen.getByText('Trang bạn tìm không tồn tại.')
     ).toBeInTheDocument();
 
     // Verify brand
@@ -30,9 +30,10 @@ describe('NotFoundPage', () => {
     expect(homeLink.getAttribute('href')).toBe('/');
 
     // Verify category anchors
-    expect(screen.getByRole('link', { name: 'web' })).toHaveAttribute('href', '/');
-    expect(screen.getByRole('link', { name: 'product' })).toHaveAttribute('href', '/careers');
-    expect(screen.getByRole('link', { name: 'brand' })).toHaveAttribute('href', '/business');
+    expect(screen.getByRole('link', { name: 'trang chủ' })).toHaveAttribute('href', '/');
+    expect(screen.getByRole('link', { name: 'nghề nghiệp' })).toHaveAttribute('href', '/careers');
+    expect(screen.getByRole('link', { name: 'doanh nghiệp' })).toHaveAttribute('href', '/business');
+    expect(screen.queryByText(/We're sorry|Head home|enjoy the view/)).not.toBeInTheDocument();
   });
 
   it('routes authenticated manager to enterprise team portal', () => {
@@ -59,14 +60,14 @@ describe('NotFoundPage', () => {
     expect(homeLink.getAttribute('href')).toBe('/personal/dashboard');
   });
 
-  it('toggles zen view mode when clicking enjoy the view', () => {
+  it('toggles zen view mode when clicking the view button', () => {
     render(
       <MemoryRouter>
         <NotFoundPage />
       </MemoryRouter>
     );
 
-    const zenButton = screen.getByRole('button', { name: 'enjoy the view?' });
+    const zenButton = screen.getByRole('button', { name: 'ngắm cảnh' });
     fireEvent.click(zenButton);
 
     // Zen mode exit button appears

@@ -1,5 +1,5 @@
 import { useTrialLock } from '@/hooks/use-trial-lock';
-import { translateUi, useUiLanguage } from '@/lib/i18n';
+import { languageSwitchEnabled, translateUi, useUiLanguage } from '@/lib/i18n';
 import { LanguageSwitcher } from '@/components/shared/LanguageSwitcher';
 import { useState, useRef, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -116,7 +116,7 @@ export function UserAvatarMenu({
             </span>
           </div>
 
-          <div className={`${showLanguageSwitcher ? '' : 'sm:hidden '}px-4 py-3 flex items-center justify-between border-b border-ent-line`}><span className="text-xs text-ent-fg-2">{translateUi('Ngôn ngữ')}</span><LanguageSwitcher /></div>
+          {languageSwitchEnabled() && <div className={`${showLanguageSwitcher ? '' : 'sm:hidden '}px-4 py-3 flex items-center justify-between border-b border-ent-line`}><span className="text-xs text-ent-fg-2">{translateUi('Ngôn ngữ')}</span><LanguageSwitcher /></div>}
           <div className="py-1">
             {onStartTour && (
               <button

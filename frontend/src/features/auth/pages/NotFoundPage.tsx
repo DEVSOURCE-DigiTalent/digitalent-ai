@@ -278,10 +278,10 @@ export function NotFoundPage() {
           {/* Dòng trích dẫn phong cách máy đánh chữ cổ điển y hệt ảnh */}
           <div className="text-center mb-6 sm:mb-8 space-y-1.5">
             <p className="font-mono text-xs sm:text-sm md:text-[15px] tracking-wide text-[#E2DFD8] font-light drop-shadow">
-              We&apos;re sorry. We can&apos;t connect to the outer reaches of the web right now.
+              Trang bạn tìm không tồn tại.
             </p>
             <p className="font-sans text-[11px] sm:text-xs text-[#9B978F] font-light tracking-normal">
-              Rất tiếc. Không thể kết nối đến trang bạn yêu cầu trong không gian mạng lúc này.
+              Trang có thể đã được chuyển đi hoặc đường dẫn chưa đúng.
             </p>
           </div>
 
@@ -297,26 +297,15 @@ export function NotFoundPage() {
               </Link>
             </div>
 
-            {/* Phân đoạn Giữa: Câu hỏi hành động "Head home or enjoy the view?" */}
+            {/* Phân đoạn Giữa: ngắm cảnh, về trang chủ, quay lại */}
             <div className="flex flex-wrap items-center justify-center gap-2 text-center">
-              <Link
-                to={homePath}
-                aria-label="Head home"
-                title="Quay về trang chủ"
-                className="text-[#D0CDC4] hover:text-white underline underline-offset-4 decoration-white/30 hover:decoration-white transition-all font-mono"
-              >
-                Head home
-              </Link>
-
-              <span className="text-[#68655E]">or</span>
-
               <button
                 type="button"
                 onClick={() => setZenMode(true)}
                 className="text-[#A7A39B] hover:text-[#EDEAE2] transition-colors font-mono cursor-pointer"
                 title="Nhấp để ẩn giao diện và ngắm trọn cảnh"
               >
-                enjoy the view?
+                ngắm cảnh
               </button>
 
               {/* Nút Về trang chủ & Quay lại bổ trợ, đảm bảo tương thích trọn vẹn test và accessibility */}
@@ -342,14 +331,14 @@ export function NotFoundPage() {
               </div>
             </div>
 
-            {/* Phân đoạn Phải: web • product • brand */}
+            {/* Phân đoạn Phải: trang chủ • nghề nghiệp • doanh nghiệp */}
             <div className="flex items-center justify-center md:justify-end gap-2.5 tracking-wider text-[11px]">
               <Link
                 to="/"
                 className="hover:text-[#EDEAE2] transition-colors"
                 title="Trang chủ / Cổng thông tin"
               >
-                web
+                trang chủ
               </Link>
               <span className="text-[#68655E]">•</span>
               <Link
@@ -357,7 +346,7 @@ export function NotFoundPage() {
                 className="hover:text-[#EDEAE2] transition-colors"
                 title="Danh mục nghề nghiệp & Khóa học"
               >
-                product
+                nghề nghiệp
               </Link>
               <span className="text-[#68655E]">•</span>
               <Link
@@ -365,7 +354,7 @@ export function NotFoundPage() {
                 className="hover:text-[#EDEAE2] transition-colors"
                 title={translateUi("Giải pháp Doanh nghiệp")}
               >
-                brand
+                doanh nghiệp
               </Link>
             </div>
           </footer>

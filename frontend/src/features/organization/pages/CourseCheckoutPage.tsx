@@ -929,10 +929,6 @@ export function CourseCheckoutPage() {
                     <span>{translateUi("Ưu đãi dùng thử doanh nghiệp:")}</span>
                     <span className="font-semibold text-emerald-600">{translateUi("Miễn phí mở rộng phạm vi Cấp 1")}</span>
                   </div>
-                  <div className="flex justify-between text-slate-600">
-                    <span>Thuế GTGT (VAT):</span>
-                    <span className="font-semibold text-slate-900">0% (Đào tạo chuẩn)</span>
-                  </div>
                   <div className="border-t border-slate-200 pt-2 flex justify-between text-sm font-bold text-slate-900">
                     <span>{translateUi("Tổng đầu tư đào tạo:")}</span>
                     <span className="text-emerald-700 text-base font-extrabold">{totalAmount.toLocaleString('vi-VN')} ₫</span>
