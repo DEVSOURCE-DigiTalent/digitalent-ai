@@ -7,7 +7,6 @@ import { calculateRun, skillGapBlocker } from '../org-logic';
 import { route } from '../router';
 import type { OrgData, RequirementItemRecord, RequirementSetRecord } from '../types';
 import { recordAudit } from './audit';
-import { employeesInScope } from './structure';
 
 /** The standard competency framework (read-only for customers), position requirement sets and manual evidence. */
 
@@ -264,34 +263,6 @@ route('POST', '/position-requirements/:id/activate', ({ body, params, session, u
   recordAudit(data, session, 'REQUIREMENT_ACTIVATED', 'Yêu cầu năng lực', `${position?.name ?? ''} v${set.versionNo}`);
   return { id: set.id, versionNo: set.versionNo, status: set.status, activatedAt: set.activatedAt };
 }), { permission: P.POSITION_REQUIREMENT_MANAGE, message: 'Đã kích hoạt bộ yêu cầu.' });
-
-// ── Manual evidence ──
-
-route('POST', '/competency-evidences/manual', (context) => context.update((data) => {
-  const { body, session } = context;
-  const employee = employeesInScope({ org: () => data, session }).find((e) => e.id === body.employeeId);
-  if (!employee) throw notFound('Không tìm thấy nhân viên.');
-  const competency = COMPETENCY_BY_ID.get(String(body.competencyId));
-  if (!competency) throw notFound('Không tìm thấy năng lực.');
-  const confirmedLevel = Number(body.confirmedLevel);
-  if (![1, 2, 3].includes(confirmedLevel)) throw badRequest('Mức xác nhận phải là 1, 2 hoặc 3.');
-  const note = typeof body.reviewNote === 'string' ? body.reviewNote.trim() : '';
-  if (!note) throw badRequest('Cần ghi chú lý do xác nhận.');
-
-  const profile = (data.profiles[employee.id] ??= {});
-  const previousLevel = profile[competency.id]?.level ?? null;
-  profile[competency.id] = { level: confirmedLevel, source: 'MANUAL', confirmedAt: new Date().toISOString(), note };
-  if (!skillGapBlocker(data, employee.id)) calculateRun(data, employee.id, 'SYSTEM');
-  recordAudit(data, session, 'COMPETENCY_CONFIRMED', 'Năng lực nhân viên', `${employee.fullName} · ${competency.code}`, `Mức ${previousLevel ?? 0} → ${confirmedLevel}`);
-  return {
-    evidenceId: newId('evd'),
-    employeeId: employee.id,
-    competencyId: competency.id,
-    previousLevel,
-    confirmedLevel,
-    supersededEvidenceId: previousLevel === null ? null : newId('evd'),
-  };
-}), { permission: P.EVIDENCE_CREATE_MANUAL, status: 201, message: 'Đã xác nhận năng lực.' });
 
 // ── Where a competency is used (LCA-07) ──
 

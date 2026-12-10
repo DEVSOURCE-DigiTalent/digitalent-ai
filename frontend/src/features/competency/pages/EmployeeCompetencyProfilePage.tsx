@@ -1,17 +1,13 @@
 import { translateUi, useUiLanguage } from '@/lib/i18n';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, BadgeCheck } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { PageHeader, ScoreCard, StatusBadge, Tabs } from '@/components/shared';
-import { useCurrentUser } from '@/hooks/use-current-user';
 import { useEmployeeCapability } from '@/hooks/use-workforce';
-import { PERMISSIONS } from '@/hooks/use-permission';
 import { competencyCodeMap } from '@/lib/competency-levels';
 import { BLOCKER_LABELS } from '@/services/workforce.service';
 import type { SkillGapRunDetail } from '@/services/intelligence.service';
 import type { EmployeeCapability } from '@/services/workforce.service';
-import { ConfirmLevelDialog } from '@/features/intelligence/components/ConfirmLevelDialog';
-import { SECONDARY_BUTTON } from '@/features/onboarding/components/styles';
 import {
   CompetencyTab,
   SkillGapTab,
@@ -48,14 +44,13 @@ function toRun(capability: EmployeeCapability): SkillGapRunDetail | null {
  * OW-20: Chi tiết hồ sơ năng lực nhân sự (/enterprise/competency-profiles/:employeeId)
  * Gộp toàn diện từ LCA-09: Bảng trình độ năng lực TT02, phân tích skill gap,
  * dòng thời gian minh chứng (EvidencesTab), tiến độ học tập và nhiệm vụ thực tế.
+ * Chỉ để xem: mức xác nhận chỉ đổi khi Mentor chấm Đạt bài cuối khóa (BR-18), không xác nhận tay ở đây.
  */
 export function EmployeeCompetencyProfilePage() {
   useUiLanguage();
   const { employeeId } = useParams<{ employeeId: string }>();
-  const { data, isLoading, isError, refetch } = useEmployeeCapability(employeeId);
-  const canConfirm = useCurrentUser((s) => s.hasPermission)(PERMISSIONS.EVIDENCE_CREATE_MANUAL);
+  const { data, isLoading, isError } = useEmployeeCapability(employeeId);
   const [tab, setTab] = useState('competency');
-  const [confirming, setConfirming] = useState(false);
 
   if (isLoading) {
     return <p className="text-sm text-slate-500">Đang tải hồ sơ năng lực nhân sự…</p>;
@@ -100,12 +95,6 @@ export function EmployeeCompetencyProfilePage() {
           label={translateUi(employee.status === 'ACTIVE' ? 'Đang làm việc' : 'Đã nghỉ')}
           variant={employee.status === 'ACTIVE' ? 'success' : 'default'}
         />
-        {run && canConfirm && (
-          <button type="button" onClick={() => setConfirming(true)} className={SECONDARY_BUTTON}>
-            <BadgeCheck className="size-4 text-teal-600" aria-hidden="true" />
-            Xác nhận trình độ năng lực
-          </button>
-        )}
       </PageHeader>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -178,18 +167,6 @@ export function EmployeeCompetencyProfilePage() {
           <TasksTab tasks={data.tasks} competencyCodes={competencyCodeMap(data.competencies)} />
         )}
       </Tabs>
-
-      {run && (
-        <ConfirmLevelDialog
-          run={run}
-          open={confirming}
-          onClose={() => setConfirming(false)}
-          onConfirmed={() => {
-            setConfirming(false);
-            void refetch();
-          }}
-        />
-      )}
     </div>
   );
 }

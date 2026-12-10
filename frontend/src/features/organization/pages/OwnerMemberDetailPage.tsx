@@ -10,11 +10,8 @@ import { useLearningNeeds } from '@/hooks/use-skill-gaps';
 import { EmployeeLearningPlan } from '@/features/intelligence/components/EmployeeLearningPlan';
 import { PERMISSIONS } from '@/hooks/use-permission';
 import { assignableRoles, canManageMember } from '@/lib/role-policy';
-import { ConfirmLevelDialog } from '@/features/intelligence/components/ConfirmLevelDialog';
-import type { SkillGapRunDetail, EmployeeLearningNeeds } from '@/services/intelligence.service';
 import { levelLabel } from '@/lib/competency-levels';
 import { formatDate, personInitials } from '@/lib/utils';
-import type { EmployeeCapability } from '@/services/workforce.service';
 import {
   ChangeRoleModal,
   DeactivateMemberDialog,
@@ -49,37 +46,6 @@ const TABS = [
   { id: 'achievements', label: 'Thành tựu' },
 ] as const;
 
-function toRun(capability: EmployeeCapability, profile?: EmployeeLearningNeeds): SkillGapRunDetail | null {
-  const { skillGap, employee } = capability;
-  if (!skillGap) return null;
-  return {
-    runId: skillGap.runId,
-    employeeId: employee.id,
-    employeeCode: employee.employeeCode,
-    employeeName: employee.fullName,
-    departmentName: employee.departmentName,
-    jobPositionName: employee.positionName,
-    requirementSetVersionNo: skillGap.requirementSetVersionNo,
-    generatedAt: skillGap.generatedAt,
-    generatedBy: 'SYSTEM',
-    gapCount: skillGap.summary.totalGap,
-    highCount: skillGap.summary.highCount,
-    coveragePercent: skillGap.summary.coveragePercent,
-    requirementSetId: '',
-    calculationVersion: '',
-    summary: skillGap.summary,
-    // The current position can contain competencies absent from the old snapshot.
-    items: profile ? profile.domains.flatMap((domain) => (domain.competencies ?? []).map((row) => ({
-      competencyId: row.competencyId,
-      competencyCode: '', competencyName: row.name,
-      categoryName: domain.name, categorySortOrder: domain.number,
-      requiredLevel: row.requiredLevel, currentLevel: row.currentLevel,
-      gapSteps: Math.max(0, row.requiredLevel - (row.currentLevel ?? 0)),
-      weightPercent: 0, mandatory: false, mandatoryMultiplier: 1, priorityScore: 0, severity: null,
-    }))) : skillGap.items,
-  };
-}
-
 export function OwnerMemberDetailPage() {
   useUiLanguage();
   const { id } = useParams();
@@ -105,8 +71,6 @@ export function OwnerMemberDetailPage() {
 
   const [tab, setTab] = useState<string>('overview');
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [confirming, setConfirming] = useState(false);
-  const [domainNumber, setDomainNumber] = useState<number>();
   const tabId = useId();
 
   if (memberLoading || capLoading) {
@@ -159,8 +123,6 @@ export function OwnerMemberDetailPage() {
     manageable &&
     member.kind === 'member' &&
     !isSelf;
-  const canConfirm = can(PERMISSIONS.EVIDENCE_CREATE_MANUAL) && !isSelf && Boolean(learningProfile && ['MET', 'NEEDS_LEARNING'].includes(learningProfile.state));
-  const run = capData ? toRun(capData, learningProfile) : null;
 
   const initials = personInitials(member.fullName);
 
@@ -201,7 +163,6 @@ export function OwnerMemberDetailPage() {
             </div>
           </div>
           <div className="member-detail-actions">
-            {run && canConfirm && <button type="button" className="member-detail-button" onClick={() => setConfirming(true)}><BadgeCheck size={17} />{translateUi(" Xác nhận cải thiện")}</button>}
             {canChangeRole && <button type="button" className="member-detail-button" onClick={() => setDialog('role')}><UserRoundCog size={17} />{translateUi(" Đổi vai trò")}</button>}
             {canEdit && <button type="button" className="member-detail-button member-detail-button--primary" onClick={() => setDialog('placement')}><BriefcaseBusiness size={17} />{translateUi(" Phòng ban & vị trí")}</button>}
             {canToggle && member.status === 'ACTIVE' && <button type="button" className="member-detail-button member-detail-button--danger" onClick={() => setDialog('deactivate')}>{translateUi("Vô hiệu hóa")}</button>}
@@ -255,7 +216,7 @@ export function OwnerMemberDetailPage() {
         <section key={tab} className={`member-detail-content member-detail-content--${tab}`} role="tabpanel" id={`${tabId}-panel`} aria-labelledby={availableTabs.length > 1 ? `${tabId}-${tab}` : undefined}>
           {capError && ['learning', 'assessments', 'evidence', 'achievements'].includes(tab) && <div className="member-detail-notice" role="alert"><CircleAlert size={20} /><div><strong>{translateUi("Không tải được lịch sử nhân viên")}</strong><p>{translateUi("Thử lại để xem dữ liệu mới nhất.")}</p></div><button type="button" onClick={() => void refetchCap()}>{translateUi("Thử lại")}</button></div>}
           {tab === 'overview' && <><OverviewTab member={member} />{employeeId && <div className="member-profile-shortcuts"><Link to={`/enterprise/setup${learningProfile?.positionId ? `?positionId=${encodeURIComponent(learningProfile.positionId)}` : ''}`}><BriefcaseBusiness size={21} /><div><strong>{translateUi("Chuẩn vị trí")}</strong><span>{learningProfile?.positionName ?? member.positionName ?? 'Chưa thiết lập vị trí'}</span></div><ChevronRight size={16} /></Link><Link to={`/enterprise/skill-gap/${employeeId}`}><BadgeCheck size={21} /><div><strong>{translateUi("Năng lực & khóa học")}</strong><span>{learningProfile?.state === 'MET' ? 'Đã đáp ứng chuẩn' : learningProfile?.state === 'NEEDS_LEARNING' ? 'Xem năng lực cần bổ sung' : learningProfile?.state === 'NO_STANDARD' ? translateUi('Chưa có chuẩn vị trí') : translateUi('Chờ kết quả đánh giá')}</span></div><ChevronRight size={16} /></Link></div>}</>}
-          {(tab === 'competency' || tab === 'skill-gap') && employeeId && <div className="member-live-capability">{learningNeeds.isLoading ? <p role="status">{translateUi("Đang đối chiếu với chuẩn vị trí…")}</p> : learningNeeds.isError ? <p role="alert">{translateUi("Không tải được kết quả năng lực. ")}<button type="button" onClick={() => void learningNeeds.refetch()}>{translateUi("Thử lại")}</button></p> : learningProfile && <EmployeeLearningPlan key={`${employeeId}-${tab}`} employee={learningProfile} embedded view={tab === 'competency' ? 'competencies' : 'gaps'} canConfirm={canConfirm} onConfirm={() => setConfirming(true)} onRefresh={() => void learningNeeds.refetch()} refreshing={learningNeeds.isFetching} onDomainChange={setDomainNumber} />}</div>}
+          {(tab === 'competency' || tab === 'skill-gap') && employeeId && <div className="member-live-capability">{learningNeeds.isLoading ? <p role="status">{translateUi("Đang đối chiếu với chuẩn vị trí…")}</p> : learningNeeds.isError ? <p role="alert">{translateUi("Không tải được kết quả năng lực. ")}<button type="button" onClick={() => void learningNeeds.refetch()}>{translateUi("Thử lại")}</button></p> : learningProfile && <EmployeeLearningPlan key={`${employeeId}-${tab}`} employee={learningProfile} embedded view={tab === 'competency' ? 'competencies' : 'gaps'} onRefresh={() => void learningNeeds.refetch()} refreshing={learningNeeds.isFetching} />}</div>}
           {tab === 'learning' && capData && (
             <LearningTab assignments={capData.learning} />
           )}
@@ -293,18 +254,6 @@ export function OwnerMemberDetailPage() {
           member={member}
           open
           onClose={() => setDialog(null)}
-        />
-      )}
-      {run && (
-        <ConfirmLevelDialog
-          run={run}
-          initialCategoryNumber={domainNumber}
-          open={confirming}
-          onClose={() => setConfirming(false)}
-          onConfirmed={() => {
-            setConfirming(false);
-            void refetchCap();
-          }}
         />
       )}
     </div>

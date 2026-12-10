@@ -1,7 +1,7 @@
 import { translateUi, useUiLanguage } from '@/lib/i18n';
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, BadgeCheck } from 'lucide-react';
+import { ArrowLeft } from 'lucide-react';
 import { PageHeader, StatusBadge, Tabs } from '@/components/shared';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { useMember } from '@/hooks/use-members';
@@ -10,7 +10,6 @@ import { PERMISSIONS } from '@/hooks/use-permission';
 import { competencyCodeMap } from '@/lib/competency-levels';
 import { assignableRoles, canManageMember } from '@/lib/role-policy';
 import { SECONDARY_BUTTON } from '@/features/onboarding/components/styles';
-import { ConfirmLevelDialog } from '@/features/intelligence/components/ConfirmLevelDialog';
 import type { SkillGapRunDetail } from '@/services/intelligence.service';
 import type { EmployeeCapability } from '@/services/workforce.service';
 import {
@@ -72,11 +71,10 @@ export function MemberDetailPage() {
   const { data: member, isLoading: memberLoading, isError: memberError } = useMember(id);
   // Invitations and accounts without an employee profile have no capability data to load.
   const employeeId = member?.employeeId ?? undefined;
-  const { data: capData, isLoading: capLoading, refetch: refetchCap } = useEmployeeCapability(employeeId);
+  const { data: capData, isLoading: capLoading } = useEmployeeCapability(employeeId);
 
   const [tab, setTab] = useState('overview');
   const [dialog, setDialog] = useState<Dialog>(null);
-  const [confirming, setConfirming] = useState(false);
 
   if (memberLoading || capLoading) {
     return <p className="text-sm text-slate-500">Đang tải thông tin thành viên…</p>;
@@ -105,7 +103,6 @@ export function MemberDetailPage() {
     member.kind === 'member' &&
     member.status !== 'INACTIVE';
   const canToggle = can(PERMISSIONS.USER_LOCK_UNLOCK) && manageable && member.kind === 'member' && !isSelf;
-  const canConfirm = can(PERMISSIONS.EVIDENCE_CREATE_MANUAL);
 
   const run = capData ? toRun(capData) : null;
 
@@ -127,10 +124,6 @@ export function MemberDetailPage() {
           label={translateUi(MEMBER_STATUS_LABELS[member.status])}
           variant={MEMBER_STATUS_VARIANTS[member.status]}
         />
-        {run && canConfirm && (
-          <button type="button" onClick={() => setConfirming(true)} className={SECONDARY_BUTTON}>
-            <BadgeCheck className="size-4 text-teal-600" aria-hidden="true" />{translateUi("Xác nhận mức năng lực")}</button>
-        )}
         {canChangeRole && (
           <button type="button" onClick={() => setDialog('role')} className={SECONDARY_BUTTON}>{translateUi("Đổi vai trò")}</button>
         )}
@@ -219,18 +212,6 @@ export function MemberDetailPage() {
       {dialog === 'placement' && <PlacementModal member={member} open onClose={() => setDialog(null)} />}
       {dialog === 'deactivate' && <DeactivateMemberDialog member={member} open onClose={() => setDialog(null)} />}
       {dialog === 'reactivate' && <ReactivateMemberDialog member={member} open onClose={() => setDialog(null)} />}
-
-      {run && (
-        <ConfirmLevelDialog
-          run={run}
-          open={confirming}
-          onClose={() => setConfirming(false)}
-          onConfirmed={() => {
-            setConfirming(false);
-            void refetchCap();
-          }}
-        />
-      )}
     </div>
   );
 }

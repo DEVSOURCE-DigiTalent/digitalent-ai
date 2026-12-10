@@ -2,7 +2,7 @@ import { translateUi, useUiLanguage } from '@/lib/i18n';
 import { useEffect, useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useSurveyOver } from '@/hooks/use-survey-over';
-import { ArrowLeft, ArrowRight, BadgeCheck, BookOpen, BrainCircuit, Check, CheckCircle2, ChevronDown, Clock3, Database, Lightbulb, MessagesSquare, PenTool, RefreshCw, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, ArrowRight, BookOpen, BrainCircuit, Check, CheckCircle2, ChevronDown, Clock3, Database, Lightbulb, MessagesSquare, PenTool, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { EmployeeLearningNeeds, LearningNeedDomain } from '@/services/intelligence.service';
 import './employee-learning-plan.css';
 import { formatDate } from '@/lib/utils';
@@ -59,13 +59,11 @@ interface Props {
   view?: 'gaps' | 'competencies';
   onDomainChange?: (number: number) => void;
   employee: EmployeeLearningNeeds;
-  canConfirm: boolean;
-  onConfirm: () => void;
   onRefresh: () => void;
   refreshing: boolean;
 }
 
-export function EmployeeLearningPlan({ employee, canConfirm, onConfirm, onRefresh, refreshing, onDomainChange, embedded = false, view = 'gaps' }: Props) {
+export function EmployeeLearningPlan({ employee, onRefresh, refreshing, onDomainChange, embedded = false, view = 'gaps' }: Props) {
   useUiLanguage();
   const surveyOver = useSurveyOver();
   const missing = employee.domains.filter((domain) => domain.state === 'NEEDS_LEARNING');
@@ -92,7 +90,7 @@ export function EmployeeLearningPlan({ employee, canConfirm, onConfirm, onRefres
       <div className="employee-plan-identity">
         <span className="employee-plan-avatar" aria-hidden="true">{employee.employeeName.split(' ').slice(-2).map((word) => word[0]).join('')}</span>
         <div className="employee-plan-name"><span className="employee-plan-eyebrow">{translateUi("NĂNG LỰC CẦN BỔ SUNG")}</span><h1>{employee.employeeName}</h1><div className="employee-plan-position">{position.length ? position.map((name) => <span key={name}>{name}</span>) : <span>Chưa phân công vị trí</span>}{employee.positionId && <Link to={`/enterprise/setup?positionId=${encodeURIComponent(employee.positionId)}`}>{translateUi("Chuẩn vị trí ")}<ArrowRight size={13} /></Link>}</div></div>
-        <div className="employee-plan-actions">{canConfirm && employee.state !== 'WAITING_ASSESSMENT' && employee.state !== 'NO_STANDARD' && <button type="button" className="employee-plan-confirm" onClick={onConfirm}><BadgeCheck size={17} />{translateUi(" Xác nhận cải thiện")}</button>}<button className="employee-plan-refresh" type="button" onClick={onRefresh} disabled={refreshing} aria-label={translateUi("Làm mới")}><RefreshCw size={17} className={refreshing ? 'animate-spin' : ''} /></button></div>
+        <div className="employee-plan-actions"><button className="employee-plan-refresh" type="button" onClick={onRefresh} disabled={refreshing} aria-label={translateUi("Làm mới")}><RefreshCw size={17} className={refreshing ? 'animate-spin' : ''} /></button></div>
       </div>
     </header>}
 

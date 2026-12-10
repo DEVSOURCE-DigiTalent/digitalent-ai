@@ -16,7 +16,6 @@
 .employee-plan-position > a { display: flex; align-items: center; gap: 5px; padding: 4px 3px; color: #448a83; }
 .employee-plan-actions { margin-left: auto; display: flex; align-items: center; gap: 9px; }
 .employee-plan-actions button { display: flex; align-items: center; justify-content: center; gap: 8px; border-radius: 12px; height: 43px; cursor: pointer; transition: box-shadow .22s, transform .22s, background .22s; }
-.employee-plan-confirm { padding: 0 15px; color: #fff; background: linear-gradient(125deg,#137b7d,#159b8b); border: 1px solid #1a938b; box-shadow: 0 5px 12px #168b7e1b, inset 0 1px 0 #ffffff25; font-weight: 700; font-size: 12px; }
 .employee-plan-actions button:hover { transform: translateY(-2px); box-shadow: 0 7px 17px #168b7e24; }
 .employee-plan-refresh { width: 43px; color: #538e89; background: #ffffffc9; border: 1px solid #d3e6e5; }
 .employee-plan-actions button:disabled { opacity: .5; transform: none; cursor: default; }

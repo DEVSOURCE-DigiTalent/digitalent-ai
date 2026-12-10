@@ -254,23 +254,9 @@ describe('skill gap and recommendations of the demo employee', () => {
     expect(status('A4-I')).toBe('NOT_STARTED');
   });
 
-  it('updates the snapshot and the recommendations when HR confirms a level (spec step 5)', async () => {
+  it('has no manual level confirmation: only a Mentor passing a course final confirms a level (BR-18)', async () => {
     asUser('learning');
-    await call('post', '/competency-evidences/manual', { employeeId: 'emp-01', competencyId: 'cmp-4-2', confirmedLevel: 2, reviewNote: 'Đạt bài thực hành bảo mật dữ liệu.' });
-
-    asUser('learner');
-    const run = await call('get', '/intelligence/skill-gaps/me/latest');
-    // 4.2 (mandatory, level 3 required) moves from 1 to 2: one HIGH becomes MEDIUM.
-    expect(run.summary).toMatchObject({ coveragePercent: 61.66, highCount: 5, mediumCount: 2 });
-    expect(run.items.find((i: { frameworkCode: string }) => i.frameworkCode === '4.2')).toMatchObject({ currentLevel: 2, severity: 'MEDIUM' });
-  });
-
-  it('needs a reason, a valid level and an employee in scope to confirm a level', async () => {
-    asUser('learning');
-    expect(await failure(call('post', '/competency-evidences/manual', { employeeId: 'emp-01', competencyId: 'cmp-4-2', confirmedLevel: 2, reviewNote: ' ' }))).toMatchObject({ status: 400 });
-    expect(await failure(call('post', '/competency-evidences/manual', { employeeId: 'emp-01', competencyId: 'cmp-4-2', confirmedLevel: 4, reviewNote: 'x' }))).toMatchObject({ status: 400 });
-    asUser('manager');
-    expect(await failure(call('post', '/competency-evidences/manual', { employeeId: 'emp-11', competencyId: 'cmp-4-2', confirmedLevel: 2, reviewNote: 'x' }))).toMatchObject({ status: 404 });
+    expect(await failure(call('post', '/competency-evidences/manual', { employeeId: 'emp-01', competencyId: 'cmp-4-2', confirmedLevel: 2, reviewNote: 'Đạt bài thực hành bảo mật dữ liệu.' }))).toMatchObject({ status: 404 });
   });
 
   it('explains why a skill gap cannot be calculated, with the backend reason codes', async () => {

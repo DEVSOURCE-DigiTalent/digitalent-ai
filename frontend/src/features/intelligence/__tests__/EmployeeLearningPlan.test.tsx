@@ -15,15 +15,20 @@ const employee: EmployeeLearningNeeds = {
   ],
 };
 function setup() {
-  render(<MemoryRouter><EmployeeLearningPlan employee={employee} canConfirm={false} onConfirm={vi.fn()} onRefresh={vi.fn()} refreshing={false} /></MemoryRouter>);
+  render(<MemoryRouter><EmployeeLearningPlan employee={employee} onRefresh={vi.fn()} refreshing={false} /></MemoryRouter>);
 }
 describe('employee domain navigation', () => {
+  it('offers no way to confirm a level by hand (BR-18: only a Mentor passing a course final does)', () => {
+    setup();
+    expect(screen.queryByRole('button', { name: /Xác nhận/ })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Làm mới' })).toBeInTheDocument();
+  });
   it('embeds current competency evidence with the position domain target without repeating the profile header', () => {
     const profile: EmployeeLearningNeeds = { ...employee, domains: [{ ...employee.domains[0], competencies: [
       { competencyId: 'c1', name: 'Quản lý dữ liệu', requiredLevel: 3, currentLevel: 2, source: 'ASSESSMENT' },
       { competencyId: 'c2', name: 'Đánh giá nguồn tin', requiredLevel: 3, currentLevel: 3, source: 'EVIDENCE' },
     ] }] };
-    render(<MemoryRouter><EmployeeLearningPlan employee={profile} embedded view="competencies" canConfirm={false} onConfirm={vi.fn()} onRefresh={vi.fn()} refreshing={false} /></MemoryRouter>);
+    render(<MemoryRouter><EmployeeLearningPlan employee={profile} embedded view="competencies" onRefresh={vi.fn()} refreshing={false} /></MemoryRouter>);
     expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
     expect(screen.getByText('Mức cần đạt · Nâng cao')).toBeInTheDocument();
     expect(screen.getByText('Đánh giá tổng thể')).toBeInTheDocument();

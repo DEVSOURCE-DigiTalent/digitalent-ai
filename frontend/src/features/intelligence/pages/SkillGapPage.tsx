@@ -6,7 +6,7 @@ import { DataTable, PageHeader, type Column } from '@/components/shared';
 import { useDepartments } from '@/hooks/use-departments';
 import { useJobPositions } from '@/hooks/use-job-positions';
 import { PERMISSIONS, usePermission } from '@/hooks/use-permission';
-import { useCalculateSkillGap, useCalculateSkillGapBatch, useLatestRunLookup, useSkillGapRuns } from '@/hooks/use-skill-gaps';
+import { useCalculateSkillGap, useCalculateSkillGapBatch, useSkillGapRuns } from '@/hooks/use-skill-gaps';
 import { skillGapErrorMessage } from '@/lib/competency-levels';
 import { formatDateTime } from '@/lib/utils';
 import { ROLES } from '@/lib/roles';
@@ -47,17 +47,6 @@ export function SkillGapPage({ embedded = false }: { embedded?: boolean }) {
   });
   const calculateMutation = useCalculateSkillGap();
   const batchMutation = useCalculateSkillGapBatch();
-  const lookupLatestRun = useLatestRunLookup();
-
-  // Backend đã tính lại skill gap trong cùng transaction → chuyển panel sang snapshot mới nhất
-  const handleLevelConfirmed = async (employeeId: string) => {
-    try {
-      const latestRunId = await lookupLatestRun(employeeId);
-      if (latestRunId) setSelectedRunId(latestRunId);
-    } catch {
-      toast.error('Đã lưu mức năng lực nhưng chưa tải được phân tích mới nhất. Hãy tải lại trang.');
-    }
-  };
 
   const handleRecalculate = async (employeeId: string) => {
     try {
@@ -223,7 +212,6 @@ export function SkillGapPage({ embedded = false }: { embedded?: boolean }) {
           canRecalculate={canCalculate}
           isRecalculating={calculateMutation.isPending}
           onRecalculate={handleRecalculate}
-          onLevelConfirmed={handleLevelConfirmed}
         />
       )}
     </div>

@@ -138,24 +138,24 @@ describe('SkillGapDetailPage', () => {
 
   it('shows the learning plan of the employee in the route', () => {
     const needs = vi.spyOn(skillGapHooks, 'useLearningNeeds').mockReturnValue(queryResult({ data: { items: [learningNeed], totalItems: 1, pageIndex: 1, pageSize: 1, totalPages: 1 } }));
-    const runs = vi.spyOn(skillGapHooks, 'useSkillGapRuns').mockReturnValue(queryResult({ data: { items: [run], totalItems: 1, pageIndex: 1, pageSize: 1, totalPages: 1 } }));
-    const detail = vi.spyOn(skillGapHooks, 'useSkillGapRun').mockReturnValue(queryResult({ data: run }));
     renderDetail();
 
     expect(needs).toHaveBeenCalledWith({ employeeId: 'emp-1', pageIndex: 1, pageSize: 1 });
-    expect(runs).toHaveBeenCalledWith({ employeeId: 'emp-1', pageIndex: 1, pageSize: 1 }, false);
-    expect(detail).toHaveBeenCalledWith(undefined);
     expect(screen.getByRole('heading', { name: 'Employee' })).toBeInTheDocument();
     expect(screen.getByText('Chiến lược tìm kiếm')).toBeInTheDocument();
   });
 
-  it('explains when the employee is missing', () => {
-    vi.spyOn(skillGapHooks, 'useLearningNeeds').mockReturnValue(queryResult({ data: { items: [], totalItems: 0, pageIndex: 1, pageSize: 1, totalPages: 0 } }));
-    vi.spyOn(skillGapHooks, 'useSkillGapRuns').mockReturnValue(queryResult({ data: { items: [], totalItems: 0, pageIndex: 1, pageSize: 1, totalPages: 0 } }));
-    const detail = vi.spyOn(skillGapHooks, 'useSkillGapRun').mockReturnValue(queryResult({}));
+  it('is read only: no level can be confirmed from it (BR-18)', () => {
+    vi.spyOn(skillGapHooks, 'useLearningNeeds').mockReturnValue(queryResult({ data: { items: [learningNeed], totalItems: 1, pageIndex: 1, pageSize: 1, totalPages: 1 } }));
     renderDetail();
 
-    expect(detail).toHaveBeenCalledWith(undefined);
+    expect(screen.queryByRole('button', { name: /Xác nhận/ })).not.toBeInTheDocument();
+  });
+
+  it('explains when the employee is missing', () => {
+    vi.spyOn(skillGapHooks, 'useLearningNeeds').mockReturnValue(queryResult({ data: { items: [], totalItems: 0, pageIndex: 1, pageSize: 1, totalPages: 0 } }));
+    renderDetail();
+
     expect(screen.getByRole('alert')).toHaveTextContent('Không tìm thấy nhân viên.');
   });
 });
