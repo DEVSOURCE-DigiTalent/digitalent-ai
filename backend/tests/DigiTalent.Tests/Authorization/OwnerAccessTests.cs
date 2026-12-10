@@ -19,7 +19,6 @@ public class OwnerAccessTests
     [InlineData("PUT", "api/v1/capability-ceilings/organization")] // OW-05 trần năng lực doanh nghiệp
     [InlineData("PUT", "api/v1/capability-ceilings/positions/{code}")] // OW-05 mức cần đạt theo vị trí
     [InlineData("POST", "api/v1/position-requirements/{id:guid}/activate")] // OW-16 kích hoạt chuẩn năng lực
-    [InlineData("POST", "api/v1/competency-evidences/manual")] // OW-22 xác nhận mức năng lực
     [InlineData("POST", "api/v1/courses/{id:guid}/purchase")] // OW-23 mua khóa học
     [InlineData("POST", "api/v1/course-assignments")] // OW-24 giao khóa học
     [InlineData("POST", "api/v1/training-batches")] // OW-25 tạo đợt đào tạo

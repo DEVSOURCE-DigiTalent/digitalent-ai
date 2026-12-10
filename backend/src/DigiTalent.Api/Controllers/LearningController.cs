@@ -81,34 +81,6 @@ public class LearningController : ControllerBase
         return CreatedAtAction(nameof(GetCourseStructure), new { courseId }, ApiResponse<EnrollInCourseUseCaseOutput>.Ok(result, "Enrolled successfully."));
     }
 
-    [HttpGet("pending-evaluations")]
-    [HasPermission(Permissions.Task.Evaluate)]
-    public async Task<ActionResult<ApiResponse<GetPendingEvaluationsUseCaseOutput>>> GetPendingEvaluations(
-        [FromServices] IUseCase<GetPendingEvaluationsUseCaseInput, GetPendingEvaluationsUseCaseOutput> useCase)
-    {
-        var result = await useCase.ExecuteAsync(new GetPendingEvaluationsUseCaseInput());
-        return Ok(ApiResponse<GetPendingEvaluationsUseCaseOutput>.Ok(result));
-    }
-
-    [HttpPost("enrollments/{enrollmentId}/submit")]
-    [HasPermission(Permissions.Task.Submit)]
-    public async Task<ActionResult<ApiResponse<SubmitForEvaluationUseCaseOutput>>> SubmitForEvaluation(
-        Guid enrollmentId,
-        [FromServices] IUseCase<SubmitForEvaluationUseCaseInput, SubmitForEvaluationUseCaseOutput> useCase)
-    {
-        var result = await useCase.ExecuteAsync(new SubmitForEvaluationUseCaseInput { EnrollmentId = enrollmentId });
-        return Ok(ApiResponse<SubmitForEvaluationUseCaseOutput>.Ok(result, "Submitted for manager evaluation."));
-    }
-
-    [HttpPost("enrollments/{enrollmentId}/evaluate")]
-    [HasPermission(Permissions.Task.Evaluate)]
-    public async Task<ActionResult<ApiResponse<EvaluateEnrollmentUseCaseOutput>>> EvaluateEnrollment(
-        Guid enrollmentId,
-        [FromBody] EvaluateEnrollmentUseCaseInput input,
-        [FromServices] IUseCase<EvaluateEnrollmentUseCaseInput, EvaluateEnrollmentUseCaseOutput> useCase)
-    {
-        input.EnrollmentId = enrollmentId;
-        var result = await useCase.ExecuteAsync(input);
-        return Ok(ApiResponse<EvaluateEnrollmentUseCaseOutput>.Ok(result, "Enrollment evaluated."));
-    }
+    // No manager evaluation of an enrollment here: a course is passed, its level confirmed and its certificate
+    // issued only when a Mentor publishes Passed on the course final (BR-18, PulseFinalReviewsController).
 }

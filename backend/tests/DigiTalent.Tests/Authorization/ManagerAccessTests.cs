@@ -27,7 +27,6 @@ public class ManagerAccessTests
     [InlineData("POST", "api/v1/pulse/final-reviews/{submissionId:guid}/decision")]
     [InlineData("POST", "api/v1/pulse/final-reviews/pre-assessments/{preAssessmentId:guid}/decision")]
     [InlineData("POST", "api/v1/pulse/final-reviews/{submissionId:guid}/support")]
-    [InlineData("POST", "api/v1/learning/enrollments/{enrollmentId}/evaluate")]
     [InlineData("POST", "api/v1/submissions/{id:guid}/evaluate")]
     [InlineData("GET", "api/v1/review-queue")]
     [InlineData("GET", "api/v1/members")] // quản trị thành viên

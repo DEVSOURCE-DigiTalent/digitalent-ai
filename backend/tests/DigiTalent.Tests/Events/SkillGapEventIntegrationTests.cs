@@ -42,6 +42,7 @@ public class SkillGapEventIntegrationTests
         public required ServiceProvider Services { get; init; }
         public required Mock<INotificationSender> Notifications { get; init; }
         public required User AnalystUser { get; init; }
+        public required Guid ReviewerUserId { get; init; }
 
         public TUseCase UseCase<TUseCase>(IServiceScope scope) where TUseCase : notnull =>
             scope.ServiceProvider.GetRequiredService<TUseCase>();
@@ -96,45 +97,78 @@ public class SkillGapEventIntegrationTests
             Services = services.BuildServiceProvider(),
             Notifications = notifications,
             AnalystUser = analystUser,
+            ReviewerUserId = hrUserId,
         };
     }
 
-    private static async Task<CreateManualEvidenceUseCaseOutput> ConfirmAsync(Harness harness, string competencyCode, short level)
+    /// <summary>
+    /// What a Mentor's Passed decision on a course final does for one competency (DecidePulseFinalUseCase, NS-4 —
+    /// the only way a level is confirmed, BR-18): a confirming evidence, the profile raised and
+    /// <see cref="EmployeeCompetencyLevelConfirmed"/>, in one save.
+    /// </summary>
+    private static async Task<Guid> ConfirmAsync(Harness harness, string competencyCode, short level)
     {
-        // await bên trong scope: scope (và DbContext) chỉ dispose sau khi use case chạy xong
+        // await bên trong scope: scope (và DbContext) chỉ dispose sau khi lưu xong
         using var scope = harness.Services.CreateScope();
-        return await harness.UseCase<IUseCase<CreateManualEvidenceUseCaseInput, CreateManualEvidenceUseCaseOutput>>(scope)
-            .ExecuteAsync(new CreateManualEvidenceUseCaseInput
+        var context = scope.ServiceProvider.GetRequiredService<IApplicationDbContext>();
+        var employeeId = harness.World.Analyst.Id;
+        var competencyId = harness.World.Competencies[competencyCode].Id;
+        var now = DateTimeOffset.UtcNow;
+
+        var evidence = new CompetencyEvidence
+        {
+            EmployeeId = employeeId,
+            CompetencyId = competencyId,
+            SourceType = Statuses.EvidenceSourceType.ManualOverride,
+            Status = Statuses.EvidenceStatus.Confirmed,
+            IsLevelConfirming = true,
+            ConfirmedLevel = level,
+            ConfirmedByUserId = harness.ReviewerUserId,
+            ConfirmedAt = now,
+            ReviewNote = "Course final passed",
+        };
+        context.CompetencyEvidences.Add(evidence);
+
+        var profile = await context.EmployeeCompetencyProfiles
+            .SingleOrDefaultAsync(p => p.EmployeeId == employeeId && p.CompetencyId == competencyId);
+        if (profile is null)
+        {
+            context.EmployeeCompetencyProfiles.Add(new EmployeeCompetencyProfile
             {
-                EmployeeId = harness.World.Analyst.Id,
-                CompetencyId = harness.World.Competencies[competencyCode].Id,
+                EmployeeId = employeeId,
+                CompetencyId = competencyId,
                 ConfirmedLevel = level,
-                ReviewNote = "Security incident drill led successfully",
+                LatestConfirmingEvidenceId = evidence.Id,
+                ConfirmedAt = now,
+                RowVersion = 1,
             });
+        }
+        else
+        {
+            profile.ConfirmedLevel = level;
+            profile.LatestConfirmingEvidenceId = evidence.Id;
+            profile.ConfirmedAt = now;
+            profile.RowVersion += 1;
+        }
+
+        context.AddDomainEvent(new EmployeeCompetencyLevelConfirmed(employeeId, competencyId, level, evidence.Id));
+        await context.SaveChangesAsync();
+        return evidence.Id;
     }
 
     [Fact]
     [Trait("Category", "Integration")]
-    public async Task ManualEvidence_ConfirmsLevel_RecalculatesSkillGap_AndNotifiesAfterCommit()
+    public async Task ConfirmedLevel_RecalculatesSkillGap_AndNotifiesAfterCommit()
     {
         var harness = await CreateAsync();
 
-        var result = await ConfirmAsync(harness, "INFORMATION_SECURITY", 2);
+        var evidenceId = await ConfirmAsync(harness, "INFORMATION_SECURITY", 2);
 
         await using var db = harness.FreshContext();
-        var evidence = await db.CompetencyEvidences.SingleAsync(e => e.Id == result.EvidenceId);
-        evidence.Should().BeEquivalentTo(new
-        {
-            SourceType = Statuses.EvidenceSourceType.ManualOverride,
-            Status = Statuses.EvidenceStatus.Confirmed,
-            IsLevelConfirming = true,
-            ConfirmedLevel = (short?)2,
-        });
         var profile = await db.EmployeeCompetencyProfiles.SingleAsync(p =>
             p.EmployeeId == harness.World.Analyst.Id && p.CompetencyId == harness.World.Competencies["INFORMATION_SECURITY"].Id);
         profile.ConfirmedLevel.Should().Be(2);
-        profile.LatestConfirmingEvidenceId.Should().Be(evidence.Id);
-        result.PreviousLevel.Should().BeNull();
+        profile.LatestConfirmingEvidenceId.Should().Be(evidenceId);
 
         var run = await db.SkillGapRuns.SingleAsync(r => r.EmployeeId == harness.World.Analyst.Id);
         run.GeneratedBy.Should().Be(Statuses.SkillGapGeneratedBy.System);
@@ -143,7 +177,6 @@ public class SkillGapEventIntegrationTests
         var notification = await db.Notifications.SingleAsync(n => n.RecipientUserId == harness.AnalystUser.Id);
         notification.Type.Should().Be(SkillGapRecalculationHandler.NotificationType);
         notification.RelatedEntityId.Should().Be(run.Id);
-        (await db.AuditLogs.AnyAsync(a => a.Action == "COMPETENCY_LEVEL_OVERRIDE" && a.EntityId == profile.Id)).Should().BeTrue();
 
         harness.Notifications.Verify(n => n.SendNotificationToUserAsync(
             harness.AnalystUser.Id, "Đã cập nhật khoảng trống năng lực", It.IsAny<string>(), SkillGapRecalculationHandler.NotificationType,
@@ -152,30 +185,7 @@ public class SkillGapEventIntegrationTests
 
     [Fact]
     [Trait("Category", "Integration")]
-    public async Task ManualEvidence_Reconfirm_SupersedesPreviousEvidence()
-    {
-        var harness = await CreateAsync();
-
-        var first = await ConfirmAsync(harness, "DATA_LITERACY", 2);
-        var second = await ConfirmAsync(harness, "DATA_LITERACY", 3);
-
-        await using var db = harness.FreshContext();
-        var previous = await db.CompetencyEvidences.SingleAsync(e => e.Id == first.EvidenceId);
-        previous.Status.Should().Be(Statuses.EvidenceStatus.Superseded);
-        previous.IsLevelConfirming.Should().BeFalse();
-        second.SupersededEvidenceId.Should().Be(first.EvidenceId);
-        second.PreviousLevel.Should().Be(2);
-
-        var profile = await db.EmployeeCompetencyProfiles.SingleAsync(p =>
-            p.EmployeeId == harness.World.Analyst.Id && p.CompetencyId == harness.World.Competencies["DATA_LITERACY"].Id);
-        profile.ConfirmedLevel.Should().Be(3);
-        profile.RowVersion.Should().Be(3, "seeded at 1, then updated twice");
-        (await db.SkillGapRuns.CountAsync(r => r.EmployeeId == harness.World.Analyst.Id)).Should().Be(2);
-    }
-
-    [Fact]
-    [Trait("Category", "Integration")]
-    public async Task ManualEvidence_WhenRecalculationFails_PersistsNothingAndSendsNothing()
+    public async Task ConfirmedLevel_WhenRecalculationFails_PersistsNothingAndSendsNothing()
     {
         var harness = await CreateAsync(s => s.AddScoped<IDomainEventHandler<EmployeeCompetencyLevelConfirmed>, FailingRecalculation>());
 
@@ -189,25 +199,6 @@ public class SkillGapEventIntegrationTests
             .Should().BeFalse();
         (await db.SkillGapRuns.AnyAsync(r => r.EmployeeId == harness.World.Analyst.Id)).Should().BeFalse();
         harness.Notifications.VerifyNoOtherCalls();
-    }
-
-    [Fact]
-    [Trait("Category", "Integration")]
-    public async Task ManualEvidence_ForInactiveEmployee_Returns400()
-    {
-        var harness = await CreateAsync();
-        using var scope = harness.Services.CreateScope();
-
-        var act = () => harness.UseCase<IUseCase<CreateManualEvidenceUseCaseInput, CreateManualEvidenceUseCaseOutput>>(scope)
-            .ExecuteAsync(new CreateManualEvidenceUseCaseInput
-            {
-                EmployeeId = harness.World.Inactive.Id,
-                CompetencyId = harness.World.Competencies["DATA_LITERACY"].Id,
-                ConfirmedLevel = 2,
-                ReviewNote = "n/a",
-            });
-
-        (await act.Should().ThrowAsync<BadRequestException>()).Which.Errors.Should().ContainSingle(e => e.Code == "EMPLOYEE_NOT_ACTIVE");
     }
 
     [Fact]
@@ -297,28 +288,6 @@ public class SkillGapEventIntegrationTests
         await using var db = harness.FreshContext();
         var run = await db.SkillGapRuns.SingleAsync(r => r.EmployeeId == world.Unassigned.Id);
         run.GapCount.Should().Be(5, "a new joiner has no confirmed levels yet");
-    }
-
-    [Fact]
-    [Trait("Category", "Integration")]
-    public async Task ManualEvidence_CannotConfirmOwnCompetency()
-    {
-        var harness = await CreateAsync();
-        await using (var db = harness.FreshContext())
-        {
-            // HR đang đăng nhập cũng chính là nhân viên được xác nhận
-            var hrUserId = await db.Users
-                .Where(u => u.OrganizationId == harness.World.Organization.Id && u.Id != harness.AnalystUser.Id)
-                .Select(u => u.Id)
-                .FirstAsync();
-            var analyst = await db.Employees.SingleAsync(e => e.Id == harness.World.Analyst.Id);
-            analyst.UserId = hrUserId;
-            await db.SaveChangesAsync();
-        }
-
-        var act = () => ConfirmAsync(harness, "DATA_LITERACY", 3);
-
-        await act.Should().ThrowAsync<ForbiddenException>();
     }
 
     [Fact]
