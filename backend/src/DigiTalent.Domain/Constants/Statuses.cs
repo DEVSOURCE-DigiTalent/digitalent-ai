@@ -546,6 +546,37 @@ public static class Statuses
         public static readonly string[] All = { Pending, Ready, Failed };
     }
 
+    /// <summary>post_assessment_campaigns.status (canonical v3.17).</summary>
+    public static class PostAssessmentCampaign
+    {
+        /// <summary>Being written by the owner; nobody else sees it.</summary>
+        public const string Draft = "DRAFT";
+        /// <summary>Opened, waiting for its start day (the heads get their task then).</summary>
+        public const string Scheduled = "SCHEDULED";
+        public const string Open = "OPEN";
+        public const string Closed = "CLOSED";
+        public const string Cancelled = "CANCELLED";
+        public const string Archived = "ARCHIVED";
+
+        public static readonly string[] All = { Draft, Scheduled, Open, Closed, Cancelled, Archived };
+    }
+
+    /// <summary>post_assessment_manager_tasks.status (canonical v3.17).</summary>
+    public static class PostAssessmentTask
+    {
+        /// <summary>The campaign waits for its start day.</summary>
+        public const string Waiting = "WAITING";
+        /// <summary>The person in charge has it and has not handed out the paper yet.</summary>
+        public const string Open = "OPEN";
+        public const string Assigned = "ASSIGNED";
+        public const string Skipped = "SKIPPED";
+        public const string Published = "PUBLISHED";
+        /// <summary>The campaign was cancelled or the department left it.</summary>
+        public const string Cancelled = "CANCELLED";
+
+        public static readonly string[] All = { Waiting, Open, Assigned, Skipped, Published, Cancelled };
+    }
+
     /// <summary>Mức rủi ro: proctoring_behavior_reports.risk_level / ai_level.</summary>
     public static class RiskLevel
     {

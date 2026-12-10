@@ -255,6 +255,20 @@ public static class Permissions
         public const string Manage = "feedback.manage";
     }
 
+    /// <summary>
+    /// Đánh giá sau học (canonical v3.17): the owner runs campaigns, the department heads (and the owner for the heads) get
+    /// the campaign's tasks for their department.
+    /// </summary>
+    public static class PostAssessment
+    {
+        /// <summary>Create, edit, open, cancel, archive campaigns; do a department's task instead of its head.</summary>
+        public const string CampaignManage = "post_assessment.campaign.manage";
+        /// <summary>Read campaigns (a manager only through the tasks of the departments they head).</summary>
+        public const string CampaignRead = "post_assessment.campaign.read";
+        /// <summary>Work on a campaign task of one's department.</summary>
+        public const string TaskManage = "post_assessment.task.manage";
+    }
+
     public static class System
     {
         public const string FileUploadMaterial = "file.upload_material";
