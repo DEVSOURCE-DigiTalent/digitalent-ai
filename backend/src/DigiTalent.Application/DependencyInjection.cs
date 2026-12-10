@@ -105,6 +105,15 @@ public static class DependencyInjection
         services.AddSingleton<DigiTalent.Application.UseCases.News.DigitalNewsInsightCache>();
         services.TryAddSingleton(new DigiTalent.Application.UseCases.News.DigitalNewsOptions());
 
+        // Đánh giá sau học (đợt + nhiệm vụ của trưởng phòng): phạm vi, người đủ điều kiện, nhiệm vụ, mở đợt theo lịch.
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentAccess>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentCatalog>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentEligibility>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentTasks>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentCampaignForm>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentCampaignReader>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentScheduler>();
+
         // 8. Trần nhà năng lực của doanh nghiệp / phòng ban (OW-05)
         services.AddScoped<CapabilityCeilingReader>();
         services.AddScoped<ReferencePositionMatrixService>();
