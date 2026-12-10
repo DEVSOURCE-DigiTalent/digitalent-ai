@@ -167,17 +167,4 @@ public sealed class PersonalLearningController(IPersonalLearningService service)
         var result = await service.MarkSeenAsync(key, cancellationToken);
         return Ok(ApiResponse<IReadOnlyDictionary<string, string>>.Ok(result));
     }
-
-    // GET api/v1/personal/certificates/verify/{code} (Công khai, không cần đăng nhập)
-    [HttpGet("certificates/verify/{code}")]
-    [AllowAnonymous]
-    public async Task<IActionResult> VerifyCertificate(string code, CancellationToken cancellationToken)
-    {
-        var result = await service.VerifyCertificateAsync(code, cancellationToken);
-        if (result == null)
-        {
-            return NotFound(ApiResponse<PersonalCertificateDto?>.Fail("Chứng nhận không tồn tại hoặc mã tra cứu không hợp lệ."));
-        }
-        return Ok(ApiResponse<PersonalCertificateDto>.Ok(result, "Xác thực chứng chỉ thành công."));
-    }
 }
