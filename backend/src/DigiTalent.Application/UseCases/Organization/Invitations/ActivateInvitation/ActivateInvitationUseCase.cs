@@ -192,8 +192,6 @@ public class ActivateInvitationUseCase : IUseCase<ActivateInvitationUseCaseInput
         var directManagerId = roleCode == Roles.Manager
             ? null
             : await DepartmentRules.ResolveDirectManagerAsync(_context, department.Id, null);
-        if (roleCode == Roles.Employee && invitation.DepartmentId.HasValue && !directManagerId.HasValue)
-            throw new ConflictException("Trưởng phòng cần kích hoạt tài khoản trước. Bạn có thể dùng lại liên kết này sau.");
 
         if (existing != null)
         {

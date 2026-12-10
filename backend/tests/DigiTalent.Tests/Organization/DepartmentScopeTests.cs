@@ -196,9 +196,8 @@ public class DepartmentScopeTests
         {
             Token = batch.Created[1].Token!, Password = "valid-password",
         };
-        await FluentActions.Awaiting(() => activate.ExecuteAsync(employeeInput)).Should().ThrowAsync<ConflictException>();
-        context.ChangeTracker.Clear();
-        (await context.Users.AnyAsync(u => u.Email == "employee@example.test")).Should().BeFalse();
+        var employee = await activate.ExecuteAsync(employeeInput);
+        (await context.Employees.SingleAsync(e => e.Id == employee.EmployeeId)).DirectManagerId.Should().BeNull();
 
         var manager = await activate.ExecuteAsync(new ActivateInvitationUseCaseInput
         {
@@ -206,7 +205,6 @@ public class DepartmentScopeTests
         });
         var department = await context.Departments.SingleAsync();
         department.ManagerEmployeeId.Should().Be(manager.EmployeeId);
-        var employee = await activate.ExecuteAsync(employeeInput);
         (await context.Employees.SingleAsync(e => e.Id == employee.EmployeeId)).DirectManagerId.Should().Be(manager.EmployeeId);
         (await context.UserRoles.Where(r => r.UserId == manager.UserId).Select(r => r.RoleId).ToListAsync())
             .Should().BeEquivalentTo(new[] { managerRole.Id, employeeRole.Id });
