@@ -238,6 +238,32 @@ export function stepsDone(form: CampaignForm): Record<WizardStep, boolean> {
   return { info, scope, schedule, review: info && scope && schedule };
 }
 
+export interface CriterionSuggestion {
+  competencyId: string;
+  code: string;
+  name: string;
+  domainNumber: number;
+  /** The highest level of the chosen courses in the competency's domain. */
+  targetLevel: number;
+}
+
+/**
+ * Criteria worth adding: the competencies of the domains the chosen courses teach (a course of domain x covers its
+ * competencies x.k), at the level of the highest chosen course of that domain, minus those already used.
+ */
+export function suggestCriteria(
+  domains: { categoryId: string; number: number; competencies: { id: string; code: string; name: string }[] }[],
+  courseLevels: Map<string, number>,
+  used: string[],
+): CriterionSuggestion[] {
+  return domains
+    .filter((d) => courseLevels.has(d.categoryId))
+    .sort((a, b) => a.number - b.number)
+    .flatMap((d) => d.competencies
+      .filter((c) => !used.includes(c.id))
+      .map((c) => ({ competencyId: c.id, code: c.code, name: c.name, domainNumber: d.number, targetLevel: courseLevels.get(d.categoryId)! })));
+}
+
 /** Opened campaigns: only the name, objective, departments and later deadlines change (server rule). */
 export function lockedOnceOpened(field: keyof CampaignForm): boolean {
   return !['name', 'objective', 'departmentIds', 'assignDueDate', 'submitDueDate', 'reviewDueDate'].includes(field);
