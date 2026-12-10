@@ -109,11 +109,11 @@ describe('Khoảng trống năng lực', () => {
     const met = screen.getByRole('region', { name: 'Mức đạt chuẩn' });
     expect(met).toHaveTextContent('83%');
     expect(met).toHaveTextContent('▲ 16');
-    expect(within(met).getByRole('img', { name: 'Đạt chuẩn: lúc khảo sát 67%, hiện tại 83%' })).toBeInTheDocument();
+    expect(within(met).getByRole('img', { name: 'Đạt chuẩn: lúc khảo sát 67%, đã xác nhận 83%' })).toBeInTheDocument();
     // the same line chart as the survey results: level now against the required level, per domain
     const results = screen.getByRole('region', { name: 'Kết quả theo lĩnh vực' });
-    expect(within(results).getByRole('figure', { name: 'Biểu đồ mức hiện tại so với mức cần đạt theo lĩnh vực' })).toBeInTheDocument();
-    expect(within(results).getByRole('img', { name: /^Lĩnh vực 1 Lĩnh vực 1: hiện tại 2,5, cần đạt 3,0/ })).toBeInTheDocument();
+    expect(within(results).getByRole('figure', { name: 'Biểu đồ mức đã xác nhận so với mức cần đạt theo lĩnh vực' })).toBeInTheDocument();
+    expect(within(results).getByRole('img', { name: /^Lĩnh vực 1 Lĩnh vực 1: đã xác nhận 2,5, cần đạt 3,0/ })).toBeInTheDocument();
     // beside it, where training pays first: An is below in data (1 of the 2 people compared)
     const priority = screen.getByRole('region', { name: 'Lĩnh vực cần ưu tiên' });
     expect(within(priority).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['1Dữ liệu1/2 người chưa đạt']);
@@ -125,14 +125,14 @@ describe('Khoảng trống năng lực', () => {
   it('the radar names every domain; pointing at one shows before, now and required', () => {
     renderPage();
     const radar = screen.getByRole('region', { name: 'Năng lực theo lĩnh vực' });
-    const label = within(radar).getByRole('button', { name: /^Lĩnh vực 1: lúc khảo sát 2, hiện tại 2,5, cần đạt 3/ });
+    const label = within(radar).getByRole('button', { name: /^Lĩnh vực 1: lúc khảo sát 2, đã xác nhận 2,5, cần đạt 3/ });
     fireEvent.mouseEnter(label);
-    expect(within(radar).getByRole('status')).toHaveTextContent('Hiện tại: Nâng cao (2,5)');
+    expect(within(radar).getByRole('status')).toHaveTextContent('Đã xác nhận: Nâng cao (2,5)');
   });
 
   it('a position scopes every chart to it; again on it goes back to the company', () => {
     renderPage();
-    const kt = screen.getByRole('button', { name: 'Kế toán viên: đạt chuẩn 67% lúc khảo sát, 83% hiện tại' });
+    const kt = screen.getByRole('button', { name: 'Kế toán viên: đạt chuẩn 67% lúc khảo sát, 83% đã xác nhận' });
     expect(screen.getByRole('button', { name: 'Chưa có vị trí: chưa có kết quả' })).toBeInTheDocument();
     fireEvent.click(kt);
     expect(kt).toHaveAttribute('aria-pressed', 'true');
@@ -269,13 +269,13 @@ describe('Khoảng trống năng lực', () => {
     const high = within(strip).getByRole('list', { name: 'Người có bài rủi ro cao' });
     const row = within(high).getByRole('button', { name: /Trần An/ });
     expect(within(row).getByRole('img', {
-      name: 'Mức hiện tại: Dữ liệu Trung cấp, cần Nâng cao, có bài thi đáng ngờ; Giao tiếp Trung cấp, đã đạt mức cần; Sáng tạo Cơ bản, đã đạt mức cần',
+      name: 'Mức đã xác nhận: Dữ liệu Trung cấp, cần Nâng cao, có bài thi đáng ngờ; Giao tiếp Trung cấp, đã đạt mức cần; Sáng tạo Cơ bản, đã đạt mức cần',
     })).toBeInTheDocument();
     expect(row).toHaveTextContent('Đạt 2/3 lĩnh vực');
     // the flagged final names its domain, the level reached there and why it looks suspicious
-    expect(row).toHaveTextContent('Dữ liệu · bài Trung cấphiện tại Trung cấp, cần Nâng caoSao chép đề, rời tab rồi dán bài');
+    expect(row).toHaveTextContent('Dữ liệu · bài Trung cấpđã xác nhận Trung cấp, cần Nâng caoSao chép đề, rời tab rồi dán bài');
     // the tiles explain themselves once, above the list
-    expect(strip).toHaveTextContent('Mức hiện tại 6 lĩnh vực:đạt mức cầnchưa đạtchưa có kết quảcó bài thi đáng ngờ');
+    expect(strip).toHaveTextContent('Mức đã xác nhận 6 lĩnh vực:đạt mức cầnchưa đạtchưa có kết quảcó bài thi đáng ngờ');
     expect(within(high).queryByRole('button', { name: /Lê Bình/ })).toBeNull();
     fireEvent.click(within(levels).getByRole('button', { name: '1 bài bình thường' }));
     expect(within(strip).getByRole('list', { name: 'Người có bài bình thường' })).toHaveTextContent('Lê Bình');
@@ -286,8 +286,8 @@ describe('Khoảng trống năng lực', () => {
     expect(within(panel).getByRole('link', { name: /Chi tiết khoảng trống/ })).toHaveAttribute('href', '/enterprise/skill-gap/an');
     expect(within(panel).getByRole('group', { name: 'Đáng ngờ ở' })).toHaveTextContent('Dữ liệu · Trung cấpSao chép đề, rời tab rồi dán bài');
     // the Data level he reached came through the flagged exam
-    const data = within(panel).getByRole('img', { name: 'Dữ liệu: lúc khảo sát Cơ bản, hiện tại Trung cấp, cần Nâng cao' }).closest('li')!;
-    expect(within(data).getByRole('button', { name: 'Thi: rủi ro cao' })).toHaveAttribute('title', 'Mức hiện tại đạt qua bài thi rủi ro cao');
+    const data = within(panel).getByRole('img', { name: 'Dữ liệu: lúc khảo sát Cơ bản, đã xác nhận Trung cấp, cần Nâng cao' }).closest('li')!;
+    expect(within(data).getByRole('button', { name: 'Thi: rủi ro cao' })).toHaveAttribute('title', 'Mức đã xác nhận qua bài thi rủi ro cao');
     expect(within(panel).getByRole('button', { name: /Khóa 1\.2/ })).toHaveAttribute('aria-pressed', 'true');
     // an exam row says why in words (the AI's main finding) instead of a strip of marks
     expect(within(panel).getByRole('button', { name: /Khóa 1\.2/ })).toHaveTextContent('Sao chép đề, rời tab rồi dán bài · 18 phút 0 giây làm bài');

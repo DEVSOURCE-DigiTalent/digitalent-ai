@@ -49,7 +49,7 @@ public sealed class GetCapabilityProgressUseCase(
         var positionIds = placements.Where(row => row.PositionId is Guid id && positions.ContainsKey(id))
             .Select(row => row.PositionId!.Value).Distinct().ToList();
         var targets = await new PositionTargetsReader(context).LoadAsync(organizationId, positionIds);
-        var levels = await new EmployeeDomainLevelsReader(context, catalog).LoadAsync(organizationId, employeeIds, categoryIds);
+        var levels = await new EmployeeDomainLevelsReader(context, catalog).LoadAsync(organizationId, employeeIds);
         var departments = await context.Departments.AsNoTracking()
             .Where(d => d.OrganizationId == organizationId).ToDictionaryAsync(d => d.Id, d => d.Name);
 
@@ -63,7 +63,9 @@ public sealed class GetCapabilityProgressUseCase(
                 // the position level set in Khung năng lực số, else the position standard (system suggestion)
                 var required = standard?.Levels.GetValueOrDefault(category.Id) ?? 0;
                 int? atSurvey = levels.Baseline.TryGetValue((employee.Id, category.Id), out var before) ? before : null;
-                int? now = atSurvey == null ? null : levels.Current.GetValueOrDefault((employee.Id, category.Id), atSurvey.Value);
+                // "Now" is the Confirmed Level only (a passed course final); the survey level stays a provisional
+                // reference and never counts as reached (BR-17, BR-18). No passed course yet = level 0.
+                int? now = atSurvey == null ? null : levels.Confirmed.GetValueOrDefault((employee.Id, category.Id));
                 return new CapabilityProgressEmployeeDomain(category.Id, category.Number, category.Name, required, atSurvey, now);
             }).Where(d => d.Required > 0).ToList();
             var compared = domains.Where(d => d.AtSurvey != null).ToList();
@@ -72,7 +74,7 @@ public sealed class GetCapabilityProgressUseCase(
                 employee.DepartmentId, position?.Id, compared.Count > 0,
                 compared.Sum(d => Math.Max(0, d.Required - d.AtSurvey!.Value)),
                 compared.Sum(d => Math.Max(0, d.Required - d.Now!.Value)),
-                compared.Sum(d => d.Now!.Value - d.AtSurvey!.Value),
+                compared.Sum(d => Math.Max(0, d.Now!.Value - d.AtSurvey!.Value)),
                 domains);
         }).ToList();
         var assessed = people.Where(p => p.Assessed).ToList();

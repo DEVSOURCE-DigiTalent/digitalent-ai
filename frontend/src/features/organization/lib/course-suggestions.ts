@@ -41,9 +41,10 @@ export function buyableCodes(items: CourseListItem[]): Set<string> {
 }
 
 /**
- * The courses worth buying from the survey result: for every person and domain below the level their position
- * requires (level now = the survey result raised by the courses finished since), each course from the next level up to
- * the required one that the company can buy. A course is bought once for everyone, so each lists the people it is for.
+ * The courses worth buying for the people the survey covered: for every person and domain below the level their
+ * position requires (level now = the Confirmed Level, i.e. the courses passed; the survey level never counts as reached
+ * and removes no course, Report 3 BR-17 / BR-20), each course from the next level up to the required one that the
+ * company can buy. A course is bought once for everyone, so each lists the people it is for.
  * Most people first, then domain and level.
  */
 export function courseSuggestions(people: CapabilityProgressEmployee[], buyable: ReadonlySet<string>): CourseSuggestion[] {

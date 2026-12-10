@@ -127,7 +127,7 @@ describe('OW-01 Tổng quan', () => {
     const card = screen.getByRole('region', { name: 'Khoảng trống theo lĩnh vực' });
     expect(card).toHaveTextContent('1 trong 2 người chưa đạt chuẩn');
     // An is at Intermediate (needs it), Bình at Basic (needs Advanced): 1.5 now on average, 2.5 required
-    const tube = within(card).getByRole('listitem', { name: 'Dữ liệu: hiện tại 1,5 · cần đạt 2,5 · lúc khảo sát 1 · 1/2 người chưa đạt' });
+    const tube = within(card).getByRole('listitem', { name: 'Dữ liệu: đã xác nhận 1,5 · cần đạt 2,5 · lúc khảo sát 1 · 1/2 người chưa đạt' });
     expect(tube).toHaveTextContent('thiếu 1');
     expect(within(card).getByRole('link', { name: 'Khoảng trống năng lực' })).toHaveAttribute('href', '/enterprise/skill-gap');
     expect(within(card).getAllByRole('row')[1]).toHaveTextContent('Dữ liệu1,512,51/2');

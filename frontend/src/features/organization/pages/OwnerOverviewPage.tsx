@@ -170,7 +170,7 @@ function DomainGapCard({ data, loading, failed }: { data?: CapabilityProgress; l
                   const Icon = DOMAIN_ICONS[d.number - 1] ?? Lightbulb;
                   const short = Math.max(0, d.required - d.now);
                   const name = translateUi(DOMAIN_SHORT[d.number - 1] ?? d.name);
-                  const tip = translateUi(`${DOMAIN_SHORT[d.number - 1] ?? d.name}: hiện tại ${formatLevel(d.now)} · cần đạt ${formatLevel(d.required)} · lúc khảo sát ${formatLevel(d.atSurvey)} · ${d.belowNow}/${d.compared} người chưa đạt`);
+                  const tip = translateUi(`${DOMAIN_SHORT[d.number - 1] ?? d.name}: đã xác nhận ${formatLevel(d.now)} · cần đạt ${formatLevel(d.required)} · lúc khảo sát ${formatLevel(d.atSurvey)} · ${d.belowNow}/${d.compared} người chưa đạt`);
                   return (
                     <li key={d.number} className="ov-tube" tabIndex={0} aria-label={tip} data-tip={tip}
                       style={{ '--now': `${(d.now / 3) * 100}%`, '--req': `${(d.required / 3) * 100}%`, '--was': `${(d.atSurvey / 3) * 100}%` } as CSSProperties}>
@@ -192,14 +192,14 @@ function DomainGapCard({ data, loading, failed }: { data?: CapabilityProgress; l
               </ol>
             </div>
             <ul className="ov-legend ov-tubes__legend" aria-label={translateUi('Chú giải')}>
-              <li><i className="ov-tubes__key-now" aria-hidden="true" />{translateUi('Hiện tại (trung bình)')}</li>
+              <li><i className="ov-tubes__key-now" aria-hidden="true" />{translateUi('Đã xác nhận (trung bình)')}</li>
               <li><i className="ov-tubes__key-req" aria-hidden="true" />{translateUi('Mức cần đạt')}</li>
               <li><i className="ov-tubes__key-gap" aria-hidden="true" />{translateUi('Còn thiếu')}</li>
               <li><i className="ov-tubes__key-was" aria-hidden="true" />{translateUi('Lúc khảo sát')}</li>
             </ul>
             <div className="sr-only"><table>
-              <caption>{translateUi('Khoảng trống theo lĩnh vực: mức trung bình hiện tại, lúc khảo sát và mức cần đạt')}</caption>
-              <thead><tr><th>{translateUi('Lĩnh vực')}</th><th>{translateUi('Hiện tại')}</th><th>{translateUi('Lúc khảo sát')}</th><th>{translateUi('Cần đạt')}</th><th>{translateUi('Chưa đạt')}</th></tr></thead>
+              <caption>{translateUi('Khoảng trống theo lĩnh vực: mức trung bình đã xác nhận, lúc khảo sát và mức cần đạt')}</caption>
+              <thead><tr><th>{translateUi('Lĩnh vực')}</th><th>{translateUi('Đã xác nhận')}</th><th>{translateUi('Lúc khảo sát')}</th><th>{translateUi('Cần đạt')}</th><th>{translateUi('Chưa đạt')}</th></tr></thead>
               <tbody>{view.domains.map((d) => (
                 <tr key={d.number}><td>{translateUi(DOMAIN_SHORT[d.number - 1] ?? d.name)}</td><td>{formatLevel(d.now)}</td><td>{formatLevel(d.atSurvey)}</td><td>{formatLevel(d.required)}</td><td>{d.belowNow}/{d.compared}</td></tr>
               ))}</tbody>

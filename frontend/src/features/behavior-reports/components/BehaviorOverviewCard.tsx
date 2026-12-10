@@ -28,7 +28,7 @@ function peopleAt(employees: BehaviorEmployee[], level: PulseRiskLevel, names: R
 
 /**
  * "Hành vi khi thi" trên Khoảng trống năng lực (OW-21): số bài cuối khóa rủi ro cao / cần xem lại / bình thường của phạm
- * vi đang xem. Bấm một mức để xem những người có bài ở mức đó — mức năng lực hiện tại của họ và đáng ngờ ở phần nào —
+ * vi đang xem. Bấm một mức để xem những người có bài ở mức đó — mức năng lực đã xác nhận của họ và đáng ngờ ở phần nào —
  * rồi bấm một người để mở chi tiết với đúng bài đó.
  */
 export function BehaviorOverviewCard({
@@ -89,7 +89,7 @@ export function BehaviorOverviewCard({
             <span className={`br-pill ${level.toLowerCase()}`}>{translateUi(LEVEL_TEXT[level])}</span>
             <span>{translateUi(`${shown.length} người · ${counts[level]} bài`)}</span>
             <span className="br-ov__legend" aria-hidden>
-              {translateUi('Mức hiện tại 6 lĩnh vực:')}
+              {translateUi('Mức đã xác nhận 6 lĩnh vực:')}
               <i className="br-dom br-dom--key" data-state="met" />{translateUi('đạt mức cần')}
               <i className="br-dom br-dom--key" data-state="short" />{translateUi('chưa đạt')}
               <i className="br-dom br-dom--key" data-state="none" />{translateUi('chưa có kết quả')}
@@ -115,7 +115,7 @@ const stateOf = (d: CapabilityProgressEmployeeDomain): DomainState => (d.now == 
 const levelLine = (d: CapabilityProgressEmployeeDomain) =>
   d.now == null ? `chưa có kết quả, cần ${LEVELS[d.required]}` : d.now >= d.required ? `${LEVELS[d.now]}, đã đạt mức cần` : `${LEVELS[d.now]}, cần ${LEVELS[d.required]}`;
 
-/** Một người: mức hiện tại từng lĩnh vực (6 ô có biểu tượng), các bài ở mức đang xem và đáng ngờ ở đâu. */
+/** Một người: mức đã xác nhận từng lĩnh vực (6 ô có biểu tượng), các bài ở mức đang xem và đáng ngờ ở đâu. */
 function PersonRow({ person, progress, onOpen }: {
   person: LevelPerson;
   progress: CapabilityProgressEmployee | undefined;
@@ -145,7 +145,7 @@ function PersonRow({ person, progress, onOpen }: {
               <span
                 className="br-doms"
                 role="img"
-                aria-label={translateUi(`Mức hiện tại: ${domains.map((d) => `${name(d.number, d.name)} ${levelLine(d)}${flaggedDomains.has(d.number) ? ', có bài thi đáng ngờ' : ''}`).join('; ')}`)}
+                aria-label={translateUi(`Mức đã xác nhận: ${domains.map((d) => `${name(d.number, d.name)} ${levelLine(d)}${flaggedDomains.has(d.number) ? ', có bài thi đáng ngờ' : ''}`).join('; ')}`)}
               >
                 {domains.map((d) => {
                   const Icon = DOMAIN_ICONS[d.number - 1] ?? Database;
@@ -173,7 +173,7 @@ function PersonRow({ person, progress, onOpen }: {
                 <span className="br-person__exam-head">
                   {report.level !== 'LOW' && <ShieldAlert size={13} aria-hidden />}
                   <b>{translateUi(where || report.courseTitle || '')}</b>
-                  {domain && <em data-state={stateOf(domain)}>{translateUi(`hiện tại ${levelLine(domain)}`)}</em>}
+                  {domain && <em data-state={stateOf(domain)}>{translateUi(`đã xác nhận ${levelLine(domain)}`)}</em>}
                 </span>
                 {why && <span className="br-person__why">{why}</span>}
               </span>

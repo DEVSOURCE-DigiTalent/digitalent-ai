@@ -76,10 +76,12 @@ const between = (value: number) => Number.isInteger(value)
  * light gradient (ends checked for colour-blind separation). Hover or focus a domain for its numbers (crosshair + tooltip).
  * The table below stays the table view.
  */
-export function DomainLineChart({ points, targetLabel = 'Mức cần đạt', tone = 'teal' }: {
+export function DomainLineChart({ points, targetLabel = 'Mức cần đạt', currentLabel = 'Hiện tại', tone = 'teal' }: {
   points: DomainLinePoint[];
   /** "Mức cần đạt" (position standards) or "Mức mong muốn" (set by the owner). */
   targetLabel?: string;
+  /** What the line is: "Hiện tại" (the survey result) or "Đã xác nhận" (the Confirmed Level, OW-21). */
+  currentLabel?: 'Hiện tại' | 'Đã xác nhận';
   tone?: DomainLineTone;
 }) {
   useUiLanguage();
@@ -153,9 +155,9 @@ export function DomainLineChart({ points, targetLabel = 'Mức cần đạt', to
   };
 
   return (
-    <figure className="trial-line" data-tone={tone} aria-label={translateUi('Biểu đồ mức hiện tại so với mức cần đạt theo lĩnh vực')}>
+    <figure className="trial-line" data-tone={tone} aria-label={translateUi(`Biểu đồ mức ${currentLabel.toLocaleLowerCase('vi')} so với mức cần đạt theo lĩnh vực`)}>
       <ul className="trial-line__legend">
-        <li><i data-series="current" aria-hidden="true" />{translateUi('Mức hiện tại (trung bình)')}</li>
+        <li><i data-series="current" aria-hidden="true" />{translateUi(`Mức ${currentLabel.toLocaleLowerCase('vi')} (trung bình)`)}</li>
         {hasTarget && <li><i data-series="target" aria-hidden="true" />{translateUi(targetLabel)}</li>}
         {gaps.length > 0 && <li><i data-series="gap" aria-hidden="true" />{translateUi('Còn thiếu')}</li>}
       </ul>
@@ -206,7 +208,7 @@ export function DomainLineChart({ points, targetLabel = 'Mức cần đạt', to
           {points.map((point, index) => (
             <rect key={point.number} x={margin.left + band * index} y={0} width={band} height={height} className="trial-line__hit"
               tabIndex={0} role="img"
-              aria-label={translateUi(`Lĩnh vực ${point.number} ${point.name}: hiện tại ${decimal(point.current)}${point.target != null ? `, ${targetShort.toLocaleLowerCase('vi')} ${decimal(point.target)}` : ''}`)}
+              aria-label={translateUi(`Lĩnh vực ${point.number} ${point.name}: ${currentLabel.toLocaleLowerCase('vi')} ${decimal(point.current)}${point.target != null ? `, ${targetShort.toLocaleLowerCase('vi')} ${decimal(point.target)}` : ''}`)}
               onMouseEnter={() => setActive(index)} onFocus={() => setActive(index)} onBlur={() => setActive(null)} />
           ))}
         </svg>
@@ -214,7 +216,7 @@ export function DomainLineChart({ points, targetLabel = 'Mức cần đạt', to
           <div className="trial-line__tooltip" style={tooltipStyle} role="status">
             <strong>{translateUi(`Lĩnh vực ${focus.number}`)}<span>{translateUi(focus.name)}</span></strong>
             <dl>
-              <div><dt><i data-series="current" />{translateUi('Hiện tại')}</dt><dd>{decimal(focus.current)} <small>{translateUi(`· gần ${nearest(focus.current)}`)}</small></dd></div>
+              <div><dt><i data-series="current" />{translateUi(currentLabel)}</dt><dd>{decimal(focus.current)} <small>{translateUi(`· gần ${nearest(focus.current)}`)}</small></dd></div>
               {focus.target != null && <div><dt><i data-series="target" />{translateUi(targetShort)}</dt><dd>{decimal(focus.target)} <small>{translateUi(`· ${between(focus.target)}`)}</small></dd></div>}
             </dl>
             {focus.target != null && (

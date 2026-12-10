@@ -1011,7 +1011,7 @@ Khảo sát|Survey
 {total} có kết quả|{total} with results
 Mức đạt chuẩn|Required level met
 Tỷ lệ cặp nhân viên × lĩnh vực đã đạt mức cần đạt|Share of employee × domain pairs at the required level
-Đạt chuẩn: lúc khảo sát {count}%, hiện tại {total}%|Met: {count}% at the survey, {total}% now
+Đạt chuẩn: lúc khảo sát {count}%, đã xác nhận {total}%|Met: {count}% at the survey, {total}% confirmed
 Lúc khảo sát {count}%|At the survey {count}%
 Đạt đủ|Met
 Thiếu 1–2 cấp|1–2 levels short
@@ -1020,11 +1020,11 @@ Số cấp năng lực còn thiếu, cộng cho mọi người và mọi lĩnh v
 Cấp còn thiếu: lúc khảo sát {count}, hiện tại {total}|Missing levels: {count} at the survey, {total} now
 cấp đã đóng|levels closed
 Cần đạt|Required
-Biểu đồ mạng nhện: mức trung bình mỗi lĩnh vực lúc khảo sát, hiện tại và mức cần đạt|Radar chart: average level per domain at the survey, now and required
-{domain}: lúc khảo sát {count}, hiện tại {total}, cần đạt {level}|{domain}: at the survey {count}, now {total}, required {level}
+Biểu đồ mạng nhện: mức trung bình mỗi lĩnh vực lúc khảo sát, đã xác nhận và mức cần đạt|Radar chart: average level per domain at the survey, confirmed and required
+{domain}: lúc khảo sát {count}, đã xác nhận {total}, cần đạt {level}|{domain}: at the survey {count}, confirmed {total}, required {level}
 % đạt chuẩn|% met
 {domain}: chưa có kết quả|{domain}: no result yet
-{domain}: đạt chuẩn {count}% lúc khảo sát, {total}% hiện tại|{domain}: {count}% met at the survey, {total}% now
+{domain}: đạt chuẩn {count}% lúc khảo sát, {total}% đã xác nhận|{domain}: {count}% met at the survey, {total}% confirmed
 Chưa có|None yet
 6 lĩnh vực · đậm = đạt nhiều|6 domains · darker = more met
 Tiến bộ nhiều nhất|Most progress

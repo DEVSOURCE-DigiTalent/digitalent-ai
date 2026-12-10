@@ -161,7 +161,7 @@ function MetCard({ view }: { view: ScopeView }) {
         <strong>{now}<small>%</small></strong>
         {delta !== 0 && <span className="cp-delta" data-tone={delta > 0 ? 'up' : 'down'}>{delta > 0 ? '▲' : '▼'} {Math.abs(delta)}</span>}
       </div>
-      <div className="cp-meter" role="img" aria-label={translateUi(`Đạt chuẩn: lúc khảo sát ${before}%, hiện tại ${now}%`)}>
+      <div className="cp-meter" role="img" aria-label={translateUi(`Đạt chuẩn: lúc khảo sát ${before}%, đã xác nhận ${now}%`)}>
         <span className="cp-meter__fill" style={{ width: `${now}%` }} />
         <span className="cp-meter__ghost" style={{ left: `${before}%` }} />
       </div>
@@ -205,7 +205,7 @@ function PriorityCard({ view }: { view: ScopeView }) {
 /** Axis labels of the line chart, as on the survey results page. */
 const AXIS_SHORT = ['1. Dữ liệu', '2. Giao tiếp', '3. Sáng tạo', '4. An toàn', '5. Giải quyết VĐ', '6. Trí tuệ AI'];
 
-/** The chart of the survey results page ("Kết quả theo lĩnh vực"): the level now (average) against the required level. */
+/** The chart of the survey results page ("Kết quả theo lĩnh vực"): the Confirmed Level (average) against the required level. */
 function DomainResults({ domains }: { domains: ScopeDomain[] }) {
   useUiLanguage();
   return (
@@ -217,7 +217,7 @@ function DomainResults({ domains }: { domains: ScopeDomain[] }) {
         short: AXIS_SHORT[d.number - 1] ?? `${d.number}. ${shortName(d.number, d.name)}`,
         current: d.now,
         target: d.required,
-      }))} tone="ocean" />
+      }))} currentLabel="Đã xác nhận" tone="ocean" />
     </section>
   );
 }
@@ -521,7 +521,7 @@ function DomainRadar({ domains }: { domains: ScopeDomain[] }) {
         <ul className="cp-legend" aria-label={translateUi('Chú giải')}>
           <li><i className="cp-swatch cp-swatch--req" aria-hidden="true" />{translateUi('Cần đạt')}</li>
           <li><i className="cp-swatch cp-swatch--before" aria-hidden="true" />{translateUi('Lúc khảo sát')}</li>
-          <li><i className="cp-swatch cp-swatch--now" aria-hidden="true" />{translateUi('Hiện tại')}</li>
+          <li><i className="cp-swatch cp-swatch--now" aria-hidden="true" />{translateUi('Đã xác nhận')}</li>
         </ul>
       </header>
       {count < 3 ? (
@@ -533,7 +533,7 @@ function DomainRadar({ domains }: { domains: ScopeDomain[] }) {
       ) : (
         <div className="cp-radar__stage">
           <svg viewBox={`0 0 ${RADAR_SIZE} ${RADAR_SIZE}`} role="img"
-            aria-label={translateUi('Biểu đồ mạng nhện: mức trung bình mỗi lĩnh vực lúc khảo sát, hiện tại và mức cần đạt')}>
+            aria-label={translateUi('Biểu đồ mạng nhện: mức trung bình mỗi lĩnh vực lúc khảo sát, đã xác nhận và mức cần đạt')}>
             <defs>
               <radialGradient id="cp-radar-glow" cx="50%" cy="50%" r="50%">
                 <stop offset="0%" stopColor="#eef4ff" stopOpacity="0.9" />
@@ -563,7 +563,7 @@ function DomainRadar({ domains }: { domains: ScopeDomain[] }) {
               <button key={d.number} type="button" className="cp-radar__label" data-domain={d.number} data-active={active === i || undefined}
                 style={{ left: `${(x / RADAR_SIZE) * 100}%`, top: `${(y / RADAR_SIZE) * 100}%` }}
                 onMouseEnter={() => setActive(i)} onMouseLeave={() => setActive(null)} onFocus={() => setActive(i)} onBlur={() => setActive(null)}
-                aria-label={translateUi(`${d.name}: lúc khảo sát ${formatLevel(d.atSurvey)}, hiện tại ${formatLevel(d.now)}, cần đạt ${formatLevel(d.required)}`)}>
+                aria-label={translateUi(`${d.name}: lúc khảo sát ${formatLevel(d.atSurvey)}, đã xác nhận ${formatLevel(d.now)}, cần đạt ${formatLevel(d.required)}`)}>
                 <Icon size={14} aria-hidden="true" />{translateUi(shortName(d.number, d.name))}
                 {d.belowNow > 0 && <em>{d.belowNow}</em>}
               </button>
@@ -573,7 +573,7 @@ function DomainRadar({ domains }: { domains: ScopeDomain[] }) {
             <div className="cp-radar__tip" role="status">
               <strong>{translateUi(focus.name)}</strong>
               <span>{translateUi('Lúc khảo sát')}: {translateUi(levelName(focus.atSurvey))} ({formatLevel(focus.atSurvey)})</span>
-              <span>{translateUi('Hiện tại')}: {translateUi(levelName(focus.now))} ({formatLevel(focus.now)})</span>
+              <span>{translateUi('Đã xác nhận')}: {translateUi(levelName(focus.now))} ({formatLevel(focus.now)})</span>
               <span>{translateUi('Cần đạt')}: {translateUi(levelName(focus.required))}</span>
               {focus.belowNow > 0 && <span className="cp-radar__tip-warn">{translateUi(`${focus.belowNow} người còn thiếu`)}</span>}
             </div>
@@ -581,7 +581,7 @@ function DomainRadar({ domains }: { domains: ScopeDomain[] }) {
           {/* A table view of the radar for screen readers (a table ignores the 1px width, so the wrapper hides it). */}
           <div className="sr-only"><table>
             <caption>{translateUi('Năng lực theo lĩnh vực')}</caption>
-            <thead><tr><th>{translateUi('Lĩnh vực')}</th><th>{translateUi('Lúc khảo sát')}</th><th>{translateUi('Hiện tại')}</th><th>{translateUi('Cần đạt')}</th></tr></thead>
+            <thead><tr><th>{translateUi('Lĩnh vực')}</th><th>{translateUi('Lúc khảo sát')}</th><th>{translateUi('Đã xác nhận')}</th><th>{translateUi('Cần đạt')}</th></tr></thead>
             <tbody>{domains.map((d) => <tr key={d.number}><td>{d.name}</td><td>{formatLevel(d.atSurvey)}</td><td>{formatLevel(d.now)}</td><td>{formatLevel(d.required)}</td></tr>)}</tbody>
           </table></div>
         </div>
@@ -634,7 +634,7 @@ function PositionDumbbells({ data, selected, onPick }: { data: CapabilityProgres
             <li key={row.key}>
               <button type="button" className="cp-dept" aria-pressed={selected === row.key}
                 onClick={() => onPick(selected === row.key ? '' : row.key)}
-                aria-label={translateUi(row.employees === 0 ? `${row.name}: chưa có người` : now == null ? `${row.name}: chưa có kết quả` : `${row.name}: đạt chuẩn ${before}% lúc khảo sát, ${now}% hiện tại`)}>
+                aria-label={translateUi(row.employees === 0 ? `${row.name}: chưa có người` : now == null ? `${row.name}: chưa có kết quả` : `${row.name}: đạt chuẩn ${before}% lúc khảo sát, ${now}% đã xác nhận`)}>
                 <span className="cp-dept__name">{row.name}</span>
                 <span className="cp-dept__cells" aria-hidden="true">
                   {data.domains.map((domain) => {
@@ -665,7 +665,7 @@ function PositionDumbbells({ data, selected, onPick }: { data: CapabilityProgres
       </ul>
       <ul className="cp-legend cp-depts__legend" aria-label={translateUi('Chú giải')}>
         <li><i className="cp-dot cp-dot--before" aria-hidden="true" />{translateUi('Lúc khảo sát')}</li>
-        <li><i className="cp-dot cp-dot--now" aria-hidden="true" />{translateUi('Hiện tại')}</li>
+        <li><i className="cp-dot cp-dot--now" aria-hidden="true" />{translateUi('Đã xác nhận')}</li>
         <li><i className="cp-cells-key" aria-hidden="true" />{translateUi('6 lĩnh vực · đậm = đạt nhiều')}</li>
       </ul>
     </section>

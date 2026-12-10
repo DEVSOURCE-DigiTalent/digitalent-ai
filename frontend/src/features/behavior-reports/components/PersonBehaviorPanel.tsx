@@ -19,9 +19,9 @@ const shortDate = (iso: string) => {
 };
 
 /**
- * Một nhân viên trên Khoảng trống năng lực (OW-21): mức từng lĩnh vực (lúc khảo sát → hiện tại so với mức cần đạt) đặt
+ * Một nhân viên trên Khoảng trống năng lực (OW-21): mức từng lĩnh vực (lúc khảo sát → đã xác nhận, so với mức cần đạt) đặt
  * cạnh bài cuối khóa của lĩnh vực đó, danh sách bài thi, và phần xem lại bài đang chọn (video, dòng thời gian, bằng chứng).
- * Lĩnh vực có mức hiện tại đạt qua bài thi rủi ro cao được đánh dấu.
+ * Lĩnh vực có mức đã xác nhận qua bài thi rủi ro cao được đánh dấu.
  */
 export function PersonBehaviorPanel({
   person,
@@ -97,7 +97,7 @@ export function PersonBehaviorPanel({
               <div className="br-card__head">
                 <h3 id={`${titleId}-levels`}>{translateUi('Năng lực theo lĩnh vực')}</h3>
                 <span className="br-ladder-key" aria-hidden>
-                  <i className="before" />{translateUi('Lúc khảo sát')}<i className="now" />{translateUi('Hiện tại')}<i className="req" />{translateUi('Cần đạt')}
+                  <i className="before" />{translateUi('Lúc khảo sát')}<i className="now" />{translateUi('Đã xác nhận')}<i className="req" />{translateUi('Cần đạt')}
                 </span>
               </div>
               {domains.length === 0 ? (
@@ -142,7 +142,7 @@ export function PersonBehaviorPanel({
   );
 }
 
-/** Một lĩnh vực: thang 0–3 với mức lúc khảo sát, hiện tại và cần đạt; bên phải là bài thi nặng nhất của lĩnh vực. */
+/** Một lĩnh vực: thang 0–3 với mức lúc khảo sát, đã xác nhận và cần đạt; bên phải là bài thi nặng nhất của lĩnh vực. */
 function DomainRow({ domain, exams, selected, onPick }: {
   domain: CapabilityProgressEmployeeDomain;
   exams: BehaviorReportItem[];
@@ -161,7 +161,7 @@ function DomainRow({ domain, exams, selected, onPick }: {
       <span
         className="br-ladder__track"
         role="img"
-        aria-label={translateUi(`${name}: lúc khảo sát ${LEVELS[domain.atSurvey ?? 0]}, hiện tại ${LEVELS[domain.now ?? 0]}, cần ${LEVELS[domain.required]}`)}
+        aria-label={translateUi(`${name}: lúc khảo sát ${LEVELS[domain.atSurvey ?? 0]}, đã xác nhận ${LEVELS[domain.now ?? 0]}, cần ${LEVELS[domain.required]}`)}
       >
         {[1, 2, 3].map((level) => <i key={level} className="br-ladder__tick" style={{ left: at(level) }} />)}
         {domain.now != null && <span className="br-ladder__fill" data-below={below || undefined} style={{ width: at(domain.now) }} />}
@@ -179,7 +179,7 @@ function DomainRow({ domain, exams, selected, onPick }: {
           className={`br-ladder__exam ${worst.toLowerCase()}`}
           aria-pressed={selected === exam.reportId}
           onClick={() => onPick(exam.reportId)}
-          title={earnedByFlagged ? translateUi('Mức hiện tại đạt qua bài thi rủi ro cao') : undefined}
+          title={earnedByFlagged ? translateUi('Mức đã xác nhận qua bài thi rủi ro cao') : undefined}
         >
           {earnedByFlagged && <ShieldAlert size={13} aria-hidden />}
           {translateUi(`Thi: ${LEVEL_TEXT[worst].toLocaleLowerCase('vi')}`)}

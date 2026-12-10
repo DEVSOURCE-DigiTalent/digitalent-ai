@@ -53,14 +53,17 @@ public sealed class GetWorkforceDevelopmentUseCase(
             ? (await new PositionTargetsReader(context).LoadAsync(department.OrganizationId, [id])).GetValueOrDefault(id)
             : null;
 
-        var levels = await new EmployeeDomainLevelsReader(context, catalog).LoadAsync(department.OrganizationId, employeeIds, categoryIds);
+        var levels = await new EmployeeDomainLevelsReader(context, catalog).LoadAsync(department.OrganizationId, employeeIds);
         var baseline = levels.Baseline;
-        var current = levels.Current;
+        var confirmed = levels.Confirmed;
 
         return new GetWorkforceDevelopmentOutput(employeeIds.Count, categories.Select(category =>
         {
             var initial = baseline.Where(row => row.Key.CategoryId == category.Id).Select(row => row.Value).ToList();
-            var verified = current.Where(row => row.Key.CategoryId == category.Id).Select(row => row.Value).ToList();
+            // Confirmed Level of everyone with data in the domain (a survey result or a passed course): the survey
+            // level alone counts as 0, it is never a reached level.
+            var verified = baseline.Keys.Union(confirmed.Keys).Where(key => key.CategoryId == category.Id)
+                .Select(key => confirmed.GetValueOrDefault(key)).ToList();
             var limit = limits[category.Id];
             var positionTarget = position?.Levels.GetValueOrDefault(category.Id) ?? 0;
             int? target = member == null ? limit : positionId == null ? null : Math.Min(positionTarget > 0 ? positionTarget : limit, limit);
