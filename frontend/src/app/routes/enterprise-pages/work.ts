@@ -1,40 +1,34 @@
 import { Navigate } from 'react-router-dom';
-import { useIsPulseManager } from '@/features/pulse-manager/lib/use-is-pulse-manager';
-import { createElement, type ComponentType } from 'react';
+import { createElement } from 'react';
+import { useCurrentUser } from '@/hooks/use-current-user';
+import { primaryRole, ROLES } from '@/lib/roles';
+import { POST_ASSESSMENT_PATHS } from '@/features/post-assessment/lib/paths';
 import type { PageRegistry } from '../build-routes';
 import { lazyPage } from '../lazy-page';
 
-const OwnerTasksPage = lazyPage(() => import('../../../features/organization/pages/OwnerTasksPage'), 'OwnerTasksPage');
-const OwnerNewTaskPage = lazyPage(() => import('../../../features/organization/pages/OwnerNewTaskPage'), 'OwnerNewTaskPage');
-const OwnerTaskDetailPage = lazyPage(() => import('../../../features/organization/pages/OwnerTaskDetailPage'), 'OwnerTaskDetailPage');
-const OwnerReviewDetailPage = lazyPage(() => import('../../../features/organization/pages/OwnerReviewDetailPage'), 'OwnerReviewDetailPage');
 const AccountProfilePage = lazyPage(() => import('../../../features/account/pages/AccountProfilePage'), 'AccountProfilePage');
 const MyFeedbacksPage = lazyPage(() => import('../../../features/feedback/pages/MyFeedbacksPage'), 'MyFeedbacksPage');
 const MyBugReportsPage = lazyPage(() => import('../../../features/feedback/pages/MyBugReportsPage'), 'MyBugReportsPage');
 const DigitalNewsPage = lazyPage(() => import('../../../features/digital-news/pages/DigitalNewsPage'), 'DigitalNewsPage');
 const SecuritySettingsPage = lazyPage(() => import('../../../features/account/pages/SecuritySettingsPage'), 'SecuritySettingsPage');
-const ManagerEvidencePage = lazyPage(() => import('../../../features/pulse-manager/pages/ManagerEvidencePage'), 'ManagerEvidencePage');
 const RoleAwareNotificationsPage = lazyPage(() => import('../../../features/pulse-manager/components/RoleAwarePages'), 'RoleAwareNotificationsPage');
 
-function withoutManager(Page: ComponentType) {
-  return function WorkPage() {
-    const isManager = useIsPulseManager();
-    return isManager ? createElement(Navigate, { to: '/enterprise/team', replace: true }) : createElement(Page);
-  };
+/**
+ * MG-08..MG-12 are retired: the old practical tasks became Đánh giá sau học. Their addresses lead to OW-48 for the owner
+ * and to MG-15 for a department head.
+ */
+export function RetiredTaskScreen() {
+  const owner = useCurrentUser((s) => primaryRole(s.user) === ROLES.OWNER);
+  return createElement(Navigate, { to: owner ? POST_ASSESSMENT_PATHS.list : POST_ASSESSMENT_PATHS.managerTasks, replace: true });
 }
 
-/** Shared Work (Practical tasks, evidence review) and Shared Topbar/Account pages. */
+/** The retired practical task screens and the shared Topbar / Account pages. */
 export const WORK_PAGES: PageRegistry = {
-  'MG-08': withoutManager(OwnerTasksPage),
-
-  'MG-09': withoutManager(OwnerNewTaskPage),
-
-  'MG-10': withoutManager(OwnerTaskDetailPage),
-
-  'MG-11': withoutManager(ManagerEvidencePage),
-
-  'MG-12': withoutManager(OwnerReviewDetailPage),
-
+  'MG-08': RetiredTaskScreen,
+  'MG-09': RetiredTaskScreen,
+  'MG-10': RetiredTaskScreen,
+  'MG-11': RetiredTaskScreen,
+  'MG-12': RetiredTaskScreen,
   // Shared Account & Notifications
   'SHR-01': AccountProfilePage,
   'SHR-02': SecuritySettingsPage,

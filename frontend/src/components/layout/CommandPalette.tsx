@@ -27,6 +27,7 @@ function useFilteredScreens(query: string): ScreenDef[] {
 
   return pool.filter((screen) => {
     if (isManager && WORK_SCREENS.includes(screen)) return false;
+    if (screen.status === 'RETIRED') return false;
     if (trialLimited && TRIAL_LOCKED_SCREEN_IDS.has(screen.id)) return false;
     if (screen.path.includes(':')) return false; // skip detail pages
     if (screen.permission && !hasPermission(screen.permission)) return false;

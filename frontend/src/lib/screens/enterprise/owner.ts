@@ -285,6 +285,48 @@ export const OWNER_SCREENS: ScreenDef[] = [
     priority: 'P1',
   },
 
+  // ── Đánh giá sau học: đợt đánh giá bằng việc thật sau khi học xong khóa ──
+  {
+    id: 'OW-48',
+    title: 'Đánh giá sau học',
+    path: '/enterprise/post-assessments',
+    roles: OWNER_ROLES,
+    permission: P.POST_ASSESSMENT_CAMPAIGN_READ,
+    priority: 'P0',
+  },
+  {
+    id: 'OW-49',
+    title: 'Tạo đợt đánh giá',
+    path: '/enterprise/post-assessments/new',
+    roles: OWNER_ROLES,
+    permission: P.POST_ASSESSMENT_CAMPAIGN_MANAGE,
+    priority: 'P0',
+  },
+  {
+    id: 'OW-50',
+    title: 'Sửa đợt đánh giá',
+    path: '/enterprise/post-assessments/:id/edit',
+    roles: OWNER_ROLES,
+    permission: P.POST_ASSESSMENT_CAMPAIGN_MANAGE,
+    priority: 'P0',
+  },
+  {
+    id: 'OW-51',
+    title: 'Chi tiết đợt đánh giá',
+    path: '/enterprise/post-assessments/:id',
+    roles: OWNER_ROLES,
+    permission: P.POST_ASSESSMENT_CAMPAIGN_READ,
+    priority: 'P0',
+  },
+  {
+    id: 'OW-52',
+    title: 'Nhiệm vụ của đợt đánh giá',
+    path: '/enterprise/post-assessments/:id/tasks/:taskId',
+    roles: OWNER_ROLES,
+    permission: P.POST_ASSESSMENT_CAMPAIGN_READ,
+    priority: 'P0',
+  },
+
   // ── Chứng nhận ──
   {
     id: 'OW-46',

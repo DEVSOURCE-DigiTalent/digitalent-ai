@@ -88,10 +88,22 @@ describe('expired subscription', () => {
 });
 
 describe('role separation', () => {
-  it('reserves standalone practical task and evidence review screens for managers', () => {
+  it('keeps the old practical task and evidence screens only as retired addresses', () => {
     const screens = ENTERPRISE_SCREENS.filter(({ path }) => /^\/enterprise\/(tasks|reviews)(\/|$)/.test(path));
     expect(screens.map(({ id }) => id)).toEqual(['MG-08', 'MG-09', 'MG-10', 'MG-11', 'MG-12']);
-    for (const screen of screens) expect(screen.roles).toEqual([ROLES.MANAGER]);
+    for (const screen of screens) {
+      expect(screen.status).toBe('RETIRED');
+      expect(screen.permission).toBeUndefined();
+    }
+  });
+
+  it('gives Đánh giá sau học to the owner (campaigns) and the department heads (tasks)', () => {
+    for (const id of ['OW-48', 'OW-49', 'OW-50', 'OW-51', 'OW-52']) {
+      expect(ENTERPRISE_SCREENS.find((s) => s.id === id)?.roles, id).toEqual([ROLES.OWNER]);
+    }
+    for (const id of ['MG-15', 'MG-17']) {
+      expect(ENTERPRISE_SCREENS.find((s) => s.id === id)?.roles, id).toEqual([ROLES.MANAGER]);
+    }
   });
 
   it('keeps commercial screens to the owner', () => {
