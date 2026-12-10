@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.RegularExpressions;
+using DigiTalent.Application.Common;
 using DigiTalent.Application.Common.Exceptions;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Domain.Entities;
@@ -60,8 +61,10 @@ public class IndividualCommerceService
         if (string.IsNullOrWhiteSpace(request.Email) || !Regex.IsMatch(request.Email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
             throw new BadRequestException("Email không đúng định dạng.", "email", "INVALID_EMAIL");
 
-        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 8)
+        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < PasswordPolicy.MinLength)
             throw new BadRequestException("Mật khẩu phải có tối thiểu 8 ký tự.", "password", "PASSWORD_TOO_SHORT");
+        if (PasswordPolicy.IsTooLong(request.Password))
+            throw new BadRequestException(PasswordPolicy.LengthMessage, "password", "PASSWORD_TOO_LONG");
 
         if (!request.AcceptTerms)
             throw new BadRequestException("Bạn cần đồng ý với điều khoản dịch vụ để tiếp tục.", "acceptTerms", "TERMS_REQUIRED");

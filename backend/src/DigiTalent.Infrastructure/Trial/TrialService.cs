@@ -2,6 +2,7 @@ using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using DigiTalent.Application.Common;
 using DigiTalent.Application.Common.Exceptions;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.Trial;
@@ -299,8 +300,11 @@ public sealed partial class TrialService
     }
     private static void Password(string password)
     {
-        if (string.IsNullOrWhiteSpace(password) || password.Length < 8 || password.Length > 72)
-            throw new BadRequestException("Mật khẩu phải từ 8 đến 72 ký tự.");
+        // Same rule as every other password (PasswordPolicy): 8 characters to 72 bytes, not a common password.
+        if (string.IsNullOrWhiteSpace(password) || !PasswordPolicy.HasValidLength(password))
+            throw new BadRequestException(PasswordPolicy.LengthMessage);
+        if (PasswordPolicy.IsCommon(password))
+            throw new BadRequestException(PasswordPolicy.CommonMessage);
     }
     private static string Text(string value, int max, string name)
     {

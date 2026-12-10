@@ -25,14 +25,22 @@ export const COMMON_PASSWORDS = [
   '000000000000',
 ];
 
+/** Most bytes (UTF-8) of a password: all BCrypt reads on the server, so a longer one is refused, not cut. */
+export const PASSWORD_MAX_BYTES = 72;
+export const PASSWORD_LENGTH_MESSAGE = 'Mật khẩu cần từ 8 ký tự và tối đa 72 byte (chữ có dấu chiếm 2–3 byte).';
+
+/** UTF-8 size of a password: a letter with a Vietnamese mark takes 2–3 bytes. */
+export const passwordBytes = (value: string) => new TextEncoder().encode(value).length;
+export const isPasswordTooLong = (value: string) => passwordBytes(value) > PASSWORD_MAX_BYTES;
+
 /**
- * Standard password policy: At least 8 characters, up to 128 characters,
- * blocks common passwords. Email non-collision is verified in form schemas.
+ * One password rule for every form (server `PasswordPolicy`): at least 8 characters, at most 72 bytes,
+ * not a common password. Email non-collision is verified in form schemas.
  */
 export const passwordSchema = z
   .string()
   .min(8, 'Mật khẩu cần ít nhất 8 ký tự')
-  .max(128, 'Mật khẩu tối đa 128 ký tự')
+  .refine((value) => !isPasswordTooLong(value), PASSWORD_LENGTH_MESSAGE)
   .refine(
     (value) => !COMMON_PASSWORDS.includes(value.toLowerCase().trim()),
     'Mật khẩu quá phổ biến, vui lòng chọn mật khẩu an toàn hơn',

@@ -2,6 +2,7 @@ import { route } from '../router';
 import { badRequest, conflict, notFound } from '../http';
 import type { MentorItem, PlatformTrialItem, MentorTrial, TrialEssayAiReview } from '../../../trial-program.service';
 import type { PulseDecision, PulseFinalReviewItem, PulseFinalReviewQueue, PulseSupportAction } from '../../../pulse.service';
+import { isPasswordTooLong, PASSWORD_LENGTH_MESSAGE } from '@/features/auth/validation';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -656,7 +657,7 @@ route(
     const password = body.password ?? '';
     if (fullName.length < 2) throw badRequest('Họ tên cần tối thiểu 2 ký tự.');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw badRequest('Email không đúng định dạng.');
-    if (password.length < 8 || password.length > 128) throw badRequest('Mật khẩu cần 8–128 ký tự.');
+    if (password.length < 8 || isPasswordTooLong(password)) throw badRequest(PASSWORD_LENGTH_MESSAGE);
     if (MOCK_MENTORS.some((m) => m.email.toLowerCase() === email)) {
       throw conflict('Email này đã có tài khoản.');
     }

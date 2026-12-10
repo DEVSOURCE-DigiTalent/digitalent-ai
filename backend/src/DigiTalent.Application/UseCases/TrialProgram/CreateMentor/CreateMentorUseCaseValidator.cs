@@ -1,3 +1,4 @@
+using DigiTalent.Application.Common;
 using FluentValidation;
 
 namespace DigiTalent.Application.UseCases.TrialProgram;
@@ -10,6 +11,6 @@ public class CreateMentorUseCaseValidator : AbstractValidator<CreateMentorUseCas
         RuleFor(x => x.Email).NotEmpty().EmailAddress().WithMessage("Email không hợp lệ.").MaximumLength(255);
         RuleFor(x => x.Password)
             .NotEmpty()
-            .Length(8, 128).WithMessage("Mật khẩu cần 8–128 ký tự.");
+            .Must(PasswordPolicy.HasValidLength).WithMessage(PasswordPolicy.LengthMessage);
     }
 }

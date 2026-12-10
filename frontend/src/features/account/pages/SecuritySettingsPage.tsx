@@ -19,6 +19,7 @@ import { useChangePassword, useLoginHistory } from '@/hooks/use-platform';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { WORKSPACES } from '@/lib/roles';
 import { formatDateTime } from '@/lib/utils';
+import { isPasswordTooLong, PASSWORD_LENGTH_MESSAGE } from '@/features/auth/validation';
 import { toast } from 'sonner';
 
 /**
@@ -85,8 +86,8 @@ function SharedSecuritySettings() {
     setErrorMsg(undefined);
     setSuccessMsg(undefined);
 
-    if (newPassword.length < 8) {
-      setErrorMsg('Mật khẩu mới cần tối thiểu 8 ký tự.');
+    if (newPassword.length < 8 || isPasswordTooLong(newPassword)) {
+      setErrorMsg(PASSWORD_LENGTH_MESSAGE);
       return;
     }
 

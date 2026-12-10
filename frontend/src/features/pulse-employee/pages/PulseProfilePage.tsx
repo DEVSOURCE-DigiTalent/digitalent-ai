@@ -37,6 +37,7 @@ import { formatDateTime, formatDate } from '@/lib/utils';
 import { LoadError, PageSkeleton, PuLink } from '../components/ui';
 import { initials, levelName, pulseErrorMessage } from '../lib/labels';
 import { PULSE_PATHS } from '../lib/paths';
+import { isPasswordTooLong, PASSWORD_LENGTH_MESSAGE } from '@/features/auth/validation';
 
 type ProfileTab = 'competency' | 'security' | 'preferences';
 
@@ -209,8 +210,8 @@ export function PulseProfilePage() {
       toast.error('Vui lòng nhập mật khẩu hiện tại.');
       return;
     }
-    if (newPassword.length < 8 || newPassword.length > 128) {
-      toast.error('Mật khẩu mới phải từ 8 đến 128 ký tự.');
+    if (newPassword.length < 8 || isPasswordTooLong(newPassword)) {
+      toast.error(PASSWORD_LENGTH_MESSAGE);
       return;
     }
     if (newPassword === currentPassword) {
@@ -637,7 +638,7 @@ export function PulseProfilePage() {
 
               <div className="pu-input-group">
                 <label className="pu-input-label" htmlFor="new-pass">
-                  Mật khẩu mới * (Từ 8 đến 128 ký tự)
+                  Mật khẩu mới * (Từ 8 ký tự, tối đa 72 byte)
                 </label>
                 <div className="pu-input-password-wrap">
                   <input
@@ -703,7 +704,7 @@ export function PulseProfilePage() {
               </div>
 
               <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: 10, fontSize: 12, color: '#64748b', lineHeight: 1.5 }}>
-                Mật khẩu mới cần dài từ 8 đến 128 ký tự, khác email đăng nhập và nên gồm chữ hoa, chữ thường, chữ số cùng ký tự đặc biệt.
+                Mật khẩu mới cần từ 8 ký tự, tối đa 72 byte (chữ có dấu chiếm 2–3 byte), khác email đăng nhập và nên gồm chữ hoa, chữ thường, chữ số cùng ký tự đặc biệt.
               </div>
 
               <button type="submit" disabled={changePassword.isPending} className="pu-sec-submit-btn">

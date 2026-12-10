@@ -171,7 +171,7 @@ function ActivationForm({ token, email, fullName, organizationName, roleLabel, d
               {showPassword ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
             </button>
           </div>
-          <span className="pulse-auth-field-hint">Từ 8 đến 128 ký tự.</span>
+          <span className="pulse-auth-field-hint">Từ 8 ký tự, tối đa 72 byte.</span>
           {errors.password && <p role="alert" className="pulse-auth-inline-error">{translateUi(errors.password.message)}</p>}
         </div>
         <div className="pulse-auth-field">

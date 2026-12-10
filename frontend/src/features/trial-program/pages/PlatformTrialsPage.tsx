@@ -35,6 +35,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { isPasswordTooLong } from '@/features/auth/validation';
 
 type SurveyStatus = 'TAKING' | 'REPORTED' | 'SETUP';
 type SurveyTab = SurveyStatus | 'ALL';
@@ -1474,7 +1475,7 @@ function CreateMentorDrawer({ isOpen, onClose }: { isOpen: boolean; onClose: () 
   const create = useCreateMentor();
 
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim());
-  const isPasswordValid = form.password.length >= 8 && form.password.length <= 128;
+  const isPasswordValid = form.password.length >= 8 && !isPasswordTooLong(form.password);
   const isNameValid = form.fullName.trim().length >= 2;
   const isValid = isNameValid && isEmailValid && isPasswordValid;
 
@@ -1572,7 +1573,7 @@ function CreateMentorDrawer({ isOpen, onClose }: { isOpen: boolean; onClose: () 
             </button>
           </div>
           <div className="pa-tr-field-hint">
-            <span>Từ 8 đến 128 ký tự</span>
+            <span>Từ 8 ký tự, tối đa 72 byte</span>
             <strong style={{ color: isPasswordValid ? 'var(--pa-live)' : 'var(--pa-ink-2)' }}>
               {form.password.length}/8
             </strong>

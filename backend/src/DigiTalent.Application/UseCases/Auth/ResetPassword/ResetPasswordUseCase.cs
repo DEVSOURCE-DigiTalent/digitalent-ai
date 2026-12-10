@@ -62,7 +62,7 @@ public class ResetPasswordUseCase : IUseCase<ResetPasswordInput, bool>
 
         if (string.IsNullOrWhiteSpace(input.Password) || !PasswordPolicy.HasValidLength(input.Password))
             throw new BadRequestException(PasswordPolicy.LengthMessage, "password",
-                input.Password?.Length > PasswordPolicy.MaxLength ? "PASSWORD_TOO_LONG" : "PASSWORD_TOO_SHORT");
+                PasswordPolicy.IsTooLong(input.Password) ? "PASSWORD_TOO_LONG" : "PASSWORD_TOO_SHORT");
         if (PasswordPolicy.IsCommon(input.Password))
             throw new BadRequestException(PasswordPolicy.CommonMessage, "password", "PASSWORD_TOO_COMMON");
 

@@ -146,7 +146,7 @@ public class ChangePasswordUseCase : IUseCase<ChangePasswordInput, bool>
     {
         var userId = _currentUser.UserId ?? throw new UnauthorizedException("Chưa đăng nhập.");
         if (!PasswordPolicy.HasValidLength(input.NewPassword))
-            throw new BadRequestException("Mật khẩu mới phải từ 8 đến 128 ký tự.", "newPassword", "PASSWORD_LENGTH");
+            throw new BadRequestException(PasswordPolicy.LengthMessage, "newPassword", "PASSWORD_LENGTH");
         if (PasswordPolicy.IsCommon(input.NewPassword))
             throw new BadRequestException(PasswordPolicy.CommonMessage, "newPassword", "PASSWORD_TOO_COMMON");
 

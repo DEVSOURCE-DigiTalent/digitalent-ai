@@ -181,7 +181,7 @@ describe('enterprise purchase, contract signing and organization setup (FLOW-01 
     click('Tạo tài khoản và thanh toán');
 
     expect(await screen.findByText('Email không hợp lệ')).toBeInTheDocument();
-    // passwordSchema (features/auth/validation.ts) asks for 8–128 characters since 56349cf.
+    // passwordSchema (features/auth/validation.ts): at least 8 characters, at most 72 bytes.
     expect(screen.getByText('Mật khẩu cần ít nhất 8 ký tự')).toBeInTheDocument();
     expect(screen.getByText('Bạn cần đồng ý với điều khoản để tiếp tục')).toBeInTheDocument();
     expect(useCurrentUser.getState().user).toBeNull();

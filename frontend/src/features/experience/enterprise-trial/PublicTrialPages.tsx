@@ -23,7 +23,7 @@ import {
   X,
 } from 'lucide-react';
 import { PulseAuthLayout } from '@/features/public/pulse-landing/PulseAuthLayout';
-import { COMMON_PASSWORDS } from '@/features/auth/validation';
+import { COMMON_PASSWORDS, isPasswordTooLong, PASSWORD_LENGTH_MESSAGE } from '@/features/auth/validation';
 import {
   enterpriseTrialService as service,
   type TrialAccountDto,
@@ -75,6 +75,7 @@ const sizes = [
   { value: '500+', label: '500+ nhân sự' },
 ];
 const MIN_PASSWORD_LENGTH = 8;
+/** Bytes (UTF-8), as the server counts; also the input cap in characters, which can only be fewer bytes. */
 const MAX_PASSWORD_LENGTH = 72;
 const OTP_LENGTH = 6;
 const RESEND_COOLDOWN_SECONDS = 60;
@@ -118,9 +119,8 @@ interface PasswordStrengthResult {
 
 function evaluatePasswordStrength(password: string, email?: string): PasswordStrengthResult {
   const trimmed = password.trim();
-  const hasMinLength =
-    password.length >= MIN_PASSWORD_LENGTH && password.length <= MAX_PASSWORD_LENGTH;
-  const tooLong = password.length > MAX_PASSWORD_LENGTH;
+  const tooLong = isPasswordTooLong(password);
+  const hasMinLength = password.length >= MIN_PASSWORD_LENGTH && !tooLong;
   const hasMixedCase = /[a-z]/.test(password) && /[A-Z]/.test(password);
   const hasDigit = /\d/.test(password);
   const hasSymbol = /[^A-Za-z0-9\s]/.test(password);
@@ -141,7 +141,7 @@ function evaluatePasswordStrength(password: string, email?: string): PasswordStr
       score: 0,
       tone: 'idle',
       label: 'Chưa nhập',
-      hint: `Từ ${MIN_PASSWORD_LENGTH} đến ${MAX_PASSWORD_LENGTH} ký tự`,
+      hint: `Từ ${MIN_PASSWORD_LENGTH} ký tự, tối đa ${MAX_PASSWORD_LENGTH} byte`,
       isCommon: false,
       checks,
     };
@@ -257,8 +257,8 @@ function TrialPasswordStrengthMeter({
       key: 'length',
       label:
         password.length > 0 && password.length < MIN_PASSWORD_LENGTH
-          ? `${MIN_PASSWORD_LENGTH} đến ${MAX_PASSWORD_LENGTH} ký tự (${password.length}/${MIN_PASSWORD_LENGTH})`
-          : `${MIN_PASSWORD_LENGTH} đến ${MAX_PASSWORD_LENGTH} ký tự`,
+          ? `Từ ${MIN_PASSWORD_LENGTH} ký tự, tối đa ${MAX_PASSWORD_LENGTH} byte (${password.length}/${MIN_PASSWORD_LENGTH})`
+          : `Từ ${MIN_PASSWORD_LENGTH} ký tự, tối đa ${MAX_PASSWORD_LENGTH} byte`,
       met: strength.checks.hasMinLength,
     },
     {
@@ -942,9 +942,9 @@ export function TrialRegisterPage() {
     else if (!form.password.trim()) errors.password = 'Mật khẩu không được chỉ chứa khoảng trắng.';
     else if (
       form.password.length < MIN_PASSWORD_LENGTH ||
-      form.password.length > MAX_PASSWORD_LENGTH
+      isPasswordTooLong(form.password)
     )
-      errors.password = `Mật khẩu cần từ ${MIN_PASSWORD_LENGTH} đến ${MAX_PASSWORD_LENGTH} ký tự.`;
+      errors.password = PASSWORD_LENGTH_MESSAGE;
     else if (passwordEval.isCommon)
       errors.password = 'Mật khẩu quá phổ biến, vui lòng chọn mật khẩu an toàn hơn.';
 
@@ -1272,7 +1272,7 @@ export function TrialRegisterPage() {
                   minLength={MIN_PASSWORD_LENGTH}
                   maxLength={MAX_PASSWORD_LENGTH}
                   autoComplete="new-password"
-                  placeholder={`Từ ${MIN_PASSWORD_LENGTH} đến ${MAX_PASSWORD_LENGTH} ký tự`}
+                  placeholder={`Từ ${MIN_PASSWORD_LENGTH} ký tự, tối đa ${MAX_PASSWORD_LENGTH} byte`}
                   aria-invalid={fieldErrors.password ? true : undefined}
                   value={form.password}
                   onChange={(e) => update('password', e.target.value)}
@@ -1931,7 +1931,7 @@ function TrialAccountPage({ kind }: { kind: 'verify' | 'accept' }) {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="new-password"
-                  placeholder={`Từ ${MIN_PASSWORD_LENGTH} đến ${MAX_PASSWORD_LENGTH} ký tự`}
+                  placeholder={`Từ ${MIN_PASSWORD_LENGTH} ký tự, tối đa ${MAX_PASSWORD_LENGTH} byte`}
                 />
                 <button
                   type="button"

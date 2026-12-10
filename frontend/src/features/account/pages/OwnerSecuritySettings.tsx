@@ -3,6 +3,7 @@ import { AlertCircle, Check, Eye, EyeOff, KeyRound, Laptop, LockKeyhole, Refresh
 import { useChangePassword, useLoginHistory } from '@/hooks/use-platform';
 import { translateUi, useUiLanguage } from '@/lib/i18n';
 import { apiErrorMessage, formatDateTime } from '@/lib/utils';
+import { isPasswordTooLong, PASSWORD_LENGTH_MESSAGE } from '@/features/auth/validation';
 import { AccountWorkspace } from '../components/AccountWorkspace';
 
 type PasswordFieldProps = {
@@ -70,8 +71,8 @@ export function EnterpriseSecuritySettings({ compact = false }: { compact?: bool
     setSaved(false);
     setError('');
 
-    if (newPassword.length < 8) {
-      setError('Mật khẩu mới phải có ít nhất 8 ký tự.');
+    if (newPassword.length < 8 || isPasswordTooLong(newPassword)) {
+      setError(PASSWORD_LENGTH_MESSAGE);
       return;
     }
     if (newPassword !== confirmPassword) {

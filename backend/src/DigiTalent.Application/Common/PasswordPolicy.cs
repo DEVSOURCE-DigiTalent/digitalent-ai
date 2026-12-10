@@ -1,15 +1,19 @@
+using System.Text;
+
 namespace DigiTalent.Application.Common;
 
 /// <summary>
-/// Rules for a password a user picks on an invitation, a reset link or the security page: 8–128 characters and not
-/// a well-known password. The enterprise trial sign-up keeps its own 8–72 range (TrialService).
+/// One rule for every password a user picks — trial sign-up, invitation, reset link, security page, mentor account:
+/// at least 8 characters, at most 72 bytes in UTF-8, and not a well-known password. 72 bytes is all BCrypt reads: a
+/// longer password would be cut without a word, so it is refused instead. A letter with a Vietnamese mark takes 2–3
+/// bytes, so the limit is on bytes, not characters.
 /// </summary>
 public static class PasswordPolicy
 {
     public const int MinLength = 8;
-    public const int MaxLength = 128;
+    public const int MaxBytes = 72;
 
-    public const string LengthMessage = "Mật khẩu phải từ 8 đến 128 ký tự.";
+    public const string LengthMessage = "Mật khẩu cần từ 8 ký tự và tối đa 72 byte (chữ có dấu chiếm 2–3 byte).";
     public const string CommonMessage = "Mật khẩu quá phổ biến, vui lòng chọn mật khẩu an toàn hơn.";
 
     private static readonly HashSet<string> CommonPasswords = new(StringComparer.OrdinalIgnoreCase)
@@ -21,7 +25,11 @@ public static class PasswordPolicy
     };
 
     public static bool HasValidLength(string? password) =>
-        password is { Length: >= MinLength and <= MaxLength };
+        password is { Length: >= MinLength } && !IsTooLong(password);
+
+    /// <summary>More than <see cref="MaxBytes"/> bytes in UTF-8.</summary>
+    public static bool IsTooLong(string? password) =>
+        password != null && Encoding.UTF8.GetByteCount(password) > MaxBytes;
 
     public static bool IsCommon(string? password) =>
         password != null && CommonPasswords.Contains(password.Trim());

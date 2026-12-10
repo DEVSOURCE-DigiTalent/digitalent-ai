@@ -390,7 +390,7 @@ describe('PulseProfilePage', () => {
     fireEvent.change(confirmInput, { target: { value: 'Sh0rt!' } });
     expect(screen.getByText('Độ mạnh: Yếu')).toBeInTheDocument();
     fireEvent.submit(submitBtn.closest('form')!);
-    expect(toast.error).toHaveBeenCalledWith('Mật khẩu mới phải từ 8 đến 128 ký tự.');
+    expect(toast.error).toHaveBeenCalledWith('Mật khẩu cần từ 8 ký tự và tối đa 72 byte (chữ có dấu chiếm 2–3 byte).');
     expect(changePasswordSpy).not.toHaveBeenCalled();
 
     // Rejects reusing current password
