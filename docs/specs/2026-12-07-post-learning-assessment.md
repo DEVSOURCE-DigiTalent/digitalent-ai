@@ -1,0 +1,799 @@
+# Đánh giá sau học — đo sự thay đổi thật trong công việc sau khi học xong khóa
+
+Ngày: 2026-12-07 · Trạng thái: **bước 1 đã duyệt (2026-12-08); G1 xong (2026-12-08), chờ duyệt trước G2** ·
+Nhánh: `feature/DT-post-course-task-assignment` ·
+Schema theo từng giai đoạn: G1 = v3.17 (`docs/database/DigiTalent_AI_Canonical_v3_17.sql`, migration
+`AddPostAssessmentCampaigns`); các giai đoạn sau thêm phiên bản kế tiếp. Số v3.16 để dành cho payOS (nhánh
+`feature/DT-payos-course-checkout`, chưa merge vào `develop`); hai bản chạm vào các bảng khác nhau.
+
+## 1. Bối cảnh
+
+- Nhân viên học xong một khóa thì nhận chứng nhận, và mức năng lực của lĩnh vực đó được nâng lên bằng bậc của khóa.
+- Hiện chưa có gì đo được việc người đó có **làm khác đi trong công việc** hay không.
+
+Doanh nghiệp cần:
+
+1. giao một bài đánh giá gắn với công việc thật, sau khi nhân viên học xong;
+2. chấm bài theo tiêu chí của Khung năng lực số (Thông tư 02/2025);
+3. so 3 mốc theo từng lĩnh vực / năng lực, đặt cạnh mức yêu cầu của vị trí:
+   - khảo sát ban đầu;
+   - sau khi học xong khóa;
+   - sau bài đánh giá thực tế.
+
+## 2. Hiện trạng đã kiểm tra
+
+| # | Phát hiện | Hệ quả cho thiết kế |
+|---|---|---|
+| H1 | Module Task cũ có 7 use case (`Application/UseCases/Tasks/`) và 4 controller: `/tasks`, `/review-queue`, `/submissions`, `/me/tasks` (cùng `UseCases/Me/*MyTask*`). Còn mỏng: không kiểm tra hạn, không kiểm tra phạm vi người chấm, chấm được bài bất kỳ trong tổ chức, `counts_as_evidence` tự bật khi PASSED, không ghi `competency_evaluation_results` hay `competency_evidences`. | Viết lại thành module mới, dùng lại các bảng. Gỡ 4 controller cũ ở G2. |
+| H2 | `CourseRevisionWriter` ghi **một dòng `practical_task_templates` cho mỗi lần ra phiên bản khóa học** (đề bài cuối khóa, `related_course_id`, `general_marking_criteria.track = "general"`). | Thêm cột `kind` để tách bài cuối khóa, task cũ và bài đánh giá sau học. Mọi truy vấn mới lọc theo `kind`. |
+| H3 | Khi duyệt bài cuối khóa (`DecidePulseFinalUseCase`), hệ thống ghi `competency_evidences` với nguồn `MANUAL_OVERRIDE` và cập nhật `employee_competency_profiles`. `EmployeeDomainLevelsReader` tính mức hiện tại từ khảo sát, lượt học `COMPLETED` và minh chứng **`PRACTICAL_TASK`**. Mức của lĩnh vực = mức cao nhất của **bất kỳ** năng lực nào trong lĩnh vực đó. | Mốc "sau khóa" và mốc "sau đánh giá" tách được theo nguồn minh chứng. Cách gộp năng lực thành lĩnh vực là quyết định mở (Q4). |
+| H4 | Màn MG-08..MG-12 (`lib/screens/enterprise/work.ts`) chỉ cho `MANAGER`, nhưng `withoutManager` lại đẩy manager về `/enterprise/team`, nên không ai vào được. Code cũ nằm ở `features/organization/pages/Owner{Tasks,NewTask,TaskDetail,ReviewDetail}Page`, `features/tasks/*`, `pulse-manager/pages/ManagerEvidencePage`, `services/task.service.ts` và mock `handlers/tasks`. `/enterprise/me/tasks` đã được chuyển hướng sang lộ trình. | Ở G1, MG-08..12 thành `RETIRED` và chuyển hướng sang màn mới. Ở G2 xóa code cũ. |
+| H5 | `MANAGER` không có `task.evaluate`. Quyền này đang mở các thao tác quyết định bài cuối khóa (`PulseFinalReviewsController`). | Không cấp `task.evaluate` cho manager vì sẽ kéo theo quyền chấm bài cuối khóa. Dùng quyền mới `post_assessment.grade`. |
+| H6 | Builder gọi dịch vụ theo chữ ký `(versionNo, courseId, moduleId)` và kiểu `CatalogModule` / `CatalogCourseDetail`. R&D dùng lại builder trong khung `.pulse-ui pa-console`. Nội dung chữ của `QuizEditor` gắn với "ôn tập". Builder sắp xếp bằng nút mũi tên (`moveBlock`); repo chưa có thư viện kéo thả. | Trình soạn bài mới dùng cùng khung và cùng mẫu menu "+". `QuizEditor` được bọc qua một adapter của `CourseBuilderServiceContext` và thêm prop `variant="assessment"`. Kéo thả dùng HTML5 gốc, kèm nút Lên/Xuống cho bàn phím; không thêm thư viện. |
+| H7 | `ProctorController` luôn đòi toàn màn hình (`displaySurface: 'monitor'`) + camera + micro và luôn ghi nhật ký hành vi; `startSession` thì thay được. `proctoring_sessions.kind` ∈ PRE_ASSESSMENT / FINAL / TRIAL_ASSESSMENT, kèm CHECK `(kind = 'TRIAL_ASSESSMENT') = (course_id IS NULL)`. Các endpoint chunk `/me/pulse/proctoring/{sid}/…` dùng chung cho mọi phiên. | Thêm `kind = 'TASK_VIDEO'` và cột liên kết. Thêm tùy chọn `tracks` + `monitored` cho controller. |
+| H8 | `IGeminiService.EvaluateTrialEssaysAsync(tier, title, prompt, answer)` không nhận rubric. | Viết hàm AI mới chấm theo từng mục rubric (§10). |
+| H9 | Với mentor, `PulseReviewScope.ReviewableEmployees()` trả về **mọi nhân viên của mọi doanh nghiệp không còn dùng thử**. | Không dùng lại được. Thêm `PostAssessmentScope` riêng: mentor chỉ thấy đúng yêu cầu và đúng bài được phân công. |
+| H10 | `EmployeeScope.VisibleEmployees()` của manager tính theo phòng ban họ phụ trách, nên có cả chính họ nếu họ thuộc phòng đó. | Loại trưởng phòng khỏi danh sách đủ điều kiện của phòng mình một cách tường minh. Trưởng phòng do owner đánh giá. |
+| H11 | Các nơi đang đọc `task_evaluations` / `task_assignments`: `PulseOutcomeReader`, `MyTaskReader`, `GetEmployeeCapabilityUseCase`, `GetOrganizationOverviewUseCase`, `ReportUseCases`, `GetMyAchievementsUseCase`, `GetMyEvidenceTimelineUseCase`, **`AssistantDataReader` (chatbot)**. | Mọi nơi này phải bỏ qua bài chưa công bố, để nhân viên và chatbot không thấy điểm sớm. |
+| H12 | Đã có `DocumentFormat.OpenXml` 3.5.1 (dùng cho Word), chưa có bộ ghi Excel. Đã có in PDF qua `print-html.ts`. | Viết bộ ghi `.xlsx` mới trong Infrastructure. |
+| H13 | **Không tìm thấy** `.agents/FRONTEND_DESIGN_ORCHESTRATOR.md` và `AGENTS.md` trong repo (kể cả `.agents/`). | Cần anh/chị chỉ chỗ trước khi làm giao diện (Q1). |
+
+## 3. Mục tiêu và ngoài phạm vi
+
+**Mục tiêu.**
+
+1. Owner tạo đợt đánh giá. Mỗi bộ phận tham gia nhận một nhiệm vụ, giao cho trưởng phòng.
+2. Trưởng phòng soạn bài hoặc chọn bài, giao bài, theo dõi, chấm hoặc duyệt, rồi công bố.
+3. Bài có các phần: trắc nghiệm, tự luận, video ghi hình. Các loại khác chỉ làm khi được duyệt (§16).
+4. R&D và mentor hỗ trợ soạn bài và chấm. Mỗi bên chỉ thấy phần được giao.
+5. Kết quả đạt và được tích "minh chứng" thì nâng mức hiện tại.
+6. Báo cáo so 3 mốc với mức yêu cầu; xuất Excel và PDF.
+
+**Ngoài phạm vi.**
+
+- Tính phí mentor.
+- Gửi video lên AI (Q22).
+- Chấm lại sau khi đã công bố (Q21).
+- Đánh giá owner.
+- Cổng cá nhân `/personal/*`.
+
+## 4. Vai trò × quyền
+
+Thêm quyền mới (`Domain/Constants/Authorization/Permissions.cs` lớp `PostAssessment`, `RolePermissions.cs`, `hooks/use-permission.ts`):
+
+| Quyền | OWNER | MANAGER | EMPLOYEE | RND | MENTOR | PLATFORM_ADMIN |
+|---|:-:|:-:|:-:|:-:|:-:|:-:|
+| `post_assessment.campaign.manage` — tạo, sửa, mở, hủy, lưu trữ đợt; làm thay trưởng phòng | ✓ | | | | | |
+| `post_assessment.campaign.read` — xem đợt (manager: chỉ đợt có nhiệm vụ của mình) | ✓ | ✓ | | | | |
+| `post_assessment.task.manage` — nhận nhiệm vụ, chọn hoặc soạn bài, đặt hạn, chọn người chấm, giao, mở lại, hủy bài, duyệt, công bố | ✓ | ✓ | | | | |
+| `post_assessment.paper.manage` — trình soạn bài (kiểm tra phạm vi theo bài) | ✓ | ✓ | | ✓ | ✓ | |
+| `post_assessment.library.read` — thư viện bài mẫu của doanh nghiệp | ✓ | ✓ | | ✓ | | |
+| `post_assessment.grade` — chấm các bài mình là người chấm | ✓ | ✓ | | ✓ | ✓ | |
+| `post_assessment.support.request` — gửi yêu cầu R&D / mentor | ✓ | ✓ | | | | |
+| `post_assessment.support.handle` — hàng đợi yêu cầu gửi tới mình | | | | ✓ | ✓ | |
+| `post_assessment.report.read` — báo cáo đợt | ✓ | ✓ | | | | |
+| `report.export` (đã có) — xuất `.xlsx` | ✓ | ✓ | | | | |
+| `task.read`, `task.submit`, `task_attachment.download` (đã có) — làm bài của chính mình | | ✓ | ✓ | | | |
+| `attempt.submit` (đã có) — endpoint ghi hình dùng chung `/me/pulse/proctoring/…` | | ✓ | ✓ | | | |
+| `platform.assessment_support.manage` — phân công mentor | | | | | | ✓ |
+
+- Các khóa `task.create|assign|evaluate|reopen|cancel`, `task_suggestion.generate` vẫn giữ trong ma trận RBAC (117 khóa), nhưng sau G2 không endpoint nào dùng.
+- `DbSeeder` thêm các cặp mới khi khởi động Development, như mọi lần.
+
+**Phạm vi dữ liệu** (ngoài phạm vi → 404). Class `Application/UseCases/PostAssessment/Common/PostAssessmentScope`:
+
+| Vai trò | Thấy gì |
+|---|---|
+| OWNER | Mọi đợt, nhiệm vụ, bài, kết quả của tổ chức. |
+| MANAGER | Các nhiệm vụ của bộ phận mà họ **đang** là trưởng phòng (`EmployeeScope.VisibleDepartments()`), và các bài của nhiệm vụ đó mà nhân viên vẫn nằm trong `VisibleEmployees()`. Bài của chính họ (do owner giao) họ chỉ thấy ở phía người làm bài. Thêm: các bài mà họ là người chấm hoặc người duyệt. |
+| RND | Yêu cầu gửi tới R&D của tổ chức mình; bài mẫu trong thư viện; bài soạn theo yêu cầu mình nhận; bài mà họ là người chấm. Không thấy danh sách nhân viên, không thấy báo cáo. |
+| MENTOR | Yêu cầu có `handler_user_id` là mình; thông tin đợt và tiêu chí của yêu cầu đó; bài soạn cho yêu cầu đó; bài mà họ là người chấm. Không gì khác của doanh nghiệp. |
+| PLATFORM_ADMIN | Chỉ thông tin của yêu cầu mentor: tên doanh nghiệp, tên đợt, khung thời gian, loại hỗ trợ, lời nhắn, số bài. Không thấy dữ liệu nhân viên. |
+| EMPLOYEE (và MANAGER khi là người học) | Chỉ bài được giao cho mình. Điểm chỉ hiện sau khi công bố. |
+
+**Khóa bản dùng thử.** OW-48 là mục menu của owner không có `trial`, nên tự vào `TRIAL_LOCKED_SCREEN_IDS`. Các màn con vào theo `activeFor`. Server chặn thêm trong `PostAssessmentAccess.OrganizationAsync` (mọi use case gọi đầu tiên): tổ chức có `trial_workspaces` chưa chuyển gói và chưa có `course_orders` → 403 kèm `PostAssessmentAccess.TrialLockedMessage` (Q6).
+
+## 5. Quy trình
+
+1. **Owner tạo đợt** (OW-49), lưu ở trạng thái DRAFT. Đợt gồm:
+   - tên, mục tiêu;
+   - khóa học áp dụng (chọn nhanh "cả lĩnh vực ở mức X" = khóa của lĩnh vực đó ở mức X);
+   - "hoàn thành từ ngày" (tùy chọn);
+   - các bộ phận tham gia;
+   - 4 mốc thời gian;
+   - ngưỡng đạt (% điểm tổng);
+   - tiêu chí: năng lực TT02 + mức cần đạt + mô tả rubric theo mức;
+   - bài mẫu gắn sẵn (tùy chọn), kèm "bắt buộc dùng bài mẫu" hay không.
+
+   Màn hiện trước số người đủ điều kiện ở từng bộ phận.
+2. **Owner bấm "Mở đợt".**
+   - Tạo một nhiệm vụ cho mỗi bộ phận tham gia, và **một nhiệm vụ "Các trưởng phòng" do owner tự làm**, chứa trưởng phòng của các bộ phận tham gia đã học xong khóa.
+   - Nếu ngày bắt đầu còn ở tương lai thì đợt là SCHEDULED; đến ngày, job mở đợt.
+   - Khi đợt mở: thông báo cho trưởng phòng.
+   - Bộ phận chưa có trưởng phòng vào "Cần xử lý" của owner. Owner chọn trưởng phòng (đã có `useSetDepartmentManager`) hoặc bấm "Tôi làm thay".
+3. **Trưởng phòng nhận nhiệm vụ** (MG-17): người làm bài → bài đánh giá → hạn và người chấm → giao.
+   - Danh sách đủ điều kiện được tính sẵn; trưởng phòng bỏ chọn người không muốn giao.
+   - Bài: dùng bài mẫu của đợt, chọn từ thư viện (hệ thống tạo bản sao), tự soạn, hoặc "Nhờ R&D soạn bài".
+   - Hạn nộp ≤ hạn nộp của đợt; hạn chấm ≤ hạn chấm của đợt.
+   - Người chấm mặc định là trưởng phòng, đổi được theo từng người (§8 R11).
+   - Giao xong thì bài bị khóa sửa. Nhân viên nhận thông báo và thẻ "Việc tiếp theo".
+4. **Nhân viên làm bài** (EM-18). Bài nháp lưu trên máy. Video được tải lên dần trong lúc ghi. Nộp một lần, trước hạn.
+5. **Chấm** (SHR-09):
+   - phần trắc nghiệm tự chấm;
+   - tự luận: AI gợi ý điểm;
+   - người chấm cho điểm theo từng mục rubric, mức đạt từng năng lực, kết luận, và tích "Tính là minh chứng năng lực";
+   - bài do R&D hoặc mentor chấm phải được trưởng phòng duyệt.
+6. **Công bố** (theo từng nhiệm vụ):
+   - chỉ được khi mọi bài đã nộp đều chấm xong và không còn ai đang được nộp;
+   - ghi minh chứng;
+   - nhân viên xem được kết quả.
+7. **Báo cáo** (OW-51 tab Báo cáo, MG-17 tab Báo cáo): biểu đồ, danh sách người cần hỗ trợ, xuất Excel và PDF.
+
+## 6. Sơ đồ trạng thái
+
+### 6.1 Đợt đánh giá (`post_assessment_campaigns.status`)
+
+```mermaid
+stateDiagram-v2
+  [*] --> DRAFT : owner tạo
+  DRAFT --> SCHEDULED : "Mở đợt", starts_at > now
+  DRAFT --> OPEN : "Mở đợt", starts_at ≤ now
+  SCHEDULED --> OPEN : job lúc starts_at
+  OPEN --> CLOSED : mọi nhiệm vụ PUBLISHED / SKIPPED / CANCELLED
+  SCHEDULED --> CANCELLED : owner hủy (lý do ≥ 10 ký tự)
+  OPEN --> CANCELLED : owner hủy (lý do ≥ 10 ký tự)
+  DRAFT --> ARCHIVED : bỏ bản nháp
+  CLOSED --> ARCHIVED
+  CANCELLED --> ARCHIVED
+```
+
+Quy tắc sửa:
+
+- **DRAFT:** sửa được mọi thứ.
+- **SCHEDULED / OPEN:**
+  - tên và mục tiêu sửa được;
+  - các hạn chỉ được lùi về sau, và không sớm hơn hạn mà các nhiệm vụ đã đặt;
+  - thêm được bộ phận (tạo nhiệm vụ mới);
+  - chỉ bỏ được bộ phận khi nhiệm vụ của nó chưa giao bài;
+  - khóa học, tiêu chí, ngưỡng đạt bị khóa → 409 `CAMPAIGN_FIELD_LOCKED`.
+- **Hủy đợt:** hủy mọi bài chưa công bố, có thông báo, có audit.
+
+### 6.2 Nhiệm vụ của bộ phận (`post_assessment_manager_tasks.status`)
+
+```mermaid
+stateDiagram-v2
+  [*] --> WAITING : đợt SCHEDULED
+  [*] --> OPEN : đợt OPEN (thông báo trưởng phòng)
+  WAITING --> OPEN : đợt mở
+  OPEN --> ASSIGNED : giao bài cho người đầu tiên
+  ASSIGNED --> ASSIGNED : giao thêm (trước assign_due_at)
+  OPEN --> SKIPPED : không còn ai đủ điều kiện / trưởng phòng xác nhận "không giao"
+  ASSIGNED --> PUBLISHED : công bố kết quả
+  WAITING --> CANCELLED : đợt hủy / bỏ bộ phận
+  OPEN --> CANCELLED : đợt hủy / bỏ bộ phận
+  ASSIGNED --> CANCELLED : đợt hủy
+```
+
+- Không lưu trạng thái "quá hạn giao" hay "đang chấm"; tính khi đọc (`flags`).
+- Người phụ trách cũng không lưu: là trưởng phòng hiện tại của bộ phận, hoặc owner khi `handled_by_owner = true` hay khi nhiệm vụ là loại MANAGERS (Q10).
+
+### 6.3 Bài của nhân viên (`task_assignments.status`, mở rộng)
+
+```mermaid
+stateDiagram-v2
+  [*] --> ASSIGNED : giao bài
+  ASSIGNED --> IN_PROGRESS : nhân viên bấm "Bắt đầu"
+  ASSIGNED --> SUBMITTED : nộp (trước hạn / trong hạn mở lại)
+  IN_PROGRESS --> SUBMITTED : nộp (trước hạn / trong hạn mở lại)
+  SUBMITTED --> GRADED : phiếu chấm FINAL
+  GRADED --> PASSED : công bố, kết luận Đạt
+  GRADED --> FAILED : công bố, kết luận Chưa đạt
+  ASSIGNED --> EXPIRED : công bố khi chưa nộp và đã quá hạn
+  IN_PROGRESS --> EXPIRED : công bố khi chưa nộp và đã quá hạn
+  ASSIGNED --> CANCELLED : trưởng phòng hủy (lý do) / đợt hủy
+  IN_PROGRESS --> CANCELLED : trưởng phòng hủy (lý do) / đợt hủy
+  SUBMITTED --> CANCELLED : đợt hủy
+```
+
+- "Quá hạn" = chưa nộp và `now > COALESCE(reopened_until, due_at)`. Không lưu, tính khi đọc.
+- "Mở lại" ghi `reopened_until` (≤ hạn chấm của đợt), người mở và lý do; trạng thái không đổi.
+- Trạng thái cũ `NEEDS_REVISION` chỉ còn cho dữ liệu của module cũ.
+
+### 6.4 Phiếu chấm (`task_evaluations.status`, cột mới)
+
+```mermaid
+stateDiagram-v2
+  [*] --> DRAFT : người chấm lưu
+  DRAFT --> FINAL : "Hoàn tất chấm", người chấm = người duyệt
+  DRAFT --> AWAITING_APPROVAL : "Hoàn tất chấm", R&D / mentor chấm
+  AWAITING_APPROVAL --> FINAL : trưởng phòng / owner duyệt
+  AWAITING_APPROVAL --> DRAFT : trả lại kèm ghi chú
+  FINAL --> FINAL : công bố (ghi published_at, không sửa được nữa)
+```
+
+### 6.5 Yêu cầu hỗ trợ (`post_assessment_support_requests.status`)
+
+```mermaid
+stateDiagram-v2
+  [*] --> OPEN : owner / trưởng phòng gửi
+  OPEN --> ASSIGNED : (MENTOR) Platform Admin phân công
+  ASSIGNED --> OPEN : mentor trả lại (ghi chú)
+  OPEN --> IN_PROGRESS : (RND) một tài khoản R&D nhận
+  ASSIGNED --> IN_PROGRESS : (MENTOR) mentor nhận
+  IN_PROGRESS --> DONE : người nhận báo xong (kèm bài nếu là soạn bài)
+  OPEN --> DECLINED : R&D / Platform Admin từ chối (lý do)
+  ASSIGNED --> DECLINED : R&D / Platform Admin từ chối (lý do)
+  OPEN --> CANCELLED : người gửi hủy
+  ASSIGNED --> CANCELLED : người gửi hủy
+  IN_PROGRESS --> CANCELLED : người gửi hủy
+```
+
+## 7. Mô hình dữ liệu
+
+Viết vào SQL trước, rồi đến entity, configuration, `DbSet` (cả `AppDbContext` và `IApplicationDbContext`) và migration. Mọi FK đều `Restrict`. `created_at` / `updated_at` NOT NULL.
+
+**Theo từng giai đoạn (Q7):** mỗi giai đoạn chỉ thêm bảng / cột nó dùng, trong một phiên bản SQL và một migration riêng.
+G1 = v3.17: `post_assessment_campaigns`, `post_assessment_campaign_courses`, `post_assessment_campaign_departments`,
+`post_assessment_criteria`, `post_assessment_manager_tasks` — bản SQL v3.17 là chuẩn, phác thảo dưới đây chỉ để đọc cả
+mô hình. Những cột của các bảng đó mà G1 chưa dùng (`sample_template_id`, `sample_required` của đợt; `template_id`,
+`due_at`, `review_due_at`, `default_reviewer_user_id`, `first_assigned_at`, `published_*` của nhiệm vụ) và mọi thay đổi ở
+§7.1 (kể cả backfill `kind`) thêm từ G2.
+
+### 7.1 Bảng đã có — mở rộng
+
+| Bảng | Thay đổi |
+|---|---|
+| `practical_task_templates` = "bài đánh giá" | + `kind varchar(20) NOT NULL` ∈ `COURSE_FINAL` / `PRACTICAL` / `POST_ASSESSMENT`. Backfill: có `related_course_id` và `general_marking_criteria->>'track' = 'general'` → `COURSE_FINAL`, còn lại → `PRACTICAL`. `CourseRevisionWriter` ghi `COURSE_FINAL`.<br>+ `campaign_id uuid NULL` (bài mẫu của đợt).<br>+ `manager_task_id uuid NULL` (bài của một nhiệm vụ).<br>+ `support_request_id uuid NULL` (soạn theo yêu cầu).<br>+ `in_library boolean NOT NULL DEFAULT false`.<br>+ `copied_from_template_id uuid NULL` (tự tham chiếu).<br>+ `locked_at timestamptz NULL` (đã giao thì không sửa).<br>CHECK: `kind = 'POST_ASSESSMENT' OR (campaign_id, manager_task_id, support_request_id IS NULL AND NOT in_library)`. |
+| `practical_task_targets` = tiêu chí của một bài | Giữ nguyên. Bài của đợt sao chép tiêu chí của đợt vào đây, nên bài tự đủ thông tin. `rubric_criteria` = mô tả theo mức. |
+| `task_assignments` | + `campaign_id`, `manager_task_id` (cùng có hoặc cùng NULL).<br>+ `final_approver_user_id uuid NULL`.<br>+ `started_at`.<br>+ `reopened_until`, `reopened_by_user_id`, `reopen_reason varchar(500)`.<br>+ `published_at`.<br>+ `cancel_reason varchar(500)`.<br>CHECK status thêm `IN_PROGRESS`, `GRADED`, `EXPIRED`.<br>Unique một phần `(campaign_id, employee_id) WHERE campaign_id IS NOT NULL AND status <> 'CANCELLED'`.<br>CHECK `reopened_until IS NULL OR due_at IS NULL OR reopened_until > due_at`. |
+| `task_submissions` | Giữ nguyên. Mỗi bài nộp một lần, `version_no = 1`. |
+| `task_evaluations` | + `status varchar(20) NOT NULL DEFAULT 'FINAL'` ∈ DRAFT / AWAITING_APPROVAL / FINAL.<br>`verdict` cho phép NULL, kèm CHECK `status = 'DRAFT' OR verdict IS NOT NULL`.<br>+ `approved_by_user_id`, `approved_at`, `return_note text`, `published_at`.<br>Giữ CHECK `counts_as_evidence → PASSED`. |
+| `competency_evaluation_results` | + `achieved_level smallint NULL`, CHECK 0..3 (0 = chưa đạt Cơ bản). `score` = % điểm của tiêu chí. `level_confirming` / `confirmed_level` chỉ đặt khi bài được tính minh chứng (theo CHECK sẵn có). |
+| `competency_evidences` | Không đổi schema. Khi công bố ghi `source_type = 'PRACTICAL_TASK'`, `CONFIRMED`, `is_level_confirming`, có `competency_evaluation_result_id` (theo CHECK sẵn có). |
+| `proctoring_sessions` | + `task_assignment_id uuid NULL`, `section_id uuid NULL`, `monitored boolean NOT NULL DEFAULT true`.<br>`kind` thêm `TASK_VIDEO`.<br>CHECK `(kind IN ('TRIAL_ASSESSMENT','TASK_VIDEO')) = (course_id IS NULL)` và `(kind = 'TASK_VIDEO') = (task_assignment_id IS NOT NULL AND section_id IS NOT NULL)`. |
+| `proctoring_behavior_reports` | + `task_submission_id uuid NULL`. CHECK: không có cả `final_submission_id` lẫn `task_submission_id`. |
+| `question_banks` / `questions` / `question_options` | Không đổi. Câu tự soạn nằm trong một ngân hàng `Bài đánh giá sau học` của tổ chức, tạo khi dùng lần đầu. Câu lấy từ khóa học được **tham chiếu** (phiên bản khóa học không đổi được). |
+
+### 7.2 Bảng mới
+
+```sql
+CREATE TABLE post_assessment_campaigns (
+  id uuid PRIMARY KEY,
+  organization_id uuid NOT NULL REFERENCES organizations(id),
+  name varchar(200) NOT NULL,
+  objective text NOT NULL,
+  status varchar(20) NOT NULL,              -- DRAFT/SCHEDULED/OPEN/CLOSED/CANCELLED/ARCHIVED
+  completed_from date,                      -- chỉ người hoàn thành khóa từ ngày này
+  starts_at timestamptz NOT NULL,           -- trưởng phòng nhận nhiệm vụ
+  assign_due_at timestamptz NOT NULL,       -- hạn trưởng phòng giao bài
+  submit_due_at timestamptz NOT NULL,       -- hạn nộp muộn nhất
+  review_due_at timestamptz NOT NULL,       -- hạn chấm xong
+  pass_percent smallint NOT NULL,           -- ngưỡng đạt, % điểm tổng
+  sample_template_id uuid REFERENCES practical_task_templates(id),
+  sample_required boolean NOT NULL DEFAULT false, -- trưởng phòng phải dùng nguyên bài mẫu
+  created_by_user_id uuid NOT NULL REFERENCES users(id),
+  opened_at timestamptz, closed_at timestamptz, cancelled_at timestamptz,
+  cancel_reason varchar(500),
+  created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL,
+  CHECK (status IN ('DRAFT','SCHEDULED','OPEN','CLOSED','CANCELLED','ARCHIVED')),
+  CHECK (starts_at < assign_due_at AND assign_due_at < submit_due_at AND submit_due_at < review_due_at),
+  CHECK (pass_percent BETWEEN 1 AND 100),
+  CHECK (NOT sample_required OR sample_template_id IS NOT NULL),
+  CHECK ((cancelled_at IS NULL) = (cancel_reason IS NULL))
+);
+
+CREATE TABLE post_assessment_campaign_courses (   -- khóa học áp dụng (mã chuẩn, mọi phiên bản)
+  campaign_id uuid NOT NULL REFERENCES post_assessment_campaigns(id),
+  course_code varchar(20) NOT NULL,
+  category_id uuid NOT NULL REFERENCES competency_categories(id),
+  tier smallint NOT NULL CHECK (tier BETWEEN 1 AND 3),
+  PRIMARY KEY (campaign_id, course_code)
+);
+
+CREATE TABLE post_assessment_campaign_departments ( -- bộ phận tham gia
+  campaign_id uuid NOT NULL REFERENCES post_assessment_campaigns(id),
+  department_id uuid NOT NULL REFERENCES departments(id),
+  PRIMARY KEY (campaign_id, department_id)
+);
+
+CREATE TABLE post_assessment_criteria (           -- tiêu chí của đợt
+  id uuid PRIMARY KEY,
+  campaign_id uuid NOT NULL REFERENCES post_assessment_campaigns(id),
+  competency_id uuid NOT NULL REFERENCES competencies(id),
+  target_level smallint NOT NULL CHECK (target_level BETWEEN 1 AND 3),
+  rubric jsonb NOT NULL,                    -- {"levels":[{"level":1,"description":"…"},…], "guidance":"…"}
+  sort_order integer NOT NULL,
+  created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL,
+  UNIQUE (campaign_id, competency_id)
+);
+
+CREATE TABLE post_assessment_manager_tasks (
+  id uuid PRIMARY KEY,
+  campaign_id uuid NOT NULL REFERENCES post_assessment_campaigns(id),
+  organization_id uuid NOT NULL REFERENCES organizations(id),
+  kind varchar(20) NOT NULL,                -- DEPARTMENT / MANAGERS
+  department_id uuid REFERENCES departments(id),
+  handled_by_owner boolean NOT NULL DEFAULT false,  -- owner làm thay
+  status varchar(20) NOT NULL,              -- WAITING/OPEN/ASSIGNED/SKIPPED/PUBLISHED/CANCELLED
+  opened_at timestamptz,                    -- người phụ trách nhận nhiệm vụ (G1)
+  template_id uuid REFERENCES practical_task_templates(id),  -- bài đang dùng
+  due_at timestamptz,                       -- hạn nộp của nhiệm vụ
+  review_due_at timestamptz,                -- hạn chấm của nhiệm vụ
+  default_reviewer_user_id uuid REFERENCES users(id),
+  first_assigned_at timestamptz,
+  published_at timestamptz, published_by_user_id uuid REFERENCES users(id),
+  skip_reason varchar(500),
+  created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL,
+  CHECK (kind IN ('DEPARTMENT','MANAGERS')),
+  CHECK ((kind = 'DEPARTMENT') = (department_id IS NOT NULL)),
+  CHECK (status IN ('WAITING','OPEN','ASSIGNED','SKIPPED','PUBLISHED','CANCELLED')),
+  CHECK (due_at IS NULL OR review_due_at IS NULL OR due_at < review_due_at),
+  CHECK ((status = 'PUBLISHED') = (published_at IS NOT NULL))
+);
+-- unique (campaign_id, department_id) WHERE kind = 'DEPARTMENT'; unique (campaign_id) WHERE kind = 'MANAGERS'
+
+CREATE TABLE practical_task_sections (            -- phần của bài
+  id uuid PRIMARY KEY,
+  template_id uuid NOT NULL REFERENCES practical_task_templates(id),
+  kind varchar(20) NOT NULL,                -- MULTIPLE_CHOICE / ESSAY / VIDEO (G7 thêm loại khi được duyệt)
+  title varchar(200) NOT NULL,
+  prompt text NOT NULL,                     -- HTML đã làm sạch (IHtmlContentSanitizer)
+  settings jsonb NOT NULL,                  -- VIDEO: {"tracks":["CAMERA","SCREEN"],"maxMinutes":10,"monitored":false}
+  max_points numeric(6,2) NOT NULL CHECK (max_points >= 0),
+  sort_order integer NOT NULL,
+  status varchar(20) NOT NULL,              -- ACTIVE / ARCHIVED
+  created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL,
+  CHECK (kind IN ('MULTIPLE_CHOICE','ESSAY','VIDEO')),
+  CHECK (status IN ('ACTIVE','ARCHIVED'))
+);
+
+CREATE TABLE practical_task_section_questions (   -- câu trắc nghiệm của một phần
+  section_id uuid NOT NULL REFERENCES practical_task_sections(id),
+  question_id uuid NOT NULL REFERENCES questions(id),
+  competency_id uuid NOT NULL REFERENCES competencies(id),   -- tiêu chí mà câu đo
+  points numeric(5,2) NOT NULL CHECK (points > 0),
+  sort_order integer NOT NULL,
+  PRIMARY KEY (section_id, question_id)
+);
+
+CREATE TABLE practical_task_rubric_items (        -- mục chấm của phần tự luận / video
+  id uuid PRIMARY KEY,
+  section_id uuid NOT NULL REFERENCES practical_task_sections(id),
+  competency_id uuid NOT NULL REFERENCES competencies(id),
+  title varchar(200) NOT NULL,
+  description text NOT NULL,                -- thế nào là đủ điểm
+  max_points numeric(5,2) NOT NULL CHECK (max_points > 0),
+  sort_order integer NOT NULL,
+  created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL
+);
+
+CREATE TABLE task_section_responses (             -- câu trả lời theo phần
+  id uuid PRIMARY KEY,
+  submission_id uuid NOT NULL REFERENCES task_submissions(id),
+  section_id uuid NOT NULL REFERENCES practical_task_sections(id),
+  answer_html text,                         -- ESSAY (đã làm sạch)
+  recording_session_id uuid REFERENCES proctoring_sessions(id),  -- VIDEO
+  auto_points numeric(6,2),                 -- MULTIPLE_CHOICE (máy chấm)
+  max_points numeric(6,2) NOT NULL,
+  ai_review jsonb, ai_model varchar(100), ai_reviewed_at timestamptz, ai_input_hash varchar(64),
+  created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL,
+  UNIQUE (submission_id, section_id)
+);
+
+CREATE TABLE task_choice_answers (
+  response_id uuid NOT NULL REFERENCES task_section_responses(id),
+  question_id uuid NOT NULL REFERENCES questions(id),
+  option_id uuid REFERENCES question_options(id),  -- NULL = bỏ trống
+  is_correct boolean NOT NULL,
+  points numeric(5,2) NOT NULL CHECK (points >= 0),
+  PRIMARY KEY (response_id, question_id)
+);
+
+CREATE TABLE task_rubric_scores (                 -- điểm theo mục rubric
+  evaluation_id uuid NOT NULL REFERENCES task_evaluations(id),
+  rubric_item_id uuid NOT NULL REFERENCES practical_task_rubric_items(id),
+  points numeric(5,2) NOT NULL CHECK (points >= 0),  -- ≤ max_points: kiểm ở server
+  ai_points numeric(5,2),                   -- AI gợi ý lúc chấm (để đối chiếu)
+  comment text,
+  PRIMARY KEY (evaluation_id, rubric_item_id)
+);
+
+CREATE TABLE post_assessment_support_requests (
+  id uuid PRIMARY KEY,
+  organization_id uuid NOT NULL REFERENCES organizations(id),
+  campaign_id uuid NOT NULL REFERENCES post_assessment_campaigns(id),
+  manager_task_id uuid REFERENCES post_assessment_manager_tasks(id),  -- NULL = cả đợt
+  target varchar(10) NOT NULL,              -- RND / MENTOR
+  wants_compose boolean NOT NULL, wants_grading boolean NOT NULL,
+  message text NOT NULL,
+  status varchar(20) NOT NULL,              -- OPEN/ASSIGNED/IN_PROGRESS/DONE/DECLINED/CANCELLED
+  requested_by_user_id uuid NOT NULL REFERENCES users(id),
+  handler_user_id uuid REFERENCES users(id),     -- R&D đã nhận / mentor được phân công
+  assigned_by_user_id uuid REFERENCES users(id), -- Platform Admin
+  assigned_at timestamptz, accepted_at timestamptz, resolved_at timestamptz,
+  resolution_note varchar(1000),
+  created_at timestamptz NOT NULL, updated_at timestamptz NOT NULL,
+  CHECK (target IN ('RND','MENTOR')),
+  CHECK (wants_compose OR wants_grading),
+  CHECK (status IN ('OPEN','ASSIGNED','IN_PROGRESS','DONE','DECLINED','CANCELLED')),
+  CHECK (target = 'MENTOR' OR status <> 'ASSIGNED'),
+  CHECK (status NOT IN ('ASSIGNED','IN_PROGRESS','DONE') OR handler_user_id IS NOT NULL)
+);
+-- unique một phần: một yêu cầu đang mở cho mỗi (campaign_id, COALESCE(manager_task_id, …), target)
+```
+
+Chỉ mục: `post_assessment_manager_tasks (campaign_id, status)`, `task_assignments (manager_task_id, status)`, `task_assignments (reviewer_user_id, status)`, `post_assessment_support_requests (target, status)`, `post_assessment_support_requests (handler_user_id, status)`.
+
+### 7.3 Hằng số
+
+- `Statuses.PostAssessmentCampaign` / `.ManagerTask` / `.Evaluation` / `.SupportRequest` / `.SectionKind`.
+- Mở rộng `Statuses.TaskAssignment`.
+- `Domain/Constants/PostAssessment.cs`: giới hạn (tối đa 20 phần mỗi bài, 100 câu, 20 mục rubric mỗi phần, video 1–30 phút), mã thông báo, mã audit.
+
+## 8. Quy tắc nghiệp vụ và mã lỗi (chặn ở server)
+
+| # | Tình huống | Kết quả |
+|---|---|---|
+| R1 | Thứ tự các mốc sai (bắt đầu < hạn giao < hạn nộp < hạn chấm), hoặc mở đợt khi `submit_due_at` đã qua | 400 `CAMPAIGN_DATES_INVALID` |
+| R2 | Đợt không có khóa học, không có bộ phận, hay không có tiêu chí | 400 `CAMPAIGN_INCOMPLETE` (kèm trường thiếu) |
+| R3 | Tiêu chí không phải năng lực của Khung năng lực số đang dùng, hoặc một năng lực có hai tiêu chí. **Không** ràng buộc mức hay lĩnh vực của tiêu chí với khóa học: mức và nội dung bài do doanh nghiệp quyết định (Q4, Q8) | 400 `CRITERION_INVALID` / `CRITERION_DUPLICATE` |
+| R4 | Sửa khóa học, tiêu chí hay ngưỡng đạt khi đợt đã mở | 409 `CAMPAIGN_FIELD_LOCKED` |
+| R5 | Hạn của nhiệm vụ nằm ngoài khung của đợt (`due_at > submit_due_at`, `review_due_at > campaign.review_due_at`, hoặc hạn nộp đã qua) | 400 `TASK_DUE_OUTSIDE_CAMPAIGN` |
+| R6 | Giao bài sau `assign_due_at`, hoặc khi đợt không ở OPEN | 409 `ASSIGN_WINDOW_CLOSED` / `CAMPAIGN_NOT_OPEN` |
+| R7 | Giao cho người không thuộc bộ phận của nhiệm vụ (hoặc nhiệm vụ MANAGERS mà người đó không còn là trưởng phòng) | 400 `EMPLOYEE_NOT_IN_DEPARTMENT` |
+| R8 | Giao cho người chưa học xong khóa nào của đợt (Q2: ít nhất một khóa; Q3: lượt học có `completed_at`, kể cả lượt bị hủy sau đó) hoặc hoàn thành trước `completed_from` | 400 `COURSE_NOT_COMPLETED` |
+| R9 | Trưởng phòng tự giao bài cho chính mình hoặc tự đánh giá mình | 400 `SELF_ASSESSMENT` |
+| R10 | Giao trùng một người trong cùng đợt | 409 `DUPLICATE_ASSIGNMENT` |
+| R11a | Người chấm là chính người làm bài | 400 `SELF_REVIEW` |
+| R11b | Người chấm không phải: trưởng phòng hiện tại, owner, R&D đã nhận yêu cầu chấm của nhiệm vụ, hay mentor được phân công cho nhiệm vụ | 400 `REVIEWER_NOT_ALLOWED` |
+| R12 | Giao bài khi bài chưa đủ: không có phần nào; phần trắc nghiệm không có câu hoặc có câu không đúng 1 đáp án; tự luận / video thiếu đề hoặc thiếu mục rubric; có tiêu chí của đợt không được câu hay mục nào đo; câu hay mục đo năng lực ngoài tiêu chí | 400 `PAPER_INCOMPLETE` / `CRITERION_NOT_COVERED` |
+| R13 | Sửa bài đã giao (`locked_at`) | 409 `PAPER_LOCKED` (sao chép để sửa) |
+| R14 | Đợt "bắt buộc dùng bài mẫu" mà trưởng phòng đổi hoặc sửa bài | 409 `SAMPLE_REQUIRED` |
+| R15 | Nộp sau hạn khi chưa được mở lại; nộp bài đã nộp / đã hủy | 409 `SUBMISSION_CLOSED` / `ALREADY_SUBMITTED` |
+| R16 | Nộp thiếu: tự luận rỗng; phần video không có bản ghi đã kết thúc, có ít nhất một chunk, thuộc đúng bài và đúng phần | 400 `ANSWER_MISSING` / `RECORDING_REQUIRED` |
+| R17 | Mở lại cho bài đã nộp; hạn mở lại không sau hạn cũ hoặc vượt hạn chấm của đợt | 400 `REOPEN_INVALID` |
+| R18 | Chấm điểm vượt `max_points`; mức đạt ngoài 0..mức cần đạt; tích minh chứng khi kết luận không phải Đạt | 400 `SCORE_OUT_OF_RANGE` / `LEVEL_OUT_OF_RANGE` / `EVIDENCE_REQUIRES_PASS` |
+| R19 | Chấm hoặc duyệt khi mình không phải người chấm / người duyệt; mentor chưa được phân công | 404 (ngoài phạm vi) |
+| R20 | Công bố khi còn bài đã nộp chưa FINAL, hoặc còn người chưa nộp mà vẫn trong hạn (kể cả hạn mở lại) | 409 `RESULTS_NOT_READY` (kèm số lượng) |
+| R21 | Sửa phiếu chấm sau khi công bố | 409 `RESULTS_PUBLISHED` |
+| R22 | Gửi yêu cầu R&D khi doanh nghiệp không có R&D phụ trách (`CourseUpdateDeciders` ≠ RND); gửi trùng yêu cầu đang mở | 409 `RND_NOT_AVAILABLE` / `SUPPORT_REQUEST_OPEN` |
+| R23 | Phân công người không phải mentor đang hoạt động | 400 `MENTOR_INVALID` |
+| R24 | Doanh nghiệp đang dùng thử, chưa mua khóa | 403 + `PostAssessmentAccess.TrialLockedMessage` (403 không mang mã riêng) |
+
+Lỗi theo dạng sẵn có: `BadRequestException` / `ConflictException` kèm mã trong `errors[].message`.
+
+## 9. Ba mốc năng lực và mức yêu cầu
+
+Cho nhân viên `e`, lĩnh vực `d` (một trong 6 lĩnh vực), và đợt có tiêu chí thuộc `d`:
+
+| Mốc | Cách tính | Nguồn |
+|---|---|---|
+| **Khảo sát** | `Baseline[(e, d)]`; không có thì để trống | `EmployeeDomainLevelsReader` (không đổi) |
+| **Sau khóa** | max(khảo sát ?? 0, bậc cao nhất của các khóa thuộc `d` mà `e` đã hoàn thành **trước lúc chấm xong**). Không tính minh chứng thực tế, cũng không tính minh chứng của chính đợt này. | Hàm mới trong reader: thêm từ điển `Learned` (khảo sát + khóa), không đổi `Current` |
+| **Sau đánh giá** | Người chấm ghi mức đạt cho từng tiêu chí và chốt mức của lĩnh vực `d` (Q4: doanh nghiệp quyết định mức; màn chấm gợi ý mức thấp nhất của các tiêu chí thuộc `d`). Hiện **cả khi thấp hơn mốc "sau khóa"**: đây là số đo, không hạ mức hiện tại; biểu đồ C6 chỉ ra chỗ giảm, việc xử lý do doanh nghiệp (Q5). | `competency_evaluation_results.achieved_level` |
+| **Yêu cầu** | Mức vị trí đặt ở Khung năng lực số, nếu không có thì theo chuẩn vị trí | `PositionTargetsReader` |
+| **Hiện tại** (không đổi) | Chỉ tăng khi bài **Đạt + được tích minh chứng + đã công bố**: ghi `competency_evidences` PRACTICAL_TASK → reader nâng mức. Không bao giờ hạ. | Có sẵn |
+
+## 10. AI
+
+| Việc | Hàm | Gửi gì | Không gửi |
+|---|---|---|---|
+| Gợi ý nội dung bài (G2) | `IGeminiService.SuggestAssessmentPaperAsync` + bản stream `POST /content-ai/assessment/suggest/stream` (theo mẫu `StreamModuleSuggestionUseCase`) | Mã và tên khóa, tên mô đun, kết quả đầu ra của khóa; tiêu chí (năng lực + mức); yêu cầu của thông tư ở các bậc của mức đó (`ContentAiCirculars`); các loại phần muốn có | Không có dữ liệu nhân viên |
+| Gợi ý điểm tự luận (G4) | `IGeminiService.EvaluateAssessmentAnswersAsync` | Đề bài, các mục rubric (tiêu đề, mô tả, điểm tối đa), mức cần đạt, câu trả lời | Tên, email, mã nhân viên, bộ phận, vị trí, tên doanh nghiệp. Trước khi gửi, server thay tên / email / mã nhân viên của người làm bài trong câu trả lời bằng `[Người làm bài]` (Q23) |
+| Gợi ý điểm video | **Không làm ở G4** (Q22) | — | — |
+
+Quy tắc chung:
+
+- Không có key → `AI_NOT_CONFIGURED`; AI lỗi hoặc không trả lời → `AI_UNAVAILABLE`.
+- Chỉ giữ điểm gợi ý cho đúng các mục rubric đã gửi, trong khoảng 0..max.
+- Bỏ mục không khớp; không còn mục nào thì trả `AI_UNAVAILABLE`.
+- Không bao giờ điền điểm thay người chấm. Gợi ý hiện cạnh ô điểm với nhãn "AI gợi ý · cần kiểm tra".
+- Gợi ý được lưu trong `task_section_responses.ai_review`, dùng lại khi `ai_input_hash` không đổi.
+- Model và key theo `IGeminiService` sẵn có. nginx: đường `/api/v1/post-assessments/grading/*/ai-review` cho 150 s.
+
+## 11. Ghi hình (phần Video)
+
+- **Cấu hình mỗi phần:**
+  - nguồn ghi: Camera / Màn hình / Cả hai; luôn có micro;
+  - thời lượng tối đa: mặc định 10 phút, 1–30 (Q12);
+  - "Bật giám sát": mặc định **tắt**.
+- **`ProctorController` thêm `ProctorOptions`:**
+  - `tracks`: những luồng phải bật; khóa bài chỉ theo luồng đó;
+  - `monitored`: false → không ghi nhật ký rời trang, sao chép, khuôn mặt, nhàn rỗi, màn hình phụ; không đọc cảnh báo bằng giọng; cho chọn cửa sổ hay thẻ thay vì cả màn hình;
+  - `maxDurationMs`: đến giới hạn thì tự dừng.
+
+  Bài thi cuối khóa giữ mặc định hiện tại, không đổi hành vi.
+- **Phiên ghi:** mở bằng `POST /me/post-assessments/{assignmentId}/sections/{sectionId}/recording`, tạo `proctoring_sessions` loại `TASK_VIDEO` (`course_id` NULL, `monitored` theo phần). Chunk, kết thúc đoạn và sự kiện đi qua các endpoint `/me/pulse/proctoring/{sid}/…` sẵn có. Khi `monitored = false`, endpoint sự kiện trả 409.
+- **Ghi lại:** được ghi lại trước khi nộp. Phiên cũ chuyển ABANDONED; khi nộp chỉ giữ phiên cuối cùng.
+- **Khi chấm:** người chấm xem bằng `RecordingPlayer`, link ký HMAC như hiện nay.
+- **Khi có giám sát:** lúc nộp tạo `proctoring_behavior_reports` kèm `task_submission_id`, qua hàng đợi phân tích sẵn có.
+- **Không bao giờ làm giả video:** không có bản ghi thì không nộp được (R16).
+
+## 12. API
+
+Tiền tố `api/v1`. Mọi action đều có `[HasPermission]`. Use case đặt trong `Application/UseCases/PostAssessment/<Feature>/`.
+
+**Đợt** — `PostAssessmentCampaignsController` `post-assessments/campaigns`:
+
+| Phương thức + đường | Quyền | Việc |
+|---|---|---|
+| `GET /` `?status&search&page` | campaign.read | Danh sách + `needsAttention` (owner) |
+| `GET /{id}` | campaign.read | Chi tiết + tiến độ từng nhiệm vụ (manager: chỉ nhiệm vụ của mình) |
+| `POST /eligibility-preview` | campaign.manage | Khóa, bộ phận, `completedFrom` → số người đủ điều kiện theo bộ phận (cả trưởng phòng) |
+| `POST /` · `PUT /{id}` | campaign.manage | Tạo DRAFT · sửa (theo §6.1) |
+| `POST /{id}/open` · `/cancel {reason}` · `/archive` | campaign.manage | Theo sơ đồ 6.1 |
+| `PUT /{id}/tasks/{taskId}/handler {byOwner}` | campaign.manage | Owner làm thay / trả lại cho trưởng phòng |
+
+**Nhiệm vụ** — `PostAssessmentTasksController` `post-assessments/tasks`:
+
+| Phương thức + đường | Quyền | Việc |
+|---|---|---|
+| `GET /mine` | task.manage | Nhiệm vụ mình phụ trách (owner: cả nhiệm vụ MANAGERS và nhiệm vụ làm thay) |
+| `GET /{taskId}` | task.manage | Người đủ điều kiện (gợi ý chọn, lý do loại), bài, hạn, người chấm có thể chọn, tiến độ từng người |
+| `PUT /{taskId}/paper {templateId \| "new" \| "sample"}` | task.manage | Gắn bài: sao chép từ thư viện, tạo bài mới, hoặc dùng bài mẫu |
+| `PUT /{taskId}/plan {dueAt, reviewDueAt, defaultReviewerUserId}` | task.manage | R5, R11 |
+| `POST /{taskId}/assign {employees:[{employeeId, reviewerUserId?}]}` | task.manage | R6–R12; khóa bài; thông báo |
+| `POST /{taskId}/skip {reason}` | task.manage | → SKIPPED |
+| `POST /{taskId}/assignments/{aid}/reopen {until, reason}` · `/cancel {reason}` · `PUT …/reviewer {userId}` | task.manage | R17, R11 |
+| `POST /{taskId}/publish` | task.manage | R20; ghi minh chứng; thông báo |
+
+**Bài đánh giá** — `PostAssessmentPapersController` `post-assessments/papers`:
+
+| Phương thức + đường | Quyền | Việc |
+|---|---|---|
+| `GET /library?courseCode&search` | library.read | Thư viện |
+| `GET /{id}` · `GET /{id}/preview` | paper.manage | Bài (trả về cả bài sau mỗi lần sửa, như `useCourseEdit`) · bản nhân viên thấy (không có đáp án) |
+| `POST /` `{inLibrary, relatedCourseCode?, taskId?, supportRequestId?}` · `PUT /{id}` · `POST /{id}/copy` · `POST /{id}/archive` | paper.manage | R13, R14 |
+| `POST /{id}/sections {kind, position}` · `PUT /{id}/sections/{sid}` · `POST …/{sid}/move {toIndex}` · `POST …/{sid}/archive` | paper.manage | Phần; `PUT` nhận cả rubric |
+| `POST …/{sid}/questions` · `PUT …/questions/{qid}` · `POST …/questions/{qid}/remove` · `POST …/questions/import {questionIds}` | paper.manage | Câu tự soạn / lấy từ ngân hàng khóa |
+| `GET /course-questions?courseCode&competencyId` | paper.manage | Duyệt ngân hàng câu của khóa (câu ôn tập + câu cuối khóa của phiên bản đang dùng) |
+| `POST /content-ai/assessment/suggest/stream` | paper.manage | §10 |
+
+**Nhân viên** — `MyPostAssessmentsController` `me/post-assessments`:
+
+| Phương thức + đường | Quyền | Việc |
+|---|---|---|
+| `GET /` · `GET /{aid}` | task.read | Danh sách · bài (không có đáp án), hạn, trạng thái, kết quả nếu đã công bố |
+| `POST /{aid}/start` | task.submit | → IN_PROGRESS |
+| `POST /{aid}/sections/{sid}/recording` | task.submit | Mở phiên `TASK_VIDEO` |
+| `POST /{aid}/submit {sections:[…]}` | task.submit | R15, R16; chấm trắc nghiệm; thông báo người chấm |
+
+**Chấm** — `PostAssessmentGradingController` `post-assessments/grading`:
+
+| Phương thức + đường | Quyền | Việc |
+|---|---|---|
+| `GET /queue?status` | grade | Bài mình chấm hoặc duyệt |
+| `GET /{aid}` | grade | Bài nộp, bản ghi (link ký), báo cáo hành vi, rubric, phiếu chấm, gợi ý AI đã lưu |
+| `POST /{aid}/ai-review {sectionId}` | grade | §10 |
+| `PUT /{aid}/evaluation` · `POST /{aid}/evaluation/complete` | grade | Lưu nháp · hoàn tất (R18) |
+| `POST /{aid}/evaluation/approve` · `/return {note}` | task.manage | Người duyệt |
+
+**Hỗ trợ** — `PostAssessmentSupportController` `post-assessments/support-requests`:
+
+| Phương thức + đường | Quyền | Việc |
+|---|---|---|
+| `POST /` · `POST /{id}/cancel` | support.request | R22 |
+| `GET /` | support.request hoặc support.handle | Người gửi: của mình · R&D: hàng đợi RND của tổ chức · mentor: được phân công cho mình |
+| `POST /{id}/accept` · `/complete {templateId?, note}` · `/return {note}` · `/decline {reason}` | support.handle | Theo §6.5 |
+
+**Platform** — `PlatformAssessmentSupportController` `platform/assessment-support`:
+
+| Phương thức + đường | Quyền | Việc |
+|---|---|---|
+| `GET /` | platform.assessment_support.manage | Danh sách yêu cầu mentor |
+| `PUT /{id}/mentor {mentorUserId}` · `POST /{id}/decline {reason}` | platform.assessment_support.manage | Phân công / từ chối; audit |
+
+**Báo cáo** — trong `PostAssessmentCampaignsController`:
+
+| Phương thức + đường | Quyền | Việc |
+|---|---|---|
+| `GET /{id}/report?departmentId&positionId&categoryId&includeUnpublished` | report.read | Số liệu các biểu đồ (§14), trong phạm vi người xem |
+| `GET /{id}/report/people?…&chart&key` | report.read | Danh sách người khi bấm vào biểu đồ |
+| `GET /{id}/report.xlsx?…` | report.read + report.export | §15 |
+
+**Gỡ ở G2:** `TasksController`, `ReviewQueueController`, `SubmissionsController`, `MyTasksController` cùng các use case `Tasks/*` và `Me/*MyTask*`. Dữ liệu cũ (kind `PRACTICAL`) vẫn được đọc ở những nơi đang hiện lịch sử.
+
+## 13. Màn hình
+
+| Mã | Đường dẫn | Vai trò | Nội dung |
+|---|---|---|---|
+| OW-48 | `/enterprise/post-assessments` | OWNER | Mục menu "Đánh giá sau học", ngay sau "Khoảng trống năng lực". Gồm: dải "Cần xử lý" (bộ phận chưa có trưởng phòng, quá hạn giao, người chấm không còn hoạt động, yêu cầu hỗ trợ bị từ chối hoặc trả lại) và danh sách đợt (trạng thái, khung thời gian, tiến độ). |
+| OW-49 | `/enterprise/post-assessments/new` | OWNER | Tạo đợt, 4 bước: Thông tin → Khóa & đối tượng (đếm theo bộ phận) → Thời gian & tiêu chí → Bài mẫu & xem lại. |
+| OW-50 | `/enterprise/post-assessments/:id/edit` | OWNER | Sửa (theo §6.1). |
+| OW-51 | `/enterprise/post-assessments/:id` | OWNER | Các tab: Tiến độ (theo bộ phận) / Báo cáo / Trưởng phòng (nhiệm vụ MANAGERS) / Hỗ trợ. |
+| OW-52 | `/enterprise/post-assessments/:id/tasks/:taskId` | OWNER | Nhiệm vụ owner làm thay hoặc nhiệm vụ MANAGERS (cùng component với MG-17). |
+| MG-15 | `/enterprise/team/assessments` | MANAGER | Mục menu "Đánh giá sau học", ngay sau "Kết quả bài làm". Tab "Nhiệm vụ" và tab "Cần chấm / cần duyệt". |
+| MG-17 | `/enterprise/team/assessments/:taskId` | MANAGER | 4 bước (Người làm bài → Bài đánh giá → Hạn & người chấm → Giao), sau đó theo dõi từng người, mở lại, hủy, công bố; tab Báo cáo của bộ phận. |
+| MG-08..MG-12 | (cũ) | — | `RETIRED`; `legacy-redirects` → MG-15. (MG-16 đã thuộc Report Studio nên trang nhiệm vụ của trưởng phòng là MG-17.) |
+| SHR-07 | `/enterprise/assessment-library` | OWNER, MANAGER, RND | Thư viện bài mẫu theo khóa (cây 6 lĩnh vực × 3 mức như RD-01). |
+| SHR-08 | `/enterprise/assessment-papers/:paperId` | OWNER, MANAGER, RND | Trình soạn bài (§13.1); quay lại nơi đã mở (`backState`). |
+| SHR-09 | `/enterprise/assessment-grading/:assignmentId` | OWNER, MANAGER, RND | Bàn chấm. |
+| RD-02 | `/enterprise/rnd/assessments` | RND | Tab "Yêu cầu gửi tới R&D", "Thư viện bài mẫu", "Bài cần chấm". |
+| EM-17 | `/enterprise/me/assessments` | EMPLOYEE, MANAGER | Mục "Bài đánh giá" trên header Pulse: cần làm / đã nộp / có kết quả. |
+| EM-18 | `/enterprise/me/assessments/:assignmentId` | EMPLOYEE, MANAGER | Làm bài; ẩn header như trang thi. |
+| EM-19 | `/enterprise/me/assessments/:assignmentId/result` | EMPLOYEE, MANAGER | Kết quả đã công bố. |
+| EM-01 | (có sẵn) | | "Việc tiếp theo": bài đánh giá chưa nộp đứng trước khóa học (Q16). |
+| MT-08 | `/mentor/assessment-support` | MENTOR | Yêu cầu được phân công + bài cần chấm. |
+| MT-09 | `/mentor/assessment-support/grading/:assignmentId` | MENTOR | Bàn chấm (cùng component với SHR-09). |
+| MT-10 | `/mentor/assessment-papers/:paperId` | MENTOR | Trình soạn bài (cùng component với SHR-08). |
+| PA-20 | `/platform/assessment-support` | PLATFORM_ADMIN | "Hỗ trợ đánh giá": yêu cầu mentor của các doanh nghiệp, phân công như PA-14. |
+
+**Chung cho mọi màn:**
+
+- Mỗi màn là một mục trong `lib/screens/*`, trang khai báo bằng `lazyPage`.
+- Dữ liệu qua `services/post-assessment.service.ts` + `hooks/use-post-assessments.ts` (TanStack Query).
+- Bài nháp: `exam-draft`-like `lib/assessment-draft.ts`, localStorage `dt-assessment-draft:v1:{user}:{assignmentId}`.
+- Mock: `services/mock/server/handlers/post-assessments.ts` với dữ liệu demo tự nhất quán. Mock không có video (như bộ phụ đề) và không có AI: trả `AI_NOT_CONFIGURED`.
+- Toàn bộ chữ tiếng Việt.
+
+### 13.1 Trình soạn bài (G2)
+
+- **Khung:** giống course builder, trong `.pulse-ui pa-console` như RD-01.
+  - Cột trái: danh sách phần, kéo để đổi chỗ, có nút Lên/Xuống.
+  - Giữa: phần đang mở.
+  - Nút "+" giữa hai phần mở menu loại phần.
+  - Đầu trang: tên bài, lời dặn, tiêu chí (chỉ đọc nếu là bài của đợt), tổng điểm, "Xem như nhân viên", "Gợi ý bằng AI".
+- **Trắc nghiệm:**
+  - dùng lại `QuizEditor` qua `CourseBuilderServiceContext.Provider`, với một adapter đổi `addQuestion` / `updateQuestion` / `removeQuestion` sang endpoint của bài, và đổi phần thành dạng `CatalogModule`;
+  - thêm prop `variant="assessment"` để bỏ chữ "ôn tập";
+  - nút "Lấy từ ngân hàng câu hỏi của khóa" (lọc theo năng lực);
+  - mỗi câu gắn một tiêu chí, có điểm.
+- **Tự luận:** đề bằng `RichTextEditor`, bảng mục rubric (tiêu chí năng lực, mô tả, điểm tối đa).
+- **Video:** đề, nguồn ghi, thời lượng, công tắc "Bật giám sát" (tắt sẵn), bảng mục rubric.
+- **Xem như nhân viên:** dựng đúng component của EM-18 ở chế độ `preview`: không ghi hình, không nộp.
+
+## 14. Báo cáo — cách tính từng biểu đồ
+
+**Tập dữ liệu chung:**
+
+- Bài của đợt khác `CANCELLED`, nằm trong phạm vi người xem (owner: cả công ty; manager: bộ phận mình), sau khi áp bộ lọc bộ phận / vị trí / lĩnh vực.
+- Bài có kết quả = phiếu chấm `FINAL`. Mặc định chỉ tính bài đã công bố; công tắc "Gồm kết quả chưa công bố" chỉ owner và manager thấy.
+- Mỗi biểu đồ ghi rõ N.
+- Không có dữ liệu thì hiện trạng thái trống, **không vẽ số giả**.
+- Màu dùng lại bộ màu của OW-21 (khảo sát `#c27803`, hiện tại `#2563d6`, yêu cầu `#e04f7d`). Màu mới kiểm bằng validator của skill dataviz ở G6, cả giao diện sáng lẫn tối.
+
+| # | Biểu đồ | Cách tính | Dạng đề xuất | Bấm vào |
+|---|---|---|---|---|
+| C1 | Tiến độ đợt theo bộ phận | Mỗi nhiệm vụ (bộ phận, và "Trưởng phòng"): **đủ điều kiện** (tính lúc đọc) → **đã giao** → **đã nộp** (SUBMITTED / GRADED / PASSED / FAILED) → **đã chấm** (phiếu FINAL) → **đạt** (verdict PASSED). Kèm số "quá hạn chưa nộp". | Mỗi bộ phận một hàng, thanh lồng 4 nấc theo tỷ lệ trên "đã giao", có số ở cuối hàng | Một nấc của một bộ phận → danh sách người ở nấc đó |
+| C2 | Trước – sau theo lĩnh vực | Mỗi lĩnh vực có tiêu chí: trung bình (0–3) của **khảo sát** (chỉ người có khảo sát, ghi n), **sau khóa**, **sau đánh giá** (§9) trên những người có kết quả; cộng trung bình **mức yêu cầu**. Thêm tỷ lệ người đạt mức yêu cầu ở từng mốc. | Mỗi lĩnh vực một hàng, 3 điểm nối nhau trên thang Cơ bản → Nâng cao, vạch đứt là mức yêu cầu; có bảng cho trình đọc màn hình | Một lĩnh vực → từng người với 3 mốc và mức yêu cầu |
+| C3 | Phân bố điểm | `overall_score` của phiếu FINAL, 10 khoảng (0–9 … 90–100). Mỗi cột tách Đạt / Chưa đạt; vạch dọc ở ngưỡng đạt. Bài "Không nộp" không vào biểu đồ, chỉ ghi số. | Biểu đồ cột | Một cột → người trong khoảng điểm đó |
+| C4 | Điểm trung bình theo tiêu chí | Mỗi tiêu chí: trung bình `competency_evaluation_results.score` (%) và tỷ lệ người có `achieved_level ≥ target_level` | Thanh ngang xếp từ thấp lên, vạch ngưỡng | Một tiêu chí → người chưa đạt mức |
+| C5 | Người cần hỗ trợ | Một trong các điều kiện: kết luận Chưa đạt; có tiêu chí `achieved_level < target_level`; EXPIRED (không nộp); (nếu có giám sát) báo cáo hành vi mức HIGH. Xếp theo số tiêu chí thiếu, giảm dần, rồi theo điểm, tăng dần. | Danh sách: tên, bộ phận, vị trí, tiêu chí thiếu ("Dữ liệu 3.2: Cơ bản → cần Trung cấp"), điểm, trạng thái | Một người → bảng người (3 mốc theo lĩnh vực, bài làm, phiếu chấm) |
+| C6 | Sau khóa và sau đánh giá (Q5) | Mỗi người × lĩnh vực có kết quả: so mốc **sau khóa** với mốc **sau đánh giá** (§9) → cao hơn / bằng / thấp hơn. Theo lĩnh vực: số người ở mỗi nhóm và chênh lệch trung bình. Không hạ mức hiện tại, không gợi ý hành động: doanh nghiệp tự quyết. | Mỗi lĩnh vực một hàng: hai điểm (sau khóa → sau đánh giá) nối bằng mũi tên, nhóm "thấp hơn" tô nổi; cột số người theo nhóm; bảng cho trình đọc màn hình | Một lĩnh vực hoặc nhóm "thấp hơn" → danh sách người với hai mốc |
+
+## 15. Xuất báo cáo
+
+**Excel** (sinh ở server bằng `IAssessmentReportWorkbookWriter` → `Infrastructure/Documents/AssessmentReportWorkbookWriter`, OpenXml `SpreadsheetDocument`):
+
+- Tên file `danh-gia-sau-hoc_{ten-dot}_{yyyyMMdd-HHmm}.xlsx`.
+- Dòng tiêu đề được cố định và có bộ lọc.
+- Ô bắt đầu bằng `= + - @` được thêm `'` để chặn chèn công thức.
+- Mức ghi bằng chữ: Chưa đạt Cơ bản / Cơ bản / Trung cấp / Nâng cao; ô trống = chưa có dữ liệu.
+- Không có số điện thoại, không có email.
+
+| Sheet | Cột |
+|---|---|
+| **Thông tin** | Tên đợt · Mục tiêu · Khóa học áp dụng · Hoàn thành từ · Bộ phận tham gia · Bắt đầu · Hạn giao · Hạn nộp · Hạn chấm · Ngưỡng đạt · Tiêu chí (năng lực — mức) · **Phạm vi xuất** (Toàn công ty / Bộ phận …) · **Bộ lọc đang dùng** · Gồm kết quả chưa công bố (Có/Không) · **Ngày xuất** (giờ Việt Nam) · Người xuất |
+| **Tiến độ bộ phận** | Bộ phận · Người phụ trách · Đủ điều kiện · Đã giao · Đã nộp · Quá hạn chưa nộp · Đã chấm · Đạt · Chưa đạt · Không nộp · Ngày công bố |
+| **Kết quả nhân viên** | Mã NV · Họ tên · Bộ phận · Vị trí · Khóa đã hoàn thành (tên – ngày) · Bài đánh giá · Người giao · Người chấm · Người duyệt · Hạn nộp · Mở lại đến · Ngày nộp · Trạng thái · Điểm tổng (%) · Ngưỡng đạt · Kết luận · Tính là minh chứng · Ngày công bố · rồi mỗi tiêu chí 3 cột: `{mã năng lực} Điểm (%)` · `{mã} Mức cần đạt` · `{mã} Mức đạt` |
+| **Theo lĩnh vực** | Mã NV · Họ tên · Bộ phận · Vị trí · Lĩnh vực · Mức khảo sát · Mức sau khóa · Mức sau đánh giá · Mức yêu cầu của vị trí · Còn thiếu (số mức) |
+| **Theo tiêu chí** | Mã năng lực · Tên năng lực · Lĩnh vực · Mức cần đạt · Số bài đã chấm · Điểm TB (%) · Số người đạt mức · Tỷ lệ đạt |
+
+**PDF:**
+
+- In từ trình duyệt qua khung ẩn bằng `features/platform/circulars/print-html.ts` (chuyển sang `lib/` để dùng chung), như `lib/circular-print.ts`.
+- Trang đầu ghi: tên đợt, phạm vi, bộ lọc, ngày xuất.
+- Sau đó các biểu đồ (SVG nhúng thẳng) và bảng C5.
+
+## 16. Thông báo và audit
+
+**Thông báo** (bảng `notifications`, đẩy SignalR qua `INotificationSender` sau commit; `related_entity_type` = `post_assessment_*`):
+
+| Mã | Người nhận | Lúc gửi |
+|---|---|---|
+| `POST_ASSESSMENT_TASK_RECEIVED` | Trưởng phòng / owner | Đợt mở; trưởng phòng đổi; owner trả việc |
+| `POST_ASSESSMENT_NEEDS_MANAGER` | Owner | Đợt mở mà bộ phận chưa có trưởng phòng |
+| `POST_ASSESSMENT_ASSIGNED` | Nhân viên | Được giao bài |
+| `POST_ASSESSMENT_REOPENED` | Nhân viên | Được mở lại hạn |
+| `POST_ASSESSMENT_SUBMITTED` | Người chấm | Nhân viên nộp |
+| `POST_ASSESSMENT_APPROVAL_NEEDED` | Người duyệt | R&D / mentor chấm xong |
+| `POST_ASSESSMENT_RETURNED` | Người chấm | Bị trả lại |
+| `POST_ASSESSMENT_PUBLISHED` | Nhân viên | Kết quả đã công bố |
+| `POST_ASSESSMENT_SUPPORT_REQUESTED` | Tài khoản R&D (RND) / Platform Admin (MENTOR) | Có yêu cầu mới |
+| `POST_ASSESSMENT_SUPPORT_ASSIGNED` | Mentor | Được phân công |
+| `POST_ASSESSMENT_SUPPORT_UPDATED` | Người gửi | Yêu cầu được nhận, xong, trả lại hay bị từ chối |
+| `POST_ASSESSMENT_DUE_SOON` (Q15) | Trưởng phòng / nhân viên / người chấm | 2 ngày trước hạn giao / hạn nộp / hạn chấm |
+
+**Job.** `PostAssessmentBackgroundService` chạy mỗi giờ:
+
+- SCHEDULED → OPEN;
+- gửi nhắc hạn;
+- đóng đợt khi mọi nhiệm vụ đã xong.
+
+**Audit** (ghi sau lần save chính):
+
+- `POST_ASSESSMENT_CAMPAIGN_OPENED` / `_CANCELLED` / `_ARCHIVED`
+- `POST_ASSESSMENT_HANDLER_CHANGED`
+- `POST_ASSESSMENT_ASSIGNED`, `POST_ASSESSMENT_REOPENED` (lý do), `POST_ASSESSMENT_ASSIGNMENT_CANCELLED` (lý do)
+- `POST_ASSESSMENT_EVALUATION_APPROVED`
+- `POST_ASSESSMENT_PUBLISHED` (số bài, số minh chứng)
+- `POST_ASSESSMENT_MENTOR_ASSIGNED`
+
+## 17. Các giai đoạn
+
+Mỗi giai đoạn: chạy được, có test, một commit riêng (conventional commits, không có dòng Co-Authored-By). Trước khi báo xong mỗi giai đoạn phải đạt:
+
+- `dotnet build` sạch, `tsc -b` sạch;
+- `dotnet test` và `npm test` xanh;
+- kiểm tra bằng Playwright ở desktop và mobile, giao diện sáng và tối, cho các màn của giai đoạn đó.
+
+| GĐ | Backend | Frontend | Test chính |
+|---|---|---|---|
+| **G1** Đợt + nhiệm vụ | SQL v3.17 (5 bảng của G1), entity, configuration, DbSet, migration `AddPostAssessmentCampaigns`; quyền, status; `PostAssessmentScope`, `PostAssessmentEligibility`; API đợt + `GET /tasks/mine`, `GET /tasks/{id}` (danh sách đủ điều kiện, chưa giao); job mở đợt; thông báo R1–R4, `TASK_RECEIVED`, `NEEDS_MANAGER`; chặn dùng thử | OW-48, OW-49/50, OW-51 (tab Tiến độ), OW-52 (chỉ xem), MG-15, MG-17 bước 1; mục menu; khóa dùng thử; MG-08..12 → RETIRED + chuyển hướng; mock | Use case + phạm vi (manager khác bộ phận → 404, trưởng phòng bị loại khỏi phòng mình, đủ điều kiện theo khóa / ngày / bộ phận); CHECK, unique chạy trên PostgreSQL; Vitest: logic đủ điều kiện, wizard, sitemap |
+| **G2** Soạn bài + thư viện + giao | SQL v3.18 (§7.1 + bảng của bài, backfill `kind`); API bài + phần + câu + rubric + ngân hàng khóa; AI gợi ý (stream); plan, assign, skip, reviewer; R5–R14; gỡ 4 controller cũ và use case cũ; các reader ở H11 lọc theo `kind` | SHR-07, SHR-08 (QuizEditor adapter, kéo thả, xem trước), MG-17 bước 2–4, OW-52; xóa trang, dịch vụ, mock của task cũ | Validator bài; khóa bài; R7–R11; AI không key → `AI_NOT_CONFIGURED`; Vitest: adapter, sắp xếp, kiểm bài đủ |
+| **G3** Làm bài + nộp | Start, recording `TASK_VIDEO`, submit (chấm trắc nghiệm), reopen, cancel; R15–R17; nhắc hạn (nếu Q15 đồng ý); EM-01 next step | EM-17, EM-18 (nháp, ghi hình theo `tracks` / `monitored` / thời lượng, khóa khi quá hạn), EM-19 (rỗng khi chưa công bố); `ProctorOptions` mới (bài thi cuối khóa giữ nguyên) | Hạn nộp / mở lại; video thiếu bản ghi; không lộ đáp án; CHECK `proctoring_sessions` trên PostgreSQL; Vitest: nháp, controller với `tracks` |
+| **G4** Chấm + công bố | Bàn chấm, phiếu nháp / hoàn tất / duyệt / trả lại, AI tự luận (ẩn danh), `competency_evaluation_results`, công bố → minh chứng + `employee_competency_profiles`, reader `Learned`; báo cáo hành vi cho video có giám sát; R18–R21 | SHR-09 / bàn chấm dùng chung, hàng đợi MG-15, EM-19 | Tự chấm, chưa chấm hết mà công bố, sửa sau công bố, minh chứng nâng mức, nhân viên / chatbot không thấy điểm chưa công bố |
+| **G5** R&D + mentor | Yêu cầu hỗ trợ, phân công, phạm vi mentor / R&D, người chấm R&D / mentor, duyệt cuối; R22–R23 | RD-02, MT-08..10, PA-20, nút "Nhờ R&D soạn bài" / "Mời R&D chấm" / "Yêu cầu mentor hỗ trợ" | Mentor chưa phân công → 404; mentor không thấy nhân viên khác; R&D tắt → 409 |
+| **G6** Báo cáo + xuất | API báo cáo, danh sách người, `.xlsx` | Tab Báo cáo OW-51 / MG-17 (C1–C6, bấm để xem người), in PDF; skill dataviz + validator | Số liệu khớp dữ liệu mẫu, phạm vi manager, file Excel mở được (đọc lại bằng OpenXml), có ngày xuất / bộ lọc |
+| **G7** Loại bài đề xuất | Chỉ phần được duyệt (§18), schema v3.18 nếu cần | | |
+
+**Bước 3 (tài liệu):** một đoạn mô tả trong CLAUDE.md (theo cách các tính năng khác đang viết), `docs/BE1_API_GUIDE.md`, và cập nhật spec này theo những gì đã làm.
+
+## 18. Đề xuất thêm (G7, chỉ làm phần được duyệt)
+
+| Loại | Thiết kế gọn | Schema |
+|---|---|---|
+| **Sản phẩm công việc thật** (`WORK_PRODUCT`) | File (≤ 5 file, ≤ 50 MB mỗi file, qua `file_objects`) hoặc link http(s), kèm 2 ô bắt buộc: "Đã áp dụng vào việc gì", "Kết quả ra sao". Chấm theo rubric; AI gợi ý chỉ từ 2 ô chữ. | + kind; `task_submission_files.section_id`; `task_section_responses.answer_url`, `applied_to`, `outcome` |
+| **Tình huống thực tế** (`SCENARIO`) | Một tình huống + câu chọn cách xử lý (chấm máy) + ô giải thích (chấm rubric, AI gợi ý) | + kind; dùng câu hỏi + `answer_html` |
+| **Quan sát của quản lý** (`OBSERVATION`) | Danh sách hành vi + thang (Chưa thấy / Đôi khi / Thường xuyên), quản lý chấm sau `observe_days` ngày; nhân viên không nộp gì, bài tự sang "đã nộp" khi đủ ngày. Người quan sát phải là trưởng phòng, không được là R&D / mentor. | + kind; `settings.observeDays`; điểm theo mục rubric |
+| **Tự đánh giá trước / sau** (`SELF_RATING`) | Nhân viên tự chấm mức tự tin 1–5 cho mỗi tiêu chí ở đầu và cuối bài; báo cáo thêm biểu đồ "tự chấm và người chấm" | + kind; `task_self_ratings (submission_id, competency_id, phase, rating)` |
+| **Đợt tự động "sau N ngày học xong"** | Đợt có `auto_after_days` (7–90). Ai hoàn thành khóa trong khung của đợt thì được tự thêm vào nhiệm vụ của bộ phận sau N ngày, dùng bài, người chấm và hạn mặc định (hạn = ngày thêm + `auto_due_days`); trưởng phòng được báo. Cần đã có bài và người chấm mặc định, nếu không thì vào "Cần xử lý". | + `post_assessment_campaigns.auto_after_days`, `auto_due_days` |
+
+## 19. Quyết định còn mở
+
+Mỗi câu có phương án tôi đề xuất (**ĐX**). Anh/chị chỉ cần trả lời "theo ĐX" hoặc chọn phương án khác cho từng số.
+
+**Đã chốt (2026-12-08)**
+
+| # | Quyết định |
+|---|---|
+| Q1 | Bỏ qua hai file hướng dẫn thiết kế. Dùng CLAUDE.md + `frontend/DEVELOPER_GUIDE.md` + skill dataviz; vẫn kiểm Playwright desktop / mobile × sáng / tối. |
+| Q2 | Không cần học xong tất cả: đủ điều kiện khi đã hoàn thành **ít nhất một** khóa của đợt. |
+| Q3 | Vẫn tính: lượt học có `completed_at` ở bất kỳ phiên bản nào của mã khóa, kể cả lượt bị hủy sau đó. |
+| Q4 | Mức độ và nội dung đề bài do doanh nghiệp quyết định: không ràng buộc tiêu chí với bậc / lĩnh vực của khóa (R3); người chấm chốt mức của lĩnh vực (§9). |
+| Q5 | Không tự hạ mức. Báo cáo có biểu đồ so sánh cụ thể (C6); hành động thế nào do doanh nghiệp. |
+| Q7 | Schema theo từng giai đoạn (§7): G1 = v3.17. |
+| Q8 | Theo Q4: mức cần đạt không bị giới hạn bởi bậc của khóa. |
+| Q22 | Tạm thời không: AI không gợi ý điểm cho video. |
+
+**Dùng ĐX tạm ở G1, cần xác nhận:** Q6 (khóa khi dùng thử như các màn đang khóa; server 403 `TrialLockedMessage`), Q25 (owner không là người được đánh giá).
+
+**Cần chốt trước G2–G3**
+
+| # | Câu hỏi | ĐX |
+|---|---|---|
+| Q9 | Có "yêu cầu làm lại" sau khi chấm không? | Không. Mỗi bài nộp một lần; trưởng phòng chỉ mở lại hạn cho người chưa nộp |
+| Q10 | Trưởng phòng đổi giữa đợt thì sao? | Nhiệm vụ theo trưởng phòng hiện tại. Bài chưa chấm xong mà người chấm là trưởng phòng cũ thì tự chuyển cho trưởng phòng mới |
+| Q11 | Nhân viên đổi bộ phận giữa đợt thì sao? | Bài chưa công bố chuyển sang nhiệm vụ của bộ phận mới nếu bộ phận đó tham gia đợt; nếu không, owner tiếp quản. Trưởng phòng cũ không còn thấy (đúng `EmployeeScope`) |
+| Q12 | Video không giám sát: cho chọn cửa sổ / thẻ, được ghi lại trước khi nộp, dài 10 phút (1–30)? | Đồng ý cả ba |
+| Q13 | Ai được làm người chấm? | Trưởng phòng (mặc định), owner, R&D đã nhận yêu cầu chấm, mentor được phân công. Không chọn trưởng phòng khác |
+| Q14 | R&D chấm: phải qua yêu cầu không? | Phải. Trưởng phòng gửi "Mời R&D chấm", một tài khoản R&D nhận, rồi trưởng phòng chọn người nào R&D chấm |
+| Q15 | Có tự nhắc hạn (2 ngày trước hạn giao / nộp / chấm) không? | Có, làm ở G3 |
+| Q16 | Trên EM-01, bài đánh giá đứng ở đâu trong "Việc tiếp theo"? | Đứng đầu khi chưa nộp. Khóa học tiếp theo lùi xuống |
+| Q17 | Bài có giới hạn thời gian làm (phút) như bài thi không? | Không. Chỉ có hạn nộp; video có giới hạn độ dài |
+| Q18 | Hạn tính đến lúc nào? | 23:59 giờ Việt Nam của ngày chọn; ngày bắt đầu từ 00:00 |
+
+**Cần chốt trước G4–G5**
+
+| # | Câu hỏi | ĐX |
+|---|---|---|
+| Q19 | Ô "Tính là minh chứng năng lực" có tích sẵn khi kết luận Đạt không? | Tích sẵn, người chấm bỏ được. Với bài R&D / mentor chấm, người duyệt xác nhận lại khi duyệt |
+| Q20 | Công bố theo từng bộ phận, từng người hay cả đợt? Người không nộp được ghi thế nào? | Theo từng nhiệm vụ (bộ phận), một lần. Người không nộp → "Không nộp" (EXPIRED): không vào phân bố điểm, có trong "Cần hỗ trợ" |
+| Q21 | Có sửa kết quả sau khi công bố không? | Chưa làm trong G4. Nếu cần: owner mở lại phiếu chấm với lý do ≥ 10 ký tự, ghi audit, minh chứng cũ bị thay |
+| Q23 | Tự luận có thể chứa tên người / công ty. Lọc thế nào trước khi gửi AI? | Server thay họ tên, email, mã nhân viên của người làm bài bằng `[Người làm bài]`; không gửi tên doanh nghiệp, bộ phận, vị trí |
+| Q24 | Sau công bố, nhân viên xem được gì? | Điểm từng phần, nhận xét, mức từng năng lực, kết luận. **Không** hiện đáp án đúng của trắc nghiệm (để dùng lại bài) |
+| Q25 | Owner có là người được đánh giá không? | Không |
+| Q26 | Mentor còn xem lại bài sau khi xong yêu cầu không? Platform Admin thấy gì? | Mentor còn xem (không sửa) đến khi đợt đóng. Admin chỉ thấy thông tin của yêu cầu, không thấy dữ liệu nhân viên |
+| Q27 | Đợt có bài mẫu: trưởng phòng được sửa không? | Được sao chép rồi sửa, trừ khi owner bật "Bắt buộc dùng bài mẫu" (R14) |
+
+**Q28 (G7):** chọn những loại ở §18 sẽ làm (có thể không chọn loại nào).
