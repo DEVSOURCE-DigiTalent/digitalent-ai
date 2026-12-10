@@ -257,6 +257,8 @@ export interface OrgData {
   capabilityCeilings?: CapabilityCeilingRecord;
   /** Ids of the paid courses the organization bought; every employee may learn them. */
   courseOrders?: string[];
+  /** Đánh giá sau học: the owner's campaigns and their department tasks. */
+  postAssessments?: import('./post-assessment-logic').MockPostAssessmentCampaign[];
   /** Plan changes made after sign-up (seeded organizations have their plan in code). */
   subscriptionOverride?: {
     planCode: string;

@@ -18,3 +18,4 @@ import './trial-overview';
 import './assistant';
 import './mentor';
 import './digital-news';
+import './post-assessments';
