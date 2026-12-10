@@ -6,7 +6,7 @@ import type {
 } from '../../../personal-learning.service';
 import { badRequest, forbidden, notFound } from '../http';
 import { route, type RequestContext } from '../router';
-import { courseIdOfTask, courseModules, competencyCodesOf, courseDomain } from '../personal/course-content';
+import { courseIdOfTask, courseModules } from '../personal/course-content';
 import {
   accessDto, accessOf, assertCanChangeLesson, assertCanChangeTarget, assertCanSubmitDiagnostic, assertCanSubmitTask,
   assertCanTakeCourseAssessment, planViewOf,
@@ -296,46 +296,6 @@ route('GET', '/personal/certificates', (context) => certificates(
 
 route('GET', '/personal/access', (context): PersonalAccess => accessDto(accessOf(context.session), stateOf(context)));
 
-route('GET', '/personal/certificates/verify/:code', (context) => {
-  const { code } = context.params;
-  const normalized = (code || '').trim().toUpperCase();
-  // 1. Kiểm tra session certificates
-  try {
-    const list = certificates(stateOf(context), context.session.fullName, planOf(context));
-    const found = list.find((c) => c.code?.toUpperCase() === normalized);
-    if (found) return found;
-  } catch {}
-
-  // 2. Tra cứu từ mã chuẩn DTC-YYYYMMDD-COURSE (như DTC-20261007-A2-I)
-  const parts = normalized.split('-');
-  if (parts.length >= 4 && parts[0] === 'DTC') {
-    const courseCode = `${parts[2]}-${parts[3]}`;
-    const course = findCourse(`crs-${courseCode.toLowerCase()}`);
-    if (course) {
-      const comps = competencyCodesOf(course).map((cCode) => ({
-        code: cCode,
-        name: TT02_COMPETENCY_NAMES[cCode] ?? `Năng lực ${cCode}`,
-      }));
-      return {
-        id: `cert-${course.id}`,
-        status: 'ISSUED',
-        code: normalized,
-        courseId: course.id,
-        courseCode: course.code,
-        courseTitle: course.title,
-        level: course.level,
-        domainName: courseDomain(course).name,
-        competencies: comps,
-        recipientName: 'Bùi Thị Cá Nhân',
-        passedAt: '2026-10-07T08:30:00.000Z',
-        issuedAt: '2026-10-07T08:30:00.000Z',
-        scorePercent: 95,
-      };
-    }
-  }
-
-  throw notFound('Chứng nhận không tồn tại hoặc mã tra cứu không hợp lệ.');
-});
 
 /** Marks a UI hint as seen. Idempotent: the time of the first call is kept. */
 route('PUT', '/personal/seen/:key', (context): Record<string, string> => {

@@ -108,8 +108,6 @@ function CertificateModalContent({ certificate }: { certificate: IssuedCertifica
     }
   };
 
-  const verifyPath = `/verify/${certificate.code}`;
-
   return (
     <div className="grid gap-5">
       {/* Print CSS Injection specifically for this certificate modal */}
@@ -153,9 +151,6 @@ function CertificateModalContent({ certificate }: { certificate: IssuedCertifica
           {copied && <span role="status" className="text-xs font-medium text-emerald-600">Đã sao chép mã chứng nhận vào bộ nhớ tạm.</span>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link to={verifyPath} target="_blank" rel="noopener noreferrer" className={PT_BUTTON_SECONDARY}>
-            Tra cứu công khai
-          </Link>
           <button type="button" onClick={copy} className={PT_BUTTON_SECONDARY}>
             <Copy className="size-4" aria-hidden="true" /> Sao chép mã
           </button>
@@ -165,7 +160,7 @@ function CertificateModalContent({ certificate }: { certificate: IssuedCertifica
         </div>
       </div>
       <p className={PT_EYEBROW}>
-        Chứng chỉ số DigiTalent AI xác thực kỹ năng theo Khung chuẩn năng lực số Thông tư 02/2025/TT-BGDĐT. Dùng mã hoặc quét mã QR để tra cứu công khai mọi lúc.
+        Chứng chỉ số DigiTalent AI xác thực kỹ năng theo Khung chuẩn năng lực số Thông tư 02/2025/TT-BGDĐT.
       </p>
     </div>
   );

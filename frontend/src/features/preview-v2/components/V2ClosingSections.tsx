@@ -152,7 +152,6 @@ export function V2Footer() {
             <ul className="space-y-2 text-xs">
               <li><a href="/v2/landing" className="hover:text-[#D96B43] transition-colors">Dành cho Doanh Nghiệp (v2)</a></li>
               <li><a href="/v2/individual" className="hover:text-[#D96B43] transition-colors">Dành cho Cá Nhân (v2)</a></li>
-              <li><a href="/verify" className="hover:text-[#D96B43] transition-colors">Tra Cứu Chứng Chỉ Số</a></li>
               <li><a href="/business/pricing" className="hover:text-[#D96B43] transition-colors">Bảng Giá Gói Dịch Vụ</a></li>
             </ul>
           </div>

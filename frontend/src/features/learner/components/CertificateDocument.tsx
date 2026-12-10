@@ -1,7 +1,5 @@
 import { translateUi, useUiLanguage } from '@/lib/i18n';
-import { useEffect, useState } from 'react';
-import QRCode from 'qrcode';
-import { Award, CheckCircle, ExternalLink, ShieldCheck } from 'lucide-react';
+import { Award, CheckCircle, ShieldCheck } from 'lucide-react';
 import { formatDate } from '../utils/format';
 import { levelWithTier } from '@/lib/competency-levels';
 import type { PersonalCertificate } from '@/services/personal-learning.service';
@@ -10,43 +8,16 @@ export type IssuedCertificate = PersonalCertificate & { code: string; issuedAt: 
 
 interface CertificateDocumentProps {
   certificate: IssuedCertificate;
-  showVerificationLink?: boolean;
 }
 
 /**
  * CertificateDocument: Mẫu chứng chỉ năng lực số chuẩn A4 Landscape (297x210)
  * Nội dung tham chiếu Khung năng lực số cho người học (TT02/2025/TT-BGDĐT); không phải văn bằng do cơ quan nhà nước cấp.
- * Tích hợp: Khung viền Guilloche nghệ thuật, QR code xác thực trực tuyến,
- * Con dấu số vàng kim (Gold Digital Seal), và chữ ký số thẩm định.
+ * Tích hợp: Khung viền Guilloche nghệ thuật, mã chứng nhận, con dấu số vàng kim và chữ ký thẩm định.
+ * Không có QR hay trang tra cứu công khai: chứng chỉ chỉ người được cấp xem (BR-43).
  */
-export function CertificateDocument({ certificate, showVerificationLink = true }: CertificateDocumentProps) {
+export function CertificateDocument({ certificate }: CertificateDocumentProps) {
   useUiLanguage();
-  const [qrSvg, setQrSvg] = useState<string>('');
-
-  const verifyUrl = typeof window !== 'undefined'
-    ? `${window.location.origin}/verify/${certificate.code}`
-    : `https://digitalent.vn/verify/${certificate.code}`;
-
-  useEffect(() => {
-    let active = true;
-    QRCode.toString(verifyUrl, {
-      type: 'svg',
-      margin: 1,
-      color: {
-        dark: '#1c1b16',
-        light: '#00000000', // transparent background
-      },
-    })
-      .then((svg) => {
-        if (active) setQrSvg(svg);
-      })
-      .catch((err) => {
-        console.error('Failed to generate QR code', err);
-      });
-    return () => {
-      active = false;
-    };
-  }, [verifyUrl]);
 
   return (
     <article
@@ -153,28 +124,11 @@ export function CertificateDocument({ certificate, showVerificationLink = true }
         <footer className="pt-2 sm:pt-4 border-t border-[#b89758]/30 grid grid-cols-3 items-end gap-2 text-left">
           {/* Col 1: QR & Code */}
           <div className="flex items-center gap-2.5">
-            <div
-              className="size-16 sm:size-18 shrink-0 rounded bg-white p-1 border border-[#b89758]/30 shadow-xs flex items-center justify-center [&>svg]:size-full"
-              dangerouslySetInnerHTML={{ __html: qrSvg }}
-              title="Quét QR để tra cứu trực tuyến"
-            />
             <div className="space-y-0.5 text-[10px] sm:text-[11px] text-[#57534e]">
               <p className="font-medium text-[#1c1917]">Mã chứng nhận:</p>
               <p className="font-mono font-bold tracking-tight text-[#8c6d32] text-[10.5px] sm:text-xs">
                 {certificate.code}
               </p>
-              {showVerificationLink && (
-                <a
-                  href={verifyUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-[9.5px] text-blue-700 hover:underline print:hidden"
-                >
-                  <span>Tra cứu bảo chứng</span>
-                  <ExternalLink className="size-2.5" />
-                </a>
-              )}
-              <p className="hidden print:block text-[8px] text-[#78716c]">Xác thực: digitalent.vn/verify</p>
             </div>
           </div>
 

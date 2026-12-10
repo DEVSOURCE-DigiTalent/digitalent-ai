@@ -3,7 +3,7 @@ import { V2Banner, V2Navbar } from '../components/V2Header';
 import { V2Footer } from '../components/V2ClosingSections';
 import { 
   Award, CheckCircle2, 
-  BarChart2, Target, QrCode, Play, AlertCircle, FileCheck
+  BarChart2, Target, Play, AlertCircle, FileCheck
 } from 'lucide-react';
 import '../theme/v2-theme.css';
 
@@ -316,22 +316,6 @@ export function V2IndividualPage() {
                   <p>Vị trí: <strong>Chuyên viên Marketing Số</strong></p>
                   <p>Chuẩn: <strong>Thông tư 02/2025/TT-BGDĐT</strong></p>
                   <p className="font-mono text-[11px] text-[#A64B29]">Mã số: DT-2026-M6-9821</p>
-                </div>
-
-                <div className="pt-3 border-t border-[#EADCCF] flex items-center justify-between">
-                  <div className="flex items-center gap-2">
-                    <div className="w-10 h-10 rounded-lg bg-white border border-[#E0D2C2] flex items-center justify-center text-[#1D252C] shadow-sm">
-                      <QrCode className="w-6 h-6" />
-                    </div>
-                    <span className="text-[10px] text-[#788694]">Quét để xác thực online</span>
-                  </div>
-
-                  <a
-                    href="/verify"
-                    className="text-xs font-bold text-[#D96B43] hover:underline"
-                  >
-                    Xem trang tra cứu →
-                  </a>
                 </div>
               </div>
 

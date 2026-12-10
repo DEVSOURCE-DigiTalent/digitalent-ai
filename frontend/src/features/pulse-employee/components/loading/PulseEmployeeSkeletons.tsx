@@ -211,7 +211,7 @@ export function PulseModulePlayerSkeleton() {
 
 /**
  * 6. SKELETON CHỨNG NHẬN SỐ & THÀNH TÍCH (EM-08 - /enterprise/me/outcomes)
- * Thẻ chứng chỉ số có hoa văn chìm, QR code và chữ ký số chuẩn hóa.
+ * Thẻ chứng chỉ có mã chứng nhận và người xác nhận; không có QR (BR-43).
  */
 export function PulseOutcomesSkeleton() {
   return (

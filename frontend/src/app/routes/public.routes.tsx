@@ -20,7 +20,6 @@ const BusinessVerifyEmailPage = lazyPage(() => import('../../features/auth/pages
 const ForgotPasswordPage = lazyPage(() => import('../../features/auth/pages/PasswordPages'), 'ForgotPasswordPage');
 const ResetPasswordPage = lazyPage(() => import('../../features/auth/pages/PasswordPages'), 'ResetPasswordPage');
 const VerifyEmailPage = lazyPage(() => import('../../features/auth/pages/PasswordPages'), 'VerifyEmailPage');
-const PublicVerifyPage = lazyPage(() => import('../../features/public/pages/PublicVerifyPage'), 'PublicVerifyPage');
 
 const EnterpriseLandingPage = lazy(() => import('../../features/public/pulse-landing/PulseBusinessLandingPage').then(module => ({ default: module.PulseBusinessLandingPage })));
 const EnterpriseSolutionPage = lazy(() => import('../../features/public/pulse-landing/PulseBusinessSolutionPage').then(module => ({ default: module.PulseBusinessSolutionPage })));
@@ -82,6 +81,4 @@ export const publicRoutes: RouteObject[] = [
   { path: '/careers/:slug', element: withPublicFallback(<CareerCatalogPage />) },
 
   // Public certificate verification: tra cứu và xác thực chứng chỉ số công khai
-  { path: '/verify', element: withPublicFallback(<PublicVerifyPage />) },
-  { path: '/verify/:code', element: withPublicFallback(<PublicVerifyPage />) },
 ];
