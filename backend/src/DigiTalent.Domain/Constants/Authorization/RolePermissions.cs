@@ -141,6 +141,11 @@ public static class RolePermissions
             Permissions.BehaviorReport.Read,
             Permissions.BehaviorReport.Analyze,
 
+            // Đánh giá sau học: đợt đánh giá + nhiệm vụ "Các trưởng phòng" / làm thay trưởng phòng.
+            Permissions.PostAssessment.CampaignManage,
+            Permissions.PostAssessment.CampaignRead,
+            Permissions.PostAssessment.TaskManage,
+
             Permissions.DigitalNews.Read,
             Permissions.DigitalNews.Refresh,
 
@@ -150,6 +155,10 @@ public static class RolePermissions
 
         [Roles.Manager] = new[]
         {
+            // Đánh giá sau học: nhiệm vụ của bộ phận mình đang làm trưởng phòng.
+            Permissions.PostAssessment.CampaignRead,
+            Permissions.PostAssessment.TaskManage,
+
             Permissions.Account.ViewOwn,
             Permissions.Account.UpdateOwnProfile,
             Permissions.Account.ChangeOwnPassword,
