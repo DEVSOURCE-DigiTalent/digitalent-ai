@@ -171,6 +171,13 @@ public class AppDbContext : DbContext, IApplicationDbContext
     public DbSet<NewsSource> NewsSources => Set<NewsSource>();
     public DbSet<NewsArticle> NewsArticles => Set<NewsArticle>();
 
+    // Đánh giá sau học (canonical v3.17)
+    public DbSet<PostAssessmentCampaign> PostAssessmentCampaigns => Set<PostAssessmentCampaign>();
+    public DbSet<PostAssessmentCampaignCourse> PostAssessmentCampaignCourses => Set<PostAssessmentCampaignCourse>();
+    public DbSet<PostAssessmentCampaignDepartment> PostAssessmentCampaignDepartments => Set<PostAssessmentCampaignDepartment>();
+    public DbSet<PostAssessmentCriterion> PostAssessmentCriteria => Set<PostAssessmentCriterion>();
+    public DbSet<PostAssessmentManagerTask> PostAssessmentManagerTasks => Set<PostAssessmentManagerTask>();
+
     // Shared
     public DbSet<UserFeedback> UserFeedbacks => Set<UserFeedback>();
     public DbSet<AuditLog> AuditLogs => Set<AuditLog>();
