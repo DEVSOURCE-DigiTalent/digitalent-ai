@@ -1,6 +1,6 @@
 # Đánh giá sau học — đo sự thay đổi thật trong công việc sau khi học xong khóa
 
-Ngày: 2026-12-07 · Trạng thái: **bước 1 đã duyệt (2026-12-08); G1 xong (2026-12-08), chờ duyệt trước G2** ·
+Ngày: 2026-12-07 · Trạng thái: **bước 1 đã duyệt (2026-12-08); G1 xong (2026-12-08); G1 đã duyệt, Q6, Q9–Q18, Q25 chốt theo ĐX (2026-12-09) — đang làm G2** ·
 Nhánh: `feature/DT-post-course-task-assignment` ·
 Schema theo từng giai đoạn: G1 = v3.17 (`docs/database/DigiTalent_AI_Canonical_v3_17.sql`, migration
 `AddPostAssessmentCampaigns`); các giai đoạn sau thêm phiên bản kế tiếp. Số v3.16 để dành cho payOS (nhánh
@@ -766,9 +766,9 @@ Mỗi câu có phương án tôi đề xuất (**ĐX**). Anh/chị chỉ cần t
 | Q8 | Theo Q4: mức cần đạt không bị giới hạn bởi bậc của khóa. |
 | Q22 | Tạm thời không: AI không gợi ý điểm cho video. |
 
-**Dùng ĐX tạm ở G1, cần xác nhận:** Q6 (khóa khi dùng thử như các màn đang khóa; server 403 `TrialLockedMessage`), Q25 (owner không là người được đánh giá).
+**Chốt theo ĐX (2026-12-09):** Q6 (khóa khi dùng thử như các màn đang khóa; server 403 `TrialLockedMessage`), Q25 (owner không là người được đánh giá), và toàn bộ Q9–Q18 ở bảng dưới.
 
-**Cần chốt trước G2–G3**
+**Trước G2–G3 — đã chốt theo ĐX (2026-12-09)**
 
 | # | Câu hỏi | ĐX |
 |---|---|---|
