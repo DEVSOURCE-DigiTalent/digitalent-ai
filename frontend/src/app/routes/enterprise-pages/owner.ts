@@ -38,6 +38,10 @@ const OwnerCycleReportPage = lazyPage(() => import('../../../features/organizati
 const OwnerSetupBlueprintPage = lazyPage(() => import('../../../features/organization/pages/OwnerSetupBlueprintPage'), 'OwnerSetupBlueprintPage');
 const TrialProgramPage = lazyPage(() => import('../../../features/trial-program/pages/TrialProgramPage'), 'TrialProgramPage');
 const OwnerTrialLearningPage = lazyPage(() => import('../../../features/trial-program/pages/OwnerTrialLearningPage'), 'OwnerTrialLearningPage');
+const CampaignListPage = lazyPage(() => import('../../../features/post-assessment/pages/CampaignListPage'), 'CampaignListPage');
+const CampaignFormPage = lazyPage(() => import('../../../features/post-assessment/pages/CampaignFormPage'), 'CampaignFormPage');
+const CampaignDetailPage = lazyPage(() => import('../../../features/post-assessment/pages/CampaignDetailPage'), 'CampaignDetailPage');
+const AssessmentTaskPage = lazyPage(() => import('../../../features/post-assessment/pages/AssessmentTaskPage'), 'AssessmentTaskPage');
 const OwnerCertificatesPage = lazyPage(() => import('../../../features/organization/pages/OwnerCertificatesPage'), 'OwnerCertificatesPage');
 const OwnerCertificateDetailPage = lazyPage(() => import('../../../features/organization/pages/OwnerCertificateDetailPage'), 'OwnerCertificateDetailPage');
 
@@ -78,6 +82,11 @@ export const OWNER_PAGES: PageRegistry = {
   'OW-32': InternalCourseEditorPage,
   'OW-33': InternalCourseDetailPage,
   'OW-34': AssessmentResultsOverviewPage,
+  'OW-48': CampaignListPage,
+  'OW-49': CampaignFormPage,
+  'OW-50': CampaignFormPage,
+  'OW-51': CampaignDetailPage,
+  'OW-52': AssessmentTaskPage,
   'OW-46': OwnerCertificatesPage,
   'OW-47': OwnerCertificateDetailPage,
   'OW-40': OwnerCycleReportPage,

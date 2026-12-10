@@ -208,7 +208,7 @@ describe('Manager sidebar (Pulse)', () => {
 
   it('has the two prototype groups with their items in order', () => {
     expect(labelsOf(MANAGER_SIDEBAR)).toEqual([
-      'Quản lý đội', 'Tổng quan', 'Nhân viên', 'Năng lực đội ngũ', 'Kết quả bài làm', 'Báo cáo chu kỳ', 'Report Studio',
+      'Quản lý đội', 'Tổng quan', 'Nhân viên', 'Năng lực đội ngũ', 'Kết quả bài làm', 'Đánh giá sau học', 'Báo cáo chu kỳ', 'Report Studio',
       'Các công cụ khác', 'Học tập của tôi', 'Bản tin số & AI', 'Góp ý', 'Báo lỗi',
     ]);
   });
@@ -259,14 +259,14 @@ describe('Manager sidebar (Pulse)', () => {
 });
 
 describe('Manager route access', () => {
-  it.each(['MG-08', 'MG-09', 'MG-10', 'MG-11', 'MG-12'])('redirects the retired Manager screen %s to the overview', async (id) => {
+  it.each(['MG-08', 'MG-09', 'MG-10', 'MG-11', 'MG-12'])('sends the retired Manager screen %s to Đánh giá sau học', async (id) => {
     const path = findEnterpriseScreen(id)!.path.replace(/:\w+/g, 'example');
     const Page = WORK_PAGES[id]!;
     render(<MemoryRouter initialEntries={[path]}><Routes>
       <Route path={path} element={<Page />} />
-      <Route path={MANAGER_PATHS.overview} element={<h1>Tổng quan phòng ban</h1>} />
+      <Route path={findEnterpriseScreen('MG-15')!.path} element={<h1>Đánh giá sau học</h1>} />
     </Routes></MemoryRouter>);
-    expect(await screen.findByRole('heading', { name: 'Tổng quan phòng ban' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Đánh giá sau học' })).toBeInTheDocument();
   });
 
   it('omits practical task screens from Manager quick search', () => {
@@ -277,7 +277,7 @@ describe('Manager route access', () => {
 
   it('keeps the cycle report manager-only and omits the standalone framework', () => {
     expect(findEnterpriseScreen('MG-14')).toMatchObject({ path: '/enterprise/team/reports', roles: [ROLES.MANAGER], permission: 'dashboard.department.read' });
-    expect(findEnterpriseScreen('MG-15')).toBeUndefined();
+    expect(findEnterpriseScreen('MG-15')).toMatchObject({ path: '/enterprise/team/assessments', roles: [ROLES.MANAGER], permission: 'post_assessment.task.manage' });
   });
 
   it('keeps the owner framework and company report closed to managers', () => {
