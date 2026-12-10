@@ -111,7 +111,6 @@ export function CourseCheckoutPage() {
     phone: '',
     email: '',
     address: '',
-    needInvoice: true,
   });
 
   // Tự động điền từ thông tin tài khoản hiện tại
@@ -658,18 +657,6 @@ export function CourseCheckoutPage() {
                       className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
                     />
                   </div>
-                </div>
-
-                <div className="pt-1">
-                  <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700 font-semibold select-none">
-                    <input
-                      type="checkbox"
-                      checked={customerInfo.needInvoice}
-                      onChange={(e) => setCustomerInfo({ ...customerInfo, needInvoice: e.target.checked })}
-                      className="size-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                    />
-                    <span>Yêu cầu xuất Hóa đơn điện tử VAT (Hóa đơn GTGT) cho doanh nghiệp</span>
-                  </label>
                 </div>
               </div>
 
