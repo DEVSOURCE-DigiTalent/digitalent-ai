@@ -164,6 +164,8 @@ public static class DependencyInjection
 
         // New course content with a grace period: hourly reminders, then the move to the new content.
         services.AddHostedService<DigiTalent.Infrastructure.BackgroundServices.CourseGraceBackgroundService>();
+        // Đánh giá sau học: mở các đợt đã đến ngày bắt đầu (mỗi giờ).
+        services.AddHostedService<DigiTalent.Infrastructure.BackgroundServices.PostAssessmentBackgroundService>();
 
         // Báo cáo hành vi khi làm bài cuối khóa: AI phân tích nhật ký giám sát ở nền sau khi nộp bài (canonical v3.10).
         services.AddSingleton<DigiTalent.Infrastructure.BackgroundServices.BehaviorAnalysisQueue>();
