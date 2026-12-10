@@ -203,6 +203,41 @@ export function formForSave(form: CampaignForm): CampaignForm {
   };
 }
 
+/** Whole days between two Vietnam days (b − a). */
+export function daysBetween(a: string, b: string): number {
+  return Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+}
+
+/** A new start day moves the three deadlines by the same number of days, so the phases keep their length. */
+export function moveStart(form: CampaignForm, startDate: string): Pick<CampaignForm, 'startDate' | 'assignDueDate' | 'submitDueDate' | 'reviewDueDate'> {
+  const shift = daysBetween(form.startDate, startDate);
+  return {
+    startDate,
+    assignDueDate: addDays(form.assignDueDate, shift),
+    submitDueDate: addDays(form.submitDueDate, shift),
+    reviewDueDate: addDays(form.reviewDueDate, shift),
+  };
+}
+
+/** Length of the three phases in days: heads assign, employees work, reviewers grade. */
+export function phases(form: Pick<CampaignForm, 'startDate' | 'assignDueDate' | 'submitDueDate' | 'reviewDueDate'>) {
+  return [
+    { key: 'assign', label: 'Giao bài', days: daysBetween(form.startDate, form.assignDueDate) },
+    { key: 'submit', label: 'Làm bài', days: daysBetween(form.assignDueDate, form.submitDueDate) },
+    { key: 'review', label: 'Chấm', days: daysBetween(form.submitDueDate, form.reviewDueDate) },
+  ];
+}
+
+/** Which wizard steps hold what opening needs (a tick in the stepper). The review step is done when the rest are. */
+export function stepsDone(form: CampaignForm): Record<WizardStep, boolean> {
+  const problems = formProblems(form);
+  const clean = (step: WizardStep) => !problems.some((p) => p.step === step);
+  const info = Boolean(form.name.trim() && form.objective.trim()) && clean('info');
+  const scope = form.courseCodes.length > 0 && form.departmentIds.length > 0 && clean('scope');
+  const schedule = form.criteria.length > 0 && clean('schedule');
+  return { info, scope, schedule, review: info && scope && schedule };
+}
+
 /** Opened campaigns: only the name, objective, departments and later deadlines change (server rule). */
 export function lockedOnceOpened(field: keyof CampaignForm): boolean {
   return !['name', 'objective', 'departmentIds', 'assignDueDate', 'submitDueDate', 'reviewDueDate'].includes(field);
