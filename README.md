@@ -1,122 +1,121 @@
 # DigiTalent AI
 
-**Nền tảng đào tạo, đánh giá năng lực số và cấp chứng chỉ nội bộ cho nhân viên doanh nghiệp**
+**Nền tảng đào tạo, đánh giá năng lực số và cấp chứng nhận nội bộ cho nhân viên doanh nghiệp**
 
 _Digital Competency Training, Internal Certification and Work-Based Assessment Platform_
+
+Đồ án tốt nghiệp SEP490, Trường Đại học FPT Đà Nẵng, nhóm SE_46, mã đề tài DCT-ICWA.
 
 ---
 
 ## 📋 Giới thiệu
 
-DigiTalent AI là nền tảng web dành cho doanh nghiệp nhằm quản lý đào tạo nội bộ, đánh giá năng lực số, cấp chứng chỉ nội bộ có thể xác minh và giao task thực hành sau đào tạo. Hệ thống quản lý vòng đời phát triển năng lực của nhân viên từ yêu cầu năng lực theo vị trí công việc đến bằng chứng năng lực thực tế.
+DigiTalent AI là nền tảng web giúp doanh nghiệp phát triển năng lực số của nhân viên theo khung năng lực số của Thông tư 02/2025/TT-BGDĐT. Doanh nghiệp đặt mức năng lực cần đạt cho từng vị trí, đo mức hiện tại của nhân viên bằng bài khảo sát đầu vào có giám sát, rồi cho nhân viên học theo lộ trình 18 khóa (6 lĩnh vực × 3 cấp độ). Bài cuối khóa được ghi màn hình, camera và micro, Mentor chấm và quyết định; khi đạt, nhân viên nhận chứng nhận nội bộ và mức năng lực đã xác nhận được cập nhật.
 
-## 🎯 Tính năng chính (MVP)
+AI chỉ gợi ý (gợi ý chấm cho Mentor, báo cáo hành vi khi thi, gợi ý và kiểm tra nội dung khóa học, nhận xét báo cáo, trợ lý chỉ đọc) và không bao giờ quyết định kết quả.
 
-| Module                                 | Mô tả                                                      |
-| -------------------------------------- | ---------------------------------------------------------- |
-| **Authentication & Authorization**     | JWT, refresh token, RBAC, role-based navigation            |
-| **Organization & Employee Management** | Department, job position, employee profile                 |
-| **Competency Framework**               | Competency category, level, position requirement           |
-| **Course & Learning Management**       | Course, lesson, material, progress tracking                |
-| **Assessment & Question Bank**         | Quiz, final assessment, scoring, pass/fail rule            |
-| **Capability Intelligence Engine**     | Skill gap, recommendation, training risk, readiness score  |
-| **Certificate Management**             | Certificate generation, QR verification, expiry/revocation |
-| **WMS-lite Task Management**           | Task assignment, submission, evaluation, evidence          |
-| **Dashboard & Analytics**              | Role-based dashboards (HR, Manager, Trainer, Employee)     |
-| **Notification & Reminder**            | SignalR/in-app notifications                               |
+## 👥 Vai trò
+
+| Vai trò | Việc chính |
+| --- | --- |
+| **Platform Admin** | Quản lý danh mục khóa học, đơn giá, tổ chức, người dùng, Mentor và nhật ký kiểm tra |
+| **Mentor** | Chấm bài cuối khóa của các tổ chức được giao |
+| **Owner** | Đăng ký tổ chức, mời thành viên, đặt mức năng lực theo vị trí, mua khóa học, theo dõi báo cáo |
+| **Manager** | Theo dõi năng lực và kết quả học của phòng ban, giao task thực hành |
+| **Employee** | Làm khảo sát đầu vào, học theo lộ trình, làm bài cuối khóa, xem chứng nhận |
+| **R&D Staff** | Duyệt khóa học đã mua và tạo phiên bản khóa học riêng của doanh nghiệp |
+
+## 🎯 Chức năng chính
+
+| Mã | Chức năng | Mô tả |
+| --- | --- | --- |
+| FE-01 | Tài khoản và phân quyền | Đăng nhập có khóa tài khoản, đặt lại và đổi mật khẩu, hồ sơ, 6 vai trò với phạm vi dữ liệu riêng |
+| FE-02 | Đăng ký tổ chức và cơ cấu | Đăng ký dùng thử, phòng ban, 5 vị trí chuẩn, mời thành viên, nhập từ Excel hoặc CSV, tài khoản R&D |
+| FE-03 | Khung năng lực và yêu cầu vị trí | 24 năng lực của Thông tư 02/2025, mức cần đạt của từng vị trí và lịch sử thay đổi |
+| FE-04 | Khảo sát đầu vào và khoảng trống năng lực | Khảo sát 90 câu có giám sát, chấm theo luật; lộ trình học và khoảng trống năng lực |
+| FE-05 | Danh mục và mua khóa học | 18 khóa; 6 khóa Cơ bản miễn phí; mua khóa Trung cấp, Nâng cao qua PayOS; phiên bản khóa học của doanh nghiệp |
+| FE-06 | Học tập và bài cuối khóa | Mô-đun, bài ôn tập, Confirmation Final, Course Final có giám sát, video ngôn ngữ ký hiệu |
+| FE-07 | Mentor chấm bài cuối khóa | Hàng chờ chấm, xem bản ghi và điểm rủi ro, quyết định Passed hoặc Not yet, chứng nhận nội bộ |
+| FE-08 | Theo dõi, hỗ trợ và vận hành | Dashboard, báo cáo chu kỳ, thông báo, trợ lý AI, góp ý và báo lỗi, nhật ký kiểm tra |
+| FE-09 | Task thực hành sau khóa học | Giao task có 3 đến 7 tiêu chí, nộp bằng chứng, xác nhận kết quả (đang tích hợp vào `develop`) |
 
 ## 🛠️ Công nghệ
 
-| Layer                       | Technology                                  |
-| --------------------------- | ------------------------------------------- |
-| **Frontend**                | ReactJS, TypeScript, TailwindCSS, ShadCN/UI |
-| **Backend**                 | ASP.NET Core / C#                           |
-| **Database**                | PostgreSQL                                  |
-| **File Storage**            | MinIO (S3-compatible)                       |
-| **Realtime**                | SignalR                                     |
-| **Cache / Background Jobs** | Redis (optional)                            |
-| **API Documentation**       | Swagger / OpenAPI                           |
-| **Deployment**              | Docker, Docker Compose, Nginx               |
-| **CI/CD**                   | GitHub Actions                              |
+| Thành phần | Công nghệ |
+| --- | --- |
+| **Frontend** | React 19, TypeScript, Vite, TailwindCSS 4, shadcn/ui |
+| **Backend** | ASP.NET Core 8 Web API, Clean Architecture, EF Core 8 |
+| **Database** | PostgreSQL 16 |
+| **Lưu trữ file** | MinIO (S3) hoặc ổ đĩa máy chủ |
+| **Realtime** | SignalR |
+| **AI** | Google Gemini API (mặc định), Anthropic Claude API; MediaPipe trong trình duyệt |
+| **Thanh toán** | PayOS (VietQR) |
+| **Tài liệu API** | Swagger / OpenAPI |
+| **Triển khai** | Docker Compose, Nginx, AWS EC2 |
+| **CI/CD** | GitHub Actions: `backend-ci`, `frontend-ci`, `deploy` |
 
 ## 📁 Cấu trúc thư mục
 
 ```
 digitalent-ai/
-├── backend/               # ASP.NET Core solution
-├── frontend/              # React + TypeScript + Tailwind + ShadCN/UI
-├── infra/                 # Docker, Nginx, deployment scripts
-│   ├── docker/
-│   └── nginx/
-├── docs/                  # Project documents, diagrams
-├── scripts/               # Helper scripts, local setup
-├── .github/               # Workflows, PR/issue templates
-│   └── workflows/
-│       ├── backend-ci.yml
-│       └── frontend-ci.yml
-├── .env.example
-├── .gitignore
-├── docker-compose.yml
-└── README.md
+├── backend/
+│   ├── src/               # DigiTalent.Api, Application, Domain, Infrastructure
+│   └── tests/             # DigiTalent.Tests (xUnit)
+├── frontend/              # React + TypeScript + Vite
+├── docker/                # docker-compose.yml, cấu hình Nginx
+├── infra/                 # Script triển khai, Terraform (AWS EC2)
+├── docs/                  # Tài liệu kỹ thuật, schema CSDL (docs/database)
+├── scripts/               # Script hỗ trợ: setup, sao lưu, nạp dữ liệu
+├── .github/workflows/     # backend-ci.yml, frontend-ci.yml, deploy.yml
+└── .env.example
 ```
 
-## 🚀 Bắt đầu nhanh
+## 🚀 Chạy trên máy
 
 ### Yêu cầu
 
-- [.NET SDK 8.0+](https://dotnet.microsoft.com/download)
+- [.NET SDK 8.0](https://dotnet.microsoft.com/download)
 - [Node.js 20+](https://nodejs.org/)
-- [Docker & Docker Compose](https://docker.com/)
+- PostgreSQL 16, hoặc [Docker](https://docker.com/)
 
-### Clone & Setup
-
-```bash
-git clone https://github.com/DEVSOURCE-DigiTalent/digitalent-ai.git
-cd digitalent-ai
-```
-
-### Môi trường
+### Backend
 
 ```bash
-cp .env.example .env
+cd backend
+dotnet restore
+dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=localhost;Port=5432;Database=digitalent;Username=<user>;Password=<password>" --project src/DigiTalent.Api
+dotnet run --project src/DigiTalent.Api    # Swagger: http://localhost:5000/swagger
 ```
 
-## 🌿 Git Branch Strategy
+Ở môi trường Development, backend tự chạy migration và nạp dữ liệu mẫu.
 
-| Branch      | Purpose                            |
-| ----------- | ---------------------------------- |
-| `main`      | Production-ready / demo-ready code |
-| `develop`   | Integration branch                 |
-| `feature/*` | New features                       |
-| `fix/*`     | Bug fixes                          |
-| `release/*` | Release stabilization              |
-| `hotfix/*`  | Emergency fixes                    |
+### Frontend
 
-## 📄 Tài liệu
+```bash
+cd frontend
+npm install
+npm run dev                                # http://localhost:5173
+```
 
-Tài liệu dự án được lưu tại thư mục `docs/`.
+### Docker Compose
+
+```bash
+cp .env.example .env                       # điền mật khẩu và khóa bắt buộc
+docker compose --env-file .env -f docker/docker-compose.yml up -d
+```
+
+## 🌿 Quy tắc nhánh
+
+| Nhánh | Mục đích |
+| --- | --- |
+| `main` | Bản phát hành đã kiểm thử, gắn tag `vX.Y.Z` |
+| `develop` | Nhánh tích hợp, tự triển khai lên máy chủ demo |
+| `feature/DT-<key>-<mô-tả>` | Chức năng mới, theo story Jira |
+| `fix/<ID>-<mô-tả>` | Sửa lỗi |
+| `hotfix/<mô-tả>` | Sửa gấp bản phát hành |
+
+Code vào `develop` hoặc `main` chỉ qua Pull Request, cần một approval của thành viên khác và CI chạy xanh. Commit theo Conventional Commits: `type(scope): mô tả`.
 
 ---
 
 **DigiTalent AI** © 2026 DEVSOURCE
-
-# ── 1. Lấy code ────────────────────────────────────────────
-
-git clone https://github.com/DEVSOURCE-DigiTalent/digitalent-ai.git
-cd digitalent-ai
-git checkout develop2
-git pull
-
-# ── 2. Cài công cụ (chỉ 1 lần) ─────────────────────────────
-
-cd backend
-dotnet tool restore
-
-# ── 3. Khai báo kết nối database (chỉ 1 lần) ───────────────
-
-cd src/DigiTalent.Api
-dotnet user-secrets set "ConnectionStrings:DefaultConnection" "Host=<YOUR_POSTGRES_HOST>;Database=<YOUR_DB>;Username=<YOUR_USER>;Password=<YOUR_PASSWORD>;SSL Mode=Require;Trust Server Certificate=true"
-
-# ── 4. Chạy API ────────────────────────────────────────────
-
-dotnet run
