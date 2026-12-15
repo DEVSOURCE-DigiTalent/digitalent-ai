@@ -47,6 +47,14 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore
 
+      - name: Scan packages for known vulnerabilities
+        run: |
+          dotnet list DigiTalent.sln package --vulnerable --include-transitive | tee vulnerable-packages.txt
+          if grep -qE '\b(High|Critical)\b' vulnerable-packages.txt; then
+            echo 'A package with a High or Critical advisory is in use. Upgrade it.'
+            exit 1
+          fi
+
       - name: Build
         run: dotnet build --no-restore --configuration Release
 
