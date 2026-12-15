@@ -230,10 +230,6 @@ public class TrialProgramReader
                     employee.JobPositionId,
                     assessment.ChoiceScore,
                     assessment.ChoiceTotal,
-                    assessment.EssayBasicScore,
-                    assessment.EssayIntermediateScore,
-                    assessment.EssayAdvancedScore,
-                    assessment.ReviewNote,
                     assessment.SubmittedAt,
                     assessment.ReviewedAt,
                 })
@@ -300,10 +296,6 @@ public class TrialProgramReader
                     Levels = domainDetails.Select(d => d.Level).ToList(),
                     ChoiceScore = r.ChoiceScore,
                     ChoiceTotal = r.ChoiceTotal,
-                    EssayBasicScore = r.EssayBasicScore,
-                    EssayIntermediateScore = r.EssayIntermediateScore,
-                    EssayAdvancedScore = r.EssayAdvancedScore,
-                    ReviewNote = r.ReviewNote,
                     SubmittedAt = r.SubmittedAt,
                     ReviewedAt = r.ReviewedAt,
                     DomainDetails = domainDetails,
@@ -604,10 +596,6 @@ public class TrialReportEmployeeDto
     public List<int> Levels { get; set; } = new();
     public int ChoiceScore { get; set; }
     public int ChoiceTotal { get; set; }
-    public int? EssayBasicScore { get; set; }
-    public int? EssayIntermediateScore { get; set; }
-    public int? EssayAdvancedScore { get; set; }
-    public string? ReviewNote { get; set; }
     public DateTimeOffset? SubmittedAt { get; set; }
     public DateTimeOffset? ReviewedAt { get; set; }
     public List<TrialReportEmployeeDomainDetailDto> DomainDetails { get; set; } = new();

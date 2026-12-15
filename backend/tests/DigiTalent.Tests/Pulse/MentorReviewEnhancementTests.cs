@@ -710,9 +710,5 @@ public class MentorReviewEnhancementTests
             PassageCallCount++;
             return Task.FromResult<string?>(evidenceText);
         }
-
-        public Task<Application.UseCases.TrialProgram.TrialEssayAiReviewDto?> EvaluateTrialEssaysAsync(
-            IReadOnlyList<Application.UseCases.TrialProgram.TrialEssayAiInput> essays,
-            CancellationToken cancellationToken = default) => Task.FromResult<Application.UseCases.TrialProgram.TrialEssayAiReviewDto?>(null);
     }
 }
