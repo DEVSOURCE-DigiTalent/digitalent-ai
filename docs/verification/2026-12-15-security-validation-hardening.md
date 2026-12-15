@@ -58,3 +58,27 @@ Nhánh: `feature/DT-security-validation-password-redesign`. Mỗi dòng là mộ
 **Không làm được:** bước `curl` vào endpoint còn lại của plan không còn áp dụng vì endpoint đã bị xóa; chưa chạy API thật (cần PostgreSQL).
 
 **Còn lại, ghi nhận:** `MinioFileStorageService.SanitizeKey` vẫn dùng `Replace("..", "")`. Khóa MinIO là khóa đối tượng, không phải đường dẫn tệp nên không thoát được thư mục, và chỉ nhận khóa do use case sinh ra, nên để nguyên; có thể đồng bộ cách chuẩn hóa sau.
+
+## Task 3: kiểm tra nội dung tệp tải lên bằng magic bytes (2026-12-16)
+
+**Cổng:** A (backend, không có giao diện).
+
+**Lỗ hổng:** loại tệp chỉ lấy từ `Content-Type` và tên tệp do client gửi. Một tệp `.exe` hoặc HTML đặt tên `logo.png` với `image/png` được nhận và lưu như ảnh hợp lệ.
+
+**Sửa:**
+- `FileSignature.Matches(kind, head)` (mới, `Catalog/Common/FileSignature.cs`): ảnh = PNG, JPEG, GIF87a/89a, WebP (`RIFF....WEBP`); video = WebM (`1A45DFA3`) hoặc nguyên tử MP4/MOV (`ftyp`, `moov`, `mdat`, `wide`, `free`); PDF = bắt đầu bằng `%PDF-`; dưới 12 byte hoặc loại lạ thì sai.
+- `UploadPlatformAssetUseCase` (đường tải qua API): đọc 16 byte đầu, trả stream về đầu, sai thì 400 `FILE_CONTENT_MISMATCH` và **chưa lưu gì**. Stream phải seekable (`IFormFile` luôn seekable), nếu không thì báo lỗi lập trình thay vì bỏ qua kiểm tra.
+- Đường tải thẳng lên MinIO (trình duyệt PUT bằng URL ký sẵn, không qua API) là cửa thứ hai; plan chỉ nhắc đường API. `CompletePlatformAssetUploadUseCase` giờ đọc 16 byte đầu của đối tượng đã lưu bằng `IDirectFileStorageService.ReadHeadAsync` (mới, đọc theo khoảng `WithOffsetAndLength`, không tải cả video 500 MB về), sai thì xóa đối tượng đó và trả 400 `FILE_CONTENT_MISMATCH`.
+- Hai test cũ dùng `new byte[10]` làm "ảnh/PDF" nên chuyển sang header thật (`PlatformCatalogTests`, `PlatformAssetDirectStorageTests`); đó là hành vi cố ý chặt hơn.
+
+**Test mới (21):** `FileSignatureTests`: 7 header thật được nhận; 8 trường hợp nội dung sai loại bị từ chối (exe/HTML/PDF dưới dạng ảnh, PNG/exe dưới dạng video, exe/MP4 dưới dạng PDF, loại lạ); 3 độ dài ngắn; upload exe tên `.png` bị chặn và không gọi lưu trữ, không ghi DB; upload hợp lệ vẫn lưu đủ byte sau khi đọc đầu; tải thẳng sai nội dung bị chặn và xóa đối tượng. Test được viết trước, trạng thái "đỏ" là không biên dịch được vì chưa có `FileSignature`/`ReadHeadAsync`.
+
+| Lệnh | Kết quả |
+|---|---|
+| `dotnet build DigiTalent.sln` | 0 lỗi, 0 cảnh báo |
+| `dotnet test --filter "FileSignatureTests\|PlatformCatalogTests\|PlatformAssetDirectStorage\|EnterpriseResearch"` | 41 qua / 41 |
+| `dotnet test` toàn bộ | 1156 qua (1135 trước + 21 mới), 136 lỗi: cả 136 vẫn là thiếu `DIGITALENT_TEST_POSTGRES_CONNECTION`, không lỗi nào khác |
+
+**Chưa kiểm được:** `MinioFileStorageService.ReadHeadAsync` biên dịch và được mock trong test nhưng chưa chạy với MinIO thật (không có MinIO/Docker ở máy này). Cần thử một lần tải thẳng thật trên môi trường có MinIO.
+
+**Giới hạn:** chỉ so 16 byte đầu, nên một tệp có đầu hợp lệ nhưng phần thân độc hại vẫn qua; đây là lớp chặn "đổi đuôi", không thay cho quét virus. PDF có rác trước `%PDF-` (hiếm, Acrobat cho phép trong 1024 byte đầu) sẽ bị từ chối. Các luồng tải khác (bài nộp nhiệm vụ `UploadMyTaskAttachment`, ghi hình thi) dùng quy tắc riêng và chưa nằm trong task này.

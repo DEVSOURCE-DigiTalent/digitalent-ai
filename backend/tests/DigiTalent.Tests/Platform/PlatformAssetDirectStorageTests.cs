@@ -93,6 +93,9 @@ public class PlatformAssetDirectStorageTests
         directStorage
             .Setup(s => s.GetMetadataAsync(payload!.StorageKey, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new StoredObjectMetadata(2_500_000, "video/mp4"));
+        directStorage
+            .Setup(s => s.ReadHeadAsync(payload!.StorageKey, It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(FileSignatureTests.Mp4);
 
         var completeUseCase = new CompletePlatformAssetUploadUseCase(db, FakeUser(userId), reader, uploadSigner, directStorage.Object);
         var dto = await completeUseCase.ExecuteAsync(new CompletePlatformAssetUploadUseCaseInput

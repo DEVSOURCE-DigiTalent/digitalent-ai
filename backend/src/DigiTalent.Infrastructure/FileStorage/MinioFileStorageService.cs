@@ -282,6 +282,27 @@ public sealed class MinioFileStorageService : IFileStorageService, IDirectFileSt
         return stat == null ? null : new StoredObjectMetadata(stat.Size, stat.ContentType);
     }
 
+    public async Task<byte[]?> ReadHeadAsync(string storageKey, int count, CancellationToken cancellationToken = default)
+    {
+        await EnsureBucketAsync(cancellationToken);
+        var key = SanitizeKey(storageKey);
+        var stat = await TryStatAsync(key, cancellationToken);
+        if (stat == null || stat.Size <= 0)
+        {
+            return null;
+        }
+
+        using var head = new MemoryStream();
+        await _internalClient.GetObjectAsync(
+            new GetObjectArgs()
+                .WithBucket(_settings.MinioBucketName)
+                .WithObject(key)
+                .WithOffsetAndLength(0, Math.Min(count, stat.Size))
+                .WithCallbackStream((source, ct) => source.CopyToAsync(head, ct)),
+            cancellationToken);
+        return head.ToArray();
+    }
+
     public void Dispose()
     {
         _bucketLock.Dispose();
