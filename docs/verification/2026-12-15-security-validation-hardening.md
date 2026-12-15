@@ -34,3 +34,27 @@ Nhánh: `feature/DT-security-validation-password-redesign`. Mỗi dòng là mộ
 **Còn tồn tại, ghi nhận:**
 - `npm audit` (kể cả dev) còn 5 phát hiện (2 moderate, 1 high, 2 critical) ở bộ công cụ test: `vitest`, `vite-node`, `esbuild` ≤ 0.24.2, `tinypool`. Chỉ có ở máy phát triển và CI, không vào bản build chạy thật. Sửa cần nâng `vitest` lên 5.x (đổi lớn), để làm riêng. Cổng CI chỉ quét dependency chạy thật nên không bị chặn bởi chúng.
 - PyYAML không có trên máy nên không phân tích cú pháp YAML bằng thư viện; GitHub sẽ kiểm khi chạy.
+
+## Task 2: đóng `FilesController`, chặn thoát đường dẫn lưu trữ (2026-12-16)
+
+**Cổng:** A (backend, không có giao diện).
+
+**Tìm nơi gọi:** `grep` trong `frontend/src`, `backend/src`, `backend/tests`, `docker`, `infra`, `scripts` không có nơi nào gọi `api/v1/files`. Chỉ hai chỗ tự sinh URL dạng `/api/v1/files/{key}` (`LocalFileStorageService.GetDownloadUrlAsync`, và nhánh dự phòng của `MinioFileStorageService`), và không mã nào dùng URL đó: mọi tệp đang phục vụ qua use case có kiểm quyền (đính kèm nhiệm vụ, tài liệu bài học, tài sản nền tảng, link ghi hình có chữ ký HMAC). Nên chọn phương án 3a: **xóa** `FilesController` (route cho mọi người dùng đã đăng nhập đọc bất kỳ khóa lưu trữ nào và tải lên thư mục tùy ý).
+
+**Lỗi cũ chứng minh bằng test đỏ (15/20 test đỏ trước khi sửa):** `LocalFileStorageService` chỉ `Replace("..", "")` rồi cắt `/`, nên `C:/...`, `d:x`, `..\x`, `a/../../x` đều lọt hoặc bị viết lại thay vì bị chặn, và tên tệp hợp lệ `a..b.txt` bị xóa mất `..`.
+
+**Sửa:** `LocalFileStorageService` đi qua một chỗ duy nhất: `NormalizeRelativePath` (chấp nhận cả `/` và `\`, bỏ phần rỗng và `.`, từ chối phần `..`, ký tự `:` và ký tự không hợp lệ trong tên tệp bằng 400 `INVALID_PATH`) rồi `ResolveFullPath` (`Path.GetFullPath` rồi kiểm tra còn nằm trong thư mục gốc, so sánh không phân biệt hoa thường trên Windows). `UploadAsync`, `AppendAsync`, `DownloadAsync`, `DeleteAsync`, `GetDownloadUrlAsync` đều dùng. Khác với plan: plan đặt tên `ResolveSafePath` và có bước URL-decode một lần; tôi **không** giải mã URL trong lớp lưu trữ, vì ASP.NET đã giải mã route trước đó và giải mã thêm lần nữa mới là lỗ hổng (`%252e%252e`). `%2e%2e` ở lớp này chỉ là một tên thư mục thường, test xác nhận kết quả là NotFound.
+
+**Test mới (21):** `LocalFileStoragePathTests` (20 trường hợp: traversal bằng `/` và `\`, đường dẫn tuyệt đối, ổ đĩa, `%2e%2e`, xóa/nối tệp ngoài gốc không đụng tệp bí mật, thư mục upload thoát gốc không tạo gì, đường dẫn lồng nhau hợp lệ, `a..b.txt`, upload rồi tải lại) và `NoOpenFileEndpointTests` (không controller nào có route `api/v1/files`, để không ai thêm lại).
+
+| Lệnh | Kết quả |
+|---|---|
+| `dotnet test --filter LocalFileStoragePathTests` trước khi sửa | 15 đỏ / 20 |
+| cùng lệnh sau khi sửa | 20 qua / 20 |
+| `dotnet build DigiTalent.sln` | 0 lỗi, 0 cảnh báo |
+| `dotnet test --filter FileStorage` | 23 qua / 23 |
+| `dotnet test` toàn bộ | 1135 qua (1114 trước + 21 mới), 136 lỗi: cả 136 vẫn là "PostgreSQL integration tests require DIGITALENT_TEST_POSTGRES_CONNECTION" như Task 1, không lỗi nào khác |
+
+**Không làm được:** bước `curl` vào endpoint còn lại của plan không còn áp dụng vì endpoint đã bị xóa; chưa chạy API thật (cần PostgreSQL).
+
+**Còn lại, ghi nhận:** `MinioFileStorageService.SanitizeKey` vẫn dùng `Replace("..", "")`. Khóa MinIO là khóa đối tượng, không phải đường dẫn tệp nên không thoát được thư mục, và chỉ nhận khóa do use case sinh ra, nên để nguyên; có thể đồng bộ cách chuẩn hóa sau.

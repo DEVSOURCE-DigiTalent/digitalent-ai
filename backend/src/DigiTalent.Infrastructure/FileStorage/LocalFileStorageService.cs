@@ -14,9 +14,10 @@ public class LocalFileStorageService : IFileStorageService
 
     public async Task<string> UploadAsync(Stream content, string fileName, string contentType, string folder = "general", CancellationToken cancellationToken = default)
     {
-        var sanitizedFolder = folder.Replace("..", "").Trim('/', '\\');
+        var sanitizedFolder = NormalizeRelativePath(folder);
         var dateFolder = DateTime.UtcNow.ToString("yyyyMM");
-        var directory = Path.Combine(AppContext.BaseDirectory, _settings.LocalBasePath, sanitizedFolder, dateFolder);
+        var relativeDirectory = sanitizedFolder.Length == 0 ? dateFolder : $"{sanitizedFolder}/{dateFolder}";
+        var directory = ResolveFullPath(relativeDirectory);
 
         Directory.CreateDirectory(directory);
 
@@ -27,14 +28,12 @@ public class LocalFileStorageService : IFileStorageService
         await using var fileStream = new FileStream(fullPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, true);
         await content.CopyToAsync(fileStream, cancellationToken);
 
-        var relativePath = Path.Combine(sanitizedFolder, dateFolder, uniqueFileName).Replace('\\', '/');
-        return relativePath;
+        return $"{relativeDirectory}/{uniqueFileName}";
     }
 
     public async Task AppendAsync(string storagePath, Stream content, CancellationToken cancellationToken = default)
     {
-        var sanitized = storagePath.Replace("..", "").TrimStart('/', '\\');
-        var fullPath = Path.Combine(AppContext.BaseDirectory, _settings.LocalBasePath, sanitized);
+        var fullPath = ResolveFullPath(storagePath);
 
         if (!File.Exists(fullPath))
         {
@@ -47,8 +46,7 @@ public class LocalFileStorageService : IFileStorageService
 
     public Task<Stream> DownloadAsync(string storagePath, CancellationToken cancellationToken = default)
     {
-        var sanitized = storagePath.Replace("..", "").TrimStart('/', '\\');
-        var fullPath = Path.Combine(AppContext.BaseDirectory, _settings.LocalBasePath, sanitized);
+        var fullPath = ResolveFullPath(storagePath);
 
         if (!File.Exists(fullPath))
         {
@@ -61,8 +59,7 @@ public class LocalFileStorageService : IFileStorageService
 
     public Task<bool> DeleteAsync(string storagePath, CancellationToken cancellationToken = default)
     {
-        var sanitized = storagePath.Replace("..", "").TrimStart('/', '\\');
-        var fullPath = Path.Combine(AppContext.BaseDirectory, _settings.LocalBasePath, sanitized);
+        var fullPath = ResolveFullPath(storagePath);
 
         if (File.Exists(fullPath))
         {
@@ -75,7 +72,47 @@ public class LocalFileStorageService : IFileStorageService
 
     public Task<string> GetDownloadUrlAsync(string storagePath, TimeSpan? expiresIn = null, CancellationToken cancellationToken = default)
     {
-        var sanitized = storagePath.Replace('\\', '/').TrimStart('/');
+        var sanitized = NormalizeRelativePath(storagePath);
         return Task.FromResult($"/api/v1/files/{sanitized}");
     }
+
+    /// <summary>
+    /// Cleans a storage key or folder: both separators accepted, leading slashes dropped, empty and "." parts removed.
+    /// Anything that could leave the storage root (a ".." part, a drive letter or stream marker ":") is a 400,
+    /// not silently rewritten. ".." inside a name ("a..b.png") is fine.
+    /// </summary>
+    private static string NormalizeRelativePath(string? path)
+    {
+        var parts = (path ?? string.Empty)
+            .Replace('\\', '/')
+            .Split('/', StringSplitOptions.RemoveEmptyEntries)
+            .Where(part => part != ".")
+            .ToArray();
+
+        if (parts.Any(part => part == ".." || part.Contains(':') || part.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0))
+        {
+            throw new BadRequestException("Đường dẫn tệp không hợp lệ.", "storagePath", "INVALID_PATH");
+        }
+
+        return string.Join('/', parts);
+    }
+
+    /// <summary>Absolute path of a storage key, guaranteed to be inside the storage root.</summary>
+    private string ResolveFullPath(string storagePath)
+    {
+        var relative = NormalizeRelativePath(storagePath);
+        var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, _settings.LocalBasePath));
+        var rootWithSeparator = root.EndsWith(Path.DirectorySeparatorChar) ? root : root + Path.DirectorySeparatorChar;
+        var fullPath = Path.GetFullPath(Path.Combine(root, relative));
+
+        if (relative.Length == 0 || !fullPath.StartsWith(rootWithSeparator, FileNameComparison))
+        {
+            throw new BadRequestException("Đường dẫn tệp không hợp lệ.", "storagePath", "INVALID_PATH");
+        }
+
+        return fullPath;
+    }
+
+    private static readonly StringComparison FileNameComparison =
+        OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
 }
