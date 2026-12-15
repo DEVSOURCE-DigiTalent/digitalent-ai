@@ -108,8 +108,6 @@ function CertificateModalContent({ certificate }: { certificate: IssuedCertifica
     }
   };
 
-  const verifyPath = `/verify/${certificate.code}`;
-
   return (
     <div className="grid gap-5">
       {/* Print CSS Injection specifically for this certificate modal */}
@@ -153,9 +151,6 @@ function CertificateModalContent({ certificate }: { certificate: IssuedCertifica
           {copied && <span role="status" className="text-xs font-medium text-emerald-600">Đã sao chép mã chứng nhận vào bộ nhớ tạm.</span>}
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link to={verifyPath} target="_blank" rel="noopener noreferrer" className={PT_BUTTON_SECONDARY}>
-            Tra cứu công khai
-          </Link>
           <button type="button" onClick={copy} className={PT_BUTTON_SECONDARY}>
             <Copy className="size-4" aria-hidden="true" /> Sao chép mã
           </button>
