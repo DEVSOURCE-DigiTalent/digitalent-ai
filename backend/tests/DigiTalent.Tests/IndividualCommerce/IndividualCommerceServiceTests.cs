@@ -12,7 +12,7 @@ using Xunit;
 
 namespace DigiTalent.Tests.IndividualCommerce;
 
-public sealed class IndividualCommerceServiceTests
+public sealed partial class IndividualCommerceServiceTests
 {
     [Fact]
     public async Task StartRegistration_Trial_CreatesPendingRegistrationAndSendsEmail()

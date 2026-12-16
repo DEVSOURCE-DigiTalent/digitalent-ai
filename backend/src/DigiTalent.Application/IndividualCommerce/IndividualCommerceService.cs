@@ -1,6 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using System.Text.RegularExpressions;
+using DigiTalent.Application.Common;
 using DigiTalent.Application.Common.Exceptions;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Domain.Entities;
@@ -48,20 +48,35 @@ public class IndividualCommerceService
         _logger = logger;
     }
 
+    private const int MaxFullNameLength = 200;
+    private const int MaxEmailLength = 255;
+
+    /// <summary>Họ tên 1 đến 200 ký tự, email hợp lệ tối đa 255, mật khẩu theo <see cref="PasswordPolicy"/>.</summary>
+    private static void ValidateRegistration(StartIndividualRegistrationRequest request)
+    {
+        var fullName = request.FullName?.Trim() ?? string.Empty;
+        if (fullName.Length == 0)
+            throw new BadRequestException("Họ và tên không được để trống.", "fullName", "REQUIRED");
+        if (fullName.Length > MaxFullNameLength)
+            throw new BadRequestException($"Họ và tên tối đa {MaxFullNameLength} ký tự.", "fullName", "TOO_LONG");
+
+        var email = request.Email?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (email.Length > MaxEmailLength)
+            throw new BadRequestException($"Email tối đa {MaxEmailLength} ký tự.", "email", "EMAIL_TOO_LONG");
+        // MailAddress đọc cả dạng "Tên <a@b.vn>"; so lại với chuỗi gốc để chỉ nhận địa chỉ trần, và miền phải có dấu chấm.
+        if (!System.Net.Mail.MailAddress.TryCreate(email, out var address) || address.Address != email || !address.Host.Contains('.'))
+            throw new BadRequestException("Email không đúng định dạng.", "email", "INVALID_EMAIL");
+
+        PasswordPolicy.EnsureValid(request.Password, email, "password");
+    }
+
     public async Task<StartIndividualRegistrationResponse> StartRegistrationAsync(
         StartIndividualRegistrationRequest request,
         string? idempotencyKey = null,
         CancellationToken cancellationToken = default)
     {
-        // 1. Validation
-        if (string.IsNullOrWhiteSpace(request.FullName))
-            throw new BadRequestException("Họ và tên không được để trống.", "fullName", "REQUIRED");
-
-        if (string.IsNullOrWhiteSpace(request.Email) || !Regex.IsMatch(request.Email, @"^[^@\s]+@[^@\s]+\.[^@\s]+$"))
-            throw new BadRequestException("Email không đúng định dạng.", "email", "INVALID_EMAIL");
-
-        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 8)
-            throw new BadRequestException("Mật khẩu phải có tối thiểu 8 ký tự.", "password", "PASSWORD_TOO_SHORT");
+        // 1. Validation (cùng luật với các đăng ký khác)
+        ValidateRegistration(request);
 
         if (!request.AcceptTerms)
             throw new BadRequestException("Bạn cần đồng ý với điều khoản dịch vụ để tiếp tục.", "acceptTerms", "TERMS_REQUIRED");

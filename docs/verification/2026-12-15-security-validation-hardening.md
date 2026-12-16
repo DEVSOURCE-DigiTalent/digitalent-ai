@@ -239,3 +239,26 @@ Test mới: 72 byte qua, 73 byte không; 24 chữ "ệ" (72 byte) qua, 25 (75 by
 Một test cũ (`enterprise-trial.test.tsx`) dùng `Admin@123456` làm ví dụ "mật khẩu mạnh"; chuỗi này nằm trong danh sách backend nên nay là mật khẩu phổ biến (đúng theo luật hợp nhất). Đổi test sang `Kh0a-Hoc#Nang-Luc`; tìm không thấy chỗ nào khác trong mã dùng chuỗi đó.
 
 **Chưa làm / giới hạn:** form frontend (trang dùng thử `PublicTrialPages.tsx`, `validation.ts` tối đa 128) vẫn đếm 8 đến 72 hoặc 128 **ký tự**, chưa đếm byte: đó là việc của plan đổi mật khẩu (Task 1 mirror hằng số sang TypeScript), nên hiện người dùng gõ chữ có dấu quá 72 byte sẽ thấy lỗi từ server chứ chưa thấy ngay trên form. Chưa thêm gì vào đăng nhập (không áp luật). Chưa chạy trên Linux/GitHub Actions.
+
+
+## Task 8: Kiểm tra đăng ký cá nhân
+
+**Đã sửa:** `IndividualCommerceService.StartRegistrationAsync` gọi `ValidateRegistration` (private, cùng file) thay cho các kiểm tra viết tay:
+- họ tên sau khi cắt khoảng trắng: rỗng → 400 `fullName` / `REQUIRED`, quá 200 → `TOO_LONG`;
+- email (cắt, chữ thường): quá 255 → `email` / `EMAIL_TOO_LONG`; sai định dạng → `INVALID_EMAIL`. Cách kiểm: `MailAddress.TryCreate`, `Address` phải bằng đúng chuỗi nhập (loại dạng `Tên <a@b.vn>`), miền phải có dấu chấm (loại `a@b`), cùng cách `TrialService.NormalizeEmail` đang dùng; bỏ regex cũ;
+- mật khẩu: `PasswordPolicy.EnsureValid` (Task 7): `PASSWORD_TOO_SHORT|TOO_LONG|TOO_COMMON|SAME_AS_EMAIL`. Trước đây chỉ kiểm `Length >= 8`, không trần, không danh sách phổ biến.
+
+Lệch nhỏ so với plan: plan nêu "email hợp lệ cùng quy tắc FluentValidation `EmailAddress`" ở spec và "MailAddress" ở plan; dùng `MailAddress` như plan (cùng quy tắc với đăng ký doanh nghiệp dùng thử). Để dùng chung `TestFixture` riêng tư của `IndividualCommerceServiceTests`, lớp này thành `partial` và test mới nằm ở `StartRegistrationValidationTests.cs` trong cùng lớp.
+
+**Cổng A (PostgreSQL 16 thật trong Docker tạm, đã xóa):**
+| Lệnh | Kết quả |
+|---|---|
+| Thử đỏ trước khi sửa | 7 trường hợp đỏ (họ tên 201, email quá dài, `<a@c.vn>`, mật khẩu phổ biến, 73 byte, 30 chữ "ế", trùng email); 11 còn lại đã qua nhờ regex cũ |
+| `dotnet test --filter "IndividualCommerce\|PersonalLearning"` | 90 qua, 0 lỗi (kể cả 8 test PayOS webhook trên PostgreSQL) |
+| Thử phá: bỏ `EnsureValid` và luật dấu chấm của miền | 6 test đỏ |
+| `dotnet build` | 0 lỗi; cảnh báo CS8629 có từ trước |
+| `dotnet test` toàn bộ | **1422 qua, 0 lỗi, 11 bỏ qua** (7 FFmpeg, 4 MinIO) |
+
+Test mới (`StartRegistrationValidationTests`, 12 ca): họ tên 201 ký tự và toàn khoảng trắng; email 256 ký tự, `a@b`, `a b@c.vn`, `<a@c.vn>`; mật khẩu `12345678`, 73 byte, 30 chữ "ế", 7 ký tự, trùng email khác hoa thường; và một ca hợp lệ ở biên (tên 200 ký tự, mật khẩu 24 chữ "ệ" = 72 byte). Mọi ca bị từ chối đều kiểm không tạo bản ghi đăng ký và không gửi email xác minh.
+
+**Chưa làm / giới hạn:** form đăng ký cá nhân ở frontend dùng `passwordSchema` (tối đa 128 ký tự, đếm ký tự) nên một mật khẩu 73 đến 128 byte chỉ bị server từ chối; sửa ở plan đổi mật khẩu. Không có kiểm tra giao diện vì không đổi màn hình.
