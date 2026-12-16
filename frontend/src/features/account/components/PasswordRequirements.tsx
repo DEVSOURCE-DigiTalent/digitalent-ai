@@ -3,6 +3,8 @@ import { checkNewPassword, type PasswordIssue } from '@/lib/password-policy';
 import './change-password.css';
 
 export interface PasswordRequirementsProps {
+  /** Lets a field point to the list with `aria-describedby`. */
+  id?: string;
   password: string;
   email?: string;
   current?: string;
@@ -19,12 +21,12 @@ const RULES: ReadonlyArray<{ issue: PasswordIssue; text: string }> = [
  * The four rules of the shared password policy. Nothing counts as met before the first key press.
  * Not a live region: a screen reader reads it on demand instead of on every key press.
  */
-export function PasswordRequirements({ password, email, current }: PasswordRequirementsProps) {
+export function PasswordRequirements({ id, password, email, current }: PasswordRequirementsProps) {
   const broken = new Set(checkNewPassword(password, { email, current }));
   const started = password.length > 0;
 
   return (
-    <ul className="cpw-reqs" aria-label="Yêu cầu mật khẩu">
+    <ul id={id} className="cpw-reqs" aria-label="Yêu cầu mật khẩu">
       {RULES.map(({ issue, text }) => {
         const met = started && !broken.has(issue);
         return (
