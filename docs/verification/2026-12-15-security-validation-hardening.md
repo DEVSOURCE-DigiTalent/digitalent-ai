@@ -82,3 +82,58 @@ Nhánh: `feature/DT-security-validation-password-redesign`. Mỗi dòng là mộ
 **Chưa kiểm được:** `MinioFileStorageService.ReadHeadAsync` biên dịch và được mock trong test nhưng chưa chạy với MinIO thật (không có MinIO/Docker ở máy này). Cần thử một lần tải thẳng thật trên môi trường có MinIO.
 
 **Giới hạn:** chỉ so 16 byte đầu, nên một tệp có đầu hợp lệ nhưng phần thân độc hại vẫn qua; đây là lớp chặn "đổi đuôi", không thay cho quét virus. PDF có rác trước `%PDF-` (hiếm, Acrobat cho phép trong 1024 byte đầu) sẽ bị từ chối. Các luồng tải khác (bài nộp nhiệm vụ `UploadMyTaskAttachment`, ghi hình thi) dùng quy tắc riêng và chưa nằm trong task này.
+
+## Task 4: liên kết an toàn cho `pageUrl` và `doc.url` (2026-12-16)
+
+**Cổng:** A + B + C.
+
+**Lỗ hổng:** `PlatformFeedbacksPage` đặt `href={viewingItem.pageUrl}` và `CoursePathwayManager` đặt `href={doc.url}` cho văn bản do người dùng nhập. Một báo lỗi có `pageUrl = javascript:...` thành liên kết chạy mã khi Platform Admin bấm "Mở trang"; `CreateFeedbackValidator` chỉ giới hạn độ dài.
+
+**Lệch so với plan (có chủ ý):** plan bắt `PageUrl` phải là http(s) hoặc đường dẫn tương đối. Nhưng ô "Gặp lỗi ở đâu?" là **văn bản tự do** (gợi ý: "Trang Lộ trình, khi bấm Bắt đầu khóa An toàn thông tin"; dữ liệu mock cũng có "trang cá nhân"), nên luật của plan sẽ trả 400 cho mô tả bình thường. Cách làm: 
+- Lưu trữ: `SafeUrl.HasDangerousScheme` chặn văn bản bắt đầu bằng `javascript:`, `data:`, `vbscript:`, `file:`, `blob:` (bỏ khoảng trắng, tab, xuống dòng giữa tên scheme vì trình duyệt cũng bỏ chúng); thông báo "Địa chỉ trang không hợp lệ.".
+- Hiển thị: `SafeUrl.IsHttpOrRelative` (C#) và `safeHref` (TS) là danh sách cho phép: chỉ http(s) có host hoặc một đường dẫn bắt đầu bằng đúng một `/` (không `//`, không `/\`). Chuỗi khác hiện là chữ, không là liên kết; dữ liệu cũ có sẵn trong DB cũng được vô hiệu theo cách này.
+
+**Thay đổi:** `SafeUrl.cs`, `lib/safe-url.ts`; `CreateFeedbackValidator`; `PlatformFeedbacksPage` (nút "Mở trang" chỉ có khi `safeHref` trả giá trị; thêm `rel="noopener noreferrer"`); `CoursePathwayManager` (`href={safeHref(doc.url)}`, và thêm tài liệu không phải http(s) bị từ chối với thông báo); `FeedbackDialog` (báo lỗi dưới ô, nút Gửi khóa).
+
+**Lỗi tìm ra bằng test:** `FeedbackDialog.handleSubmit` không tự kiểm tra hợp lệ, chỉ nút Gửi bị `disabled`; gửi form trực tiếp (Enter trong ô, hoặc submit bằng mã) vẫn gọi API. Đã thêm `if (!isValid) return;`.
+
+**Test mới (94):** `SafeUrlTests` (C#, 48 trường hợp gồm validator) · `safe-url.test.ts` (38) · `FeedbackDialog.pageUrl.test.tsx` (8: bốn giá trị nguy hiểm bị chặn và không gọi `create`, bốn giá trị hợp lệ gửi nguyên văn).
+
+| Lệnh | Kết quả |
+|---|---|
+| `dotnet test --filter Feedback` | 65 qua / 65 |
+| `dotnet test` toàn bộ | 1204 qua, 136 lỗi: cả 136 vẫn là thiếu `DIGITALENT_TEST_POSTGRES_CONNECTION` |
+| `npx tsc -b` | sạch |
+| `npm run lint` | 0 lỗi, 110 cảnh báo (không tăng) |
+| `npx vitest run` | 238 file, 1690 test qua |
+
+**Cổng C (giao diện), dùng trình duyệt tích hợp của ứng dụng, mock mode `http://localhost:5174`, 1440x900:** Playwright MCP không kết nối được (cần tiện ích Chrome và người dùng cho phép nối), nên dùng trình duyệt tích hợp thay thế. Đăng nhập `platform@digitalent.ai` (tài khoản demo), mở `/platform/bug-reports`:
+- Báo lỗi có `pageUrl = javascript:alert(document.domain)` (thêm tạm vào dữ liệu mock rồi **đã gỡ**, `git diff` của file mock rỗng): ngăn kéo hiện đoạn chữ, **không có nút "Mở trang"**, DOM không có `<a href^="javascript">`. Ảnh: `docs/verification/2026-12-15-security-validation-hardening/task-4/1-javascript-url-no-link.jpg`.
+- Báo lỗi `#BUG-0009` có `pageUrl = /enterprise/me/courses`: nút "Mở trang" có `href="/enterprise/me/courses"`, `target="_blank"`, `rel="noopener noreferrer"`. Ảnh: `.../2-valid-path-link.jpg`.
+- Không có lỗi console liên quan (không đọc thêm console vì không đổi mã tải trang).
+
+**Chưa kiểm bằng mắt:** hộp thoại "Báo lỗi" ở tài khoản người dùng. Ở mock mode, `employee@` và `owner@` đều ra "Truy cập bị từ chối" tại `/enterprise/me/bug-reports` và `/enterprise/bug-reports` (mock RBAC không có quyền `feedback.*`; không do thay đổi này). Hành vi của hộp thoại được kiểm bằng test thành phần ở trên (thông báo, `aria-invalid`, nút khóa, không gọi API). Chưa chụp ảnh breakpoint 768/390 và sáng/tối vì thay đổi giao diện chỉ là một dòng lỗi và một nút ẩn có điều kiện.
+
+**Còn lại, ghi nhận:** (1) mock RBAC thiếu quyền `feedback.*` nên màn hình góp ý của người dùng không mở được ở mock mode; sửa ở `mock-rbac.ts` nằm ngoài task này. (2) `PlatformFeedbacksPage` xuất CSV ghi `pageUrl` thô; một ô bắt đầu bằng `=` có thể thành công thức khi mở bằng Excel (CSV injection), cân nhắc ở Task kiểm tra đầu vào. (3) Mục `frontend-mock` được thêm vào `.claude/launch.json` (thư mục chưa theo dõi, không commit) để các cổng giao diện sau chạy được ở mock mode.
+
+## Rà soát sau Task 4 (2026-12-16)
+
+**Lỗi do Task 2 gây ra, tìm thấy khi rà lại và đã sửa:** `LocalFileStorageService.UploadAsync` giữ nguyên đuôi tệp do client chọn. Tên như `anh.p:ng` hoặc `a.<b>` tải lên được nhưng khóa lưu trữ sinh ra bị chính bộ chuẩn hóa mới từ chối khi tải lại (400 `INVALID_PATH`), tức tệp mất khả năng đọc. Thêm test `Upload_then_download_works_whatever_the_client_file_name` (5 tên, 2 tên đỏ trước khi sửa) và `SafeExtension` (chỉ giữ đuôi `.` + 1 đến 10 chữ hoặc số, còn lại bỏ). 63 test liên quan (`FileStorage`, `PlatformCatalog`, `FileSignature`) qua.
+
+**Việc còn mở:** xem phần trả lời trong cuộc trò chuyện (136 test PostgreSQL, chạy CI trên GitHub, MinIO thật, chạy trên Linux, HtmlSanitizer 11 với nội dung khóa học thật).
+
+## Kiểm chứng bổ sung bốn task đầu (2026-12-16)
+
+Môi trường: PostgreSQL 16 và MinIO (`minio/minio:latest`) chạy bằng Docker, tạm thời, đã xóa sau khi xong; mật khẩu sinh ngẫu nhiên, không ghi vào kho mã.
+
+**1. Toàn bộ backend với PostgreSQL thật.** Trước đó 136 test không chạy được. Kết quả: **1345 qua, 0 lỗi, 7 bỏ qua** (cả 7 là test FFmpeg, máy không có `ffmpeg`, `FfmpegFact` tự bỏ qua). Sau khi thêm test mới: **1349 qua, 0 lỗi, 7 bỏ qua**, build 0 cảnh báo. Smoke test API sống của CI (`backend/scripts/smoke_api.py`: health, đăng nhập, tạo phòng ban, quyền nhân viên) qua trên cùng DB.
+
+**2. MinIO thật, lỗi tìm thấy ở Task 3 và đã sửa.** `ReadHeadAsync` dùng `GetObject` có khoảng byte của Minio 7.0.0. Với máy chủ thật, client ném `PartialContentException` vì xem phản hồi HTTP 206 là lỗi, nên **mọi lần tải thẳng lên MinIO đều hỏng ở bước hoàn tất**; mock không bắt được. Đã thay bằng URL ký sẵn ngắn hạn (60 giây) cộng header `Range: bytes=0-15`, chỉ đọc đúng số byte cần kể cả khi máy chủ bỏ qua `Range`. Bốn test mới `MinioIntegrationTests` (thuộc `Category=Minio`, tự bỏ qua nếu không đặt `DIGITALENT_TEST_MINIO_ENDPOINT`, `..._ACCESS_KEY`, `..._SECRET_KEY`): đọc 16 byte đầu của tệp 5 MB, tệp ngắn hơn 16 byte, tệp `.exe` mang tên `logo.png` tải thẳng lên bị từ chối `FILE_CONTENT_MISMATCH` và **đối tượng bị xóa khỏi MinIO**, PNG thật được nhận. Cả bốn qua.
+
+**3. Cổng quét lỗ hổng của CI.** Dự án thử với `System.Text.Json 8.0.4` (có lỗ hổng High, GHSA-8g4q-xg66-9fp4): `dotnet list package --vulnerable` liệt kê, bước kiểm tra trong `backend-ci.yml` ra FAIL như mong muốn. Chưa chạy trên GitHub Actions thật.
+
+**4. HtmlSanitizer 8.1.870 so với 11.0.88.** Hai bản chạy cùng cấu hình `HtmlContentSanitizer` trên 53 đầu vào (nội dung trình soạn: đoạn, tiêu đề, danh sách lồng, căn lề, trích dẫn, link http/mailto/tương đối, thực thể HTML, tiếng Việt, HTML hỏng, 50 000 ký tự; và 30 vector tấn công). Kết quả: **giống hệt nhau ở cả 53**, bản 11 không để lọt thẻ hoặc thuộc tính thực thi nào. Hành vi cũ được ghim thành 25 test mới trong `HtmlContentSanitizerTests` (9 kết quả chính xác, 16 vector tấn công); 29/29 qua. Không còn nghi ngờ gì về việc nâng bản làm đổi nội dung khóa học đã lưu, với tập này.
+
+**5. Lỗi Task 2 (đuôi tệp lạ)** đã sửa ở mục trên, giữ nguyên.
+
+**Chưa làm được:** chạy test đường dẫn trên Linux (CI ubuntu), vì máy chưa có image .NET Linux; bước quét CI trên GitHub thật; dịch vụ FFmpeg (7 test); MinIO thật chỉ kiểm bằng khóa thử, chưa kiểm cấu hình nginx / CORS của bản triển khai.

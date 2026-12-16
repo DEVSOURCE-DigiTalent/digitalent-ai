@@ -145,4 +145,19 @@ public sealed class LocalFileStoragePathTests : IDisposable
         await using var stream = await _storage.DownloadAsync(key);
         ReadAll(stream).Should().Be("hello");
     }
+
+    [Theory]
+    [InlineData("clip.mp4")]
+    [InlineData("so do (final).PNG")]
+    [InlineData("anh.p:ng")]
+    [InlineData("a.<b>")]
+    [InlineData("tệp.tiếng-việt.pdf")]
+    public async Task Upload_then_download_works_whatever_the_client_file_name(string fileName)
+    {
+        var key = await _storage.UploadAsync(new MemoryStream(Encoding.UTF8.GetBytes("data")), fileName, "application/octet-stream", "platform-assets");
+
+        await using var stream = await _storage.DownloadAsync(key);
+
+        ReadAll(stream).Should().Be("data");
+    }
 }

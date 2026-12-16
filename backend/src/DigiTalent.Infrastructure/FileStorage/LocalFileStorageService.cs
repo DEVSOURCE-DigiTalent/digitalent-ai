@@ -21,7 +21,7 @@ public class LocalFileStorageService : IFileStorageService
 
         Directory.CreateDirectory(directory);
 
-        var extension = Path.GetExtension(fileName);
+        var extension = SafeExtension(fileName);
         var uniqueFileName = $"{Guid.NewGuid():N}{extension}";
         var fullPath = Path.Combine(directory, uniqueFileName);
 
@@ -95,6 +95,16 @@ public class LocalFileStorageService : IFileStorageService
         }
 
         return string.Join('/', parts);
+    }
+
+    /// <summary>
+    /// The client chooses the file name, so its extension is kept only when it is plain (".png", ".mp4"); anything else
+    /// (":", "&lt;", spaces, very long) would make the stored key fail <see cref="NormalizeRelativePath"/> on the way back.
+    /// </summary>
+    private static string SafeExtension(string fileName)
+    {
+        var extension = Path.GetExtension(fileName ?? string.Empty);
+        return extension.Length is > 1 and <= 11 && extension.Skip(1).All(char.IsAsciiLetterOrDigit) ? extension : string.Empty;
     }
 
     /// <summary>Absolute path of a storage key, guaranteed to be inside the storage root.</summary>
