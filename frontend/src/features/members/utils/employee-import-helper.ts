@@ -1,4 +1,5 @@
 import type { MemberRole } from '@/types/commerce';
+import { isEmail } from '@/lib/validators';
 import { NOT_STANDARD_POSITION, STANDARD_POSITIONS, standardPositionCode } from '@/lib/standard-positions';
 
 export interface ParsedEmployeeRow {
@@ -15,7 +16,14 @@ export interface ParsedEmployeeRow {
   errors: string[];
 }
 
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Largest file the member and survey imports read in the browser. */
+export const MAX_IMPORT_FILE_BYTES = 5 * 1024 * 1024;
+export const IMPORT_FILE_TOO_LARGE = 'Tệp quá lớn (tối đa 5 MB).';
+
+/** The reason a file must not be read, or null when its size is fine. */
+export function importFileError(file: Pick<File, 'size'>): string | null {
+  return file.size > MAX_IMPORT_FILE_BYTES ? IMPORT_FILE_TOO_LARGE : null;
+}
 
 const ROLE_ALIASES: Record<string, MemberRole> = {
   owner: 'OWNER',
@@ -208,7 +216,7 @@ export function parseSmartEmployeeCsv(
     // Kiểm tra Email
     if (!email) {
       errors.push('Thiếu email');
-    } else if (!EMAIL_PATTERN.test(email)) {
+    } else if (!isEmail(email)) {
       errors.push(`Email không đúng định dạng (${email})`);
     } else if (seenEmails.has(email)) {
       errors.push(`Email bị trùng lặp trong file (${email})`);

@@ -33,6 +33,7 @@ import {
   departmentRoleError,
   downloadEmployeeTemplate,
   IMPORT_ROLE_ERROR,
+  importFileError,
   isResearchRole,
   parseSmartEmployeeCsv,
   RESEARCH_OFF_IMPORT,
@@ -144,6 +145,12 @@ export function InviteMembersModal({ open, onClose, defaultDepartmentId }: Invit
   // --- Excel File Loading & Parsing ---
   const handleFileUpload = async (file: File | undefined) => {
     if (!file) return;
+    const tooLarge = importFileError(file);
+    if (tooLarge) {
+      setPreviewRows([]);
+      setParseIssues([tooLarge]);
+      return;
+    }
     try {
       const text = /\.xlsx$/i.test(file.name)
         ? (await (await import('read-excel-file/browser')).readSheet(file))

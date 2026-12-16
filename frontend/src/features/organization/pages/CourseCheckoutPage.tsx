@@ -27,6 +27,7 @@ import { useOrganization } from '@/hooks/use-organization';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { PULSE_TOKENS } from '../owner-theme';
 import { PayOSPaymentPanel } from '../components/checkout/PayOSPaymentPanel';
+import { BUYER_FIELD_ORDER, buyerErrors, type BuyerErrors, type BuyerField } from '../lib/buyer-validation';
 import type { CourseListItem } from '@/services/assignment.service';
 import type { CoursePayment } from '@/services/course-payment.service';
 
@@ -125,6 +126,20 @@ export function CourseCheckoutPage() {
     email: '',
     needInvoice: true,
   });
+
+  // Lỗi hiện dưới từng ô sau khi bấm gửi, rồi cập nhật theo lúc gõ.
+  const [buyerSubmitted, setBuyerSubmitted] = useState(false);
+  const buyerFieldErrors: BuyerErrors = buyerSubmitted ? buyerErrors(customerInfo) : {};
+  const buyerRefs = useRef<Partial<Record<BuyerField, HTMLInputElement | null>>>({});
+  const buyerInput = (field: BuyerField) => ({
+    ref: (element: HTMLInputElement | null) => { buyerRefs.current[field] = element; },
+    id: `checkout-${field}`,
+    'aria-invalid': buyerFieldErrors[field] ? true : undefined,
+    'aria-describedby': buyerFieldErrors[field] ? `checkout-${field}-error` : undefined,
+  });
+  const buyerError = (field: BuyerField) => buyerFieldErrors[field] && (
+    <p id={`checkout-${field}-error`} role="alert" className="text-[11px] font-semibold text-red-600">{buyerFieldErrors[field]}</p>
+  );
 
   // Tự động điền từ tài khoản hiện tại (không điền dữ liệu mẫu: thông tin này được gửi sang payOS).
   useEffect(() => {
@@ -259,12 +274,11 @@ export function CourseCheckoutPage() {
       toast.error('Chưa có khóa học nào cần mua.');
       return;
     }
-    if (!customerInfo.representativeName.trim()) {
-      toast.error('Vui lòng nhập họ và tên người đại diện.');
-      return;
-    }
-    if (!customerInfo.phone.trim()) {
-      toast.error('Vui lòng nhập số điện thoại liên hệ.');
+    setBuyerSubmitted(true);
+    const invalid = buyerErrors(customerInfo);
+    const firstInvalid = BUYER_FIELD_ORDER.find((field) => invalid[field]);
+    if (firstInvalid) {
+      buyerRefs.current[firstInvalid]?.focus();
       return;
     }
     if (!isSigned) {
@@ -335,6 +349,13 @@ export function CourseCheckoutPage() {
 
   const handleRetryPayment = async () => {
     if (!payment) return;
+    // After a reload the form holds only what the account prefilled: back to the form to complete it.
+    if (Object.keys(buyerErrors(customerInfo)).length > 0) {
+      backToForm(payment.lines);
+      setBuyerSubmitted(true);
+      toast.info(translateUi('Kiểm tra lại thông tin người đại diện rồi tạo mã thanh toán mới.'));
+      return;
+    }
     const ids = unpaidCourseIds(payment.lines);
     if (ids.length === 0) {
       toast.info(translateUi('Doanh nghiệp đã có các khóa này, không cần thanh toán lại.'));
@@ -568,45 +589,51 @@ export function CourseCheckoutPage() {
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-700 flex items-center gap-1">
+                    <label htmlFor="checkout-representativeName" className="text-xs font-bold text-slate-700 flex items-center gap-1">
                       <User className="size-3.5 text-slate-400" />
                       Họ và tên người đại diện *
                     </label>
                     <input
+                      {...buyerInput('representativeName')}
                       type="text"
                       value={customerInfo.representativeName}
                       onChange={(e) => setCustomerInfo({ ...customerInfo, representativeName: e.target.value })}
                       placeholder={translateUi("VD: Nguyễn Hoàng")}
-                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
+                      className={`w-full rounded-xl border px-3.5 py-2 text-xs font-semibold outline-none focus:ring-1 ${buyerFieldErrors.representativeName ? 'border-red-400 focus:border-red-500 focus:ring-red-500' : 'border-slate-200 focus:border-emerald-600 focus:ring-emerald-600'}`}
                     />
+                    {buyerError('representativeName')}
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-xs font-bold text-slate-700 flex items-center gap-1">
+                    <label htmlFor="checkout-phone" className="text-xs font-bold text-slate-700 flex items-center gap-1">
                       <Phone className="size-3.5 text-slate-400" />
                       Số điện thoại liên hệ *
                     </label>
                     <input
+                      {...buyerInput('phone')}
                       type="tel"
                       value={customerInfo.phone}
                       onChange={(e) => setCustomerInfo({ ...customerInfo, phone: e.target.value })}
                       placeholder="VD: 0988776655"
-                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
+                      className={`w-full rounded-xl border px-3.5 py-2 text-xs font-semibold outline-none focus:ring-1 ${buyerFieldErrors.phone ? 'border-red-400 focus:border-red-500 focus:ring-red-500' : 'border-slate-200 focus:border-emerald-600 focus:ring-emerald-600'}`}
                     />
+                    {buyerError('phone')}
                   </div>
 
                   <div className="space-y-1 sm:col-span-2">
-                    <label className="text-xs font-bold text-slate-700 flex items-center gap-1">
+                    <label htmlFor="checkout-email" className="text-xs font-bold text-slate-700 flex items-center gap-1">
                       <Mail className="size-3.5 text-slate-400" />
                       Email nhận hợp đồng điện tử & kích hoạt tài khoản *
                     </label>
                     <input
+                      {...buyerInput('email')}
                       type="email"
                       value={customerInfo.email}
                       onChange={(e) => setCustomerInfo({ ...customerInfo, email: e.target.value })}
                       placeholder="VD: contact@digitalent.vn"
-                      className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-xs font-semibold outline-none focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
+                      className={`w-full rounded-xl border px-3.5 py-2 text-xs font-semibold outline-none focus:ring-1 ${buyerFieldErrors.email ? 'border-red-400 focus:border-red-500 focus:ring-red-500' : 'border-slate-200 focus:border-emerald-600 focus:ring-emerald-600'}`}
                     />
+                    {buyerError('email')}
                   </div>
                 </div>
 

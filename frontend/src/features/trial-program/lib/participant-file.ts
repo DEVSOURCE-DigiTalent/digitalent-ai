@@ -1,6 +1,6 @@
 import type { TrialParticipantRow } from '@/services/trial-program.service';
 
-import { EMPLOYEE_IMPORT_COLUMNS, parseEmployeeImportRole } from '@/features/members/utils/employee-import-helper';
+import { EMPLOYEE_IMPORT_COLUMNS, importFileError, parseEmployeeImportRole } from '@/features/members/utils/employee-import-helper';
 
 export const TEMPLATE_COLUMNS = EMPLOYEE_IMPORT_COLUMNS;
 
@@ -90,6 +90,8 @@ export function parseCsv(text: string): string[][] {
 
 /** Đọc file Excel (.xlsx) hoặc CSV / TXT thành danh sách nhân viên. */
 export async function readParticipantFile(file: File): Promise<TrialParticipantRow[]> {
+  const tooLarge = importFileError(file);
+  if (tooLarge) throw new Error(tooLarge);
   if (/\.xlsx$/i.test(file.name)) {
     const { readSheet } = await import('read-excel-file/browser');
     return rowsFromCells((await readSheet(file)) as unknown[][]);

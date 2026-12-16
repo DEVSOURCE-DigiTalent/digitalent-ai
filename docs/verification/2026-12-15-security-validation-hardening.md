@@ -312,3 +312,34 @@ Thông báo tiếng Việt chung; tên bảng, cột, ràng buộc, schema khôn
 | `dotnet test` toàn bộ | **1444 qua, 0 lỗi, 11 bỏ qua** (7 FFmpeg, 4 MinIO) |
 
 **Giới hạn:** chưa ánh xạ 23502 (NOT NULL), 22003, 22P02: chúng thường là lỗi lập trình nên giữ 500 để thấy trong log. Thông báo 409 của 23505 vẫn bằng tiếng Anh như cũ. Không đổi giao diện nên không có cổng C.
+
+
+## Task 11: Kiểm tra phía giao diện (thanh toán, nhập file, email)
+
+**Đã sửa:**
+- `lib/validators.ts` (mới): `isEmail` (địa chỉ trần có dấu chấm ở miền, tối đa 254), `isVnPhone` (đúng regex của `CreateCoursePaymentUseCaseValidator`: `^[0-9+()\s.-]{8,30}$`), hằng `MAX_EMAIL_LENGTH`, `MAX_PHONE_LENGTH`.
+- `features/organization/lib/buyer-validation.ts` (mới): `buyerErrors` cho họ tên (1 đến 200), số điện thoại, email; thứ tự ô `BUYER_FIELD_ORDER`.
+- `CourseCheckoutPage`: các toast "thiếu họ tên / thiếu số điện thoại" thay bằng lỗi dưới từng ô (`role="alert"`, `aria-invalid`, `aria-describedby`, viền đỏ, nhãn gắn `htmlFor`); bấm gửi khi sai thì focus ô sai đầu tiên và không gọi `createPayment`; lỗi cập nhật theo lúc gõ; email nay bắt buộc đúng như dấu * trên nhãn (trước đây để trống vẫn gửi). Nhánh "tạo mã mới" sau khi tải lại trang cũng kiểm tra, nếu thiếu thì quay về form.
+- Nhập file: `MAX_IMPORT_FILE_BYTES` = 5 MB, `IMPORT_FILE_TOO_LARGE` = "Tệp quá lớn (tối đa 5 MB).", `importFileError(file)` trong `employee-import-helper.ts`, dùng ở hộp "Mời thành viên" (`InviteMembersModal`) và ở khảo sát dùng thử (`readParticipantFile` + `ParticipantsEditor` giữ nguyên câu báo). Email từng dòng nhập file dùng `isEmail` thay regex riêng.
+
+**Lệch plan:** (1) email thanh toán: API chấp nhận `a@b`, giao diện chặt hơn (cần dấu chấm), giống đăng ký dùng thử; (2) danh sách mật khẩu dùng chung đã làm ở Task 7, nên Task này chỉ chia sẻ email và số điện thoại như plan nói; (3) test nhập file đặt ở `features/members/__tests__/ImportFileLimit.test.ts` (plan không nêu tên file); (4) tên hàm `isVnPhone` theo plan, nhưng luật là của API (8 đến 30 ký tự số, `+`, dấu cách, ngoặc, chấm, gạch), không riêng số Việt Nam.
+
+**Cổng B:**
+| Lệnh | Kết quả |
+|---|---|
+| Thử đỏ trước khi sửa | 3 file, 8 test đỏ (thiếu `validators`, thiếu `importFileError`, ô chưa có lỗi) |
+| `npx tsc -b` | 0 lỗi |
+| `npm run lint` | 0 lỗi, 111 cảnh báo (bằng mức nền) |
+| `npx vitest run` toàn bộ | **243 file, 1735 test qua** (trước đó 240 file, 1705 test: thêm 3 file, 30 test) |
+| Thử phá: nới regex email và điện thoại | 12 test đỏ |
+
+Một lỗi của chính test đã sửa: mock `useCourseCatalog` ban đầu trả đối tượng mới mỗi lần render nên trang khởi tạo lại giỏ liên tục và vitest treo; mock nay trả đối tượng cố định.
+
+**Cổng C (app mock, `owner@digitalent.ai`, ảnh trong `docs/verification/2026-12-15-security-validation-hardening/task-11/`):**
+- `/enterprise/courses/checkout` ở 1440: điện thoại `12345` + email `a@b` rồi bấm "Ký duyệt & Mở thanh toán": hiện "Số điện thoại không hợp lệ." và "Email không hợp lệ." dưới đúng ô, ô điện thoại được focus (`checkout-1440-bad-phone-email.jpg`). Xóa cả ba ô thì lỗi đổi thành "Nhập ...", sửa đúng thì lỗi biến mất.
+- Sửa đúng, ký tên, tick điều khoản, bấm gửi: sang màn "Ký hợp đồng & Mở rộng phạm vi thành công" (`checkout-1440-valid-goes-to-completed.jpg`). Mock không có cổng thanh toán nên PAID ngay, không có mã QR.
+- 768 và 390: cùng kết quả, không tràn ngang (`scrollWidth` bằng `clientWidth`), lỗi đúng ô (`checkout-768-…`, `checkout-390-…`).
+- `/enterprise/members` → "Mời thành viên": gán file 6 MB vào ô chọn file thì hiện "Cần lưu ý khi xử lý file: Tệp quá lớn (tối đa 5 MB).", không có bảng xem trước, nút Xác nhận vẫn tắt (`members-import-1440-file-over-5mb.jpg`).
+- Console không có lỗi.
+
+**Giới hạn:** file đúng 5 MB và file nhỏ chỉ được kiểm trong test đơn vị, không thử bằng tay. Thanh toán thật qua payOS không thử trong Task này. Ảnh chụp chưa đo tương phản màu lỗi bằng công cụ. Cổng C đã tạo một đơn "mua" khóa M1-I trong localStorage của app mock (dữ liệu giả của trình duyệt xem trước, không phải cơ sở dữ liệu thật).
