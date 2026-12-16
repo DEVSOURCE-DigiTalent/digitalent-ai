@@ -375,3 +375,19 @@ Test mới: `ProctoringConsentTests` (4 ca), `ProctoringRecordingRetentionTests`
 **Cổng C (app mock, `employee@digitalent.ai`, ảnh trong `docs/verification/2026-12-15-security-validation-hardening/task-12/`):** phòng thi dùng thử `/enterprise/me/trial-test/exam`: bật đủ màn hình, camera, micro (trình duyệt của khung xem trước không cấp được nên tôi thay `getDisplayMedia` và `getUserMedia` bằng luồng canvas giả) mà chưa tick cam kết thì nút "Bắt đầu làm bài đánh giá" vẫn tắt, hiện "Cần bật đủ 3 thiết bị và tích chọn cam kết" (`trial-exam-start-blocked-without-consent.jpg`). Tick xong, bấm bắt đầu: phòng thi mở, "Đang ghi hình", một phiên được tạo trong mock; mock từ chối mọi yêu cầu thiếu `consentVersion`, nên việc mở được chứng minh yêu cầu đã mang phiên bản (`trial-exam-started-with-consent.jpg`). Để mở được phòng thi tôi đã sửa dữ liệu mock trong localStorage của khung xem trước (xóa kết quả của nhân viên mẫu), sau đó xóa sạch localStorage và dừng máy chủ xem trước.
 
 **Giới hạn:** chưa thử phiên ghi hình thật qua MinIO (`DeleteAsync` của MinIO có test riêng nhưng bị bỏ qua khi không có MinIO); job nền 24 giờ chưa chạy trong API thật, chỉ chạy qua service; bài cuối khóa và bài đầu vào cũ không có màn hình trong mock nên chưa kiểm bằng giao diện (cùng thành phần `ProctoredExam`, đã có test controller); bài dùng thử cũ không có nhãn mới vì giữ nguyên; chưa có màn hình thông báo "bản ghi đã hết thời hạn lưu" cho người chấm (playback chỉ thiếu video).
+
+
+## Task 13: Ghi lại kết quả và các việc còn mở
+
+Chỉ sửa tài liệu: `docs/specs/2026-12-15-security-validation-hardening.md` có thêm mục "Kết quả sau khi sửa" (số liệu quét và test, hạn chế đã biết, trạng thái từng việc của mục F). Bằng chứng chạy lại sau Task 12:
+
+| Lệnh | Kết quả |
+|---|---|
+| `dotnet list DigiTalent.sln package --vulnerable --include-transitive` | 5 dự án đều "has no vulnerable packages" |
+| `npm audit --omit=dev --audit-level=high` | `found 0 vulnerabilities` |
+| `dotnet test` (PostgreSQL 16 thật, container tạm đã xóa) | 1458 qua, 0 lỗi, 10 bỏ qua |
+| `npx tsc -b` | 0 lỗi |
+| `npm run lint` | 0 lỗi, 111 cảnh báo |
+| `npx vitest run` | 244 file, 1738 test, tất cả qua (lần chạy đầy đủ đầu tiên không có file đỏ) |
+
+Các điều **không** khẳng định đã sửa: 152 use case không nhắc `OrganizationId` chưa được đọc từng cái; hai lỗi R5 chưa tái hiện (lỗi Manager đọc lịch sử yêu cầu vị trí được xác nhận là quyền mặc định có thật, không đọc chéo tổ chức, chưa đổi quyền vì cần quyết định). Phần "Hạn chế đã biết" nằm trong spec, chưa chép vào file báo cáo Word vì file đó nằm ngoài repo.

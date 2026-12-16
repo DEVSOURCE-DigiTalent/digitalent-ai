@@ -1,6 +1,6 @@
 # Rà soát bảo mật và validate: danh sách sửa (2026-12-15)
 
-Nguồn: ba lượt rà soát read-only ngày 2026-12-15 (bảo mật backend, validate backend, frontend). Chưa sửa gì khi viết tài liệu này.
+Nguồn: ba lượt rà soát read-only ngày 2026-12-15 (bảo mật backend, validate backend, frontend). Phần "Kết quả sau khi sửa" ở cuối ghi những gì đã làm và những gì chưa kiểm được.
 Plan thực hiện: `docs/superpowers/plans/2026-12-15-security-validation-hardening.md`.
 
 ## Ngoài phạm vi (đã quyết định)
@@ -64,3 +64,38 @@ Plan thực hiện: `docs/superpowers/plans/2026-12-15-security-validation-harde
 - Hai lệnh quét lỗ hổng sạch mức cao, CI có bước quét.
 - Mỗi mục 3 đến 16 có ít nhất một test tự động nêu trong plan.
 - `curl -I https://<máy chủ>/` hiện đủ header ở mục 7.
+
+
+## Kết quả sau khi sửa (2026-12-16)
+
+Nhánh `feature/DT-security-validation-password-redesign`, các mục 1 đến 16 đã làm theo từng task, bằng chứng từng task ở `docs/verification/2026-12-15-security-validation-hardening.md`. Số liệu dưới đây chạy lại trên nhánh sau Task 12.
+
+| Kiểm tra | Lệnh | Kết quả |
+|---|---|---|
+| Gói .NET có lỗ hổng | `dotnet list DigiTalent.sln package --vulnerable --include-transitive` | Cả 5 dự án: "has no vulnerable packages" |
+| Gói npm (production) | `npm audit --omit=dev --audit-level=high` | `found 0 vulnerabilities`, thoát mã 0 (trước: 11) |
+| CI | `backend-ci.yml` (quét gói, fail khi có High/Critical), `frontend-ci.yml` (`npm audit`) | Đã có bước quét; chưa chạy trên GitHub vì nhánh chưa đẩy |
+| Backend | `dotnet test` với PostgreSQL 16 thật | 1458 qua, 0 lỗi, 10 bỏ qua (test cần FFmpeg hoặc MinIO, máy này không có) |
+| Frontend kiểu | `npx tsc -b` | 0 lỗi |
+| Frontend lint | `npm run lint` | 0 lỗi, 111 cảnh báo (bằng mức nền trước khi sửa) |
+| Frontend test | `npx vitest run` | 244 file, 1738 test, tất cả qua |
+
+### Hạn chế đã biết
+
+- **Bí mật trong `appsettings.json`**: khóa payOS và mật khẩu SMTP vẫn nằm trong file và lịch sử git. Việc đổi khóa, chuyển sang biến môi trường và xóa khỏi lịch sử được hoãn theo quyết định của người dùng; cho tới khi làm, coi các giá trị đó là đã lộ.
+- **Token ở `localStorage`**: refresh token vẫn lưu ở trình duyệt (chấp nhận cho Dev/Demo). Đã giảm rủi ro bằng DOMPurify, `safeHref` và CSP; chưa đổi sang cookie `HttpOnly` kèm chống CSRF.
+- **CSP đang ở chế độ `Content-Security-Policy-Report-Only`** (`docker/nginx/conf.d/default.conf`): trình duyệt ghi vi phạm nhưng không chặn. Cần một vòng duyệt các màn hình chính, sửa vi phạm, rồi đổi sang `Content-Security-Policy`.
+- **Các header Nginx, giới hạn tần suất, xóa bản ghi giám thị** đã kiểm bằng test và cấu hình, chưa kiểm trên máy chủ thật: chưa chạy `curl -I` vào môi trường triển khai, job xóa 24 giờ chưa chạy trong API thật, `DeleteAsync` của MinIO chưa chạy với MinIO thật (test MinIO bị bỏ qua khi không có dịch vụ).
+- **Mật khẩu**: backend tính theo byte (8 đến 72). Các form mật khẩu ở frontend chưa đếm byte (đếm ký tự); mật khẩu có ký tự nhiều byte có thể qua form nhưng bị backend từ chối với thông báo lỗi.
+- **Mật khẩu cũ** dài hơn 72 byte vẫn đăng nhập được (luật đăng nhập không đổi).
+- **Bản ghi giám thị cũ** (trước schema v3.17) không có thời điểm đồng ý (`consent_at` null); người chấm chưa thấy thông báo "bản ghi đã hết hạn lưu", chỉ thiếu video.
+- **Xuất CSV** ở `PlatformFeedbacksPage` chưa chặn công thức (ô bắt đầu bằng `=`, `+`, `-`, `@`).
+- **Mock RBAC** chưa có quyền `feedback.*`; mock chỉ phục vụ demo.
+- **Thử nghiệm phụ thuộc môi trường**: 10 test bị bỏ qua khi thiếu FFmpeg hoặc MinIO; hai file test frontend của console quản trị (`PlatformTrialsPage`, `PlatformPages`) từng đỏ khi máy quá tải ở một lượt chạy, đều qua khi chạy riêng và ở lượt chạy đầy đủ cuối.
+
+### Mục F: trạng thái từng việc
+
+- **129 use case có lọc `OrganizationId`**: *chưa kiểm xong*. Đếm bằng grep: 281 lớp use case, 129 file có nhắc `OrganizationId`; không có bộ lọc EF toàn cục (`HasQueryFilter`: 0). 152 use case còn lại có thể dùng `EmployeeScope`, đọc theo khóa của người gọi, hoặc là việc của nền tảng; chưa đọc từng cái nên **chưa khẳng định** chúng an toàn. Không có thay đổi nào ở đây. Cần một lượt rà từng use case, hoặc thêm bộ lọc toàn cục.
+- **R5 "lộ kết quả trước khi công bố" (FE-04.3, FE-04.4)**: *chưa tái hiện*, không có thay đổi. Chưa viết test riêng cho việc người dùng thấy kết quả khảo sát trước khi mentor công bố. Gợi ý: một test tích hợp gọi lần lượt các API kết quả khi `ReviewedAt` hoặc `ReportPublishedAt` còn null.
+- **R5 "Manager đọc lịch sử yêu cầu vị trí"**: *đã xác nhận một phần, chưa đổi*. `GET /position-requirements?positionId=&versionNo=` (và `capability-ceilings`) cần `position_requirement.read`; ma trận mặc định cấp quyền này cho **OWNER, MANAGER và EMPLOYEE** (không chỉ Manager), và `GetPositionRequirementsUseCase` trả mọi phiên bản (`VersionNo`) của một vị trí trong tổ chức của người gọi (lọc `OrganizationId` có, lọc theo phòng ban hay theo vị trí của người gọi không có). Không bị đọc chéo tổ chức. Có gỡ quyền khỏi Manager (và Employee) hay giữ là quyết định của người dùng, **chưa thay đổi**.
+- **Thời hạn token**: access token cấu hình 480 phút (8 giờ), không phải 30 phút như bản câu hỏi bảo vệ. Cần sửa câu trả lời hoặc đổi cấu hình; không đổi cấu hình trong đợt này.
