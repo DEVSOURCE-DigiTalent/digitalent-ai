@@ -288,3 +288,27 @@ Test mới (`StartRegistrationValidationTests`, 12 ca): họ tên 201 ký tự v
 Test mới (`AuthValidatorsTests`, 12): quên mật khẩu với email rỗng / toàn khoảng trắng / sai định dạng / 256 ký tự (đỏ), 255 ký tự và email thường (qua); đăng nhập mật khẩu 257 (đỏ) và 256 + email 255 (qua), email 256 (đỏ); token 513 đỏ và 512 qua cho refresh và logout; và `IValidator<ForgotPasswordInput>` lấy từ `AddApplication()` đúng là validator mới (vì validator được đăng ký bằng quét assembly, cái nào không đăng ký được thì decorator âm thầm không chạy).
 
 **Chưa làm / giới hạn:** `ResetPassword.Token`, `VerifyEmail.Token` chưa có giới hạn độ dài (không nằm trong spec D.11); chưa kiểm qua HTTP vì thay đổi chỉ ở validator, đã chứng minh qua container DI. Không đổi giao diện nên không có cổng C.
+
+
+## Task 10: Lỗi ràng buộc cơ sở dữ liệu trả về 4xx
+
+**Đã sửa** `ExceptionHandlingMiddleware`: một nhánh `catch (Exception) when (ConstraintFailureOf(ex) is {} failure)` đọc `SqlState` của `PostgresException` (bọc trong `DbUpdateException` khi qua `SaveChanges`, hoặc ném thẳng khi qua `ExecuteUpdate` / lệnh thô):
+| SQLSTATE | HTTP | `errors[0].message` |
+|---|---|---|
+| 22001 (quá dài) | 400 | `VALUE_TOO_LONG` |
+| 23514 (CHECK) | 400 | `INVALID_VALUE` |
+| 23503 (khóa ngoại) | 409 | `REFERENCE_CONFLICT` |
+| 23505 (trùng) | 409 | `DUPLICATE_VALUE` (trước đây 409 không mã) |
+Thông báo tiếng Việt chung; tên bảng, cột, ràng buộc, schema không vào thân phản hồi, toàn bộ ngoại lệ ghi `LogWarning` phía máy chủ. Mã khác (vd. 40P01) vẫn 500 và `LogError`.
+
+**Lệch plan, nêu rõ:** bước 4 của plan đòi "gọi API thật với họ tên 300 ký tự thấy 400". Tôi đã thử trên API thật (PostgreSQL Docker tạm, cổng 5077): tên 300 ký tự ở `PUT /job-grades/G1` trả 400 do validator (đúng, nhưng không qua DB), tên 600 ký tự ở `POST /feedbacks`, `POST /job-positions` cũng 400 do validator, `POST /members/invitations` trả 200 vì từng dòng bị từ chối riêng. Tức không còn endpoint nào dễ để lọt xuống DB, đó là kết quả tốt của Task 7 đến 9, nên không có cuộc gọi HTTP nào chứng minh được nhánh mới. Thay bằng test tích hợp trên **PostgreSQL thật** đi qua chính middleware: ghi `User` có tên 300 ký tự, `status` ngoài CHECK, `UserRole` trỏ user không tồn tại, và email trùng; bốn trường hợp đều ra đúng mã và không lộ `display_name`, `users`, `ck_users_status`, `user_roles`, `ix_users`.
+
+**Cổng A (PostgreSQL 16 thật trong Docker tạm, đã xóa; API tạm cổng 5077 đã dừng):**
+| Lệnh | Kết quả |
+|---|---|
+| Thử đỏ trước khi sửa | 5/6 test đỏ (trường hợp 500 giữ nguyên vẫn qua) |
+| `dotnet test --filter DbErrorMapping` | 10 qua (6 ngoại lệ dựng tay + 4 trên PostgreSQL thật) |
+| Thử phá: bỏ ánh xạ 22001 và 23514 | 5 test đỏ |
+| `dotnet test` toàn bộ | **1444 qua, 0 lỗi, 11 bỏ qua** (7 FFmpeg, 4 MinIO) |
+
+**Giới hạn:** chưa ánh xạ 23502 (NOT NULL), 22003, 22P02: chúng thường là lỗi lập trình nên giữ 500 để thấy trong log. Thông báo 409 của 23505 vẫn bằng tiếng Anh như cũ. Không đổi giao diện nên không có cổng C.

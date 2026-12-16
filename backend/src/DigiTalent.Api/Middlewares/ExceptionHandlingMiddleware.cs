@@ -16,6 +16,8 @@ namespace DigiTalent.Api.Middlewares;
 ///   NotFoundException   → 404
 ///   ConflictException   → 409
 ///   DbUpdateConcurrencyException / unique violation (PostgreSQL 23505) → 409
+///   PostgreSQL 22001 (giá trị quá dài) → 400 VALUE_TOO_LONG, 23514 (CHECK) → 400 INVALID_VALUE,
+///   23503 (khóa ngoại) → 409 REFERENCE_CONFLICT — không lộ tên bảng/cột, chi tiết chỉ nằm trong log
 ///   Lỗi khác            → 500   (ghi log, không lộ chi tiết ra ngoài)
 /// Nhờ vậy use case chỉ cần throw, controller không cần try/catch.
 /// </summary>
@@ -79,15 +81,38 @@ public class ExceptionHandlingMiddleware
         {
             await WriteErrorAsync(context, StatusCodes.Status409Conflict, "The record was changed by someone else. Reload it and try again.");
         }
-        catch (DbUpdateException ex) when (ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
+        // Ràng buộc DB mà validator bỏ sót → 4xx có mã, không lộ tên bảng, cột, ràng buộc (chỉ ghi log phía máy chủ).
+        // ExecuteUpdate / lệnh thô ném thẳng PostgresException, còn SaveChanges bọc trong DbUpdateException.
+        catch (Exception ex) when (ConstraintFailureOf(ex) is { } failure)
         {
-            await WriteErrorAsync(context, StatusCodes.Status409Conflict, "A record with the same unique value already exists.");
+            _logger.LogWarning(ex, "Database constraint {SqlState} mapped to HTTP {Status} {Code}", failure.SqlState, failure.Status, failure.Code);
+            await WriteErrorAsync(context, failure.Status, failure.Message,
+                new List<ApiError> { new() { Field = string.Empty, Message = failure.Code } });
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Unhandled exception");
             await WriteErrorAsync(context, StatusCodes.Status500InternalServerError, "An unexpected error occurred.");
         }
+    }
+
+    private sealed record ConstraintFailure(string SqlState, int Status, string Code, string Message);
+
+    private static ConstraintFailure? ConstraintFailureOf(Exception ex)
+    {
+        var postgres = ex as PostgresException ?? (ex as DbUpdateException)?.InnerException as PostgresException;
+        return postgres?.SqlState switch
+        {
+            PostgresErrorCodes.UniqueViolation => new(postgres.SqlState, StatusCodes.Status409Conflict, "DUPLICATE_VALUE",
+                "A record with the same unique value already exists."),
+            PostgresErrorCodes.StringDataRightTruncation => new(postgres.SqlState, StatusCodes.Status400BadRequest, "VALUE_TOO_LONG",
+                "Một giá trị nhập vào quá dài."),
+            PostgresErrorCodes.ForeignKeyViolation => new(postgres.SqlState, StatusCodes.Status409Conflict, "REFERENCE_CONFLICT",
+                "Dữ liệu đang được dùng hoặc tham chiếu tới bản ghi không còn tồn tại."),
+            PostgresErrorCodes.CheckViolation => new(postgres.SqlState, StatusCodes.Status400BadRequest, "INVALID_VALUE",
+                "Một giá trị nhập vào không hợp lệ."),
+            _ => null,
+        };
     }
 
     private static async Task WriteErrorAsync(HttpContext context, int statusCode, string message, List<ApiError>? errors = null)
