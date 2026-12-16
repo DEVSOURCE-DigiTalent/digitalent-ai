@@ -164,3 +164,23 @@ Lý do: ở lần kiểm đầu, mock server không kiểm mật khẩu hiện t
 **Dọn dẹp**: dừng frontend (id của app), backend (PID 4956, kiểm đường dẫn `DigiTalent.Api.exe` trong repo), xóa container `dt-pwd-verify-pg`, xóa log tạm, đặt lại viewport.
 
 **Vẫn chưa kiểm**: `prefers-reduced-motion`, trình đọc màn hình thật; trang Employee (Task 6).
+
+## Task 6: tab Bảo mật trong hồ sơ Employee (EM-11)
+
+**Đã đổi**: `PulseProfilePage.tsx` (1046 → 868 dòng) mount `ChangePasswordCard` trong tab Bảo mật. Bỏ toàn bộ form cũ: 6 state mật khẩu, `getPasswordStrength` ("Độ mạnh: Yếu / Trung bình / Mạnh"), `handlePasswordSubmit` và JSX. Luật cũ bắt 12 đến 128 ký tự và báo lỗi bằng toast; nay dùng luật chung 8 ký tự, tối đa 72 byte (cùng backend), lỗi hiện dưới ô gây lỗi. Giữ nguyên danh sách "Lịch sử phiên đăng nhập gần đây", thẻ chính sách và các tab khác. Xóa 90 dòng CSS chết trong `pulse.css` (`.pu-sec-form`, `.pu-input-group`, `.pu-input-label`, `.pu-input-password-wrap`, `.pu-password-toggle-btn`, `.pu-pass-strength*`), mỗi class đã kiểm không còn nơi dùng; giữ `.pu-input-field` và `.pu-sec-submit-btn` vì tab Tùy chọn còn dùng.
+
+**Test viết trước (đỏ rồi xanh)**: `PulseProfilePage.test.tsx`, ca cũ "enforces backend password rules…" (khẳng định luật 12 ký tự, nhãn "Độ mạnh", toast) được thay bằng 5 ca: lịch sử đăng nhập có giá trị dự phòng; thẻ dùng chung và không còn form cũ; mật khẩu 9 ký tự được gửi đi và báo thành công; ngắn / trùng mật khẩu hiện tại / xác nhận lệch bị chặn trước khi gọi API; mã `WRONG_CURRENT_PASSWORD` hiện dưới ô mật khẩu hiện tại, không toast. Lần đầu 4 ca mới đỏ, ca lịch sử xanh; sau khi sửa 9/9 xanh.
+
+**Cổng B**: `tsc -b` 0 lỗi; lint 0 lỗi, 111 cảnh báo (không tăng); `vitest run` 248 file, 1798 test qua (Task 5: 1794).
+
+**Cổng C trên hệ thống thật** (backend `dotnet run` + Postgres tạm, frontend `VITE_USE_MOCK=false`, `employee@digitalent.ai`, `/enterprise/me/profile` → tab Bảo mật):
+- 1440: đúng một thẻ "Đổi mật khẩu", không còn thanh độ mạnh cũ; tương phản tiêu đề 15,08, phụ đề 4,92; không tràn ngang; lưới 2 cột (thẻ | lịch sử + chính sách).
+- Mật khẩu hiện tại sai → backend 400, lỗi "Mật khẩu hiện tại không đúng." dưới ô, `aria-invalid=true`, `aria-describedby=cpw-current-error`, focus ở ô đó, không có toast.
+- Mật khẩu mới 9 ký tự (`Kx7!mQ2zr`, luật 12 ký tự cũ từng chặn) + hiện tại đúng → banner "Đã đổi mật khẩu. Các thiết bị khác đã đăng xuất.", 3 ô được xóa, focus về tiêu đề. API xác nhận sau đó: đăng nhập bằng mật khẩu cũ 401, bằng mật khẩu 9 ký tự 200.
+- 768: một cột, hai ô mật khẩu mới cạnh nhau, không tràn. 390: một cột, hai ô xếp dọc, bảng lịch sử nằm gọn trong thẻ, không tràn.
+- Log API 0 dòng `fail:` / `crit:`. Việc thu hồi phiên thiết bị khác không lặp lại ở đây (tài khoản chỉ có một phiên trình duyệt); phần đó đã chứng minh trong Task 4 bằng bảng `refresh_tokens`.
+- Ảnh: `docs/verification/2026-12-15-change-password-redesign/task-6/` (5 ảnh).
+
+**Dọn dẹp**: dừng frontend (id của app), backend (PID 5060, kiểm đường dẫn `DigiTalent.Api.exe` trong repo), xóa container `dt-pwd-verify-pg`, xóa log tạm, đặt lại viewport.
+
+**Vẫn chưa kiểm**: `prefers-reduced-motion`, trình đọc màn hình thật; tour hướng dẫn của Employee tự bật lần đầu và phải đóng tay trước khi thao tác (hành vi có sẵn, không đổi).

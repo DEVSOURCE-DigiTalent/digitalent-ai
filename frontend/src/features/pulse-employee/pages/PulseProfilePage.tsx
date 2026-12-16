@@ -24,15 +24,14 @@ import {
   Users,
   PenTool,
   Lightbulb,
-  Eye,
-  EyeOff,
   User,
   Mail,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { usePulseOverview, usePulseOutcomes } from '@/hooks/use-pulse';
 import { useCurrentUser } from '@/hooks/use-current-user';
-import { useChangePassword, useLoginHistory } from '@/hooks/use-platform';
+import { useLoginHistory } from '@/hooks/use-platform';
+import { ChangePasswordCard } from '@/features/account/components/ChangePasswordCard';
 import { formatDateTime, formatDate } from '@/lib/utils';
 import { LoadError, PageSkeleton, PuLink } from '../components/ui';
 import { initials, levelName, pulseErrorMessage } from '../lib/labels';
@@ -92,26 +91,6 @@ const DOMAIN_ICONS: Record<number, React.ReactNode> = {
 };
 
 /**
- * Đo độ mạnh mật khẩu doanh nghiệp (tối thiểu 12 ký tự):
- * - Yếu (<12 ký tự hoặc quá đơn giản)
- * - Trung bình (đủ 12+ ký tự, có chữ và số)
- * - Mạnh (16+ ký tự, chữ hoa, chữ thường, số, ký tự đặc biệt)
- */
-function getPasswordStrength(pass: string): { score: number; label: string; color: string } {
-  if (!pass) return { score: 0, label: '', color: '#e2e8f0' };
-  let score = 0;
-  if (pass.length >= 12) score += 1;
-  if (pass.length >= 16) score += 1;
-  if (/[A-Z]/.test(pass) && /[a-z]/.test(pass)) score += 1;
-  if (/[0-9]/.test(pass)) score += 1;
-  if (/[^A-Za-z0-9]/.test(pass)) score += 1;
-
-  if (pass.length < 12 || score <= 2) return { score: 1, label: 'Yếu', color: '#ef4444' };
-  if (score <= 4) return { score: 2, label: 'Trung bình', color: '#f59e0b' };
-  return { score: 3, label: 'Mạnh', color: '#10b981' };
-}
-
-/**
  * Hồ sơ Năng lực Nhân sự (§3):
  * - Tab 1: Hồ sơ Năng lực Số (thông tin nhân sự, chỉ số, năng lực đã được công nhận, chứng chỉ)
  * - Tab 2: Bảo mật & Đổi Mật khẩu (Security & Credentials)
@@ -127,15 +106,7 @@ export function PulseProfilePage() {
   const { data: outcomes } = usePulseOutcomes();
 
   // Tab 2: Security States
-  const changePassword = useChangePassword();
   const { data: loginHistory, isLoading: isLoginHistoryLoading, isError: isLoginHistoryError } = useLoginHistory();
-  const [currentPassword, setCurrentPassword] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showCurPass, setShowCurPass] = useState(false);
-  const [showNewPass, setShowNewPass] = useState(false);
-  const [showConfirmPass, setShowConfirmPass] = useState(false);
-
   // Tab 3: Preferences States (khởi tạo đồng bộ từ localStorage)
   const [prefs, setPrefs] = useState<StoredPreferences>(readStoredPreferences);
 
@@ -185,8 +156,6 @@ export function PulseProfilePage() {
       : undefined;
   };
 
-  const passwordStrength = getPasswordStrength(newPassword);
-
   const handleCopyCode = async () => {
     if (!empCode) return;
     try {
@@ -200,38 +169,6 @@ export function PulseProfilePage() {
       copyTimerRef.current = setTimeout(() => setCopiedCode(false), 2500);
     } catch {
       toast.error('Không thể sao chép tự động. Vui lòng chọn và sao chép mã thủ công.');
-    }
-  };
-
-  const handlePasswordSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!currentPassword) {
-      toast.error('Vui lòng nhập mật khẩu hiện tại.');
-      return;
-    }
-    if (newPassword.length < 12 || newPassword.length > 128) {
-      toast.error('Mật khẩu mới phải từ 12 đến 128 ký tự.');
-      return;
-    }
-    if (newPassword === currentPassword) {
-      toast.error('Mật khẩu mới phải khác mật khẩu hiện tại.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      toast.error('Mật khẩu xác nhận không khớp với mật khẩu mới.');
-      return;
-    }
-    try {
-      await changePassword.mutateAsync({ currentPassword, newPassword });
-      toast.success('Đã đổi mật khẩu thành công.');
-      setCurrentPassword('');
-      setNewPassword('');
-      setConfirmPassword('');
-      setShowCurPass(false);
-      setShowNewPass(false);
-      setShowConfirmPass(false);
-    } catch (err: unknown) {
-      toast.error(pulseErrorMessage(err, 'Không thể đổi mật khẩu. Vui lòng kiểm tra lại mật khẩu hiện tại.'));
     }
   };
 
@@ -595,123 +532,8 @@ export function PulseProfilePage() {
           className="pu-tab-pane pu-stack"
         >
           <div className="pu-security-grid">
-          {/* Cột Trái: Form Đổi mật khẩu an toàn */}
-          <div className="pu-sec-card">
-            <div className="pu-sec-header">
-              <div className="pu-sec-icon-wrap">
-                <Lock className="w-5 h-5" />
-              </div>
-              <div>
-                <h2 className="pu-sec-title">Đổi mật khẩu đăng nhập</h2>
-                <p className="pu-sec-sub">Cập nhật mật khẩu định kỳ để bảo vệ tài khoản doanh nghiệp của bạn.</p>
-              </div>
-            </div>
-
-            <form onSubmit={handlePasswordSubmit} className="pu-sec-form">
-              <div className="pu-input-group">
-                <label className="pu-input-label" htmlFor="cur-pass">
-                  Mật khẩu hiện tại *
-                </label>
-                <div className="pu-input-password-wrap">
-                  <input
-                    id="cur-pass"
-                    type={showCurPass ? 'text' : 'password'}
-                    autoComplete="current-password"
-                    placeholder="Nhập mật khẩu hiện tại"
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    required
-                    className="pu-input-field"
-                  />
-                  <button
-                    type="button"
-                    className="pu-password-toggle-btn"
-                    onClick={() => setShowCurPass(!showCurPass)}
-                    title={showCurPass ? 'Ẩn mật khẩu hiện tại' : 'Hiện mật khẩu hiện tại'}
-                    aria-label={showCurPass ? 'Ẩn mật khẩu hiện tại' : 'Hiện mật khẩu hiện tại'}
-                  >
-                    {showCurPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <div className="pu-input-group">
-                <label className="pu-input-label" htmlFor="new-pass">
-                  Mật khẩu mới * (Từ 12 đến 128 ký tự)
-                </label>
-                <div className="pu-input-password-wrap">
-                  <input
-                    id="new-pass"
-                    type={showNewPass ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    placeholder="Nhập mật khẩu mới (tối thiểu 12 ký tự)"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    required
-                    className="pu-input-field"
-                  />
-                  <button
-                    type="button"
-                    className="pu-password-toggle-btn"
-                    onClick={() => setShowNewPass(!showNewPass)}
-                    title={showNewPass ? 'Ẩn mật khẩu mới' : 'Hiện mật khẩu mới'}
-                    aria-label={showNewPass ? 'Ẩn mật khẩu mới' : 'Hiện mật khẩu mới'}
-                  >
-                    {showNewPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-
-                {newPassword && (
-                  <div className="pu-pass-strength-wrap">
-                    <div className="pu-pass-strength-bar">
-                      <div className={`pu-pass-strength-seg ${passwordStrength.score >= 1 ? (passwordStrength.score === 1 ? 'active-weak' : passwordStrength.score === 2 ? 'active-med' : 'active-strong') : ''}`} />
-                      <div className={`pu-pass-strength-seg ${passwordStrength.score >= 2 ? (passwordStrength.score === 2 ? 'active-med' : 'active-strong') : ''}`} />
-                      <div className={`pu-pass-strength-seg ${passwordStrength.score >= 3 ? 'active-strong' : ''}`} />
-                    </div>
-                    <span className="pu-pass-strength-label" style={{ color: passwordStrength.color }}>
-                      Độ mạnh: {passwordStrength.label}
-                    </span>
-                  </div>
-                )}
-              </div>
-
-              <div className="pu-input-group">
-                <label className="pu-input-label" htmlFor="confirm-pass">
-                  Xác nhận mật khẩu mới *
-                </label>
-                <div className="pu-input-password-wrap">
-                  <input
-                    id="confirm-pass"
-                    type={showConfirmPass ? 'text' : 'password'}
-                    autoComplete="new-password"
-                    placeholder="Nhập lại mật khẩu mới"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    required
-                    className="pu-input-field"
-                  />
-                  <button
-                    type="button"
-                    className="pu-password-toggle-btn"
-                    onClick={() => setShowConfirmPass(!showConfirmPass)}
-                    title={showConfirmPass ? 'Ẩn mật khẩu xác nhận' : 'Hiện mật khẩu xác nhận'}
-                    aria-label={showConfirmPass ? 'Ẩn mật khẩu xác nhận' : 'Hiện mật khẩu xác nhận'}
-                  >
-                    {showConfirmPass ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-              </div>
-
-              <div style={{ background: '#f8fafc', padding: '12px 14px', borderRadius: 10, fontSize: 12, color: '#64748b', lineHeight: 1.5 }}>
-                Mật khẩu mới cần dài từ 12 đến 128 ký tự, khác email đăng nhập và nên gồm chữ hoa, chữ thường, chữ số cùng ký tự đặc biệt.
-              </div>
-
-              <button type="submit" disabled={changePassword.isPending} className="pu-sec-submit-btn">
-                <KeyRound className="w-4 h-4" />
-                <span>{changePassword.isPending ? 'Đang cập nhật mật khẩu…' : 'Lưu mật khẩu mới'}</span>
-              </button>
-            </form>
-          </div>
+          {/* Cột Trái: thẻ đổi mật khẩu dùng chung cho mọi cổng */}
+          <ChangePasswordCard email={user?.email ?? ''} />
 
           {/* Cột Phải: Lịch sử Phiên đăng nhập & Chính sách An ninh */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
