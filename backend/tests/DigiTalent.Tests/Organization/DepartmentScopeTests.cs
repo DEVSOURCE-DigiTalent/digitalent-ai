@@ -80,9 +80,10 @@ public class DepartmentScopeTests
         currentUser.Setup(c => c.GetRequiredOrganizationId()).Returns(orgId);
 
         var managerRole = new Role { Code = "MANAGER", Name = "Manager" };
-        var manager = new Employee { OrganizationId = orgId, UserId = Guid.NewGuid(), EmployeeCode = "MGR", FullName = "Manager" };
+        var account = new User { OrganizationId = orgId, Email = "manager@test.local", DisplayName = "Manager" };
+        var manager = new Employee { OrganizationId = orgId, UserId = account.Id, EmployeeCode = "MGR", FullName = "Manager" };
         context.Roles.AddRange(managerRole, new Role { Code = "EMPLOYEE", Name = "Employee" });
-        context.Employees.Add(manager);
+        context.AddRange(account, manager);
         await context.SaveChangesAsync();
 
         var useCase = new CreateDepartmentUseCase(context, currentUser.Object, Mock.Of<IAuditService>());

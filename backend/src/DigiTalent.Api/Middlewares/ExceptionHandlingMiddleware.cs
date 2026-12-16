@@ -16,6 +16,7 @@ namespace DigiTalent.Api.Middlewares;
 ///   NotFoundException   → 404
 ///   ConflictException   → 409
 ///   DbUpdateConcurrencyException / unique violation (PostgreSQL 23505) → 409
+///   Hai transaction serializable đụng nhau (PostgreSQL 40001 / 40P01) → 409
 ///   Lỗi khác            → 500   (ghi log, không lộ chi tiết ra ngoài)
 /// Nhờ vậy use case chỉ cần throw, controller không cần try/catch.
 /// </summary>
@@ -83,11 +84,28 @@ public class ExceptionHandlingMiddleware
         {
             await WriteErrorAsync(context, StatusCodes.Status409Conflict, "A record with the same unique value already exists.");
         }
+        // EF bọc lỗi serializable của PostgreSQL trong InvalidOperationException, lúc COMMIT thì không → tìm ở mọi lớp
+        catch (Exception ex) when (IsSerializationConflict(ex))
+        {
+            await WriteErrorAsync(context, StatusCodes.Status409Conflict, "Dữ liệu vừa được thay đổi ở nơi khác. Tải lại trang rồi thử lại.");
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Unhandled exception");
             await WriteErrorAsync(context, StatusCodes.Status500InternalServerError, "An unexpected error occurred.");
         }
+    }
+
+    private static bool IsSerializationConflict(Exception? ex)
+    {
+        for (; ex != null; ex = ex.InnerException)
+        {
+            if (ex is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected })
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static async Task WriteErrorAsync(HttpContext context, int statusCode, string message, List<ApiError>? errors = null)

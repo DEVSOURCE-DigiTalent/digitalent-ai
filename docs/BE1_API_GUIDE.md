@@ -661,8 +661,10 @@ Endpoint và quyền không đổi (`department.read` / `department.create_updat
 
 | HTTP | `message` / `errors` | Khi nào |
 |------|----------------------|---------|
-| 400 | `Manager must be an active employee of the organization.` — `[{ field: "managerEmployeeId", message: "INVALID_MANAGER" }]` | `POST`/`PUT` với trưởng phòng không hợp lệ |
+| 400 | `Chọn nhân sự đang hoạt động và có tài khoản hợp lệ để làm trưởng phòng.` — `[{ field: "managerEmployeeId", message: "INVALID_MANAGER" }]` | `POST`/`PUT` với trưởng phòng không hợp lệ |
+| 400 | `Tài khoản của {tên} đang bị khóa, chưa làm trưởng phòng được. Chọn người khác.` — `[{ field: "managerEmployeeId", message: "MANAGER_ACCOUNT_LOCKED" }]` | **Mới (17/12/2026):** người được chọn có tài khoản bị khóa không thời hạn hoặc ngừng hoạt động. Khóa tạm 15 phút do nhập sai mật khẩu không tính |
 | 409 | `Department still has job positions. Move or archive them first.` | **Mới:** `DELETE` khi còn vị trí chưa ARCHIVED thuộc phòng ban (ngoài 2 điều kiện cũ: còn nhân viên, còn phòng ban con) |
+| 409 | `Bộ phận đang tham gia một đợt đánh giá sau học. Bỏ bộ phận khỏi đợt (hoặc hủy đợt) trước khi lưu trữ.` — `[{ field: "id", message: "DEPARTMENT_IN_ASSESSMENT" }]` | **Mới (17/12/2026):** `DELETE` khi phòng ban có nhiệm vụ của một đợt chờ mở hoặc đang chạy |
 
 Thao tác tạo / sửa / lưu trữ ghi audit `DEPARTMENT_CREATED` / `DEPARTMENT_UPDATED` / `DEPARTMENT_ARCHIVED`.
 
