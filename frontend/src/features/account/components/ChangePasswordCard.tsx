@@ -54,6 +54,8 @@ export function ChangePasswordCard({ email, onChanged }: ChangePasswordCardProps
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
   const [touched, setTouched] = useState(NONE);
+  // A field that was never typed in stays quiet when a keyboard user tabs past it; submit still checks all.
+  const dirty = useRef({ ...NONE });
   const [server, setServer] = useState<ServerIssue>();
   const [banner, setBanner] = useState('');
   const [saved, setSaved] = useState(false);
@@ -81,7 +83,12 @@ export function ChangePasswordCard({ email, onChanged }: ChangePasswordCardProps
         ? MESSAGES.confirmMismatch
         : undefined;
 
-  const touch = (key: FieldKey) => setTouched((state) => ({ ...state, [key]: true }));
+  const touch = (key: FieldKey) => {
+    if (dirty.current[key]) setTouched((state) => ({ ...state, [key]: true }));
+  };
+  const markDirty = (key: FieldKey) => {
+    dirty.current[key] = true;
+  };
   const edited = () => {
     setSaved(false);
     setBanner('');
@@ -116,6 +123,7 @@ export function ChangePasswordCard({ email, onChanged }: ChangePasswordCardProps
       // Moving focus blurs the field that had it, which marks it touched: reset the flags after.
       headingRef.current?.focus();
       setTouched(NONE);
+      dirty.current = { ...NONE };
       onChanged?.();
     } catch (error) {
       const issue = serverIssue(error);
@@ -161,6 +169,7 @@ export function ChangePasswordCard({ email, onChanged }: ChangePasswordCardProps
           value={current}
           onChange={(value) => {
             setCurrent(value);
+            markDirty('current');
             edited();
             if (server?.field === 'current') setServer(undefined);
           }}
@@ -177,6 +186,7 @@ export function ChangePasswordCard({ email, onChanged }: ChangePasswordCardProps
             value={next}
             onChange={(value) => {
               setNext(value);
+              markDirty('next');
               edited();
               if (server?.field === 'next') setServer(undefined);
             }}
@@ -192,6 +202,7 @@ export function ChangePasswordCard({ email, onChanged }: ChangePasswordCardProps
             value={confirm}
             onChange={(value) => {
               setConfirm(value);
+              markDirty('confirm');
               edited();
             }}
             onBlur={() => touch('confirm')}

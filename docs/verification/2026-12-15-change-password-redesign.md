@@ -184,3 +184,50 @@ Lý do: ở lần kiểm đầu, mock server không kiểm mật khẩu hiện t
 **Dọn dẹp**: dừng frontend (id của app), backend (PID 5060, kiểm đường dẫn `DigiTalent.Api.exe` trong repo), xóa container `dt-pwd-verify-pg`, xóa log tạm, đặt lại viewport.
 
 **Vẫn chưa kiểm**: `prefers-reduced-motion`, trình đọc màn hình thật; tour hướng dẫn của Employee tự bật lần đầu và phải đóng tay trước khi thao tác (hành vi có sẵn, không đổi).
+
+## Task 7: kiểm tra hình ảnh, phản biện và chỉnh
+
+**Cách làm (nói thẳng)**: chạy trên hệ thống thật (backend `dotnet run` + Postgres tạm, frontend `VITE_USE_MOCK=false`), bằng trình duyệt trong app, vì Playwright MCP không chạy được ở máy này. Chấm điểm do một mình tôi làm trong cùng ngữ cảnh, không có phiên con độc lập như `critique.md` ưu tiên, nên đây là bản chấm **suy giảm (single-context)**, không phải hai bên đánh giá riêng. Không chạy `impeccable detect` vì công cụ đó đọc mã nguồn markup, còn bằng chứng ở đây là số đo trên trang đang chạy.
+
+**Đo được** (Owner `/enterprise/account/security`, Platform `/platform/account/security`, Mentor `/mentor/account/security`, Employee `/enterprise/me/profile` tab Bảo mật):
+- Nút mắt 40x40 ở cả 3 ô, cả 4 cổng; ô nhập cao 48; nút gửi cao 48. Không cổng nào tràn ngang ở 1440 / 768 / 390 (`scrollWidth = clientWidth` sau khi khung ổn định; số 816 đo được lúc sidebar Owner đang thu lại là trạng thái chuyển tiếp, đo lại 762 = 762). Bảng lịch sử đăng nhập cuộn trong khung riêng của nó, không làm trang tràn.
+- Owner tối: nền thẻ `rgb(20, 34, 40)`, nhãn `rgb(230, 239, 240)`, đọc rõ. Thẻ lịch sử bên dưới vẫn sáng (cứng `#fff` trong `account-workspace.css`, có từ trước, không thuộc Task này).
+- Màu nút chính đi theo host: Platform đất nung, Mentor và Employee xanh dương, Owner xanh ngọc.
+- Bàn phím (Owner): thứ tự Tab là ô hiện tại, mắt, ô mới, mắt, ô nhập lại, mắt, rồi sang nút "Làm mới lịch sử đăng nhập"; nút gửi bị `disabled` nên Tab bỏ qua đến khi biểu mẫu hợp lệ. Enter trong một ô trống gửi biểu mẫu, hiện lỗi mọi ô thiếu và đưa focus vào ô đầu tiên sai (đã có test, và đã chạy thật ở Task 4 đến 6).
+- `prefers-reduced-motion`: không giả lập được cờ hệ điều hành trong trình duyệt này. Thay vào đó đọc luật CSS thật đang nạp trong trang: có đúng một khối `@media (prefers-reduced-motion: reduce)` chứa `.cpw-*` với `transition: none` và `animation: none` cho banner và vòng quay. Vẫn chưa xem bằng cờ thật.
+
+**Chấm theo 10 nguyên tắc của Nielsen (0 đến 4)**:
+
+| Nguyên tắc | Điểm | Ghi chú |
+| --- | --- | --- |
+| 1 Hiển thị trạng thái hệ thống | 4 | Danh sách luật chuyển "Đạt", nút "Đang lưu…", banner thành công, focus về tiêu đề |
+| 2 Khớp với thế giới thực | 3 | "72 byte" khó hiểu với người dùng thường, nhưng thông báo lỗi có giải thích "chữ có dấu chiếm nhiều byte hơn" |
+| 3 Quyền kiểm soát | 3 | Có hiện/ẩn mật khẩu; không có "hủy", nhưng biểu mẫu không có bước không thể quay lại |
+| 4 Nhất quán | 4 | Một thẻ cho cả 4 cổng, cùng chữ, cùng thứ tự ô |
+| 5 Ngăn lỗi | 4 | Nút gửi khóa đến khi hợp lệ, luật hiện trước khi gõ |
+| 6 Nhận diện hơn nhớ lại | 4 | Bốn luật luôn thấy, nhãn luôn hiện, không chỉ dùng placeholder |
+| 7 Linh hoạt | 3 | `autocomplete` đúng cho trình quản lý mật khẩu; chưa có gợi ý tạo mật khẩu |
+| 8 Tối giản | 4 | Ba ô, bốn luật, một nút; câu phụ chỉ một dòng |
+| 9 Giúp nhận biết và sửa lỗi | 4 | Lỗi nằm dưới ô gây lỗi, nói rõ cách sửa, `aria-describedby`, focus vào ô sai |
+| 10 Trợ giúp | 3 | Câu "Các thiết bị khác sẽ bị đăng xuất. Thiết bị này giữ phiên." nói đúng hậu quả; chưa có liên kết "Quên mật khẩu" ngay trên thẻ |
+| **Tổng** | **36/40** | |
+
+Tải nhận thức: 0 mục trượt trên 8 mục kiểm (một mục tiêu, nhóm ≤ 4, nhóm gần nhau, thứ bậc rõ, một quyết định mỗi lúc, ≤ 4 lựa chọn, không cần nhớ từ màn khác, tiết lộ dần). Mức thấp.
+
+**Kiểm chữ theo `anti-ai-writing`**: quét toàn bộ chuỗi của thẻ, ô nhập, danh sách luật, bảng thông báo lỗi. Không có dấu gạch ngang dài hay ngắn (test `uses no dash characters in its copy` giữ điều này); không có từ cấm tiếng Việt ("khai phóng", "nâng tầm", "hệ sinh thái"…) hay tiếng Anh; nút gọi đúng hành động ("Đổi mật khẩu", "Đang lưu…", "Hiện mật khẩu"); lỗi nói điều cần làm, không xin lỗi, không kể lể. Dấu `…` ở "Đang lưu…" là dấu chấm lửng một ký tự, không phải gạch ngang.
+
+**Ba điểm yếu nhất tìm ra, đã sửa** (test viết trước, đỏ rồi xanh; `ChangePasswordCard.test.tsx` 24 → 29, thêm 5 ca):
+1. **Vòng focus của nút mắt gần như vô hình** (nguyên tắc 1, khả năng dùng bàn phím). Đo trên trang thật: `.account-workspace :is(a, button):focus-visible` của trang host vẽ viền 3px trong suốt 50% (`rgba(76,168,169,.5)`) đè lên viền của thẻ. Sửa: `.cpw-card .cpw-eye:focus-visible` và `.cpw-card .cpw-submit:focus-visible` (đặc hiệu cao hơn), viền 2px đặc theo `--cpw-accent`. Đo lại: viền đặc xanh trên cả ba nút mắt.
+2. **Chữ trong ô 14px trên điện thoại** (iOS Safari tự phóng to trang khi ô nhận focus nếu dưới 16px). Sửa: `font-size: 16px` ở `@media (max-width: 640px)`. Đo lại ở 390: Owner, Mentor, Employee đúng 16px; **Platform vẫn 14px** vì luật `.pulse-ui.pa-console .main-area :is(.field, .select, input, …)` ép 14px với đặc hiệu 0,4,0. Thêm `!important` chỉ trong khối điện thoại, có chú thích lý do; đo lại Platform = 16px.
+3. **Tab qua ô chưa gõ vẫn hiện lỗi** (nguyên tắc 5 và 9: người dùng bàn phím chỉ đi qua mà bị báo đỏ cả ba ô). Sửa: thêm cờ `dirty` theo từng ô; blur chỉ đánh dấu "đã chạm" khi ô đã được gõ. Gửi biểu mẫu vẫn kiểm cả ba ô. Ô đã gõ rồi xóa trống vẫn báo "Nhập mật khẩu hiện tại." Đo lại: bấm Tab sáu lần qua cả biểu mẫu, 0 lỗi, 0 `aria-invalid`.
+
+Test mới (đều tên rõ hành vi): `stays quiet when a keyboard user tabs past fields they never typed in`, `still asks for a field that was filled and then cleared`, `still lists every missing field when the form is submitted empty`, hai test đọc CSS thật (`draws the focus ring … outranks the host page`, `uses 16px text … on phones`). Vitest không nạp `.css` qua `?raw` (trả chuỗi rỗng) nên test đọc file bằng `fs` theo `process.cwd()`.
+
+**Cổng B**: `tsc -b` 0 lỗi; lint 0 lỗi, 111 cảnh báo (không tăng); `vitest run` 248 file, 1803 test qua (Task 6: 1798, thêm đúng 5).
+
+**Ảnh**: `docs/ui-redesign/change-password/` (13 ảnh): `owner-{1440,768,390}-light`, `owner-1440-dark`, `platform-{1440,768,390}`, `mentor-{1440,768,390}`, `employee-{1440,768,390}`. Ảnh Platform 390 chụp sau khi sửa cỡ chữ.
+
+**Dọn dẹp**: dừng frontend (id của app), backend (`DigiTalent.Api.exe` trong repo, đã kiểm đường dẫn), xóa container `dt-pwd-verify-pg`, xóa log tạm, đặt lại viewport.
+
+**Vẫn chưa kiểm**: cờ `prefers-reduced-motion` thật của hệ điều hành, trình đọc màn hình thật, Safari iOS thật (chỉ kiểm cỡ chữ tính toán). Manager dùng cùng trang Owner nên không chụp riêng.
+

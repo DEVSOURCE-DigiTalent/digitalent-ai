@@ -3,6 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { AxiosError } from 'axios';
 import { useLanguageStore } from '@/lib/i18n';
 import { ChangePasswordCard } from '../components/ChangePasswordCard';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 const state = vi.hoisted(() => ({
   mutateAsync: vi.fn(),
@@ -275,5 +277,47 @@ describe('ChangePasswordCard', () => {
     fireEvent.blur(screen.getByLabelText('New password', { exact: true }));
     expect(screen.getByRole('alert')).toHaveTextContent('at least 8 characters and no more than 72 bytes');
     expect(container.textContent ?? '').not.toMatch(/[ăâđêôơưĂÂĐÊÔƠƯạảãấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/);
+  });
+});
+
+// The test config does not load CSS imports, so the stylesheet is read from disk.
+const cardCss = readFileSync(resolve(process.cwd(), 'src/features/account/components/change-password.css'), 'utf-8');
+
+describe('ChangePasswordCard keyboard and touch details', () => {
+  it('stays quiet when a keyboard user tabs past fields they never typed in', () => {
+    render(<ChangePasswordCard email={EMAIL} />);
+    fireEvent.blur(field('Mật khẩu hiện tại'));
+    fireEvent.blur(field('Mật khẩu mới'));
+    fireEvent.blur(field('Nhập lại mật khẩu mới'));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(field('Mật khẩu hiện tại')).not.toHaveAttribute('aria-invalid');
+  });
+
+  it('still asks for a field that was filled and then cleared', () => {
+    render(<ChangePasswordCard email={EMAIL} />);
+    type('Mật khẩu hiện tại', CURRENT);
+    type('Mật khẩu hiện tại', '');
+    fireEvent.blur(field('Mật khẩu hiện tại'));
+    expect(screen.getByRole('alert')).toHaveTextContent('Nhập mật khẩu hiện tại.');
+  });
+
+  it('still lists every missing field when the form is submitted empty', () => {
+    render(<ChangePasswordCard email={EMAIL} />);
+    // The button is disabled, so a submit can only come from the Enter key inside a field.
+    fireEvent.submit(field('Mật khẩu hiện tại').closest('form')!);
+    expect(screen.getAllByRole('alert').length).toBeGreaterThanOrEqual(2);
+    expect(document.activeElement).toBe(field('Mật khẩu hiện tại'));
+  });
+
+  // jsdom does not compute the cascade, so these read the stylesheet itself. The host account stylesheet
+  // draws a 3px, 50% transparent ring on every button of the page (specificity 0,2,1); the card's own ring
+  // has to outrank it or keyboard users see almost nothing.
+  it('draws the focus ring of the eye and submit buttons with a selector that outranks the host page', () => {
+    expect(cardCss).toMatch(/\.cpw-card \.cpw-eye:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--cpw-accent\)/);
+    expect(cardCss).toMatch(/\.cpw-card \.cpw-submit:focus-visible\s*\{[^}]*outline:\s*2px solid var\(--cpw-accent\)/);
+  });
+
+  it('uses 16px text in the fields on phones so iOS does not zoom the page on focus', () => {
+    expect(cardCss).toMatch(/@media \(max-width: 640px\)\s*\{[^@]*\.cpw-input\s*\{[^}]*font-size:\s*16px/);
   });
 });
