@@ -262,3 +262,29 @@ Lệch nhỏ so với plan: plan nêu "email hợp lệ cùng quy tắc FluentVa
 Test mới (`StartRegistrationValidationTests`, 12 ca): họ tên 201 ký tự và toàn khoảng trắng; email 256 ký tự, `a@b`, `a b@c.vn`, `<a@c.vn>`; mật khẩu `12345678`, 73 byte, 30 chữ "ế", 7 ký tự, trùng email khác hoa thường; và một ca hợp lệ ở biên (tên 200 ký tự, mật khẩu 24 chữ "ệ" = 72 byte). Mọi ca bị từ chối đều kiểm không tạo bản ghi đăng ký và không gửi email xác minh.
 
 **Chưa làm / giới hạn:** form đăng ký cá nhân ở frontend dùng `passwordSchema` (tối đa 128 ký tự, đếm ký tự) nên một mật khẩu 73 đến 128 byte chỉ bị server từ chối; sửa ở plan đổi mật khẩu. Không có kiểm tra giao diện vì không đổi màn hình.
+
+
+## Task 9: Giới hạn đầu vào xác thực, xóa mã chết của bài đánh giá thử
+
+**Đã sửa:**
+- `ForgotPasswordUseCaseValidator` (mới): email bắt buộc, `EmailAddress`, tối đa 255.
+- `LoginUseCaseValidator`: email tối đa 255, mật khẩu tối đa 256 (chỉ chặn payload lớn; đăng nhập không áp `PasswordPolicy` vì mật khẩu cũ có thể khác luật hiện hành).
+- `RefreshTokenUseCaseValidator`, `LogoutUseCaseValidator`: token tối đa 512.
+- Mã chết: xóa hàm `Essay(...)` của `SubmitMyTrialAssessmentUseCaseValidator`, ba thuộc tính `EssayBasic/Intermediate/Advanced` của `SubmitMyTrialAssessmentUseCaseInput`, và hai hằng `MinEssayLength` / `MaxEssayLength` của `TrialProgramRules` (chỉ hàm vừa xóa còn dùng chúng).
+
+**Kiểm trước khi xóa** (`grep -rn "EssayBasic|EssayIntermediate|EssayAdvanced|Essay("`): không nơi nào của frontend gửi hay đọc ba trường của Input; các test chỉ gán `EssayBasic` trên **thực thể** `TrialAssessment`, không phải Input. Giữ nguyên ba cột `EssayBasic/Intermediate/Advanced` của thực thể và bảng (bắt buộc, use case ghi chuỗi rỗng; điểm tự luận cũ và màn chấm của mentor vẫn đọc chúng), nên không có migration.
+
+**Lệch nhỏ:** test "email sai" không có ca `two words@b.vn`: `EmailAddress` của FluentValidation 12 theo kiểu ASP.NET chỉ đòi có `@` ở giữa nên chấp nhận chuỗi đó; plan và spec yêu cầu đúng `EmailAddress`, nên giữ. Email thật sự không tồn tại thì chỉ không tìm thấy tài khoản.
+
+**Cổng A (PostgreSQL 16 thật trong Docker tạm, đã xóa):**
+| Lệnh | Kết quả |
+|---|---|
+| Thử đỏ trước: test viết khi chưa có `ForgotPasswordUseCaseValidator` | không biên dịch được (thiếu kiểu) |
+| `dotnet build` | 0 lỗi; cảnh báo CS8629 có từ trước |
+| `dotnet test --filter "Auth\|Trial"` | 419 qua, 0 lỗi (sau khi bỏ ca `two words`, `AuthValidatorsTests` 12 qua) |
+| Thử phá: bỏ các `MaximumLength` của Login và Logout | 3 test đỏ (`Login_EmailOver255`, `Login_PasswordOver256`, `Logout_TokenOver512`) |
+| `dotnet test` toàn bộ | **1434 qua, 0 lỗi, 11 bỏ qua** (7 FFmpeg, 4 MinIO) |
+
+Test mới (`AuthValidatorsTests`, 12): quên mật khẩu với email rỗng / toàn khoảng trắng / sai định dạng / 256 ký tự (đỏ), 255 ký tự và email thường (qua); đăng nhập mật khẩu 257 (đỏ) và 256 + email 255 (qua), email 256 (đỏ); token 513 đỏ và 512 qua cho refresh và logout; và `IValidator<ForgotPasswordInput>` lấy từ `AddApplication()` đúng là validator mới (vì validator được đăng ký bằng quét assembly, cái nào không đăng ký được thì decorator âm thầm không chạy).
+
+**Chưa làm / giới hạn:** `ResetPassword.Token`, `VerifyEmail.Token` chưa có giới hạn độ dài (không nằm trong spec D.11); chưa kiểm qua HTTP vì thay đổi chỉ ở validator, đã chứng minh qua container DI. Không đổi giao diện nên không có cổng C.

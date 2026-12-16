@@ -14,8 +14,6 @@ public static class TrialProgramRules
     /// <summary>Số câu trắc nghiệm cho mỗi (lĩnh vực, cấp): 6 lĩnh vực × 3 cấp × 5 câu → 90 câu (15 câu mỗi lĩnh vực).</summary>
     public const int ChoicePerCell = 5;
 
-    public const int MinEssayLength = 30;
-    public const int MaxEssayLength = 6000;
     public const int MaxRequestNoteLength = 500;
     public const int MaxReviewNoteLength = 2000;
 
