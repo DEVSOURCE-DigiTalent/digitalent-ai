@@ -148,6 +148,7 @@ if (args.Contains("--migrate-only"))
 // 2. Pipeline xử lý request (thứ tự quan trọng)
 // ──────────────────────────────────────────────
 
+app.UseForwardedHeaders(ProxyHeaders.Options(app.Configuration)); // địa chỉ người dùng thật sau nginx, trước mọi bước dùng IP
 app.UseMiddleware<ExceptionHandlingMiddleware>(); // phải đứng đầu để bắt được mọi lỗi
 
 if (app.Environment.IsDevelopment())

@@ -168,3 +168,38 @@ Môi trường: PostgreSQL 16 và MinIO (`minio/minio:latest`) chạy bằng Doc
 - Đã hoàn lại cửa sổ về mặc định và dừng máy chủ xem trước tôi bật.
 
 **Chưa kiểm bằng mắt / giới hạn:** `FinalEditor`, `ModuleAiPanel`, `SuggestionBoard` chỉ kiểm bằng test hành vi cộng đột biến (bản AI cần khóa Gemini nên mock mode không dựng được); `LearnerPreview` chỉ nằm trong test quét mã nguồn vì dựng cả khóa mới có chỗ ghi đó; chỉ đo ở 1440 px (thay đổi không đổi bố cục, `div` giữ nguyên lớp CSS). `sanitizeHtml` dùng `window` nên chỉ chạy ở trình duyệt, dự án chưa có SSR.
+
+
+## Task 6: Giới hạn đăng nhập, băm giả, header nginx
+
+**Phát hiện thêm:** backend chưa đọc `X-Forwarded-For` (không có `UseForwardedHeaders`), nên sau nginx mọi người dùng cùng một IP và giới hạn theo IP của plan sẽ khóa cả hệ thống. Thêm `ProxyHeaders.Options` (`Api/Extensions/ProxyHeaders.cs`) và `app.UseForwardedHeaders(...)` làm bước đầu tiên: chỉ tin header từ loopback, 10/8, 172.16/12, 192.168/16, fc00::/7 (thêm mạng khác bằng `ForwardedHeaders:KnownNetworks`), `ForwardLimit = 1`.
+
+**Đã sửa:**
+- `Api/Extensions/AuthRateLimitPolicies.cs` (mới): policy `auth-login` (30 lần/phút/IP) và `auth-email` (12, giữ nguyên).
+- `AuthController`: `auth-login` cho `login`, `reset-password`, `reset-password/validate`, `verify-email`; ba lệnh gửi email vẫn `auth-email`.
+- `LoginUseCase`: email không có tài khoản vẫn chạy `Verify(password, DummyPasswordHash)` (hash BCrypt cost 11 thật, cùng độ dài với hash do `PasswordHasher` tạo), cùng thông báo với sai mật khẩu.
+- `docker/nginx/conf.d/default.conf`: vùng `limit_req` 60 lần/phút/IP, burst 30, trả 429, chỉ cho các đường login / forgot / reset / verify (không cho `/auth/me`, `/auth/refresh`); header HSTS (không `preload`), `nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy`, `Permissions-Policy` (camera, micro, chia sẻ màn hình của chính trang), `Content-Security-Policy-Report-Only` (nguồn lấy từ `grep https://` trong `frontend/src`).
+
+**Lệch plan có chủ ý:** (1) 30 lần/phút thay vì 10: một công ty vài trăm người cùng một địa chỉ mạng vào làm bài cùng giờ không bị chặn oan, tài khoản vẫn bị khóa riêng sau 5 lần sai; (2) không khóa thêm theo email ở bộ giới hạn vì `LoginPolicy` đã làm; (3) `SAMEORIGIN` thay vì `DENY` vì trình soạn khóa học nhúng PDF của hệ thống bằng iframe; (4) nginx chỉ giới hạn các đường nhạy cảm của `/api/v1/auth/`, không giới hạn cả thư mục.
+
+**Cổng A (PostgreSQL 16 thật trong Docker tạm, đã xóa):**
+| Lệnh | Kết quả |
+|---|---|
+| `dotnet test --filter "AuthRateLimitTests\|LoginUseCaseTests"` | 20 qua (12 + 8), 0 lỗi |
+| Thử phá: bỏ dòng `Verify(..., DummyPasswordHash)` | `UnknownEmail_StillVerifiesAHash` đỏ; khôi phục thì xanh |
+| Thử đỏ trước: hash giả giữ chỗ | `DummyPasswordHash_HasTheCostOfARealHash` báo độ dài 18 thay vì 60 |
+| `dotnet test` toàn bộ | **1385 qua, 0 lỗi, 11 bỏ qua** (7 FFmpeg, 4 MinIO: không bật dịch vụ). Cảnh báo CS8629 ở `GetCourseAssignmentByIdUseCase.cs` có từ trước |
+
+Test: mỗi action có đúng policy (7), 30 lần qua rồi từ chối, mỗi IP đếm riêng, địa chỉ lấy từ `X-Forwarded-For` khi peer là mạng Docker, header tự gửi từ peer công khai bị bỏ qua, mục giả đầu chuỗi (`1.2.3.4, 198.51.100.23`) không đổi địa chỉ bị đếm, khác thông báo giữa email lạ và sai mật khẩu = không.
+
+**Cổng D (nginx 1.27-alpine, đúng image của compose; chứng chỉ tự ký dùng một lần; API thật `dotnet run` trên cơ sở dữ liệu tạm):**
+- `nginx -t` với đúng `docker/nginx/conf.d/default.conf`: `syntax is ok`, `test is successful`.
+- `curl -skI https://localhost:8443/`: có đủ 6 header (HSTS, nosniff, SAMEORIGIN, Referrer-Policy, Permissions-Policy, CSP-Report-Only).
+- Đăng nhập đúng `owner@digitalent.ai` qua nginx: **200**.
+- 40 lần `GET /auth/me` qua nginx: không lần nào 429 (tất cả 401 vì chưa có token).
+- 70 lần đăng nhập email lạ qua nginx: 29 lần đầu **401**, từ lần 30 trở đi **429**.
+- Gọi thẳng API với `X-Forwarded-For: 198.51.100.1` 35 lần: 30 lần **401** rồi 5 lần **429**; địa chỉ `198.51.100.2`: **401** (đếm riêng); `9.9.9.9, 198.51.100.1`: **429** (mục giả bị bỏ qua).
+- `forgot-password` 14 lần: 12 lần **200**, 2 lần **429** (`auth-email` vẫn đúng).
+- Đã xóa container nginx, dừng API, xóa PostgreSQL tạm và chứng chỉ.
+
+**Chưa kiểm được / giới hạn:** CSP đang ở chế độ chỉ báo cáo và chưa có vòng duyệt trình duyệt thật trên bản dựng (cần mở các màn hình dùng MediaPipe, video nhúng, PDF với bản dựng có nginx rồi đọc console trước khi đổi sang chặn); `limit_req` đếm theo `$binary_remote_addr` nên khi nginx đứng sau một bộ cân bằng tải khác cần `real_ip` đúng; backend chỉ tin mạng riêng + `KnownNetworks` cấu hình; chưa chạy trên Linux/GitHub Actions.

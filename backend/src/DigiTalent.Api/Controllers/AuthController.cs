@@ -1,5 +1,6 @@
 using DigiTalent.Api.Authorization;
 using DigiTalent.Api.Common;
+using DigiTalent.Api.Extensions;
 using DigiTalent.Application.Common.UseCases;
 using DigiTalent.Application.UseCases.Auth;
 using DigiTalent.Domain.Constants.Authorization;
@@ -14,6 +15,7 @@ public class AuthController : ControllerBase
 {
     // POST api/v1/auth/login — không gắn [HasPermission] vì chưa đăng nhập thì mới cần login
     [HttpPost("login")]
+    [EnableRateLimiting(AuthRateLimitPolicies.Login)]
     public async Task<ActionResult<ApiResponse<LoginUseCaseOutput>>> Login(
         [FromBody] LoginUseCaseInput input,
         [FromServices] IUseCase<LoginUseCaseInput, LoginUseCaseOutput> useCase)
@@ -54,7 +56,7 @@ public class AuthController : ControllerBase
 
     // POST api/v1/auth/forgot-password
     [HttpPost("forgot-password")]
-    [EnableRateLimiting("auth-email")]
+    [EnableRateLimiting(AuthRateLimitPolicies.Email)]
     public async Task<ActionResult<ApiResponse<ForgotPasswordOutput>>> ForgotPassword(
         [FromBody] ForgotPasswordInput input,
         [FromServices] IUseCase<ForgotPasswordInput, ForgotPasswordOutput> useCase)
@@ -65,6 +67,7 @@ public class AuthController : ControllerBase
 
     // GET api/v1/auth/reset-password/validate?token=...
     [HttpGet("reset-password/validate")]
+    [EnableRateLimiting(AuthRateLimitPolicies.Login)]
     public async Task<ActionResult<ApiResponse<bool>>> ValidateResetToken(
         [FromQuery] string token,
         [FromServices] IUseCase<ValidateResetTokenInput, bool> useCase)
@@ -75,6 +78,7 @@ public class AuthController : ControllerBase
 
     // POST api/v1/auth/reset-password
     [HttpPost("reset-password")]
+    [EnableRateLimiting(AuthRateLimitPolicies.Login)]
     public async Task<ActionResult<ApiResponse<bool>>> ResetPassword(
         [FromBody] ResetPasswordInput input,
         [FromServices] IUseCase<ResetPasswordInput, bool> useCase)
@@ -85,6 +89,7 @@ public class AuthController : ControllerBase
 
     // POST api/v1/auth/verify-email
     [HttpPost("verify-email")]
+    [EnableRateLimiting(AuthRateLimitPolicies.Login)]
     public async Task<ActionResult<ApiResponse<bool>>> VerifyEmail(
         [FromBody] VerifyEmailInput input,
         [FromServices] IUseCase<VerifyEmailInput, bool> useCase)
@@ -95,7 +100,7 @@ public class AuthController : ControllerBase
 
     // POST api/v1/auth/send-email-verification — Gửi OTP 6 số cho Business Owner mới đăng ký
     [HttpPost("send-email-verification")]
-    [EnableRateLimiting("auth-email")]
+    [EnableRateLimiting(AuthRateLimitPolicies.Email)]
     public async Task<ActionResult<ApiResponse<SendEmailVerificationOutput>>> SendEmailVerification(
         [FromBody] SendEmailVerificationInput input,
         [FromServices] IUseCase<SendEmailVerificationInput, SendEmailVerificationOutput> useCase)
@@ -106,7 +111,7 @@ public class AuthController : ControllerBase
 
     // POST api/v1/auth/verify-business-email — Xác minh OTP để kích hoạt tài khoản Business Owner
     [HttpPost("verify-business-email")]
-    [EnableRateLimiting("auth-email")]
+    [EnableRateLimiting(AuthRateLimitPolicies.Email)]
     public async Task<ActionResult<ApiResponse<VerifyBusinessEmailOutput>>> VerifyBusinessEmail(
         [FromBody] VerifyBusinessEmailInput input,
         [FromServices] IUseCase<VerifyBusinessEmailInput, VerifyBusinessEmailOutput> useCase)

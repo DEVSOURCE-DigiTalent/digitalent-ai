@@ -39,9 +39,10 @@ public static class EnterpriseTrialExtensions
             limits.AddPolicy("enterprise-trial", context => RateLimitPartition.GetFixedWindowLimiter(
                 context.User.FindFirst("sub")?.Value ?? context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
                 _ => new FixedWindowRateLimiterOptions { PermitLimit = 60, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
-            limits.AddPolicy("auth-email", context => RateLimitPartition.GetFixedWindowLimiter(
-                context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-                _ => new FixedWindowRateLimiterOptions { PermitLimit = 12, Window = TimeSpan.FromMinutes(1), QueueLimit = 0 }));
+            limits.AddPolicy(AuthRateLimitPolicies.Email, context =>
+                AuthRateLimitPolicies.PartitionFor(context, AuthRateLimitPolicies.EmailPermitLimit));
+            limits.AddPolicy(AuthRateLimitPolicies.Login, context =>
+                AuthRateLimitPolicies.PartitionFor(context, AuthRateLimitPolicies.LoginPermitLimit));
         });
         return services;
     }
