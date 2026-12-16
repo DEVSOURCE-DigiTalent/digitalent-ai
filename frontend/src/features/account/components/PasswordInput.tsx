@@ -1,5 +1,6 @@
 import { useState, type Ref } from 'react';
 import { AlertCircle, Eye, EyeOff, Lock } from 'lucide-react';
+import { translateUi, useUiLanguage } from '@/lib/i18n';
 import './change-password.css';
 
 export interface PasswordInputProps {
@@ -27,6 +28,7 @@ export function PasswordInput({
   describedBy,
   inputRef,
 }: PasswordInputProps) {
+  useUiLanguage();
   const [visible, setVisible] = useState(false);
   const errorId = `${id}-error`;
   const describedIds = [describedBy, error ? errorId : undefined].filter(Boolean).join(' ') || undefined;
@@ -34,7 +36,7 @@ export function PasswordInput({
   return (
     <div className="cpw-field">
       <label className="cpw-label" htmlFor={id}>
-        {label}
+        {translateUi(label)}
       </label>
       <div className="cpw-control">
         <Lock className="cpw-lead" size={16} aria-hidden="true" />
@@ -58,7 +60,7 @@ export function PasswordInput({
           type="button"
           className="cpw-eye"
           onClick={() => setVisible((current) => !current)}
-          aria-label={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+          aria-label={translateUi(visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu')}
           aria-pressed={visible}
         >
           {visible ? <EyeOff size={18} aria-hidden="true" /> : <Eye size={18} aria-hidden="true" />}
@@ -68,8 +70,8 @@ export function PasswordInput({
         <p id={errorId} className="cpw-error" role="alert">
           <AlertCircle size={16} aria-hidden="true" />
           <span>
-            <span className="cpw-sr">Lỗi: </span>
-            {error}
+            <span className="cpw-sr">{translateUi('Lỗi')}: </span>
+            {translateUi(error)}
           </span>
         </p>
       ) : null}

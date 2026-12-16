@@ -92,3 +92,55 @@ Không đụng giao diện nên không chạy cổng C.
 - Console: không có lỗi từ thẻ. Hai dòng lỗi cũ trong log là của lần tải trang trước (tài nguyên 404 ở trang đầu dev server và một lần HMR của trang mẫu khi tôi sửa file), không lặp lại ở các lần tải sau.
 
 **Chưa kiểm**: `prefers-reduced-motion` (chỉ đọc CSS), trình đọc màn hình thật, giao diện sáng ở 390 và 768 (đã có ở Task 2 cho các ô, nhưng chưa cho cả thẻ), và thẻ trong khung thật của từng cổng: để Task 4 đến Task 6. Mock server (`handlers/platform.ts`) vẫn chỉ kiểm độ dài 8 và không trả các mã lỗi mới, nên khi chạy chế độ mock, lỗi server sẽ không hiện như trên backend thật.
+
+## Task 4: trang Bảo mật của Owner và Manager
+
+**Đã làm**
+- `OwnerSecuritySettings.tsx` (`EnterpriseSecuritySettings`, dùng cho Owner và, với `compact`, cho Manager): xóa `PasswordField` cục bộ, thanh "Độ mạnh mật khẩu", state và hàm `submit`; thay bằng `<ChangePasswordCard email={useCurrentUser email} />`. Giữ nguyên khung `AccountWorkspace`, khối ghi chú bên phải, bảng "Lịch sử đăng nhập" và nút "Xem thêm / Thu gọn" của Manager.
+- Xóa CSS không còn ai dùng: `.aw-password-fields`, `.aw-password*`, `.aw-strength*` trong `account-workspace.css` (16 dòng) và các selector tương ứng trong `manager-account.css` (giữ nguyên kiểu xuống dòng của file). `grep` xác nhận không còn nơi nào dùng; `.aw-input-icon` được giữ vì hồ sơ và cài đặt tổ chức còn dùng.
+- Tiếng Anh: trang cũ có dịch qua `translateUi`, nên thẻ dùng chung cũng dịch (`PasswordInput`, `PasswordRequirements`, `ChangePasswordCard` gọi `useUiLanguage` + `translateUi`) và thêm 21 mục vào `lib/i18n/owner-messages.ts` (bốn khóa đã có trong `messages.ts` thì không lặp lại).
+- Test `owner-account-workspace.test.tsx` cập nhật trước: nhãn "Nhập lại mật khẩu mới", nút "Đổi mật khẩu", lỗi không khớp nằm dưới ô nhập lại (có `aria-describedby`), mật khẩu trùng email, thành công xóa ô và hiện trạng thái, một thẻ duy nhất và không còn thanh độ mạnh. Thêm test chế độ tiếng Anh cho thẻ.
+
+**Lệch plan**: thêm phần tiếng Anh (plan không nhắc) để không làm mất bản dịch có sẵn của trang Owner.
+
+**Cổng B**
+| Bước | Kết quả |
+|---|---|
+| RED: sửa test trước khi sửa trang | 3 test đỏ (nhãn, trùng email, thành công) |
+| Sau khi thay form | `npx vitest run src/features/account src/lib/i18n`: 49 qua |
+| `npx tsc -b` | 0 lỗi |
+| `npm run lint` | 0 lỗi, 111 cảnh báo (bằng mức nền) |
+| `npx vitest run` toàn bộ | 247 file, 1787 test, tất cả qua |
+
+**Cổng C** (dev server mock trên localhost, tài khoản demo `owner@` và `manager@`; ảnh ở `docs/verification/2026-12-15-change-password-redesign/task-4/`):
+- Owner, sáng, 1440: trạng thái trống; mật khẩu phổ biến `12345678` (lỗi dưới ô mới sau khi rời ô, quy tắc "Không phải mật khẩu phổ biến" chưa đạt); nhập lại không khớp; đổi thành công (banner trạng thái, ba ô trống, focus ở tiêu đề, không còn lỗi thừa). Sau đó đổi ngược về mật khẩu demo cũ.
+- Owner, tối, 1440 và 390: thẻ theo bảng màu tối của cổng, một cột ở 390, không tràn ngang, nút mắt 40 x 40 px. Tương phản đo thật (tối): tiêu đề 13,94; câu phụ 5,35; lỗi 6,84.
+- Manager, sáng, 1440 và 768: cùng thẻ, một cột ở 768 (khung hẹp hơn 480 px sau khi trừ thanh bên), tương phản sáng: tiêu đề 15,36; câu phụ 4,92; lỗi 5,98; không tràn ngang. Lịch sử đăng nhập vẫn rút gọn (mock chỉ có 3 dòng nên không có nút "Xem thêm"; hành vi mở rộng được test tự động giữ nguyên và qua).
+- Console: không lỗi mới (hai dòng lỗi cũ trong log thuộc lần tải trước, của trang mẫu Task 3).
+
+**Phát hiện, chưa sửa (có từ trước)**: ở chế độ tối của Owner, các thẻ `aw-card` (lịch sử đăng nhập) và khối ghi chú bên phải vốn luôn sáng (CSS cứng `#fff`, `account-workspace.css`), trong khi thẻ đổi mật khẩu mới theo màu tối của cổng, nên cạnh nhau hơi lệch tông. Thẻ mới đúng theo thiết kế ("bám bảng màu nền của cổng"); việc làm tối hai khối còn lại là một việc riêng.
+
+**Chưa kiểm**: nhánh "sai mật khẩu hiện tại" trên trang thật (mock server không kiểm mật khẩu hiện tại, chỉ backend thật trả `WRONG_CURRENT_PASSWORD`; ánh xạ này đã được test đơn vị và kiểm bằng server giả ở Task 3), `prefers-reduced-motion`, trình đọc màn hình thật.
+
+### Task 4 (bổ sung): kiểm tra trên hệ thống thật, không dùng mock
+
+Lý do: ở lần kiểm đầu, mock server không kiểm mật khẩu hiện tại và không trả các mã lỗi mới, nên nhánh lỗi từ backend chưa được xem trên trang thật. Lần này chạy backend ASP.NET Core thật (`dotnet run`, Development, cổng 5000) trên một PostgreSQL 16 tạm (container `postgres:16-alpine` có sẵn, cổng 55432, đã xóa sau khi xong) và frontend với `VITE_USE_MOCK=false`. Không chạm vào `appsettings.json` hay khóa nào; chuỗi kết nối truyền bằng biến môi trường.
+
+**Test backend mới** `backend/tests/DigiTalent.Tests/Auth/ChangePasswordErrorContractTests.cs`: chạy use case thật qua `ExceptionHandlingMiddleware` thật và kiểm đúng điều thẻ ở frontend đọc (`status` 400, `errors[0].field`, `errors[0].message`) cho sáu mã: `WRONG_CURRENT_PASSWORD` (field `currentPassword`), `PASSWORD_REUSED`, `PASSWORD_TOO_SHORT`, `PASSWORD_TOO_COMMON`, `PASSWORD_TOO_LONG`, `PASSWORD_SAME_AS_EMAIL` (field `newPassword`) và một ca đổi thành công trả 200. Kiểm bằng cách phá thử: đổi `PASSWORD_REUSED` thành `PASSWORD_REUSED_X` và field `currentPassword` thành `current` trong use case thì đúng 2 ca đỏ; khôi phục rồi qua (`git diff` use case rỗng).
+
+**Gọi API thật** (đăng nhập `owner@digitalent.ai`): cả năm ca bị từ chối trả 400 với đúng field và mã ở trên.
+- Ca mật khẩu dài 90 byte gửi bằng `curl` trong Git Bash lần đầu cho kết quả 200. Nguyên nhân là `curl` trên Windows làm hỏng byte UTF-8 của chữ có dấu nên máy chủ nhận chuỗi khác, không phải lỗi backend. Gửi lại bằng Python với UTF-8 đúng: 30 chữ có dấu (90 byte) → 400 `PASSWORD_TOO_LONG`; 73 ký tự ASCII → 400 `PASSWORD_TOO_LONG`; 24 chữ có dấu (đúng 72 byte) → 200. Lần `curl` làm đổi mật khẩu tài khoản demo trong DB tạm, đã khôi phục bằng cách sao chép hash của tài khoản demo khác, rồi xác nhận đăng nhập lại được.
+
+**Trên trang thật** (trình duyệt tích hợp, 1440 x 900; ảnh ở `task-4-real/`):
+- Owner nhập mật khẩu hiện tại sai → backend trả 400, lỗi "Mật khẩu hiện tại không đúng." hiện dưới đúng ô hiện tại, ô được đánh `aria-invalid`, `aria-describedby` trỏ tới lỗi, focus nhảy về ô đó, hai ô mới giữ nguyên giá trị.
+- Owner đổi thành công → banner "Đã đổi mật khẩu. Các thiết bị khác đã đăng xuất.", ba ô trống, focus ở tiêu đề. Đăng nhập bằng mật khẩu cũ → 401, bằng mật khẩu mới → 200.
+- Phiên: tạo một phiên "thiết bị khác" bằng API trước khi đổi; đọc bảng `refresh_tokens` ngay sau khi đổi từ trình duyệt (chưa chạm token nào): token của thiết bị khác và token cũ đã bị thu hồi, token của chính trình duyệt đổi vẫn còn hiệu lực. Chính điều này đã khẳng định thiết kế "đăng xuất các thiết bị khác, giữ phiên hiện tại" chạy đúng trên backend thật.
+- Ghi nhận thêm (không phải lỗi): ở lần thử đầu tôi dùng lại token đã bị thu hồi của thiết bị khác để gọi refresh; backend trả 401 và thu hồi mọi token của người dùng (phát hiện dùng lại token, đúng như thiết kế của `RefreshTokenUseCase`). Vì vậy lần thử sau đọc DB trước khi chạm vào token.
+- Manager (compact) → cùng thẻ, mật khẩu hiện tại sai → cùng lỗi dưới ô hiện tại, trên dữ liệu lịch sử đăng nhập thật.
+- Console: chỉ có dòng 400 của yêu cầu bị từ chối (đúng kỳ vọng). Log của API: 0 dòng `fail:` hay `crit:`.
+
+**Cổng A đầy đủ** (có `DIGITALENT_TEST_POSTGRES_CONNECTION` trỏ tới một DB `_test` tạm): 1475 test, 1465 qua, 10 bỏ qua (MinIO, ffmpeg), 0 lỗi. Lần chạy đầu không có biến này có 143 test Postgres đỏ vì thiếu kết nối (không liên quan thay đổi), nên chạy lại đúng cách.
+
+**Dọn dẹp**: dừng frontend (id của app) và backend (PID kiểm bằng đường dẫn tiến trình `DigiTalent.Api.exe` trong repo), xóa hai container tạm, xóa file token tạm, đặt lại viewport.
+
+**Vẫn chưa kiểm**: `prefers-reduced-motion`, trình đọc màn hình thật; tài khoản Platform Admin / Mentor / Employee (thuộc Task 5, 6).

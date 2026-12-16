@@ -2,6 +2,7 @@ import { useRef, useState, type FormEvent } from 'react';
 import { isAxiosError } from 'axios';
 import { AlertCircle, Loader2, ShieldCheck } from 'lucide-react';
 import { useChangePassword } from '@/hooks/use-platform';
+import { translateUi, useUiLanguage } from '@/lib/i18n';
 import { PASSWORD_ISSUE_MESSAGES, checkNewPassword, type PasswordIssue } from '@/lib/password-policy';
 import { apiErrorMessage } from '@/lib/utils';
 import type { ApiResponse } from '@/types/api';
@@ -47,6 +48,7 @@ const NONE: Record<FieldKey, boolean> = { current: false, next: false, confirm: 
 
 /** The one change-password form for every portal: same rules as the server, errors under the field that caused them. */
 export function ChangePasswordCard({ email, onChanged }: ChangePasswordCardProps) {
+  useUiLanguage();
   const { mutateAsync, isPending } = useChangePassword();
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
@@ -132,23 +134,23 @@ export function ChangePasswordCard({ email, onChanged }: ChangePasswordCardProps
     <form className="cpw-card" onSubmit={submit} noValidate aria-labelledby="cpw-title">
       <div className="cpw-head">
         <h2 id="cpw-title" ref={headingRef} tabIndex={-1}>
-          Đổi mật khẩu
+          {translateUi('Đổi mật khẩu')}
         </h2>
-        <p>Các thiết bị khác sẽ bị đăng xuất. Thiết bị này giữ phiên.</p>
+        <p>{translateUi('Các thiết bị khác sẽ bị đăng xuất. Thiết bị này giữ phiên.')}</p>
       </div>
 
       <div role="status" className="cpw-status">
         {saved ? (
           <p className="cpw-banner cpw-banner--ok">
             <ShieldCheck size={18} aria-hidden="true" />
-            <span>{MESSAGES.saved}</span>
+            <span>{translateUi(MESSAGES.saved)}</span>
           </p>
         ) : null}
       </div>
       {banner ? (
         <p className="cpw-banner cpw-banner--bad" role="alert">
           <AlertCircle size={18} aria-hidden="true" />
-          <span>{banner}</span>
+          <span>{translateUi(banner)}</span>
         </p>
       ) : null}
 
@@ -202,7 +204,7 @@ export function ChangePasswordCard({ email, onChanged }: ChangePasswordCardProps
 
       <button type="submit" className="cpw-submit" disabled={!valid || isPending} aria-busy={isPending}>
         {isPending ? <Loader2 className="cpw-spin" size={18} aria-hidden="true" /> : null}
-        {isPending ? 'Đang lưu…' : 'Đổi mật khẩu'}
+        {translateUi(isPending ? 'Đang lưu…' : 'Đổi mật khẩu')}
       </button>
     </form>
   );

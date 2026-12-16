@@ -1,4 +1,5 @@
 import { Check } from 'lucide-react';
+import { translateUi, useUiLanguage } from '@/lib/i18n';
 import { checkNewPassword, type PasswordIssue } from '@/lib/password-policy';
 import './change-password.css';
 
@@ -22,11 +23,12 @@ const RULES: ReadonlyArray<{ issue: PasswordIssue; text: string }> = [
  * Not a live region: a screen reader reads it on demand instead of on every key press.
  */
 export function PasswordRequirements({ id, password, email, current }: PasswordRequirementsProps) {
+  useUiLanguage();
   const broken = new Set(checkNewPassword(password, { email, current }));
   const started = password.length > 0;
 
   return (
-    <ul id={id} className="cpw-reqs" aria-label="Yêu cầu mật khẩu">
+    <ul id={id} className="cpw-reqs" aria-label={translateUi('Yêu cầu mật khẩu')}>
       {RULES.map(({ issue, text }) => {
         const met = started && !broken.has(issue);
         return (
@@ -35,8 +37,8 @@ export function PasswordRequirements({ id, password, email, current }: PasswordR
               {met ? <Check size={12} strokeWidth={3} /> : null}
             </span>
             <span>
-              {text}
-              <span className="cpw-sr">: {met ? 'Đạt' : 'Chưa đạt'}</span>
+              {translateUi(text)}
+              <span className="cpw-sr">: {translateUi(met ? 'Đạt' : 'Chưa đạt')}</span>
             </span>
           </li>
         );

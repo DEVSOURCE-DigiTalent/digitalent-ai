@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AxiosError } from 'axios';
+import { useLanguageStore } from '@/lib/i18n';
 import { ChangePasswordCard } from '../components/ChangePasswordCard';
 
 const state = vi.hoisted(() => ({
@@ -40,7 +41,10 @@ beforeEach(() => {
   state.mutateAsync = vi.fn().mockResolvedValue(null);
   state.isPending = false;
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  useLanguageStore.setState({ language: 'vi' });
+});
 
 describe('ChangePasswordCard', () => {
   it('has the title, the sentence about other devices and the three fields in order', () => {
@@ -256,5 +260,20 @@ describe('ChangePasswordCard', () => {
   it('uses no dash characters in its copy', () => {
     const { container } = render(<ChangePasswordCard email={EMAIL} />);
     expect(container.textContent ?? '').not.toMatch(/[–—]/);
+  });
+
+  it('follows the interface language: English copy, no leftover Vietnamese', () => {
+    useLanguageStore.setState({ language: 'en' });
+    const { container } = render(<ChangePasswordCard email={EMAIL} />);
+    expect(screen.getByRole('heading', { name: 'Change password' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Current password')).toBeInTheDocument();
+    expect(screen.getByLabelText('New password', { exact: true })).toBeInTheDocument();
+    expect(screen.getByLabelText('Re-enter new password')).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Password requirements' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Change password' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('New password', { exact: true }), { target: { value: 'abc' } });
+    fireEvent.blur(screen.getByLabelText('New password', { exact: true }));
+    expect(screen.getByRole('alert')).toHaveTextContent('at least 8 characters and no more than 72 bytes');
+    expect(container.textContent ?? '').not.toMatch(/[ăâđêôơưĂÂĐÊÔƠƯạảãấầẩẫậắằẳẵặẹẻẽếềểễệỉịọỏốồổỗộớờởỡợụủứừửữựỳỵỷỹ]/);
   });
 });
