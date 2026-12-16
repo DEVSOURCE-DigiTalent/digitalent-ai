@@ -28,6 +28,7 @@
     "axios": "^1.18.1",
     "canvas-confetti": "^1.9.4",
     "clsx": "^2.1.1",
+    "dompurify": "^3.5.1",
     "kalidokit": "^1.1.5",
     "lucide-react": "^1.21.0",
     "qrcode": "^1.5.4",

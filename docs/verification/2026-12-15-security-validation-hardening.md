@@ -137,3 +137,34 @@ Môi trường: PostgreSQL 16 và MinIO (`minio/minio:latest`) chạy bằng Doc
 **5. Lỗi Task 2 (đuôi tệp lạ)** đã sửa ở mục trên, giữ nguyên.
 
 **Chưa làm được:** chạy test đường dẫn trên Linux (CI ubuntu), vì máy chưa có image .NET Linux; bước quét CI trên GitHub thật; dịch vụ FFmpeg (7 test); MinIO thật chỉ kiểm bằng khóa thử, chưa kiểm cấu hình nginx / CORS của bản triển khai.
+
+## Task 5: lọc HTML của quản trị viên bằng DOMPurify (2026-12-16)
+
+**Cổng:** B + C.
+
+**Điểm nguy hiểm:** năm chỗ ghi chuỗi HTML thẳng vào trang: `BlockCard` (khối chữ), `FinalEditor` (đề cuối khóa), `LearnerPreview` (xem thử đề), `ModuleAiPanel` (bản AI viết lại), `SuggestionBoard` (`innerHTML`, trang AI gợi ý). Server đã lọc khi lưu (`HtmlContentSanitizer`), nhưng dòng dữ liệu cũ, hay đường đi khác, đến thẳng trang mà không qua lớp đó. Con đường người học đọc (`RichText`) vốn an toàn: dựng lại bằng React, bỏ mọi thuộc tính. Các điểm khác trong mã nguồn: `CertificateDocument` (SVG mã QR do thư viện `qrcode` vẽ, không phải chữ người dùng), `RichTextEditor.setContent` (TipTap đọc qua schema của nó), `CatalogLessonContent` / `lesson-sections.ts` (đi qua `RichText`).
+
+**Lệch so với plan (có chủ ý, đã nêu):** plan cho phép `img` và `table`. Bỏ cả hai: server cũng bỏ chúng, trình soạn không tạo ra, và `img` còn tải tài nguyên ngoài khi xem. Giữ đúng bộ thẻ và quy tắc của server (đoạn, tiêu đề, danh sách, in đậm/nghiêng, trích dẫn, `a`, `span`, thêm `code`/`pre`/`hr` vì trình soạn tạo ra chúng); `style` chỉ còn `text-align`; link chỉ http(s), mailto hoặc đường dẫn không có scheme, luôn thêm `target="_blank" rel="noopener noreferrer"`; mọi thuộc tính khác (`id`, `class`, `data-*`, `aria-*`, `on*`) bị bỏ.
+
+**Thay đổi:** `frontend/src/lib/sanitize-html.ts` (`sanitizeHtml`), thêm `dompurify ^3.5.1` (kéo thêm `@types/trusted-types`, tùy chọn); bọc 5 điểm ghi bằng `sanitizeHtml(...)`, mỗi file đúng 2 dòng (import và chỗ ghi). `npm audit --omit=dev`: 0 lỗ hổng.
+
+**Test mới (16):**
+- `sanitize-html.test.ts` (11): `strips_script_tags`, `strips_event_handlers`, `strips_javascript_href` (7 biến thể: hoa thường, tab chen giữa, `&#10;`, `&#x6A;`, `data:`, `vbscript:`), `keeps_basic_formatting`, `forces_links_safe_rel`, link hợp lệ giữ nguyên, chỉ giữ `text-align`, bỏ thuộc tính khác, 11 vector tấn công (iframe, object, svg, math, style, img theo dõi, form, base/meta, noscript, mXSS, video/template), ổn định khi lọc hai lần, đầu vào rỗng.
+- `html-sinks.test.ts` (2): quét mã nguồn `src/**`, mọi chỗ `dangerouslySetInnerHTML` / `innerHTML =` / `insertAdjacentHTML` / `document.write` / `outerHTML =` phải được bọc `sanitizeHtml(` (trừ SVG mã QR, có ghi lý do); chỗ ghi HTML thô mới thêm vào sẽ làm test đỏ. Test thứ hai khẳng định quét đúng 5 file đã biết.
+- `FinalEditor.test.tsx` (+1), `ModuleAiPanel.test.tsx` (+1, bản viết lại và trang gợi ý stream): render HTML độc, xác nhận còn chữ và `<strong>`, không còn `img`/`script`, link `javascript:` mất `href`, HTML không chứa `onerror`.
+
+**Kiểm tra đột biến (test có bắt lỗi thật không):** phá từng quy tắc của `sanitizeHtml` (cho mọi URI, giữ nguyên style, bỏ `rel`, cho `img`, cho `data-*`) làm 1 đến 2 test đỏ mỗi lần; gỡ lớp lọc ở `BlockCard` làm cả hai test quét đỏ; gỡ ở `FinalEditor`, `ModuleAiPanel`, `SuggestionBoard` mỗi lần làm đúng 1 test hành vi đỏ. Khôi phục xong tất cả xanh, `git diff` đối chiếu đúng.
+
+| Lệnh | Kết quả |
+|---|---|
+| `npx tsc -b` | sạch |
+| `npm run lint` | 0 lỗi, 111 cảnh báo; nền (không có thay đổi này) cũng 111 theo cùng cách đếm, nên Task 5 thêm 0 |
+| `npx vitest run` | 240 file, 1705 test qua (trước 238 file, 1690) |
+| `npm audit --omit=dev --audit-level=high` | 0 lỗ hổng |
+
+**Cổng C (trình duyệt tích hợp, mock mode `localhost:5174`, 1440x900, `platform@digitalent.ai` demo):** Playwright MCP không kết nối được (như Task 4). Tạm tiêm vào dữ liệu giả của khối chữ khóa A1-F (`/platform/versions/5/courses/crs-A1-F?s=0`) đoạn: căn giữa kèm `color:red`, chữ đậm, link `javascript:`, link https, `<img src=x onerror="window.__xss=1">`, `<script>window.__xss=2</script>`, danh sách. Dữ liệu giả đã hoàn tác (`git diff` file mock rỗng, `grep XSS-TEST` 0).
+- **Trước (tạm gỡ lớp lọc ở `BlockCard` để chứng minh mối nguy):** có `img`, có `onerror`, có link `javascript:`, và **`window.__xss === 1`: mã đã chạy**.
+- **Sau (mã đã sửa):** `img`, `script`, `iframe`, `svg`, `style` = 0; thuộc tính `on*` = 0; link `javascript:` = 0 (thẻ `<a>` mất `href`); `window.__xss` rỗng. `style="text-align: center"` còn, `color:red` bị bỏ; link https có `target="_blank" rel="noopener noreferrer"`; `<strong>` và `<li>` hiển thị bình thường. Ảnh: `docs/verification/2026-12-15-security-validation-hardening/task-5/1-after-sanitized-block.jpg`.
+- Đã hoàn lại cửa sổ về mặc định và dừng máy chủ xem trước tôi bật.
+
+**Chưa kiểm bằng mắt / giới hạn:** `FinalEditor`, `ModuleAiPanel`, `SuggestionBoard` chỉ kiểm bằng test hành vi cộng đột biến (bản AI cần khóa Gemini nên mock mode không dựng được); `LearnerPreview` chỉ nằm trong test quét mã nguồn vì dựng cả khóa mới có chỗ ghi đó; chỉ đo ở 1440 px (thay đổi không đổi bố cục, `div` giữ nguyên lớp CSS). `sanitizeHtml` dùng `window` nên chỉ chạy ở trình duyệt, dự án chưa có SSR.

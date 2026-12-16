@@ -139,6 +139,38 @@ describe('ModuleAiPanel', () => {
     expect(within(box).queryByText(/Trang gợi ý \d/)).not.toBeInTheDocument();
   });
 
+  it('shows an AI rewrite and a streamed page without executable markup', async () => {
+    const hostile = '<p>Đề <strong>bài</strong></p><img src=x onerror="window.__xss=1"><script>window.__xss=2</script><a href="javascript:window.__xss=3">link</a>';
+    vi.spyOn(contentAiService, 'check').mockResolvedValue(checkResult);
+    vi.spyOn(contentAiService, 'rewritePage').mockResolvedValue({
+      pageNumber: 1, title: 'Trang 1: Chọn phần mềm', html: hostile, covers: [], note: null,
+    });
+    vi.spyOn(contentAiService, 'suggestStream').mockImplementation(async (_input, onPiece) => {
+      onPiece({ kind: 'start', competencies: [competency] });
+      onPiece({ kind: 'lesson', index: 0, lesson: { title: 'Trang 1: Chọn công cụ', html: hostile } });
+      onPiece({ kind: 'done' });
+    });
+    renderPanel({ updateBlock: vi.fn() });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Kiểm tra theo Thông tư' }));
+    const note = await screen.findByLabelText('AI nhận xét trang 1');
+    fireEvent.click(within(note).getByRole('button', { name: 'Viết lại bằng AI' }));
+    await within(note).findByText('Thay trang này bằng bản AI', { selector: 'button' });
+    const rewrite = note.querySelector('.ai-html') as HTMLElement;
+    expect(rewrite).toHaveTextContent('Đề bài');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Gợi ý bằng AI' }));
+    const board = await screen.findByLabelText('Gợi ý của AI');
+    await waitFor(() => expect(board.textContent).toContain('Đề bài'));
+
+    for (const area of [rewrite, board]) {
+      expect(area.querySelector('strong')).not.toBeNull();
+      expect(area.querySelector('img, script')).toBeNull();
+      expect(area.querySelector('a')?.hasAttribute('href')).toBe(false);
+      expect(area.innerHTML).not.toMatch(/onerror|javascript:/i);
+    }
+  });
+
   it('falls back to the whole suggestion when the server cannot stream', async () => {
     vi.spyOn(contentAiService, 'suggestStream').mockRejectedValue({ response: { status: 404 } });
     const whole = vi.spyOn(contentAiService, 'suggest').mockResolvedValue({

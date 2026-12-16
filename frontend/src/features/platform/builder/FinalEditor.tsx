@@ -7,6 +7,7 @@ import { errorMessage } from '../components/pulse-format';
 import type { CourseEdit } from './builder-types';
 import { RichTextEditor } from './RichTextEditor';
 import { GraduationCap, FileText, CheckSquare, Plus, CheckCircle2, X } from 'lucide-react';
+import { sanitizeHtml } from '@/lib/sanitize-html';
 
 const MAX_CRITERIA = 10;
 const TRAILING_WEIGHT = /\s*\((\d{1,3})\s*%\)$/;
@@ -144,7 +145,7 @@ export function FinalEditor({ course, editable, edit, internal = false, showWeig
               onChange={(html) => setForm((f) => ({ ...f, promptHtml: html }))}
             />
           ) : form.promptHtml ? (
-            <div className="pa-rich pa-rich-box" dangerouslySetInnerHTML={{ __html: form.promptHtml }} />
+            <div className="pa-rich pa-rich-box" dangerouslySetInnerHTML={{ __html: sanitizeHtml(form.promptHtml) }} />
           ) : (
             <p style={{ margin: 0, padding: '16px 0', fontSize: 13, color: '#64748b' }}>
               {translateUi('Chưa có đề bài.')}

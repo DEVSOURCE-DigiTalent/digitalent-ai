@@ -6,6 +6,7 @@ import { QUESTIONS_MIN } from '../components/pulse-format';
 import { BlockPreview } from './BlockCard';
 import { CatalogLessonContent } from './CatalogLessonContent';
 import { catalogPages } from './catalog-pages';
+import { sanitizeHtml } from '@/lib/sanitize-html';
 import {
   X,
   Eye,
@@ -551,7 +552,7 @@ export function LearnerPreview({
                         <div
                           className="pa-rich pa-rich-box"
                           style={{ background: '#f8fafc', padding: '16px 20px', borderRadius: 10 }}
-                          dangerouslySetInnerHTML={{ __html: course.final.promptHtml }}
+                          dangerouslySetInnerHTML={{ __html: sanitizeHtml(course.final.promptHtml) }}
                         />
                       ) : (
                         <p style={{ margin: 0, fontSize: 13, color: '#64748b', fontStyle: 'italic' }}>
