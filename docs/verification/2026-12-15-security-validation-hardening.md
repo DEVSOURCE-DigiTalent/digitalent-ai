@@ -343,3 +343,35 @@ Một lỗi của chính test đã sửa: mock `useCourseCatalog` ban đầu tr�
 - Console không có lỗi.
 
 **Giới hạn:** file đúng 5 MB và file nhỏ chỉ được kiểm trong test đơn vị, không thử bằng tay. Thanh toán thật qua payOS không thử trong Task này. Ảnh chụp chưa đo tương phản màu lỗi bằng công cụ. Cổng C đã tạo một đơn "mua" khóa M1-I trong localStorage của app mock (dữ liệu giả của trình duyệt xem trước, không phải cơ sở dữ liệu thật).
+
+
+## Task 12: Đồng ý ghi hình và thời hạn lưu bản ghi bài làm có giám sát
+
+**Xác nhận:** plan yêu cầu hỏi lại mốc lưu trước khi làm. Ở tin nhắn trước tôi nêu rõ mốc mặc định 90 ngày và người dùng trả lời "Commit, làm Task 12", nên coi là đồng ý. Mốc đặt ở `Proctoring:RetentionDays` (mặc định 90, đổi bằng biến môi trường `Proctoring__RetentionDays`), phiên bản nội dung đồng ý là `2026-12-v1`.
+
+**Đã sửa:**
+- Schema `docs/database/DigiTalent_AI_Canonical_v3_17.sql` và migration `AddProctoringConsent`: `proctoring_sessions.consent_at`, `consent_version varchar(20)` (CHECK cả hai cùng null hoặc cùng có giá trị), `proctoring_recordings.purged_at`, chỉ mục cục bộ `ix_proctoring_recordings_purge`. Phiên cũ giữ null.
+- `ProctoringConsent.CurrentVersion` (Domain). `PulseProctoring.RequireConsent` chạy đầu tiên trong `StartPulseProctoringUseCase` (bài đầu vào và bài cuối khóa) và `StartMyTrialAssessmentUseCase` (bài dùng thử): thiếu, rỗng hay sai phiên bản thì 400 `CONSENT_REQUIRED`, không tạo phiên. Hợp lệ thì lưu `ConsentAt = StartedAt` và phiên bản. `POST /me/trial-assessment/proctoring` nay nhận body `{ consentVersion }`.
+- `ProctoringRetentionService` (`IProctoringRetentionService.PurgeAsync(now, ct)`) và `ProctoringRecordingRetentionBackgroundService` (mỗi 24 giờ, chờ 2 phút sau khi khởi động): xóa tệp của phiên đã kết thúc quá hạn, bỏ qua phiên đang ghi và phiên còn chờ chấm (bài cuối khóa chưa có quyết định, đánh giá đầu vào cũ chưa quyết định, bài dùng thử mentor chưa công bố). Hàng ghi hình được giữ, `storage_path = NULL`, `purged_at = now`; sự kiện giám sát và báo cáo hành vi không đụng tới. Xóa lỗi một tệp thì bỏ qua và thử lại lần sau. `RetentionDays <= 0` thì không xóa gì. Mỗi lần chạy có xóa ghi một dòng audit `PROCTORING_RECORDINGS_PURGED`.
+- Frontend: `exam/consent.ts` (`PROCTORING_CONSENT_VERSION`), `startProctoring(courseId, kind, consentVersion)` và `startExam(consentVersion)` gửi phiên bản; nhãn ô cam kết của bài cuối khóa nói rõ việc ghi màn hình, camera, micro (ô của bài dùng thử đã nói "đồng ý ghi hình giám sát"). Mock server từ chối khi thiếu phiên bản như máy chủ thật.
+
+**Lệch plan:**
+1. Plan viết "đánh dấu `PURGED` với `purged_at`": tôi dùng cột `purged_at` (không thêm trạng thái), vì playback đã coi `storage_path = NULL` là không có tệp.
+2. Test IT-20 cũ ghi "hàng và tệp biến mất sau 90 ngày": tôi giữ hàng làm dấu vết (loại ghi, độ dài, kích thước), chỉ xóa tệp; đã sửa lại mô tả của test.
+3. Mốc tính từ lúc phiên kết thúc và chỉ khi bài đã chấm (đúng ý spec "sau khi được chấm"), không chỉ theo ngày.
+4. Phiên cũ (trước v3.17) giữ `consent_at` và `consent_version` là null, không bịa bản ghi đồng ý; nhãn mới chỉ đổi ở `ProctoredExam`.
+
+**Cổng A (backend):**
+| Lệnh | Kết quả |
+|---|---|
+| Thử phá: bỏ kiểm tra đồng ý, bỏ lọc "còn chờ chấm" | 4 test đỏ (3 ca đồng ý, 1 ca bỏ qua phiên chờ chấm), đã khôi phục |
+| `dotnet test` toàn bộ với PostgreSQL 16 thật (container tạm, đã xóa) | **1456 qua, 0 lỗi, 10 bỏ qua** (trước đó 1444 qua, 11 bỏ qua: test IT-20 không còn bị bỏ qua) |
+| `ProctoringRetentionPostgresTests` (thêm sau, chạy riêng trên PostgreSQL, rollback) | 2 qua: câu truy vấn xóa dịch đúng sang SQL và chỉ xóa phiên đã chấm quá hạn; CHECK `consent_at` không có phiên bản bị chặn (23514) |
+
+Test mới: `ProctoringConsentTests` (4 ca), `ProctoringRecordingRetentionTests` (8 ca, thay test bị bỏ qua), thêm kiểm tra vào luồng `TrialProgramFlowTests` (thiếu đồng ý bị chặn, phiên lưu đồng ý). Migration được áp trên PostgreSQL thật qua các test tích hợp có sẵn.
+
+**Cổng B (frontend):** `npx tsc -b` 0 lỗi; `npm run lint` 0 lỗi, 111 cảnh báo (bằng mức nền). `npx vitest run` toàn bộ: 244 file, 1738 test; lần đầu 3 file đỏ: `owner-survey-flow` (do tôi, kỳ vọng sai dạng phản hồi mock, đã sửa), `PlatformTrialsPage` và `PlatformPages` (không liên quan, đỏ do máy tải nặng, chạy riêng cả ba file đều qua, 29 test). Chưa chạy lại toàn bộ lần hai.
+
+**Cổng C (app mock, `employee@digitalent.ai`, ảnh trong `docs/verification/2026-12-15-security-validation-hardening/task-12/`):** phòng thi dùng thử `/enterprise/me/trial-test/exam`: bật đủ màn hình, camera, micro (trình duyệt của khung xem trước không cấp được nên tôi thay `getDisplayMedia` và `getUserMedia` bằng luồng canvas giả) mà chưa tick cam kết thì nút "Bắt đầu làm bài đánh giá" vẫn tắt, hiện "Cần bật đủ 3 thiết bị và tích chọn cam kết" (`trial-exam-start-blocked-without-consent.jpg`). Tick xong, bấm bắt đầu: phòng thi mở, "Đang ghi hình", một phiên được tạo trong mock; mock từ chối mọi yêu cầu thiếu `consentVersion`, nên việc mở được chứng minh yêu cầu đã mang phiên bản (`trial-exam-started-with-consent.jpg`). Để mở được phòng thi tôi đã sửa dữ liệu mock trong localStorage của khung xem trước (xóa kết quả của nhân viên mẫu), sau đó xóa sạch localStorage và dừng máy chủ xem trước.
+
+**Giới hạn:** chưa thử phiên ghi hình thật qua MinIO (`DeleteAsync` của MinIO có test riêng nhưng bị bỏ qua khi không có MinIO); job nền 24 giờ chưa chạy trong API thật, chỉ chạy qua service; bài cuối khóa và bài đầu vào cũ không có màn hình trong mock nên chưa kiểm bằng giao diện (cùng thành phần `ProctoredExam`, đã có test controller); bài dùng thử cũ không có nhãn mới vì giữ nguyên; chưa có màn hình thông báo "bản ghi đã hết thời hạn lưu" cho người chấm (playback chỉ thiếu video).

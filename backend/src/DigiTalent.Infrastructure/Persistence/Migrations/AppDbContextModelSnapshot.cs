@@ -6269,6 +6269,10 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("end_offset_ms");
 
+                    b.Property<DateTimeOffset?>("PurgedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("purged_at");
+
                     b.Property<short>("SegmentNo")
                         .HasColumnType("smallint")
                         .HasColumnName("segment_no");
@@ -6305,6 +6309,10 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_proctoring_recordings");
 
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_proctoring_recordings_purge")
+                        .HasFilter("purged_at IS NULL AND storage_path IS NOT NULL");
+
                     b.HasIndex("SessionId", "Track", "SegmentNo")
                         .IsUnique()
                         .HasDatabaseName("uq_proctoring_recordings_session_track_segment");
@@ -6327,6 +6335,15 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ConsentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consent_at");
+
+                    b.Property<string>("ConsentVersion")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("consent_version");
 
                     b.Property<Guid?>("CourseId")
                         .HasColumnType("uuid")
@@ -6379,6 +6396,8 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
 
                     b.ToTable("proctoring_sessions", null, t =>
                         {
+                            t.HasCheckConstraint("ck_proctoring_sessions_consent", "(consent_at IS NULL) = (consent_version IS NULL)");
+
                             t.HasCheckConstraint("ck_proctoring_sessions_course", "(kind = 'TRIAL_ASSESSMENT') = (course_id IS NULL)");
 
                             t.HasCheckConstraint("ck_proctoring_sessions_duration", "duration_ms IS NULL OR duration_ms >= 0");

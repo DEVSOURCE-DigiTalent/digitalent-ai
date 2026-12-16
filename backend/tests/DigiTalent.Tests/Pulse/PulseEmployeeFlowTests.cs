@@ -250,17 +250,17 @@ public class PulseEmployeeFlowTests
         var manager = await world.AsAsync(PulseTestWorld.OwnerEmail, Roles.Owner);
         var fresh = await world.CourseAsync(employee, "M3-F");
 
-        var oldEntry = () => employee.StartProctoring.ExecuteAsync(new StartPulseProctoringUseCaseInput { CourseId = fresh.CourseId, Kind = Statuses.ProctoringKind.PreAssessment });
+        var oldEntry = () => employee.StartProctoring.ExecuteAsync(new StartPulseProctoringUseCaseInput { CourseId = fresh.CourseId, Kind = Statuses.ProctoringKind.PreAssessment, ConsentVersion = ProctoringConsent.CurrentVersion });
         (await oldEntry.Should().ThrowAsync<BadRequestException>("bài đầu vào có tự luận và giám sát không còn dùng"))
             .Which.Errors.Single().Code.Should().Be(StartPulseProctoringUseCase.NotOpen);
-        var final = () => employee.StartProctoring.ExecuteAsync(new StartPulseProctoringUseCaseInput { CourseId = fresh.CourseId, Kind = Statuses.ProctoringKind.Final });
+        var final = () => employee.StartProctoring.ExecuteAsync(new StartPulseProctoringUseCaseInput { CourseId = fresh.CourseId, Kind = Statuses.ProctoringKind.Final, ConsentVersion = ProctoringConsent.CurrentVersion });
         await final.Should().ThrowAsync<ForbiddenException>("chưa làm bài đầu vào thì chưa có bài cuối khóa");
         world.Context.ChangeTracker.Clear();
 
         var course = await world.PassEntryTestAsync(employee, "M3-F");
-        var abandoned = await employee.StartProctoring.ExecuteAsync(new StartPulseProctoringUseCaseInput { CourseId = course.CourseId, Kind = Statuses.ProctoringKind.Final });
+        var abandoned = await employee.StartProctoring.ExecuteAsync(new StartPulseProctoringUseCaseInput { CourseId = course.CourseId, Kind = Statuses.ProctoringKind.Final, ConsentVersion = ProctoringConsent.CurrentVersion });
         world.Context.ChangeTracker.Clear();
-        var session = await employee.StartProctoring.ExecuteAsync(new StartPulseProctoringUseCaseInput { CourseId = course.CourseId, Kind = Statuses.ProctoringKind.Final });
+        var session = await employee.StartProctoring.ExecuteAsync(new StartPulseProctoringUseCaseInput { CourseId = course.CourseId, Kind = Statuses.ProctoringKind.Final, ConsentVersion = ProctoringConsent.CurrentVersion });
         world.Context.ChangeTracker.Clear();
         (await world.Context.ProctoringSessions.AsNoTracking().SingleAsync(s => s.Id == abandoned.SessionId)).Status
             .Should().Be(Statuses.ProctoringSession.Abandoned, "mở bài làm lần nữa bỏ phiên cũ");
@@ -667,7 +667,7 @@ public class PulseEmployeeFlowTests
 
         var whilePending = () => employee.SubmitFinal.ExecuteAsync(new SubmitPulseFinalUseCaseInput { CourseId = course.CourseId, EvidenceText = Evidence, ProctoringSessionId = Guid.NewGuid() });
         await whilePending.Should().ThrowAsync<ConflictException>();
-        var proctorWhilePending = () => employee.StartProctoring.ExecuteAsync(new StartPulseProctoringUseCaseInput { CourseId = course.CourseId, Kind = Statuses.ProctoringKind.Final });
+        var proctorWhilePending = () => employee.StartProctoring.ExecuteAsync(new StartPulseProctoringUseCaseInput { CourseId = course.CourseId, Kind = Statuses.ProctoringKind.Final, ConsentVersion = ProctoringConsent.CurrentVersion });
         await proctorWhilePending.Should().ThrowAsync<BadRequestException>();
         world.Context.ChangeTracker.Clear();
 

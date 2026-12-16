@@ -20,4 +20,6 @@ public class ProctoringRecording : BaseEntity
     public long? EndOffsetMs { get; set; }
     public int ChunkCount { get; set; }
     public long SizeBytes { get; set; }
+    /// <summary>Tệp đã bị xóa theo thời hạn lưu (v3.17): StoragePath = null, hàng được giữ làm dấu vết.</summary>
+    public DateTimeOffset? PurgedAt { get; set; }
 }

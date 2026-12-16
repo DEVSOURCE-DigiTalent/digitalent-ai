@@ -37,6 +37,7 @@ public class StartMyTrialAssessmentUseCase : IUseCase<StartMyTrialAssessmentUseC
 
     public async Task<StartMyTrialAssessmentUseCaseOutput> ExecuteAsync(StartMyTrialAssessmentUseCaseInput input)
     {
+        PulseProctoring.RequireConsent(input.ConsentVersion);
         var employee = await _me.GetAsync();
         var trial = await _reader.ForEmployeeAsync(employee);
         var now = _reader.Now;
@@ -60,6 +61,8 @@ public class StartMyTrialAssessmentUseCase : IUseCase<StartMyTrialAssessmentUseC
             Kind = Statuses.ProctoringKind.TrialAssessment,
             Status = Statuses.ProctoringSession.Recording,
             StartedAt = now,
+            ConsentAt = now,
+            ConsentVersion = input.ConsentVersion,
         };
         _context.ProctoringSessions.Add(session);
         _context.ProctoringEvents.Add(new ProctoringEvent

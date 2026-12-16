@@ -212,7 +212,7 @@ internal sealed class PulseTestWorld : IDisposable
     /// </summary>
     public async Task<Guid> ProctorAsync(UseCases uc, Guid courseId, string kind)
     {
-        var session = await uc.StartProctoring.ExecuteAsync(new StartPulseProctoringUseCaseInput { CourseId = courseId, Kind = kind });
+        var session = await uc.StartProctoring.ExecuteAsync(new StartPulseProctoringUseCaseInput { CourseId = courseId, Kind = kind, ConsentVersion = ProctoringConsent.CurrentVersion });
         LastPaper = session.Questions;
         Context.ChangeTracker.Clear();
         foreach (var track in Statuses.ProctoringTrack.All)

@@ -322,7 +322,8 @@ export const trialProgramService = {
 
   // Nhân viên
   getMine: () => apiClient.get<ApiResponse<MyTrialAssessment>>('/me/trial-assessment'),
-  startExam: () => apiClient.post<ApiResponse<TrialExamSession>>('/me/trial-assessment/proctoring'),
+  startExam: (consentVersion: string) =>
+    apiClient.post<ApiResponse<TrialExamSession>>('/me/trial-assessment/proctoring', { consentVersion }),
   submitExam: (input: TrialExamSubmission) =>
     apiClient.post<ApiResponse<{ assessmentId: string; submittedAt: string; durationMs: number }>>('/me/trial-assessment', input),
 

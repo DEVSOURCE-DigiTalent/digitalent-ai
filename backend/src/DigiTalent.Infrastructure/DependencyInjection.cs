@@ -157,6 +157,12 @@ public static class DependencyInjection
         // New course content with a grace period: hourly reminders, then the move to the new content.
         services.AddHostedService<DigiTalent.Infrastructure.BackgroundServices.CourseGraceBackgroundService>();
 
+        // Thời hạn lưu bản ghi bài làm có giám sát (canonical v3.17): xóa tệp ghi hình quá Proctoring:RetentionDays, mỗi ngày một lần.
+        services.Configure<DigiTalent.Infrastructure.Proctoring.ProctoringOptions>(
+            configuration.GetSection(DigiTalent.Infrastructure.Proctoring.ProctoringOptions.SectionName));
+        services.AddScoped<IProctoringRetentionService, DigiTalent.Infrastructure.Proctoring.ProctoringRetentionService>();
+        services.AddHostedService<DigiTalent.Infrastructure.BackgroundServices.ProctoringRecordingRetentionBackgroundService>();
+
         // Mua khóa học qua payOS (canonical v3.16): khóa chỉ mở khi đã nhận tiền; job đối soát hỏi payOS các giao dịch còn chờ.
         services.Configure<DigiTalent.Application.UseCases.Learning.Courses.CoursePayments.CoursePaymentOptions>(
             configuration.GetSection(DigiTalent.Application.UseCases.Learning.Courses.CoursePayments.CoursePaymentOptions.SectionName));
