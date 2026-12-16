@@ -203,3 +203,39 @@ Test: mỗi action có đúng policy (7), 30 lần qua rồi từ chối, mỗi 
 - Đã xóa container nginx, dừng API, xóa PostgreSQL tạm và chứng chỉ.
 
 **Chưa kiểm được / giới hạn:** CSP đang ở chế độ chỉ báo cáo và chưa có vòng duyệt trình duyệt thật trên bản dựng (cần mở các màn hình dùng MediaPipe, video nhúng, PDF với bản dựng có nginx rồi đọc console trước khi đổi sang chặn); `limit_req` đếm theo `$binary_remote_addr` nên khi nginx đứng sau một bộ cân bằng tải khác cần `real_ip` đúng; backend chỉ tin mạng riêng + `KnownNetworks` cấu hình; chưa chạy trên Linux/GitHub Actions.
+
+
+## Task 7: Một luật mật khẩu, tính theo byte
+
+**Đã sửa:**
+- `Application/Common/PasswordPolicy.cs`: `MinLength = 8` ký tự, `MaxBytes = 72` (UTF-8), `HasValidLength`, `IsCommon`, `IsSameAsEmail`, `EnsureValid(password, email, field)` (ném 400 kèm mã `PASSWORD_TOO_SHORT|TOO_LONG|TOO_COMMON|SAME_AS_EMAIL`), `LengthMessage` / `CommonMessage` / `EmailMessage`. Lý do tính byte: BCrypt chỉ đọc 72 byte đầu; 30 chữ "ế" dài 90 byte, 18 ký tự cuối không được kiểm khi đăng nhập.
+- Danh sách mật khẩu phổ biến: một file `Application/Common/common-passwords.json` (hợp của danh sách backend và frontend, 26 mục, chữ thường), nhúng vào assembly; `frontend/src/lib/common-passwords.json` là bản sao mà `features/auth/validation.ts` import. Test `FrontendCopyOfTheList_IsTheSameAsTheBackendOne` làm hai bản không lệch được.
+- Mọi nơi dùng chung luật: đổi mật khẩu (`ChangePasswordUseCase`), đặt lại (`ResetPasswordUseCase`, thêm kiểm "không trùng email"), kích hoạt lời mời (validator + use case), đăng ký doanh nghiệp dùng thử và nhận lời mời dùng thử (`TrialService`, hàm `Password()` cũ đã xóa). Đăng ký cá nhân làm ở Task 8.
+- Đổi mật khẩu: kiểm "trùng email" nay trả mã `PASSWORD_SAME_AS_EMAIL`; "trùng mật khẩu hiện tại" vẫn `PASSWORD_REUSED` (trước đây gộp một mã, không có test hay nơi nào ở frontend dựa vào mã đó).
+
+**Lệch plan có chủ ý:**
+1. File danh sách đặt trong `backend/src/DigiTalent.Application/Common/` thay vì `docs/security/`: Docker build của API chỉ có `backend/src` trong ngữ cảnh build (`docker/docker-compose.yml`, `context: ../backend`), nhúng file ở `docs/` sẽ làm hỏng bản dựng.
+2. Tối thiểu 8 **ký tự**, tối đa 72 **byte** (plan ghi cả hai theo byte): theo byte thì 3 chữ có dấu (9 byte) đã đạt mức tối thiểu. Thông báo: "Mật khẩu phải từ 8 ký tự và không quá 72 byte; chữ có dấu chiếm nhiều byte hơn."
+3. Giới hạn trên đổi từ 128 ký tự xuống 72 byte cho lời mời, đặt lại, đổi mật khẩu (trước đó mật khẩu 73 đến 128 ký tự được nhận nhưng BCrypt cắt bớt).
+
+**Cổng A (PostgreSQL 16 thật trong Docker tạm, đã xóa):**
+| Lệnh | Kết quả |
+|---|---|
+| `dotnet build` | 0 lỗi; một cảnh báo CS8629 ở `GetCourseAssignmentByIdUseCase.cs` có từ trước |
+| `dotnet test --filter "PasswordPolicyTests\|AccountRecoveryRulesTests\|TrialLifecycleTests\|Invitation"` | 64 qua, 0 lỗi |
+| Thử phá 1: đếm ký tự thay vì byte | 5 test đỏ (2 ở `PasswordPolicyTests`, 1 reset, 1 đổi mật khẩu, 1 đăng ký dùng thử) |
+| Thử phá 2: bản frontend của danh sách thiếu một mục | `FrontendCopyOfTheList_IsTheSameAsTheBackendOne` đỏ |
+| `dotnet test` toàn bộ | **1410 qua, 0 lỗi, 11 bỏ qua** (7 FFmpeg, 4 MinIO) |
+
+Test mới: 72 byte qua, 73 byte không; 24 chữ "ệ" (72 byte) qua, 25 (75 byte) không; 30 chữ "ế" báo đúng thông báo byte; dưới 8 ký tự, rỗng, toàn khoảng trắng, null không qua; so khớp danh sách không phân biệt hoa thường và khoảng trắng; mọi mục của file danh sách đều `IsCommon`; mật khẩu trùng email (hoa thường, có khoảng trắng) bị từ chối ở `EnsureValid`; đặt lại, đổi mật khẩu, đăng ký dùng thử và kích hoạt lời mời cùng từ chối 73 byte; đặt lại và đổi mật khẩu từ chối 30 chữ "ế" và email.
+
+**Cổng B (frontend, vì `validation.ts` đổi nguồn danh sách):**
+| Lệnh | Kết quả |
+|---|---|
+| `npx tsc -b` | thoát 0 |
+| `npm run lint` | 0 lỗi, 111 cảnh báo (bằng mức nền) |
+| `npx vitest run` | **240 file, 1705 test qua** |
+
+Một test cũ (`enterprise-trial.test.tsx`) dùng `Admin@123456` làm ví dụ "mật khẩu mạnh"; chuỗi này nằm trong danh sách backend nên nay là mật khẩu phổ biến (đúng theo luật hợp nhất). Đổi test sang `Kh0a-Hoc#Nang-Luc`; tìm không thấy chỗ nào khác trong mã dùng chuỗi đó.
+
+**Chưa làm / giới hạn:** form frontend (trang dùng thử `PublicTrialPages.tsx`, `validation.ts` tối đa 128) vẫn đếm 8 đến 72 hoặc 128 **ký tự**, chưa đếm byte: đó là việc của plan đổi mật khẩu (Task 1 mirror hằng số sang TypeScript), nên hiện người dùng gõ chữ có dấu quá 72 byte sẽ thấy lỗi từ server chứ chưa thấy ngay trên form. Chưa thêm gì vào đăng nhập (không áp luật). Chưa chạy trên Linux/GitHub Actions.

@@ -1,29 +1,8 @@
 import { z } from 'zod';
+import commonPasswords from '@/lib/common-passwords.json';
 
-export const COMMON_PASSWORDS = [
-  '12345678',
-  '123456789',
-  '1234567890',
-  '123456789012',
-  '1234567890123',
-  'matkhau1',
-  'matkhau12',
-  'matkhau123',
-  'matkhau12345',
-  'matkhau123456',
-  'password',
-  'password1',
-  'password12',
-  'password1234',
-  'password12345',
-  'qwertyui',
-  'qwertyuiop',
-  'qwertyuiop12',
-  '11111111',
-  '111111111111',
-  '00000000',
-  '000000000000',
-];
+/** Same list as the backend (`PasswordPolicy`): `src/lib/common-passwords.json`, kept equal by a backend test. */
+export const COMMON_PASSWORDS: readonly string[] = commonPasswords;
 
 /**
  * Standard password policy: At least 8 characters, up to 128 characters,

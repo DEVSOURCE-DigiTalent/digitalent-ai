@@ -226,6 +226,9 @@ public sealed class TrialLifecycleTests
         Assert.True(catalog.Single().DevelopmentOnly);
         await Assert.ThrowsAsync<BadRequestException>(() => world.Service.RegisterAsync(world.Registration("not-an-email")));
         await Assert.ThrowsAsync<BadRequestException>(() => world.Service.RegisterAsync(world.Registration("ok@example.test") with { Password = "weak" }));
+        await Assert.ThrowsAsync<BadRequestException>(() => world.Service.RegisterAsync(world.Registration("ok@example.test") with { Password = new string('a', 73) }));
+        await Assert.ThrowsAsync<BadRequestException>(() => world.Service.RegisterAsync(world.Registration("ok@example.test") with { Password = new string('ế', 30) }));
+        await Assert.ThrowsAsync<BadRequestException>(() => world.Service.RegisterAsync(world.Registration("ok@example.test") with { Password = "ok@example.test" }));
         await Assert.ThrowsAsync<BadRequestException>(() => world.Service.RegisterAsync(world.Registration("ok@example.test") with { AcceptedTerms = false }));
         await Assert.ThrowsAsync<BadRequestException>(() => world.Service.VerifyAsync("invalid"));
         await world.CreateOwnerAndPosition();
