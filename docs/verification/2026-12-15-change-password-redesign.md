@@ -144,3 +144,23 @@ Lý do: ở lần kiểm đầu, mock server không kiểm mật khẩu hiện t
 **Dọn dẹp**: dừng frontend (id của app) và backend (PID kiểm bằng đường dẫn tiến trình `DigiTalent.Api.exe` trong repo), xóa hai container tạm, xóa file token tạm, đặt lại viewport.
 
 **Vẫn chưa kiểm**: `prefers-reduced-motion`, trình đọc màn hình thật; tài khoản Platform Admin / Mentor / Employee (thuộc Task 5, 6).
+
+## Task 5: trang Bảo mật của Platform Admin và Mentor
+
+**Đã đổi** (`frontend/src/features/account/pages/SecuritySettingsPage.tsx`, 449 → 142 dòng): `SharedSecuritySettings` dùng `ChangePasswordCard` thay cho form riêng. Bỏ thanh "Độ mạnh mật khẩu", danh sách quy tắc cũ, hai khối báo thành công / lỗi viết inline, và nút "Đăng xuất khỏi thiết bị khác" chỉ hiện thông báo mà không làm gì (không gọi API nào). Việc đăng xuất thiết bị khác nay do chính backend làm khi đổi mật khẩu thành công, và thẻ nói rõ điều đó. Giữ nguyên tiêu đề, phụ đề theo vai (Mentor / Platform), khối "Phiên làm việc hiện tại", 2FA và bảng "Đăng nhập gần đây". Style inline chuyển sang `shared-security.css` (`ss-*`, màu lấy từ token của khung host, hex chỉ là dự phòng cuối); lưới giữ lớp `mw-security-grid` và biến `--mw-security-columns` của Mentor. Quy tắc mật khẩu giờ khớp backend (8 ký tự, tối đa 72 byte, không phổ biến, không trùng email, khác mật khẩu hiện tại), thay cho kiểm 8 ký tự cũ.
+
+**Test viết trước (đỏ rồi xanh)**: `src/features/account/__tests__/SharedSecuritySettings.test.tsx`, 7 ca. Lần đầu 3 ca đỏ (form đơn, quy tắc dùng chung, gửi và báo thành công), 4 ca đã xanh vì chỉ khẳng định phần giữ nguyên (lịch sử, trạng thái rỗng, hai phụ đề). Sau khi sửa: 7/7 xanh.
+
+**Cổng B**: `tsc -b` 0 lỗi; lint 0 lỗi, 111 cảnh báo (không tăng); `vitest run` 248 file, 1794 test qua (trước Task 5: 247 file, 1787).
+
+**Cổng C trên hệ thống thật** (backend `dotnet run` + Postgres tạm, frontend `VITE_USE_MOCK=false`):
+- Platform Admin `/platform/account/security` 1440: một form, không còn nút đăng xuất giả; tương phản tiêu đề 17,85, phụ đề 7,58; không tràn ngang. Mật khẩu hiện tại sai → backend trả 400, lỗi hiện dưới ô, `aria-invalid=true`, `aria-describedby=cpw-current-error`, focus ở ô đó. Đổi đúng → banner "Đã đổi mật khẩu. Các thiết bị khác đã đăng xuất.", 3 ô được xóa, focus về tiêu đề.
+- Mentor `/mentor/account/security` 1440: phụ đề Mentor còn, một form; tương phản 17,85 và 4,92; mật khẩu hiện tại sai → cùng hành vi lỗi như trên. Nút chính màu xanh theo tông Mentor, Platform màu đất nung theo tông Admin (thẻ lấy `--ent-primary` của từng khung).
+- 768: lưới một cột, hai ô mật khẩu mới cạnh nhau, không tràn. 390 (cả hai vai): một cột, hai ô xếp dọc, bảng lịch sử cuộn trong khung, không tràn ngang.
+- Phát hiện khi xem: chip IP "Không rõ" bị xuống dòng ở 768 → thêm `white-space: nowrap`, đo lại chip cao một dòng (18 px).
+- DB sau đó: mỗi tài khoản còn đúng 1 refresh token hoạt động; log API 0 dòng `fail:` / `crit:`.
+- Ảnh: `docs/verification/2026-12-15-change-password-redesign/task-5/` (8 ảnh: 1440 platform trống / sai mật khẩu / thành công, 768 platform, 390 platform, 1440 mentor trống / sai mật khẩu, 390 mentor).
+
+**Dọn dẹp**: dừng frontend (id của app), backend (PID 4956, kiểm đường dẫn `DigiTalent.Api.exe` trong repo), xóa container `dt-pwd-verify-pg`, xóa log tạm, đặt lại viewport.
+
+**Vẫn chưa kiểm**: `prefers-reduced-motion`, trình đọc màn hình thật; trang Employee (Task 6).
