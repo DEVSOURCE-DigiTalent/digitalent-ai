@@ -1,3 +1,4 @@
+using DigiTalent.Application.Common;
 using FluentValidation;
 
 namespace DigiTalent.Application.UseCases.Feedbacks;
@@ -23,8 +24,12 @@ public class CreateFeedbackValidator : AbstractValidator<CreateFeedbackInput>
             .Must(d => d != null && d.Trim().Length is >= 10 and <= 5000)
             .WithMessage("Mô tả cần từ 10 đến 5000 ký tự.");
 
+        // "Where did it happen" is free text (a page name, a path or an address). The platform admin may open it as a
+        // link, so text that starts with a script or data scheme is refused; the screen also links only http(s).
         RuleFor(x => x.PageUrl)
-            .MaximumLength(500);
+            .MaximumLength(500)
+            .Must(url => !SafeUrl.HasDangerousScheme(url))
+            .WithMessage("Địa chỉ trang không hợp lệ.");
 
         RuleFor(x => x.Rating)
             .InclusiveBetween(1, 5)

@@ -28,6 +28,7 @@ import { formatDate, formatDateTime, formatRelativeTime, formatTime } from '@/fe
 import { PlatformDrawer } from '@/features/platform/components/PlatformDrawer';
 import { openScreenshot } from '../lib/open-screenshot';
 import { DEFAULT_PAGE_SIZE } from '@/features/platform/components/paging';
+import { safeHref } from '@/lib/safe-url';
 
 const FEEDBACK_STATUS: Record<
   string,
@@ -1316,17 +1317,19 @@ function FeedbacksTable({ type }: { type: 'FEEDBACK' | 'BUG' }) {
                     <span>{copiedUrl ? translateUi('Đã chép') : translateUi('Sao chép')}</span>
                   </button>
 
-                  <a
-                    href={viewingItem.pageUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn btn-ghost btn-small"
-                    style={{ padding: '3px 8px', fontSize: 12, color: '#0369a1' }}
-                    title={translateUi('Mở trang này trong tab mới')}
-                  >
-                    <ArrowUpRight size={13} />
-                    <span>{translateUi('Mở trang')}</span>
-                  </a>
+                  {safeHref(viewingItem.pageUrl) && (
+                    <a
+                      href={safeHref(viewingItem.pageUrl)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-ghost btn-small"
+                      style={{ padding: '3px 8px', fontSize: 12, color: '#0369a1' }}
+                      title={translateUi('Mở trang này trong tab mới')}
+                    >
+                      <ArrowUpRight size={13} />
+                      <span>{translateUi('Mở trang')}</span>
+                    </a>
+                  )}
                 </div>
               </div>
             )}
