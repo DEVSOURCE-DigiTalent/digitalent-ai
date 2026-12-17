@@ -74,6 +74,8 @@ route('GET', '/members/:id', ({ org, params }) => {
 route('POST', '/members/invitations', ({ body, org, session, update }) => {
   const rows = Array.isArray(body.rows) ? (body.rows as Record<string, unknown>[]) : [];
   if (rows.length === 0) throw badRequest('Chưa có ai để mời.');
+  // "Lưu danh sách, gửi lời mời sau": saved pending, no e-mail until "Nhắc lại" (resend-invitation).
+  const emailSent = body.sendEmail !== false;
   const allowed = assignableRoles(session.roles);
   const data = org();
   const seatLimit = session.subscription?.seatLimit;
@@ -107,8 +109,8 @@ route('POST', '/members/invitations', ({ body, org, session, update }) => {
         updateDb((db) => db.invitations.push(invitation));
         taken.add(email);
         used += 1;
-        result.created.push({ token: invitation.token, email, fullName, departmentName, positionName, role, status: 'pending' });
-        recordAudit(live, session, 'MEMBER_INVITED', 'Lời mời', fullName, `Vai trò ${roleName([role])}`);
+        result.created.push({ token: invitation.token, email, fullName, departmentName, positionName, role, status: 'pending', emailSent });
+        recordAudit(live, session, 'MEMBER_INVITED', 'Lời mời', fullName, `Vai trò ${roleName([role])}${emailSent ? '' : ' · chưa gửi email'}`);
       }
     }
     return result;

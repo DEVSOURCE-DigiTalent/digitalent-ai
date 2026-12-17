@@ -126,7 +126,9 @@ export interface RoleSummary {
 export const memberService = {
   getList: (params?: MemberListParams) => apiClient.get<ApiResponse<MemberPage>>('/members', { params }),
   getById: (id: string) => apiClient.get<ApiResponse<MemberDetail>>(`/members/${id}`),
-  invite: (rows: InviteRowInput[]) => apiClient.post<ApiResponse<InviteResult>>('/members/invitations', { rows }),
+  /** sendEmail false = "Lưu danh sách, gửi lời mời sau": saved pending, no e-mail until "Nhắc lại". */
+  invite: (rows: InviteRowInput[], sendEmail = true) =>
+    apiClient.post<ApiResponse<InviteResult>>('/members/invitations', { rows, sendEmail }),
   resendInvitation: (id: string) => apiClient.post<ApiResponse<ResendInvitationResult>>(`/members/${id}/resend-invitation`),
   revokeInvitation: (id: string) => apiClient.delete<ApiResponse<{ id: string }>>(`/members/invitations/${id}`),
   update: (id: string, data: UpdateMemberRequest) => apiClient.put<ApiResponse<MemberListItem>>(`/members/${id}`, data),

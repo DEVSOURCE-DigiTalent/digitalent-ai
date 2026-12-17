@@ -253,7 +253,7 @@ describe('PulseProfilePage', () => {
     expect(within(kpiRegion).getByText('2 lĩnh vực')).toBeInTheDocument();
     expect(within(kpiRegion).getByText('1 lĩnh vực')).toBeInTheDocument();
     expect(within(kpiRegion).getByText('2 bài làm')).toBeInTheDocument();
-    expect(within(kpiRegion).getByText('Quản lý đang đánh giá')).toBeInTheDocument();
+    expect(within(kpiRegion).getByText('Mentor đang chấm')).toBeInTheDocument();
 
     // The comparison matrix is gone (it lives on the roadmap): the profile lists the recognized level per domain.
     expect(screen.queryByRole('table')).not.toBeInTheDocument();

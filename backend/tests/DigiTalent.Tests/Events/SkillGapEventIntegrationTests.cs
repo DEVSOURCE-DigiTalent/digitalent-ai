@@ -146,7 +146,7 @@ public class SkillGapEventIntegrationTests
         (await db.AuditLogs.AnyAsync(a => a.Action == "COMPETENCY_LEVEL_OVERRIDE" && a.EntityId == profile.Id)).Should().BeTrue();
 
         harness.Notifications.Verify(n => n.SendNotificationToUserAsync(
-            harness.AnalystUser.Id, "Skill gap updated", It.IsAny<string>(), SkillGapRecalculationHandler.NotificationType,
+            harness.AnalystUser.Id, "Đã cập nhật khoảng trống năng lực", It.IsAny<string>(), SkillGapRecalculationHandler.NotificationType,
             It.IsAny<object?>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 

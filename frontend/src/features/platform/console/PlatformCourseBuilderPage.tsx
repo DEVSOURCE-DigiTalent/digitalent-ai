@@ -179,7 +179,7 @@ function Builder({ course }: { course: CatalogCourseDetail }) {
           <CourseOutlineItem
             icon={<GraduationCap size={14} aria-hidden="true" />}
             title={translateUi(course.final.title)}
-            detail={translateUi('Quản lý phòng ban chấm')}
+            detail={translateUi('Mentor chấm')}
             active={section === 'final'}
             onClick={() => go('final')}
           />

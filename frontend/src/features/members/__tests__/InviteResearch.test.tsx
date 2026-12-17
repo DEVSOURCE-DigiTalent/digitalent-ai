@@ -75,8 +75,9 @@ describe('R&D in the invite form', () => {
     expect(screen.getByText('R&D · không thuộc phòng ban')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /Gửi 1 lời mời ngay/ }));
-    await waitFor(() => expect(invite).toHaveBeenCalledWith([
-      { fullName: 'Nguyễn Thảo Vy', email: 'vy@congty.vn', employeeCode: undefined, role: 'RND' },
-    ]));
+    await waitFor(() => expect(invite).toHaveBeenCalledWith({
+      sendEmail: true,
+      rows: [{ fullName: 'Nguyễn Thảo Vy', email: 'vy@congty.vn', employeeCode: undefined, role: 'RND' }],
+    }));
   });
 });

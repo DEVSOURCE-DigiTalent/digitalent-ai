@@ -1474,7 +1474,7 @@ function CreateMentorDrawer({ isOpen, onClose }: { isOpen: boolean; onClose: () 
   const create = useCreateMentor();
 
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim());
-  const isPasswordValid = form.password.length >= 12;
+  const isPasswordValid = form.password.length >= 8 && form.password.length <= 128;
   const isNameValid = form.fullName.trim().length >= 2;
   const isValid = isNameValid && isEmailValid && isPasswordValid;
 
@@ -1572,9 +1572,9 @@ function CreateMentorDrawer({ isOpen, onClose }: { isOpen: boolean; onClose: () 
             </button>
           </div>
           <div className="pa-tr-field-hint">
-            <span>Yêu cầu tối thiểu 12 ký tự</span>
+            <span>Từ 8 đến 128 ký tự</span>
             <strong style={{ color: isPasswordValid ? 'var(--pa-live)' : 'var(--pa-ink-2)' }}>
-              {form.password.length}/12
+              {form.password.length}/8
             </strong>
           </div>
         </div>

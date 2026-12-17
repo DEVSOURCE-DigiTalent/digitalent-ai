@@ -83,6 +83,11 @@ export function useUserLockAction(id: string) {
   });
 }
 
+export function useSendUserPasswordReset(id: string) {
+  const invalidate = useInvalidateConsole();
+  return useMutation({ mutationFn: () => platformAdminService.sendPasswordReset(id), onSuccess: invalidate });
+}
+
 export const usePlatformCommerce = (query: PageQuery) =>
   useQuery({
     queryKey: [...KEY, 'commerce', query],

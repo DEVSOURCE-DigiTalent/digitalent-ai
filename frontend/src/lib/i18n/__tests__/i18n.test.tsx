@@ -15,9 +15,16 @@ function EditingScreen() {
     <label>{translateUi('Phòng ban')}<select value={department} onChange={e=>setDepartment(e.target.value)}><option value="dept-sales">Sales/CRM</option><option value="dept-hr">HR</option></select></label>
     <output>{department}</output></>;
 }
-beforeEach(()=>{localStorage.clear();useLanguageStore.setState({language:'vi'});});
-afterEach(()=>{cleanup();useLanguageStore.setState({language:'vi'});vi.restoreAllMocks();});
+beforeEach(()=>{localStorage.clear();useLanguageStore.setState({language:'vi'});vi.stubEnv('VITE_ENABLE_LANGUAGE_SWITCH','true');});
+afterEach(()=>{cleanup();useLanguageStore.setState({language:'vi'});vi.restoreAllMocks();vi.unstubAllEnvs();});
 describe('interface language',()=>{
+  it('shows no language switch while the release is Vietnamese only',()=>{
+    vi.stubEnv('VITE_ENABLE_LANGUAGE_SWITCH','false');
+    render(<EditingScreen/>);
+    expect(screen.queryByRole('button',{name:'English'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('group',{name:'Ngôn ngữ giao diện'})).not.toBeInTheDocument();
+    expect(screen.getByRole('heading',{name:'Nhân sự'})).toBeInTheDocument();
+  });
   it('switches immediately and preserves unsaved fields and IDs',()=>{
     render(<EditingScreen/>);
     fireEvent.change(screen.getByLabelText('Họ và tên'),{target:{value:'Tên đang nhập'}});

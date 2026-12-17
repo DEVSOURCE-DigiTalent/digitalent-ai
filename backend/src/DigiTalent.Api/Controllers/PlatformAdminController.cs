@@ -138,6 +138,17 @@ public class PlatformAdminController : ControllerBase
         [FromServices] IUseCase<ChangePlatformUserLockUseCaseInput, PlatformUserDetailOutput> useCase) =>
         ChangeUserLock(id, false, input, useCase, "User unlocked.");
 
+    // POST api/v1/platform/users/{id}/password-reset — e-mails the account a reset link (PA-08)
+    [HttpPost("users/{id:guid}/password-reset")]
+    [HasPermission(Permissions.Platform.UserManage)]
+    public async Task<ActionResult<ApiResponse<SendPlatformUserPasswordResetUseCaseOutput>>> SendUserPasswordReset(
+        Guid id,
+        [FromServices] IUseCase<SendPlatformUserPasswordResetUseCaseInput, SendPlatformUserPasswordResetUseCaseOutput> useCase)
+    {
+        var result = await useCase.ExecuteAsync(new SendPlatformUserPasswordResetUseCaseInput { UserId = id });
+        return Ok(ApiResponse<SendPlatformUserPasswordResetUseCaseOutput>.Ok(result, "Password reset link sent."));
+    }
+
     private async Task<ActionResult<ApiResponse<PlatformUserDetailOutput>>> ChangeUserLock(
         Guid id,
         bool lockUser,

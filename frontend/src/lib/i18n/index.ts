@@ -9,7 +9,13 @@ const patterns = Object.entries(english).filter(([key]) => key.includes('{')).ma
   expression: new RegExp('^' + key.split(/(\{\w+\})/).map(part => /^\{\w+\}$/.test(part) ? (/^\{(?:count|level|levels|page|total|shown|available|inactive|pending|submitted|graded|assignments)\}$/.test(part) ? '([0-9.,/–%\\s]+)' : '(.+?)') : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('') + '$', 'u'),
   tokens: key.match(/\{\w+\}/g) ?? [], value,
 }));
+/**
+ * The interface is Vietnamese only in this release. The English copy stays in the code, but the switch is shown
+ * (and a stored choice honoured) only when VITE_ENABLE_LANGUAGE_SWITCH=true.
+ */
+export function languageSwitchEnabled() { return import.meta.env.VITE_ENABLE_LANGUAGE_SWITCH === 'true'; }
 function storedLanguage(): UiLanguage {
+  if (!languageSwitchEnabled()) return 'vi';
   try { return localStorage.getItem(LANGUAGE_STORAGE_KEY) === 'en' ? 'en' : 'vi'; }
   catch { return 'vi'; }
 }

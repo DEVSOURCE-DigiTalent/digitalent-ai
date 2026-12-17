@@ -2,7 +2,7 @@ import { translateUi, useUiLanguage } from '@/lib/i18n';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
-import { usePlatformUser, useUserLockAction } from '@/hooks/use-platform-admin';
+import { usePlatformUser, useSendUserPasswordReset, useUserLockAction } from '@/hooks/use-platform-admin';
 import { usePermission, PERMISSIONS } from '@/hooks/use-permission';
 import { LoadError, Loading, ReasonField } from '../../components/pulse-ui';
 import {
@@ -38,12 +38,12 @@ export function UserDetailContent({ userId, isDrawer: _isDrawer }: UserDetailCon
   useUiLanguage();
   const { data, isLoading, error } = usePlatformUser(userId);
   const lockAction = useUserLockAction(userId);
+  const passwordReset = useSendUserPasswordReset(userId);
   const { can, user: me } = usePermission();
   const canManage = can(PERMISSIONS.PLATFORM_USER_MANAGE);
 
   const [activeTab, setActiveTab] = useState<UserDetailTab>('profile');
   const [reason, setReason] = useState('');
-  const [resetPending, setResetPending] = useState(false);
 
   if (isLoading) return <Loading />;
   if (error || !data) return <LoadError error={error} />;
@@ -75,11 +75,10 @@ export function UserDetailContent({ userId, isDrawer: _isDrawer }: UserDetailCon
   const isMentor = u.role === 'MENTOR';
 
   const handlePasswordReset = () => {
-    setResetPending(true);
-    setTimeout(() => {
-      setResetPending(false);
-      toast.success(`Đã gửi liên kết đặt lại mật khẩu đến email ${u.email}`);
-    }, 600);
+    passwordReset.mutate(undefined, {
+      onSuccess: (sent) => toast.success(`Đã gửi liên kết đặt lại mật khẩu đến ${sent.email}`),
+      onError: (err) => toast.error(errorMessage(err)),
+    });
   };
 
   const onSubmit = (e: FormEvent) => {
@@ -511,11 +510,16 @@ export function UserDetailContent({ userId, isDrawer: _isDrawer }: UserDetailCon
 
               <div style={{ padding: '9px 12px', background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
                 <span style={{ fontSize: 12, color: '#64748b', display: 'block', marginBottom: 2 }}>Mật khẩu</span>
+                {!canManage || u.status === 'INACTIVE' ? (
+                  <strong style={{ display: 'block', color: '#64748b' }}>
+                    {u.status === 'INACTIVE' ? 'Tài khoản đã ngừng hoạt động' : 'Không có quyền gửi liên kết'}
+                  </strong>
+                ) : (
                 <button
                   type="button"
                   className="btn btn-outline btn-small inline-flex items-center gap-1.5"
                   onClick={handlePasswordReset}
-                  disabled={resetPending}
+                  disabled={passwordReset.isPending}
                   style={{
                     borderColor: 'var(--pa-accent-border)',
                     color: 'var(--pa-accent-solid)',
@@ -524,8 +528,9 @@ export function UserDetailContent({ userId, isDrawer: _isDrawer }: UserDetailCon
                   }}
                 >
                   <Send size={12} aria-hidden="true" />
-                  <span>{resetPending ? 'Đang gửi...' : 'Gửi liên kết đặt lại mật khẩu'}</span>
+                  <span>{passwordReset.isPending ? 'Đang gửi...' : 'Gửi liên kết đặt lại mật khẩu'}</span>
                 </button>
+                )}
               </div>
             </div>
           </div>

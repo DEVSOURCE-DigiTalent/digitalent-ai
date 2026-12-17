@@ -2,19 +2,17 @@ using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Domain.Constants;
 using DigiTalent.Domain.Entities;
 using DigiTalent.Infrastructure.Persistence;
-using DigiTalent.Infrastructure.Proctoring;
+using DigiTalent.Application.UseCases.Pulse;
 using DigiTalent.Tests.Persistence;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Moq;
 using Npgsql;
 using Xunit;
 
 namespace DigiTalent.Tests.Pulse;
 
-/// <summary>InMemory cannot prove the SQL: these run the retention query and the v3.17 constraint on real PostgreSQL (rolled back).</summary>
+/// <summary>InMemory cannot prove the SQL: these run the retention rules (<see cref="ProctoringRetention"/>) and the v3.17 constraint on real PostgreSQL (rolled back).</summary>
 [Collection("PostgresIntegration")]
 [Trait("Category", "Integration")]
 public class ProctoringRetentionPostgresTests
@@ -41,7 +39,7 @@ public class ProctoringRetentionPostgresTests
     };
 
     [Fact]
-    public async Task Purge_OnPostgres_DeletesOnlyGradedExpiredSessions()
+    public async Task Purge_OnPostgres_DeletesOnlyDecidedOrAbandonedExpiredSessions()
     {
         var (db, tx) = await OpenAsync();
         await using var _ = db;
@@ -57,22 +55,25 @@ public class ProctoringRetentionPostgresTests
             Recording(expired.Id, "p/expired"), Recording(recent.Id, "p/recent"), Recording(waiting.Id, "p/waiting"),
             Recording(graded.Id, "p/graded"), Recording(open.Id, "p/open"));
         var evidence = new string('x', 40);
+        var waitingEnrollment = new Enrollment { EmployeeId = Guid.NewGuid(), CourseId = Guid.NewGuid(), Status = Statuses.Enrollment.ReadyForAssessment };
+        var gradedEnrollment = new Enrollment { EmployeeId = Guid.NewGuid(), CourseId = Guid.NewGuid(), Status = Statuses.Enrollment.Completed };
+        db.Enrollments.AddRange(waitingEnrollment, gradedEnrollment);
         db.CourseFinalSubmissions.Add(new CourseFinalSubmission
         {
-            EnrollmentId = Guid.NewGuid(), ProctoringSessionId = waiting.Id, AttemptNo = 1, EvidenceText = evidence, SubmittedAt = now.AddDays(-120),
+            EnrollmentId = waitingEnrollment.Id, ProctoringSessionId = waiting.Id, AttemptNo = 1, EvidenceText = evidence, SubmittedAt = now.AddDays(-120),
         });
         db.CourseFinalSubmissions.Add(new CourseFinalSubmission
         {
-            EnrollmentId = Guid.NewGuid(), ProctoringSessionId = graded.Id, AttemptNo = 1, EvidenceText = evidence, SubmittedAt = now.AddDays(-120),
+            EnrollmentId = gradedEnrollment.Id, ProctoringSessionId = graded.Id, AttemptNo = 1, EvidenceText = evidence, SubmittedAt = now.AddDays(-120),
             Decision = "PASSED", DecisionReason = "Đủ điều kiện đạt.", ReviewedByUserId = Guid.NewGuid(), ReviewedAt = now.AddDays(-119),
         });
         await db.SaveChangesAsync();
         var storage = new Mock<IFileStorageService>();
         storage.Setup(s => s.DeleteAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
-        var service = new ProctoringRetentionService(db, storage.Object, new Mock<IAuditService>().Object,
-            Options.Create(new ProctoringOptions { RetentionDays = 90 }), NullLogger<ProctoringRetentionService>.Instance);
 
-        await service.PurgeAsync(now, CancellationToken.None);
+        var removed = await ProctoringRetention.PurgeExpiredAsync(db, storage.Object, now, null, CancellationToken.None);
+
+        removed.Should().Be(2);
 
         db.ChangeTracker.Clear();
         var purgedPaths = new[] { "p/expired", "p/graded" };

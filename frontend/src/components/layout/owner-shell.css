@@ -12,7 +12,11 @@
 
 .owner-route-stage {
   min-width: 0;
-  animation: owner-route-enter .34s cubic-bezier(.2, .7, .2, 1) both;
+  /* Page layers stay under the sticky topbar (the kept transform used to do that) */
+  isolation: isolate;
+  /* backwards, not both: a transform kept after the entrance would trap position: fixed children
+     (the course cart bar sat at the end of the page instead of the bottom of the screen) */
+  animation: owner-route-enter .34s cubic-bezier(.2, .7, .2, 1) backwards;
 }
 
 /* Let the shared route transition carry the page; keep each page's own stagger. */

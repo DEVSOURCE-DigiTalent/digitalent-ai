@@ -233,6 +233,23 @@ public class InviteMembersUseCase : IUseCase<InviteMembersUseCaseInput, InviteMe
 
         if (accepted.Count == 0) return output;
 
+        if (!input.SendEmail)
+        {
+            // Saved to be sent later: nothing is e-mailed now and no link is exposed; "Nhắc lại" issues and sends one.
+            foreach (var (invitation, _, role) in accepted)
+            {
+                output.Created.Add(Summary(invitation, role, departments, positions, token: null, link: null, emailSent: false));
+                await _auditService.LogAsync(
+                    "MEMBER_INVITED",
+                    "member_invitations",
+                    invitation.Id,
+                    newValues: new { invitation.Email, role, emailSent = false },
+                    entityLabel: invitation.FullName);
+            }
+
+            return output;
+        }
+
         var trial = await _context.TrialWorkspaces.FirstOrDefaultAsync(t => t.OrganizationId == organizationId);
         var assessmentNote = trial?.TestDeadline is { } deadline
             ? $"Bài đánh giá năng lực số của đội ngũ cần hoàn thành trước {deadline:HH:mm dd/MM/yyyy}."
@@ -267,19 +284,7 @@ public class InviteMembersUseCase : IUseCase<InviteMembersUseCaseInput, InviteMe
                 output.Rejected.Add(new RejectedInvitation { Email = invitation.Email, Reason = "Không gửi được email mời. Kiểm tra cấu hình email và thử lại." });
                 continue;
             }
-            output.Created.Add(new InvitationSummary
-            {
-                Id = invitation.Id,
-                Email = invitation.Email,
-                FullName = invitation.FullName,
-                Role = role,
-                EmployeeCode = invitation.EmployeeCode,
-                DepartmentName = invitation.DepartmentId.HasValue ? departments[invitation.DepartmentId.Value] : null,
-                PositionName = invitation.JobPositionId.HasValue ? positions[invitation.JobPositionId.Value] : null,
-                ExpiresAt = invitation.ExpiresAt,
-                Token = link == null ? null : token,
-                DebugLink = link,
-            });
+            output.Created.Add(Summary(invitation, role, departments, positions, link == null ? null : token, link, emailSent: true));
 
             await _auditService.LogAsync(
                 "MEMBER_INVITED",
@@ -291,6 +296,28 @@ public class InviteMembersUseCase : IUseCase<InviteMembersUseCaseInput, InviteMe
 
         return output;
     }
+
+    private static InvitationSummary Summary(
+        MemberInvitation invitation,
+        string role,
+        IReadOnlyDictionary<Guid, string> departments,
+        IReadOnlyDictionary<Guid, string> positions,
+        string? token,
+        string? link,
+        bool emailSent) => new()
+    {
+        Id = invitation.Id,
+        Email = invitation.Email,
+        FullName = invitation.FullName,
+        Role = role,
+        EmployeeCode = invitation.EmployeeCode,
+        DepartmentName = invitation.DepartmentId.HasValue ? departments[invitation.DepartmentId.Value] : null,
+        PositionName = invitation.JobPositionId.HasValue ? positions[invitation.JobPositionId.Value] : null,
+        ExpiresAt = invitation.ExpiresAt,
+        Token = token,
+        DebugLink = link,
+        EmailSent = emailSent,
+    };
 
     /// <summary>Reason (Vietnamese UI text) why a row cannot be invited; null when it is valid.</summary>
     private static string? RejectIdentity(

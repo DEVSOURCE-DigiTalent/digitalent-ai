@@ -374,7 +374,7 @@ export function PulseProfilePage() {
               </div>
               <div className="pu-tkpi-value">{stats.inReview} bài làm</div>
               <div className="pu-tkpi-footer">
-                <span style={{ color: '#0284c7' }}>Quản lý đang đánh giá</span>
+                <span style={{ color: '#0284c7' }}>Mentor đang chấm</span>
               </div>
             </div>
           </section>

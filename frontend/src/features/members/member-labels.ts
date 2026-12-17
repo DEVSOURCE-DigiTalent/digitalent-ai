@@ -54,6 +54,15 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   ASSIGNMENT_CANCELLED: 'Hủy giao khóa học',
   RECOMMENDATION_ACCEPTED: 'Nhận đề xuất học tập',
   RECOMMENDATION_DISMISSED: 'Bỏ qua đề xuất học tập',
+  COMPETENCY_LEVEL_CONFIRMED: 'Xác nhận mức năng lực',
+  COMPETENCY_LEVEL_OVERRIDE: 'Điều chỉnh mức năng lực',
+  PULSE_FINAL_DECIDED: 'Chấm bài cuối khóa',
+  CERTIFICATE_ISSUED: 'Cấp chứng nhận',
+  CAPABILITY_CEILING_UPDATED: 'Cập nhật Khung năng lực số',
+  COURSE_UPDATE_APPLIED: 'Áp dụng bản cập nhật khóa học',
+  COURSE_UPDATE_KEPT: 'Giữ bản khóa học hiện tại',
+  CONTENT_AI_CIRCULAR_CHOSEN: 'Chọn thông tư cho AI soạn nội dung',
+  REPORT_STUDIO_EXPORT_REQUESTED: 'Xuất báo cáo',
 };
 
 export const auditActionLabel = (action: string): string => AUDIT_ACTION_LABELS[action] ?? action;

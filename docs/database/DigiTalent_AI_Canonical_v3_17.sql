@@ -11,7 +11,7 @@
 --       để ghi toàn bộ màn hình, camera và micro khi làm bài. Máy chủ từ chối bắt đầu phiên khi thiếu hoặc sai phiên bản
 --       (400 CONSENT_REQUIRED). Cả hai cùng null (phiên cũ, trước v3.17) hoặc cùng có giá trị.
 --   * proctoring_recordings.purged_at (nullable): thời điểm tệp ghi hình bị xóa theo thời hạn lưu
---       (Proctoring:RetentionDays, mặc định 90 ngày kể từ khi phiên kết thúc, và chỉ khi bài đã được chấm). Hàng được giữ
+--       (90 ngày sau quyết định chấm, hoặc sau khi phiên kết thúc nếu sẽ không có quyết định: ProctoringRetention). Hàng được giữ
 --       (loại ghi, độ dài, kích thước) nhưng storage_path = NULL; sự kiện giám sát và báo cáo hành vi được giữ nguyên.
 -- Rollback (Down của migration): bỏ ck_proctoring_sessions_consent, rồi bỏ ba cột.
 -- ============================================================================

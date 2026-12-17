@@ -10,7 +10,7 @@ public class InviteMembersUseCaseOutput
 }
 
 /// <summary>
-/// An invitation that was created and sent.
+/// An invitation that was created, and sent unless the batch asked to send later (<see cref="EmailSent"/>).
 /// </summary>
 public class InvitationSummary
 {
@@ -23,6 +23,9 @@ public class InvitationSummary
     public string? PositionName { get; set; }
     public string Status { get; set; } = "pending";
     public DateTimeOffset ExpiresAt { get; set; }
+
+    /// <summary>false when the invitation was saved to be sent later: no e-mail went out yet.</summary>
+    public bool EmailSent { get; set; } = true;
 
     /// <summary>Raw activation token — Development only (no e-mail provider yet), null elsewhere.</summary>
     public string? Token { get; set; }

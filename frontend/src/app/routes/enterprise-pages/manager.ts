@@ -8,6 +8,7 @@ const TeamCompetencyMatrixPage = lazyPage(() => import('../../../features/manage
 const PulseFinalReviewsPage = lazyPage(() => import('../../../features/pulse-manager/pages/PulseFinalReviewsPage'), 'PulseFinalReviewsPage');
 const ManagerCapabilityPage = lazyPage(() => import('../../../features/pulse-manager/pages/ManagerCapabilityPage'), 'ManagerCapabilityPage');
 const ManagerCycleReportPage = lazyPage(() => import('../../../features/pulse-manager/pages/ManagerCycleReportPage'), 'ManagerCycleReportPage');
+const ReportStudioPage = lazyPage(() => import('../../../features/report-studio/ReportStudioPage'), 'ReportStudioPage');
 
 /** MANAGER page registry mapping screen IDs (MG-*) to components. Pulse pages: features/pulse-manager. */
 export const MANAGER_PAGES: PageRegistry = {
@@ -19,4 +20,5 @@ export const MANAGER_PAGES: PageRegistry = {
   'MG-05': ManagerCapabilityPage,
   'MG-13': PulseFinalReviewsPage,
   'MG-14': ManagerCycleReportPage,
+  'MG-16': ReportStudioPage,
 };

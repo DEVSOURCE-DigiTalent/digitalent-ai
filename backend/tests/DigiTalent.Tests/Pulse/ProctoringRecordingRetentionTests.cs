@@ -1,34 +1,34 @@
 using DigiTalent.Application;
 using DigiTalent.Application.Common.Interfaces;
+using DigiTalent.Application.UseCases.Pulse;
 using DigiTalent.Domain.Constants;
 using DigiTalent.Domain.Entities;
 using DigiTalent.Infrastructure;
-using DigiTalent.Infrastructure.Proctoring;
+using DigiTalent.Infrastructure.Persistence;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Microsoft.Extensions.Logging.Abstractions;
-using Microsoft.Extensions.Options;
 using Moq;
 using Xunit;
 
 namespace DigiTalent.Tests.Pulse;
 
 /// <summary>
-/// IT-20 / canonical v3.17: exam recordings (the files) are deleted once the session ended more than
-/// <c>Proctoring:RetentionDays</c> ago and the exam was graded; rows stay as a trail, events and behaviour reports are kept.
+/// IT-20: exam recordings are deleted 90 days after the decision (the survey report for a trial assessment, the end of
+/// the exam when nothing will be decided). The file goes, the segment row stays without a path, results and logs stay.
 /// </summary>
 [Trait("Category", "Unit")]
 [Trait("Case", "IT-20")]
 public class ProctoringRecordingRetentionTests
 {
-    private const int Days = 90;
+    private static readonly DateTimeOffset Now = new(2026, 12, 9, 2, 0, 0, TimeSpan.Zero);
 
     [Fact]
     public void AddInfrastructure_HostedServices_IncludeTheRecordingRetentionJob()
     {
+        // Arrange
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:DefaultConnection"] = "Host=unused;Database=unused_test" })
             .Build();
@@ -36,154 +36,167 @@ public class ProctoringRecordingRetentionTests
         services.AddLogging();
         services.AddApplication();
 
+        // Act
         services.AddInfrastructure(configuration);
 
+        // Assert
         services.Where(d => d.ServiceType == typeof(IHostedService))
             .Select(d => d.ImplementationType?.Name ?? string.Empty)
             .Should().Contain(name => name.Contains("Recording") && name.Contains("Retention"));
-        services.Should().Contain(d => d.ServiceType == typeof(IProctoringRetentionService));
-    }
-
-    [Fact]
-    public async Task Purge_RemovesFilesOlderThanRetention_KeepsRecentOnesEventsAndReports()
-    {
-        using var world = await PulseTestWorld.CreateAsync();
-        var now = world.Clock.Now;
-        var old = await AddSessionAsync(world, now.AddDays(-Days - 1));
-        var recent = await AddSessionAsync(world, now.AddDays(-Days + 1));
-        world.Context.ProctoringBehaviorReports.Add(new ProctoringBehaviorReport
-        {
-            OrganizationId = Guid.NewGuid(), SessionId = old.SessionId, EmployeeId = Guid.NewGuid(), Status = "READY", RiskLevel = "LOW",
-        });
-        await world.Context.SaveChangesAsync();
-
-        var purged = await Service(world).PurgeAsync(now, CancellationToken.None);
-
-        purged.Should().Be(2, "one session has a screen and a camera recording");
-        world.Context.ChangeTracker.Clear();
-        var oldRows = await world.Context.ProctoringRecordings.AsNoTracking().Where(r => r.SessionId == old.SessionId).ToListAsync();
-        oldRows.Should().OnlyContain(r => r.PurgedAt == now && r.StoragePath == null);
-        old.Paths.Should().OnlyContain(p => !world.Storage.Files.ContainsKey(p));
-        var recentRows = await world.Context.ProctoringRecordings.AsNoTracking().Where(r => r.SessionId == recent.SessionId).ToListAsync();
-        recentRows.Should().OnlyContain(r => r.PurgedAt == null && r.StoragePath != null);
-        recent.Paths.Should().OnlyContain(p => world.Storage.Files.ContainsKey(p));
-        (await world.Context.ProctoringEvents.CountAsync(e => e.SessionId == old.SessionId)).Should().Be(1, "the event log is kept");
-        (await world.Context.ProctoringBehaviorReports.CountAsync(r => r.SessionId == old.SessionId)).Should().Be(1, "the behaviour report is kept");
-    }
-
-    [Fact]
-    public async Task Purge_SkipsOpenSessions_AndExamsStillWaitingForAGrade()
-    {
-        using var world = await PulseTestWorld.CreateAsync();
-        var now = world.Clock.Now;
-        var longAgo = now.AddDays(-Days - 30);
-        var open = await AddSessionAsync(world, endedAt: null, status: Statuses.ProctoringSession.Recording);
-        var waitingFinal = await AddSessionAsync(world, longAgo);
-        world.Context.CourseFinalSubmissions.Add(new CourseFinalSubmission { EnrollmentId = Guid.NewGuid(), ProctoringSessionId = waitingFinal.SessionId, Decision = null });
-        var waitingTrial = await AddSessionAsync(world, longAgo);
-        world.Context.TrialAssessments.Add(new TrialAssessment { OrganizationId = Guid.NewGuid(), EmployeeId = Guid.NewGuid(), ProctoringSessionId = waitingTrial.SessionId, ReviewedAt = null });
-        var gradedFinal = await AddSessionAsync(world, longAgo);
-        world.Context.CourseFinalSubmissions.Add(new CourseFinalSubmission { EnrollmentId = Guid.NewGuid(), ProctoringSessionId = gradedFinal.SessionId, Decision = "PASSED" });
-        await world.Context.SaveChangesAsync();
-
-        var purged = await Service(world).PurgeAsync(now, CancellationToken.None);
-
-        purged.Should().Be(2, "only the graded final loses its files");
-        (await world.Context.ProctoringRecordings.Where(r => r.SessionId == gradedFinal.SessionId).AllAsync(r => r.PurgedAt != null)).Should().BeTrue();
-        foreach (var kept in new[] { open, waitingFinal, waitingTrial })
-        {
-            kept.Paths.Should().OnlyContain(p => world.Storage.Files.ContainsKey(p));
-        }
-    }
-
-    [Fact]
-    public async Task Purge_RunTwice_SecondRunDoesNothing()
-    {
-        using var world = await PulseTestWorld.CreateAsync();
-        await AddSessionAsync(world, world.Clock.Now.AddDays(-Days - 5));
-        var service = Service(world);
-
-        (await service.PurgeAsync(world.Clock.Now, CancellationToken.None)).Should().Be(2);
-        (await service.PurgeAsync(world.Clock.Now, CancellationToken.None)).Should().Be(0);
     }
 
     [Theory]
-    [InlineData(0)]
-    [InlineData(-5)]
-    public async Task Purge_WithNonPositiveRetention_DeletesNothing(int retentionDays)
+    [InlineData(91, true)]
+    [InlineData(89, false)]
+    public async Task DecidedFinal_FileDeletedOnlyAfter90Days(int daysSinceDecision, bool deleted)
     {
-        using var world = await PulseTestWorld.CreateAsync();
-        var session = await AddSessionAsync(world, world.Clock.Now.AddDays(-400));
-
-        var purged = await Service(world, retentionDays).PurgeAsync(world.Clock.Now, CancellationToken.None);
-
-        purged.Should().Be(0, "a wrong setting must never wipe every recording");
-        session.Paths.Should().OnlyContain(p => world.Storage.Files.ContainsKey(p));
-    }
-
-    [Fact]
-    public async Task Purge_WhenOneFileCannotBeDeleted_KeepsItsRowForTheNextRun()
-    {
-        using var world = await PulseTestWorld.CreateAsync();
-        var session = await AddSessionAsync(world, world.Clock.Now.AddDays(-Days - 2));
-        var failing = session.Paths[0];
+        // Arrange
+        await using var db = Database();
+        var session = Session(db, endedDaysAgo: daysSinceDecision + 2);
+        var enrollment = Enrollment(db, Statuses.Enrollment.Completed);
+        db.CourseFinalSubmissions.Add(new CourseFinalSubmission
+        {
+            EnrollmentId = enrollment.Id, ProctoringSessionId = session.Id, AttemptNo = 1, SubmittedAt = Now.AddDays(-daysSinceDecision - 2),
+            Decision = "PASSED", ReviewedAt = Now.AddDays(-daysSinceDecision),
+        });
+        var recording = Recording(db, session.Id);
+        await db.SaveChangesAsync();
         var storage = new Mock<IFileStorageService>();
-        storage.Setup(s => s.DeleteAsync(failing, It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("locked"));
-        storage.Setup(s => s.DeleteAsync(It.Is<string>(p => p != failing), It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        storage.Setup(s => s.DeleteAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(true);
 
-        var purged = await Service(world, storage: storage.Object).PurgeAsync(world.Clock.Now, CancellationToken.None);
+        // Act
+        var removed = await ProctoringRetention.PurgeExpiredAsync(db, storage.Object, Now);
 
-        purged.Should().Be(1);
-        world.Context.ChangeTracker.Clear();
-        var rows = await world.Context.ProctoringRecordings.AsNoTracking().Where(r => r.SessionId == session.SessionId).ToListAsync();
-        rows.Single(r => r.PurgedAt == null).Should().Match<ProctoringRecording>(r => r.StoragePath == failing);
+        // Assert
+        removed.Should().Be(deleted ? 1 : 0);
+        (await db.ProctoringRecordings.SingleAsync(r => r.Id == recording.Id)).StoragePath.Should().Be(deleted ? null : "recordings/a.webm");
+        storage.Verify(s => s.DeleteAsync("recordings/a.webm", It.IsAny<CancellationToken>()), deleted ? Times.Once() : Times.Never());
+        db.ProctoringSessions.Should().ContainSingle("the session, its log and the result stay");
     }
 
     [Fact]
-    public async Task Purge_WritesOneAuditEntryPerRun_OnlyWhenSomethingWasDeleted()
+    public async Task FinalWaitingForItsReviewer_KeptHowEverOld()
     {
-        using var world = await PulseTestWorld.CreateAsync();
-        var audit = new Mock<IAuditService>();
-        var service = Service(world, audit: audit.Object);
+        // Arrange
+        await using var db = Database();
+        var session = Session(db, endedDaysAgo: 200);
+        var enrollment = Enrollment(db, Statuses.Enrollment.ReadyForAssessment);
+        db.CourseFinalSubmissions.Add(new CourseFinalSubmission
+        {
+            EnrollmentId = enrollment.Id, ProctoringSessionId = session.Id, AttemptNo = 1, SubmittedAt = Now.AddDays(-200),
+        });
+        Recording(db, session.Id);
+        await db.SaveChangesAsync();
 
-        await service.PurgeAsync(world.Clock.Now, CancellationToken.None);
-        audit.Verify(a => a.LogAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<Guid?>(), It.IsAny<object?>(), It.IsAny<object?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Never);
+        // Act
+        var removed = await ProctoringRetention.PurgeExpiredAsync(db, Mock.Of<IFileStorageService>(), Now);
 
-        await AddSessionAsync(world, world.Clock.Now.AddDays(-Days - 3));
-        await service.PurgeAsync(world.Clock.Now, CancellationToken.None);
-
-        audit.Verify(a => a.LogAsync(ProctoringRetentionService.AuditAction, "ProctoringRecording", null, null, It.IsAny<object?>(), null, It.IsAny<CancellationToken>()), Times.Once);
+        // Assert
+        removed.Should().Be(0);
     }
 
-    private static ProctoringRetentionService Service(PulseTestWorld world, int retentionDays = Days, IFileStorageService? storage = null, IAuditService? audit = null) =>
-        new(world.Context, storage ?? world.Storage, audit ?? new Mock<IAuditService>().Object,
-            Options.Create(new ProctoringOptions { RetentionDays = retentionDays }), NullLogger<ProctoringRetentionService>.Instance);
+    [Fact]
+    public async Task TrialAssessment_DeletedOnly90DaysAfterTheReport()
+    {
+        // Arrange
+        await using var db = Database();
+        var published = Session(db, endedDaysAgo: 120);
+        var waiting = Session(db, endedDaysAgo: 120);
+        var publishedOrg = Guid.NewGuid();
+        var waitingOrg = Guid.NewGuid();
+        db.TrialWorkspaces.Add(new TrialWorkspace { OrganizationId = publishedOrg, ReportPublishedAt = Now.AddDays(-95) });
+        db.TrialWorkspaces.Add(new TrialWorkspace { OrganizationId = waitingOrg, ReportPublishedAt = null });
+        db.TrialAssessments.Add(new TrialAssessment { OrganizationId = publishedOrg, EmployeeId = Guid.NewGuid(), ProctoringSessionId = published.Id });
+        db.TrialAssessments.Add(new TrialAssessment { OrganizationId = waitingOrg, EmployeeId = Guid.NewGuid(), ProctoringSessionId = waiting.Id });
+        Recording(db, published.Id, "recordings/published.webm");
+        Recording(db, waiting.Id, "recordings/waiting.webm");
+        await db.SaveChangesAsync();
 
-    private sealed record SeededSession(Guid SessionId, List<string> Paths);
+        // Act
+        var removed = await ProctoringRetention.PurgeExpiredAsync(db, Mock.Of<IFileStorageService>(), Now);
 
-    private static async Task<SeededSession> AddSessionAsync(PulseTestWorld world, DateTimeOffset? endedAt, string status = "SUBMITTED")
+        // Assert
+        removed.Should().Be(1);
+        (await db.ProctoringRecordings.SingleAsync(r => r.SessionId == published.Id)).StoragePath.Should().BeNull();
+        (await db.ProctoringRecordings.SingleAsync(r => r.SessionId == waiting.Id)).StoragePath.Should().Be("recordings/waiting.webm");
+    }
+
+    [Fact]
+    public async Task AbandonedSession_Deleted90DaysAfterItEnded()
+    {
+        // Arrange
+        await using var db = Database();
+        var session = Session(db, endedDaysAgo: 91, status: Statuses.ProctoringSession.Abandoned);
+        Recording(db, session.Id);
+        await db.SaveChangesAsync();
+
+        // Act
+        var removed = await ProctoringRetention.PurgeExpiredAsync(db, Mock.Of<IFileStorageService>(), Now);
+
+        // Assert
+        removed.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task FileThatCannotBeDeleted_KeepsItsPathForTheNextRun()
+    {
+        // Arrange
+        await using var db = Database();
+        var session = Session(db, endedDaysAgo: 100, status: Statuses.ProctoringSession.Abandoned);
+        var recording = Recording(db, session.Id);
+        await db.SaveChangesAsync();
+        var storage = new Mock<IFileStorageService>();
+        storage.Setup(s => s.DeleteAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).ThrowsAsync(new IOException("locked"));
+
+        // Act
+        var removed = await ProctoringRetention.PurgeExpiredAsync(db, storage.Object, Now);
+
+        // Assert
+        removed.Should().Be(0);
+        (await db.ProctoringRecordings.SingleAsync(r => r.Id == recording.Id)).StoragePath.Should().Be("recordings/a.webm");
+    }
+
+    [Fact]
+    public void DeleteFrom_RunningExam_IsNeverDeleted()
+    {
+        ProctoringRetention.DeleteFrom(new ProctoringRetention.SessionFacts(
+            Statuses.ProctoringSession.Recording, null, LinkedToExam: false, DecidedAt: null, NeverDecided: false))
+            .Should().BeNull();
+    }
+
+    private static ProctoringSession Session(AppDbContext db, int endedDaysAgo, string? status = null)
     {
         var session = new ProctoringSession
         {
-            EmployeeId = Guid.NewGuid(), CourseId = Guid.NewGuid(), Kind = Statuses.ProctoringKind.Final, Status = status,
-            StartedAt = (endedAt ?? world.Clock.Now).AddMinutes(-30), EndedAt = endedAt,
+            EmployeeId = Guid.NewGuid(),
+            CourseId = Guid.NewGuid(),
+            Kind = "FINAL",
+            Status = status ?? Statuses.ProctoringSession.Submitted,
+            StartedAt = Now.AddDays(-endedDaysAgo).AddHours(-1),
+            EndedAt = Now.AddDays(-endedDaysAgo),
         };
-        world.Context.ProctoringSessions.Add(session);
-        world.Context.ProctoringEvents.Add(new ProctoringEvent { SessionId = session.Id, Kind = Statuses.ProctoringEvent.Started, OffsetMs = 0, OccurredAt = session.StartedAt });
-        var paths = new List<string>();
-        short segment = 1;
-        foreach (var track in Statuses.ProctoringTrack.All)
-        {
-            var path = await world.Storage.UploadAsync(new MemoryStream(new byte[] { 1, 2, 3 }), "rec.webm", "video/webm", "proctoring");
-            paths.Add(path);
-            world.Context.ProctoringRecordings.Add(new ProctoringRecording
-            {
-                SessionId = session.Id, Track = track, SegmentNo = segment++, ContentType = "video/webm", StoragePath = path, SizeBytes = 3, ChunkCount = 1,
-            });
-        }
-
-        await world.Context.SaveChangesAsync();
-        world.Context.ChangeTracker.Clear();
-        return new SeededSession(session.Id, paths);
+        db.ProctoringSessions.Add(session);
+        return session;
     }
+
+    private static Enrollment Enrollment(AppDbContext db, string status)
+    {
+        var enrollment = new Enrollment { EmployeeId = Guid.NewGuid(), CourseId = Guid.NewGuid(), Status = status };
+        db.Enrollments.Add(enrollment);
+        return enrollment;
+    }
+
+    private static ProctoringRecording Recording(AppDbContext db, Guid sessionId, string path = "recordings/a.webm")
+    {
+        var recording = new ProctoringRecording
+        {
+            SessionId = sessionId, Track = Statuses.ProctoringTrack.Screen, SegmentNo = 1, ContentType = "video/webm",
+            StoragePath = path, ChunkCount = 3, SizeBytes = 1024,
+        };
+        db.ProctoringRecordings.Add(recording);
+        return recording;
+    }
+
+    private static AppDbContext Database() => new(new DbContextOptionsBuilder<AppDbContext>()
+        .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
 }

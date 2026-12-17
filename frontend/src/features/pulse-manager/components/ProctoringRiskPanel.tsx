@@ -4,9 +4,9 @@ import type { PulseFaceCheck, PulseProctoringRisk, PulseRiskMoment } from '@/ser
 import { PROCTORING_EVENT_LABELS, RISK_LEVEL_LABELS, clock, formatDuration } from '@/features/pulse-employee/lib/labels';
 
 const FACE_CHECK_TEXT: Record<PulseFaceCheck, string | null> = {
-  ON: 'Nhận diện khuôn mặt chạy trên máy nhân viên suốt bài làm.',
-  PARTIAL: 'Nhận diện khuôn mặt chỉ chạy một phần bài làm — phần còn lại chưa được kiểm tra khuôn mặt.',
-  OFF: 'Máy của nhân viên không chạy được nhận diện khuôn mặt — điểm chỉ dựa trên nhật ký tab, màn hình, camera và micro.',
+  ON: 'Phát hiện khuôn mặt chạy trên máy nhân viên suốt bài làm.',
+  PARTIAL: 'Phát hiện khuôn mặt chỉ chạy một phần bài làm — phần còn lại chưa được kiểm tra khuôn mặt.',
+  OFF: 'Máy của nhân viên không chạy được phát hiện khuôn mặt — điểm chỉ dựa trên nhật ký tab, màn hình, camera và micro.',
   NONE: null,
 };
 

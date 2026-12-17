@@ -4,6 +4,7 @@ using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.Common.UseCases;
 using DigiTalent.Application.UseCases.Pulse;
 using DigiTalent.Domain.Constants;
+using DigiTalent.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace DigiTalent.Application.UseCases.Reports.GetLearningActivity;
@@ -25,10 +26,14 @@ public sealed class GetLearningActivityUseCase(
     private static readonly string[] DomainCodes = ["TT02_D1", "TT02_D2", "TT02_D3", "TT02_D4", "TT02_D5", "TT02_D6"];
     private static readonly string[] OpenStatuses = [Statuses.Enrollment.InProgress, Statuses.Enrollment.ReadyForAssessment];
 
-    public async Task<GetLearningActivityOutput> ExecuteAsync(GetLearningActivityInput input)
+    public Task<GetLearningActivityOutput> ExecuteAsync(GetLearningActivityInput input) =>
+        ReadAsync(scope.VisibleEmployees(), input.Weeks, includeRecent: true);
+
+    internal async Task<GetLearningActivityOutput> ReadAsync(
+        IQueryable<Employee> employees, int weeksToRead, bool includeRecent)
     {
         var organizationId = user.GetRequiredOrganizationId();
-        var names = await scope.VisibleEmployees().AsNoTracking()
+        var names = await employees.AsNoTracking()
             .Where(e => e.Status == Statuses.Employee.Active)
             .ToDictionaryAsync(e => e.Id, e => e.FullName);
         var ids = names.Keys.ToList();
@@ -46,15 +51,17 @@ public sealed class GetLearningActivityUseCase(
         var open = enrollments.Where(e => OpenStatuses.Contains(e.Status)).ToList();
         var completed = enrollments.Where(e => e.Status == Statuses.Enrollment.Completed && e.CompletedAt != null).ToList();
 
-        var weeks = Enumerable.Range(0, input.Weeks)
-            .Select(index => thisWeek.AddDays(-7 * (input.Weeks - 1 - index)))
+        var weeks = Enumerable.Range(0, weeksToRead)
+            .Select(index => thisWeek.AddDays(-7 * (weeksToRead - 1 - index)))
             .Select(start => new LearningActivityWeek(
                 start,
                 enrollments.Count(e => e.StartedAt is DateTimeOffset at && WeekStart(DateOnly.FromDateTime(at.UtcDateTime)) == start),
                 completed.Count(e => WeekStart(DateOnly.FromDateTime(e.CompletedAt!.Value.UtcDateTime)) == start)))
             .ToList();
 
-        var latest = completed.OrderByDescending(e => e.CompletedAt).Take(RecentCount).ToList();
+        var latest = includeRecent
+            ? completed.OrderByDescending(e => e.CompletedAt).Take(RecentCount).ToList()
+            : [];
         var standard = latest.Count == 0
             ? new Dictionary<string, (int Domain, int Level)>(StringComparer.OrdinalIgnoreCase)
             : await StandardCoursesAsync(organizationId);

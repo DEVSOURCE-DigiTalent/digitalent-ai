@@ -20,6 +20,7 @@ public class PlatformAdminAccessTests
     [InlineData("POST", "api/v1/platform/organizations/{id:guid}/suspend")] // PA-05 tạm ngưng tổ chức
     [InlineData("GET", "api/v1/platform/users")] // PA-07 Người dùng
     [InlineData("POST", "api/v1/platform/users/{id:guid}/lock")] // PA-08 khóa tài khoản
+    [InlineData("POST", "api/v1/platform/users/{id:guid}/password-reset")] // PA-08 gửi liên kết đặt lại mật khẩu
     [InlineData("PUT", "api/v1/platform/catalog/versions/{versionNo:int}/prices")] // PA-09 Đơn giá
     [InlineData("GET", "api/v1/platform/audit-logs")] // PA-10 Nhật ký kiểm tra
     [InlineData("PUT", "api/v1/reference-positions/levels")] // Mẫu vị trí tham chiếu

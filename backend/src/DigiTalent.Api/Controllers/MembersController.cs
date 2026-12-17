@@ -37,7 +37,7 @@ public class MembersController : ControllerBase
         return Ok(ApiResponse<GetMemberByIdUseCaseOutput>.Ok(result));
     }
 
-    // POST api/v1/members/invitations — body { rows: [{ email, fullName, role, employeeCode?, departmentId?, jobPositionId? }] }
+    // POST api/v1/members/invitations — body { rows: [{ email, fullName, role, employeeCode?, departmentId?, jobPositionId? }], sendEmail? }
     [HttpPost("invitations")]
     [HasPermission(Permissions.UserRole.UserCreate)]
     public async Task<ActionResult<ApiResponse<InviteMembersUseCaseOutput>>> Invite(
@@ -45,7 +45,10 @@ public class MembersController : ControllerBase
         [FromServices] IUseCase<InviteMembersUseCaseInput, InviteMembersUseCaseOutput> useCase)
     {
         var result = await useCase.ExecuteAsync(input);
-        return Ok(ApiResponse<InviteMembersUseCaseOutput>.Ok(result, $"{result.Created.Count} invitation(s) sent."));
+        var message = input.SendEmail
+            ? $"{result.Created.Count} invitation(s) sent."
+            : $"{result.Created.Count} invitation(s) saved, to be sent later.";
+        return Ok(ApiResponse<InviteMembersUseCaseOutput>.Ok(result, message));
     }
 
     // POST api/v1/members/{id}/resend-invitation — {id} = invitation id

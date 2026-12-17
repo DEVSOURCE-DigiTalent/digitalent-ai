@@ -194,6 +194,7 @@ const MATRIX: Record<Role, string[]> = {
   [ROLES.OWNER]: [...OWNER, 'rnd.course.manage', 'rnd.configure'],
   [ROLES.RND]: [
     'rnd.course.manage', 'account.view_own', 'account.update_own_profile', 'account.change_own_password',
+    P.NOTIFICATION_READ_OWN, P.NOTIFICATION_MARK_READ, P.SIGNALR_CONNECT,
     P.DIGITAL_NEWS_READ, P.DIGITAL_NEWS_REFRESH,
   ],
   [ROLES.MANAGER]: MANAGER,

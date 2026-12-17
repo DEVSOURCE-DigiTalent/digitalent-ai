@@ -27,7 +27,7 @@ public class OwnerAccessTests
     [InlineData("PUT", "api/v1/trial/request")] // OW-T1 gửi yêu cầu chấm
     [InlineData("GET", "api/v1/workforce")] // Nhân sự và khoảng trống
     [InlineData("GET", "api/v1/subscription")] // Gói dịch vụ
-    [InlineData("GET", "api/v1/pulse/final-reviews")] // Chấm bài cuối khóa
+    [InlineData("GET", "api/v1/pulse/final-reviews")] // Xem kết quả bài cuối khóa
     public void Can_call(string verb, string route) =>
         EndpointCatalog.RoleCanCall(Role, verb, route).Should().BeTrue();
 
@@ -39,6 +39,9 @@ public class OwnerAccessTests
     [InlineData("GET", "api/v1/mentor/trials")] // việc của mentor
     [InlineData("POST", "api/v1/me/pulse/courses/{courseId:guid}/final")] // nộp bài cuối khóa (chỉ người học)
     [InlineData("POST", "api/v1/learning/courses/{courseId}/enroll")] // tự ghi danh như nhân viên
+    [InlineData("POST", "api/v1/pulse/final-reviews/{submissionId:guid}/decision")] // chỉ mentor chấm bài cuối khóa (BR-39)
+    [InlineData("POST", "api/v1/pulse/final-reviews/pre-assessments/{preAssessmentId:guid}/decision")]
+    [InlineData("POST", "api/v1/pulse/final-reviews/{submissionId:guid}/support")]
     public void Cannot_call(string verb, string route) =>
         EndpointCatalog.RoleCanCall(Role, verb, route).Should().BeFalse();
 

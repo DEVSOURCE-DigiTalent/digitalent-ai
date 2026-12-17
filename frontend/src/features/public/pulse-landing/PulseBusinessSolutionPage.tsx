@@ -237,7 +237,7 @@ export function PulseBusinessSolutionPage() {
                   <div className="pulse-tier-slab-badge">{translateUi("CẤP 1")}</div>
                   <div className="pulse-tier-slab-body">
                     <strong>Khung Năng Lực Quốc Gia & DigiTalent</strong>
-                    <span>24 năng lực số chuẩn Thông tư 02/2022/TT-BTTTT</span>
+                    <span>24 năng lực số chuẩn Thông tư 02/2025/TT-BGDĐT</span>
                   </div>
                 </div>
                 <div className="pulse-tier-slab pulse-tier-slab--2">

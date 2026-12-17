@@ -35,7 +35,7 @@ Một nhà cung cấp: Gemini (Google). Khóa nằm trong biến môi trường/
 
 | Dữ liệu | Hiện trạng |
 |---|---|
-| Video giám thị | `ProctoringRecordingRetentionBackgroundService` mỗi 24 giờ xóa **tệp** của phiên đã kết thúc quá `Proctoring:RetentionDays` (mặc định 90 ngày), không xóa phiên còn chờ chấm; ghi `PROCTORING_RECORDINGS_PURGED`. Chạy thật 2026-12-17 với `RetentionDays=1`: bản ghi 3 ngày tuổi bị xóa tệp và đánh dấu `purged_at`, ghi nhật ký kiểm toán với `count=2`. Phiên thi của dữ liệu mẫu đã kết thúc từ 2026-11-16 nên cả bản ghi mới tạo cũng bị coi là quá hạn: quy tắc tính theo `ended_at` của phiên, không theo ngày tạo bản ghi |
+| Video giám thị | `ProctoringRecordingRetentionService` (chạy mỗi 24 giờ, `ProctoringRetention`) xóa **tệp** 90 ngày sau quyết định chấm (bài cuối khóa, đầu vào, hoặc ngày công bố báo cáo khảo sát dùng thử); với phiên sẽ không bao giờ có quyết định (bỏ dở, thay thế, ghi danh bị hủy) thì 90 ngày sau khi phiên kết thúc. Phiên đang ghi hoặc còn chờ quyết định không bị xóa. Hàng giữ lại, `storage_path` về rỗng, `purged_at` ghi thời điểm xóa; kết quả, nhật ký sự kiện và báo cáo hành vi giữ nguyên. Mốc 90 ngày là hằng số trong mã, không cấu hình, và việc xóa chỉ ghi vào log ứng dụng chứ không vào nhật ký kiểm toán. Chạy thật 2026-12-18 trên bản đã gộp `develop`: phiên kết thúc 120 ngày trước bị xóa tệp (log "1 files deleted after 90 days"), phiên kết thúc 10 ngày trước còn nguyên |
 | Nhật ký kiểm toán | giữ vô hạn; chỉ thêm, không sửa/xóa (trigger `audit_logs_append_only`; bảo trì phải bật `digitalent.audit_maintenance` trong giao dịch riêng) |
 | Còn lại | không có chính sách tự động xóa; hệ thống lưu trữ (`ARCHIVED`) thay vì xóa cứng |
 

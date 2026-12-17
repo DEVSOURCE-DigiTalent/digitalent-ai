@@ -656,7 +656,7 @@ route(
     const password = body.password ?? '';
     if (fullName.length < 2) throw badRequest('Họ tên cần tối thiểu 2 ký tự.');
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw badRequest('Email không đúng định dạng.');
-    if (password.length < 12) throw badRequest('Mật khẩu cần tối thiểu 12 ký tự.');
+    if (password.length < 8 || password.length > 128) throw badRequest('Mật khẩu cần 8–128 ký tự.');
     if (MOCK_MENTORS.some((m) => m.email.toLowerCase() === email)) {
       throw conflict('Email này đã có tài khoản.');
     }

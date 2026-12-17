@@ -359,9 +359,13 @@ export function RecordingPlayer({
   }, [t, playing, speed, screen, camera, muted, primedCount]);
 
   if (screens.length === 0 && cameras.length === 0) {
+    // Files are deleted 90 days after the decision (the segments stay, without a link): the log below is still there
+    const expired = recording.segments.some((s) => s.sizeBytes > 0 && !s.contentPath);
     return (
       <div className="pu-rplayer-missing">
-        Bài này không có bản ghi để xem{recording.status === 'ABANDONED' ? ' (phiên đã bị hủy)' : ''}.
+        {expired
+          ? 'Video của bài này đã được xóa sau 90 ngày lưu trữ. Nhật ký giám sát vẫn còn.'
+          : `Bài này không có bản ghi để xem${recording.status === 'ABANDONED' ? ' (phiên đã bị hủy)' : ''}.`}
       </div>
     );
   }

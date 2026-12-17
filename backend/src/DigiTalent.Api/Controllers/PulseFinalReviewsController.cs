@@ -8,9 +8,10 @@ using Microsoft.AspNetCore.Mvc;
 namespace DigiTalent.Api.Controllers;
 
 /// <summary>
-/// Hàng chờ chấm bài Pulse cho quản lý phòng ban / chủ doanh nghiệp (§10), dùng bởi màn MG-13 /enterprise/team/final-reviews
-/// (frontend PulseFinalReviewsPage): bài đánh giá trước khi học và bài cuối khóa kèm bản ghi màn hình / camera và nhật ký
-/// giám sát; quyết định có lý do, hai lần nộp bài cuối, cửa sổ nộp lại theo chính sách doanh nghiệp, cờ hỗ trợ.
+/// Bài cuối khóa Pulse (§10): quản lý phòng ban xem kết quả ở MG-13 /enterprise/team/final-reviews, mentor chấm ở MT-03
+/// /platform/course-reviews (frontend PulseFinalReviewsPage): bài đánh giá trước khi học và bài cuối khóa kèm bản ghi màn hình /
+/// camera và nhật ký giám sát; quyết định có lý do, hai lần nộp bài cuối, cửa sổ nộp lại theo chính sách doanh nghiệp, cờ hỗ trợ.
+/// Chỉ mentor (trial.review) ghi quyết định và hướng hỗ trợ (BR-39); chủ doanh nghiệp và quản lý chỉ xem.
 /// </summary>
 [ApiController]
 [Route("api/v1/pulse/final-reviews")]
@@ -94,7 +95,7 @@ public class PulseFinalReviewsController : ControllerBase
 
     // POST api/v1/pulse/final-reviews/{submissionId}/decision — { decision: PASSED | NOT_YET, reason }
     [HttpPost("{submissionId:guid}/decision")]
-    [HasPermission(Permissions.Task.Evaluate, Permissions.Trial.Review)]
+    [HasPermission(Permissions.Trial.Review)]
     public async Task<ActionResult<ApiResponse<DecidePulseFinalUseCaseOutput>>> Decide(
         Guid submissionId,
         [FromBody] DecidePulseFinalUseCaseInput input,
@@ -107,7 +108,7 @@ public class PulseFinalReviewsController : ControllerBase
 
     // POST api/v1/pulse/final-reviews/pre-assessments/{preAssessmentId}/decision — { decision: PASSED | NOT_YET, reason }
     [HttpPost("pre-assessments/{preAssessmentId:guid}/decision")]
-    [HasPermission(Permissions.Task.Evaluate, Permissions.Trial.Review)]
+    [HasPermission(Permissions.Trial.Review)]
     public async Task<ActionResult<ApiResponse<DecidePulsePreAssessmentUseCaseOutput>>> DecidePreAssessment(
         Guid preAssessmentId,
         [FromBody] DecidePulsePreAssessmentUseCaseInput input,
@@ -120,7 +121,7 @@ public class PulseFinalReviewsController : ControllerBase
 
     // POST api/v1/pulse/final-reviews/{submissionId}/support — { action: COACHING | FRESH_CYCLE | PAUSE, note }
     [HttpPost("{submissionId:guid}/support")]
-    [HasPermission(Permissions.Task.Evaluate, Permissions.Trial.Review)]
+    [HasPermission(Permissions.Trial.Review)]
     public async Task<ActionResult<ApiResponse<RecordPulseFinalSupportUseCaseOutput>>> RecordSupport(
         Guid submissionId,
         [FromBody] RecordPulseFinalSupportUseCaseInput input,
