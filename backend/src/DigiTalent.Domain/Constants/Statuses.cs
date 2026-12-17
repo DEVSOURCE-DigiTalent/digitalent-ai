@@ -296,6 +296,8 @@ public static class Statuses
     public static class TaskAssignment
     {
         public const string Assigned = "ASSIGNED";
+        /// <summary>Đánh giá sau học: nhân viên đã bấm "Bắt đầu" (v3.18).</summary>
+        public const string InProgress = "IN_PROGRESS";
         public const string Submitted = "SUBMITTED";
         public const string NeedsRevision = "NEEDS_REVISION";
         public const string Passed = "PASSED";
@@ -559,6 +561,23 @@ public static class Statuses
         public const string Archived = "ARCHIVED";
 
         public static readonly string[] All = { Draft, Scheduled, Open, Closed, Cancelled, Archived };
+    }
+
+    /// <summary>practical_task_sections.status (canonical v3.18).</summary>
+    public static class PaperSection
+    {
+        public const string Active = "ACTIVE";
+        /// <summary>Taken out of the paper.</summary>
+        public const string Archived = "ARCHIVED";
+    }
+
+    /// <summary>task_answer_files.status (canonical v3.18).</summary>
+    public static class AnswerFile
+    {
+        public const string Uploading = "UPLOADING";
+        public const string Ready = "READY";
+        /// <summary>Replaced or taken out by the employee: the stored bytes are gone, the row stays.</summary>
+        public const string Removed = "REMOVED";
     }
 
     /// <summary>post_assessment_manager_tasks.status (canonical v3.17).</summary>

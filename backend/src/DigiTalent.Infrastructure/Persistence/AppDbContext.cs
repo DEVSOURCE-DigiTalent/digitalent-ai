@@ -177,6 +177,12 @@ public class AppDbContext : DbContext, IApplicationDbContext
     public DbSet<PostAssessmentCampaignDepartment> PostAssessmentCampaignDepartments => Set<PostAssessmentCampaignDepartment>();
     public DbSet<PostAssessmentCriterion> PostAssessmentCriteria => Set<PostAssessmentCriterion>();
     public DbSet<PostAssessmentManagerTask> PostAssessmentManagerTasks => Set<PostAssessmentManagerTask>();
+    public DbSet<PaperSection> PaperSections => Set<PaperSection>();
+    public DbSet<PaperQuestion> PaperQuestions => Set<PaperQuestion>();
+    public DbSet<PaperRubricItem> PaperRubricItems => Set<PaperRubricItem>();
+    public DbSet<TaskAnswerFile> TaskAnswerFiles => Set<TaskAnswerFile>();
+    public DbSet<TaskSectionResponse> TaskSectionResponses => Set<TaskSectionResponse>();
+    public DbSet<TaskChoiceAnswer> TaskChoiceAnswers => Set<TaskChoiceAnswer>();
 
     // Shared
     public DbSet<UserFeedback> UserFeedbacks => Set<UserFeedback>();

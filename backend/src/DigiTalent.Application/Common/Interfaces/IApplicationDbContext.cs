@@ -157,6 +157,12 @@ public interface IApplicationDbContext
     DbSet<PostAssessmentCampaignDepartment> PostAssessmentCampaignDepartments { get; }
     DbSet<PostAssessmentCriterion> PostAssessmentCriteria { get; }
     DbSet<PostAssessmentManagerTask> PostAssessmentManagerTasks { get; }
+    DbSet<PaperSection> PaperSections { get; }
+    DbSet<PaperQuestion> PaperQuestions { get; }
+    DbSet<PaperRubricItem> PaperRubricItems { get; }
+    DbSet<TaskAnswerFile> TaskAnswerFiles { get; }
+    DbSet<TaskSectionResponse> TaskSectionResponses { get; }
+    DbSet<TaskChoiceAnswer> TaskChoiceAnswers { get; }
 
     // Shared
     DbSet<UserFeedback> UserFeedbacks { get; }
