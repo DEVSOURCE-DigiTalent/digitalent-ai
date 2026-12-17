@@ -70,3 +70,24 @@ Chi tiết và kế hoạch đầy đủ: `docs/performance/query-plans-2026-12.
 **Lỗi trong lúc làm:** (1) `openssl` thất bại âm thầm trong `zap-stack.sh` vì Git Bash đổi `/CN=localhost` thành đường dẫn: dùng `//CN=localhost`. (2) Test header đầu tiên đỏ vì `DefaultHttpContext` không chạy hàm đăng ký bằng `OnStarting`: thêm một `IHttpResponseFeature` giả để chạy chúng, rồi thử ngược mới chứng minh test có tác dụng. (3) Một lệnh của tôi bị chặn vì kèm bước kéo thêm image `curlimages/curl` chưa được cho phép: bỏ bước đó, ZAP tự báo nếu không tới được nginx.
 
 **Giới hạn đã ghi trong tài liệu:** chỉ quét thụ động; API chỉ bằng một vai trò; nginx cục bộ chứng chỉ tự ký, không phải máy chủ thật; ZAP báo nginx 1.27.5 có 32 lỗ hổng đã biết, `server_tokens off` chỉ ẩn phiên bản chứ không vá: chưa nâng; CSP vẫn ở chế độ chỉ báo cáo.
+
+## Task 4: sao lưu hằng đêm và diễn tập khôi phục (2026-12-17)
+
+**Cổng:** D (chạy thật). Không đổi mã ứng dụng, giao diện hay schema nên không có cổng A, B, C. Tài liệu: `docs/operations/backup-restore.md`.
+
+**Chạy trên bản sao cục bộ** (PostgreSQL 16 trong Docker Desktop, cơ sở dữ liệu đo tải `digitalent_load`), **không phải máy chủ thật**.
+
+| Hạng mục | Cách chạy | Kết quả thật |
+|---|---|---|
+| Sao lưu, từ thư mục sạch | `scripts/backup-daily.sh` (`PG_CONTAINER=dt-load-pg`) | thoát 0; 35 đến 37 giây (một lần khác 67 giây); dump 6 155 015 byte, 926 mục; tệp 984 KB, 32 mục |
+| Diễn tập khôi phục | `scripts/restore-drill.sh db-2026-12-17.dump` | thoát 0; 29 giây (lần khác 56 giây); **8/8 mục OK**: `organizations` 1, `users` 209, `audit_logs` 25 000, `enrollments` 445, `assessment_attempts` 311, 113 bảng, 424 chỉ mục, migration `20261217045308_AddPerformanceIndexes`; cơ sở dữ liệu thử đã bị xóa |
+| Khôi phục tệp | `tar -xzf` vào volume mới, so băm SHA-256 | 6 tệp, băm trùng nhau |
+| Thử ngược A | sửa `.counts`: `users` 210 | `LỆCH`, thoát 1 |
+| Thử ngược B | dump bị cắt cụt (3 MB / 5,9 MB) | `pg_restore: error`, thoát 1, cơ sở dữ liệu thử đã xóa |
+| Thử ngược C | `PG_CONTAINER` không tồn tại | `LỖI`, thoát 1, không để tệp nào |
+| Quy tắc giữ bản | 41 ngày bản giả (`db-` và `.counts`), hôm nay Thứ Năm, `--prune-only` | còn 7 bản gần nhất + Chủ nhật 06/12, 29/11, 22/11; xóa 62 tệp (31 ngày x 2), tệp lạ còn nguyên |
+| Cú pháp | `bash -n` ba script | sạch; không có CRLF; `scripts/.gitattributes` ép `*.sh` về LF |
+
+**Lỗi tự bắt được khi làm:** (1) cột lịch sử migration là `migration_id`, không phải `MigrationId` (script đầu tiên lỗi ngay ở lần chạy thật). (2) `tar -tzf "C:\..."` bị Git Bash hiểu `C:` là máy từ xa: đọc từ stdin. (3) Phép thử giữ bản lần đầu chỉ xóa 2 tệp vì tôi cắt đầu ra bằng `head` làm script chết (SIGPIPE): lỗi của phép thử, chạy lại đúng. (4) Tôi xóa volume thử trước khi so băm vì phần dọn dẹp nằm sau một lệnh lỗi: dựng lại phép thử rồi mới dọn.
+
+**Chưa kiểm / giới hạn đã ghi trong tài liệu:** chạy trên máy thật chưa; cron chưa cài; không có bản chép ra ngoài máy chủ (rủi ro lớn nhất); không mã hóa; chưa trỏ API vào bản khôi phục để đăng nhập; `pg_restore --clean --if-exists` (khôi phục đè lên cơ sở dữ liệu có sẵn) chưa thử; thời gian đo trên dữ liệu 6 MB không ngoại suy được.
