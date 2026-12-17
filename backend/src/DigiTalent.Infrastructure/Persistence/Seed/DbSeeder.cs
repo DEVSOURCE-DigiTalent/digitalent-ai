@@ -16,13 +16,17 @@ namespace DigiTalent.Infrastructure.Persistence.Seed;
 ///   4. Dữ liệu Skill Gap / gợi ý khóa học — xem SkillGapSeeder
 ///   5. Nội dung khóa học và hồ sơ học viên demo — xem CourseContentSeeder
 ///   6. Subscription, đợt đào tạo và hành trình học cho các trang cá nhân EM-*
+///   7. (tùy chọn) Người, trưởng phòng và khóa đã học xong để thử "Đánh giá sau học" — xem PostAssessmentDemoSeeder
 /// </summary>
 public static class DbSeeder
 {
     private const string DefaultPassword = "Admin@1234";
     private const string DefaultOrganizationCode = "DIGITALENT";
 
-    public static async Task SeedAsync(AppDbContext db, IPasswordHasher passwordHasher, string? developmentPassword = null)
+    /// <param name="postAssessmentDemo">Also add the people, heads and completed courses of <see cref="PostAssessmentDemoSeeder"/>
+    /// (the API passes <c>DevelopmentSeed:PostAssessmentDemo</c>, on unless set to false).</param>
+    public static async Task SeedAsync(AppDbContext db, IPasswordHasher passwordHasher, string? developmentPassword = null,
+        bool postAssessmentDemo = false)
     {
         var organization = await SeedOrganizationAsync(db);
         await SeedReferenceDataAsync(db);
@@ -38,6 +42,10 @@ public static class DbSeeder
 
         await SeedDemoSubscriptionAsync(db, organization);
         await EmployeeJourneySeeder.SeedDemoAsync(db, organization.Id);
+        if (postAssessmentDemo)
+        {
+            await PostAssessmentDemoSeeder.SeedAsync(db, passwordHasher, organization.Id, developmentPassword ?? DefaultPassword);
+        }
     }
 
     public static async Task SeedReferenceDataAsync(AppDbContext db)

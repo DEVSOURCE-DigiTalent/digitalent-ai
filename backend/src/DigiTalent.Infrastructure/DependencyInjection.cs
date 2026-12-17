@@ -164,6 +164,8 @@ public static class DependencyInjection
 
         // New course content with a grace period: hourly reminders, then the move to the new content.
         services.AddHostedService<DigiTalent.Infrastructure.BackgroundServices.CourseGraceBackgroundService>();
+        // Đánh giá sau học: mở các đợt đã đến ngày bắt đầu (mỗi giờ).
+        services.AddHostedService<DigiTalent.Infrastructure.BackgroundServices.PostAssessmentBackgroundService>();
 
         // Exam recordings: files deleted 90 days after the decision (or the survey report), once a day.
         services.AddHostedService<DigiTalent.Infrastructure.BackgroundServices.ProctoringRecordingRetentionService>();

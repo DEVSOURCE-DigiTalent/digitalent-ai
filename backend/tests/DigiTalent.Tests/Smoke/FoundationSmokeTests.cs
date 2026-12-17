@@ -75,8 +75,10 @@ public class FoundationSmokeTests
         caller.Setup(c => c.GetRequiredOrganizationId()).Returns(tenantOrgId);
 
         var managerRole = new Role { Code = "MANAGER", Name = "Manager" };
-        var manager = new Employee { OrganizationId = tenantOrgId, UserId = Guid.NewGuid(), EmployeeCode = "MGR", FullName = "Manager" };
+        var account = new User { OrganizationId = tenantOrgId, Email = "manager@tenant.test", DisplayName = "Manager" };
+        var manager = new Employee { OrganizationId = tenantOrgId, UserId = account.Id, EmployeeCode = "MGR", FullName = "Manager" };
         context.Roles.AddRange(managerRole, new Role { Code = "EMPLOYEE", Name = "Employee" });
+        context.Users.Add(account);
         context.Employees.Add(manager);
         await context.SaveChangesAsync();
 

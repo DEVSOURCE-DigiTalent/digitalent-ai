@@ -5730,6 +5730,302 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCampaign", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AssignDueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("assign_due_at");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("cancel_reason");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<DateOnly?>("CompletedFrom")
+                        .HasColumnType("date")
+                        .HasColumnName("completed_from");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Objective")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("objective");
+
+                    b.Property<DateTimeOffset?>("OpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<short>("PassPercent")
+                        .HasColumnType("smallint")
+                        .HasColumnName("pass_percent");
+
+                    b.Property<DateTimeOffset>("ReviewDueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("review_due_at");
+
+                    b.Property<DateTimeOffset>("StartsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("starts_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("SubmitDueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submit_due_at");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_post_assessment_campaigns");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_post_assessment_campaigns_created_by_user_id");
+
+                    b.HasIndex("OrganizationId", "Status")
+                        .HasDatabaseName("ix_post_assessment_campaigns_organization_status");
+
+                    b.HasIndex("Status", "StartsAt")
+                        .HasDatabaseName("ix_post_assessment_campaigns_status_starts_at");
+
+                    b.ToTable("post_assessment_campaigns", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_post_assessment_campaigns_cancelled", "(cancelled_at IS NULL) = (cancel_reason IS NULL) AND (status <> 'CANCELLED' OR cancelled_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_post_assessment_campaigns_dates", "starts_at < assign_due_at AND assign_due_at < submit_due_at AND submit_due_at < review_due_at");
+
+                            t.HasCheckConstraint("ck_post_assessment_campaigns_opened", "status NOT IN ('SCHEDULED','OPEN','CLOSED') OR opened_at IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_post_assessment_campaigns_pass_percent", "pass_percent BETWEEN 1 AND 100");
+
+                            t.HasCheckConstraint("ck_post_assessment_campaigns_status", "status IN ('DRAFT','SCHEDULED','OPEN','CLOSED','CANCELLED','ARCHIVED')");
+                        });
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCampaignCourse", b =>
+                {
+                    b.Property<Guid>("CampaignId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("campaign_id");
+
+                    b.Property<string>("CourseCode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("course_code");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<short>("Tier")
+                        .HasColumnType("smallint")
+                        .HasColumnName("tier");
+
+                    b.HasKey("CampaignId", "CourseCode")
+                        .HasName("pk_post_assessment_campaign_courses");
+
+                    b.HasIndex("CategoryId")
+                        .HasDatabaseName("ix_post_assessment_campaign_courses_category_id");
+
+                    b.ToTable("post_assessment_campaign_courses", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_post_assessment_campaign_courses_tier", "tier BETWEEN 1 AND 3");
+                        });
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCampaignDepartment", b =>
+                {
+                    b.Property<Guid>("CampaignId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("campaign_id");
+
+                    b.Property<Guid>("DepartmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("department_id");
+
+                    b.HasKey("CampaignId", "DepartmentId")
+                        .HasName("pk_post_assessment_campaign_departments");
+
+                    b.HasIndex("DepartmentId")
+                        .HasDatabaseName("ix_post_assessment_campaign_departments_department_id");
+
+                    b.ToTable("post_assessment_campaign_departments", (string)null);
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCriterion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CampaignId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("campaign_id");
+
+                    b.Property<Guid>("CompetencyId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("competency_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Rubric")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("rubric");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<short>("TargetLevel")
+                        .HasColumnType("smallint")
+                        .HasColumnName("target_level");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_post_assessment_criteria");
+
+                    b.HasIndex("CompetencyId")
+                        .HasDatabaseName("ix_post_assessment_criteria_competency_id");
+
+                    b.HasIndex("CampaignId", "CompetencyId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_post_assessment_criteria_campaign_competency");
+
+                    b.ToTable("post_assessment_criteria", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_post_assessment_criteria_target_level", "target_level BETWEEN 1 AND 3");
+                        });
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentManagerTask", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CampaignId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("campaign_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("department_id");
+
+                    b.Property<bool>("HandledByOwner")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("handled_by_owner");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset?>("OpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<string>("SkipReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("skip_reason");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_post_assessment_manager_tasks");
+
+                    b.HasIndex("CampaignId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_post_assessment_manager_tasks_managers")
+                        .HasFilter("kind = 'MANAGERS'");
+
+                    b.HasIndex("DepartmentId")
+                        .HasDatabaseName("ix_post_assessment_manager_tasks_department_id");
+
+                    b.HasIndex("CampaignId", "DepartmentId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_post_assessment_manager_tasks_department")
+                        .HasFilter("department_id IS NOT NULL");
+
+                    b.HasIndex("OrganizationId", "Status")
+                        .HasDatabaseName("ix_post_assessment_manager_tasks_organization_status");
+
+                    b.ToTable("post_assessment_manager_tasks", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_post_assessment_manager_tasks_department", "(kind = 'DEPARTMENT') = (department_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_post_assessment_manager_tasks_kind", "kind IN ('DEPARTMENT','MANAGERS')");
+
+                            t.HasCheckConstraint("ck_post_assessment_manager_tasks_opened", "status = 'WAITING' OR status = 'CANCELLED' OR opened_at IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_post_assessment_manager_tasks_owner", "kind = 'DEPARTMENT' OR NOT handled_by_owner");
+
+                            t.HasCheckConstraint("ck_post_assessment_manager_tasks_status", "status IN ('WAITING','OPEN','ASSIGNED','SKIPPED','PUBLISHED','CANCELLED')");
+                        });
+                });
+
             modelBuilder.Entity("DigiTalent.Domain.Entities.PracticalTaskTarget", b =>
                 {
                     b.Property<Guid>("Id")
@@ -10152,6 +10448,97 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                     b.Navigation("JobPosition");
                 });
 
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCampaign", b =>
+                {
+                    b.HasOne("DigiTalent.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_campaigns_users_created_by_user_id");
+
+                    b.HasOne("DigiTalent.Domain.Entities.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_campaigns_organizations_organization_id");
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCampaignCourse", b =>
+                {
+                    b.HasOne("DigiTalent.Domain.Entities.PostAssessmentCampaign", null)
+                        .WithMany("Courses")
+                        .HasForeignKey("CampaignId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_campaign_courses_post_assessment_campaigns_");
+
+                    b.HasOne("DigiTalent.Domain.Entities.CompetencyCategory", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_campaign_courses_competency_categories_cate");
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCampaignDepartment", b =>
+                {
+                    b.HasOne("DigiTalent.Domain.Entities.PostAssessmentCampaign", null)
+                        .WithMany("Departments")
+                        .HasForeignKey("CampaignId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_campaign_departments_post_assessment_campai");
+
+                    b.HasOne("DigiTalent.Domain.Entities.Department", null)
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_campaign_departments_departments_department");
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCriterion", b =>
+                {
+                    b.HasOne("DigiTalent.Domain.Entities.PostAssessmentCampaign", null)
+                        .WithMany("Criteria")
+                        .HasForeignKey("CampaignId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_criteria_post_assessment_campaigns_campaign");
+
+                    b.HasOne("DigiTalent.Domain.Entities.Competency", null)
+                        .WithMany()
+                        .HasForeignKey("CompetencyId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_criteria_competencies_competency_id");
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentManagerTask", b =>
+                {
+                    b.HasOne("DigiTalent.Domain.Entities.PostAssessmentCampaign", null)
+                        .WithMany("Tasks")
+                        .HasForeignKey("CampaignId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_manager_tasks_post_assessment_campaigns_cam");
+
+                    b.HasOne("DigiTalent.Domain.Entities.Department", null)
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_post_assessment_manager_tasks_departments_department_id");
+
+                    b.HasOne("DigiTalent.Domain.Entities.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_manager_tasks_organizations_organization_id");
+                });
+
             modelBuilder.Entity("DigiTalent.Domain.Entities.PracticalTaskTarget", b =>
                 {
                     b.HasOne("DigiTalent.Domain.Entities.Competency", null)
@@ -10880,6 +11267,17 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("DigiTalent.Domain.Entities.PositionRequirementSet", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCampaign", b =>
+                {
+                    b.Navigation("Courses");
+
+                    b.Navigation("Criteria");
+
+                    b.Navigation("Departments");
+
+                    b.Navigation("Tasks");
                 });
 
             modelBuilder.Entity("DigiTalent.Domain.Entities.Role", b =>

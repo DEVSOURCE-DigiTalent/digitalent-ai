@@ -151,6 +151,13 @@ public interface IApplicationDbContext
     DbSet<NewsSource> NewsSources { get; }
     DbSet<NewsArticle> NewsArticles { get; }
 
+    // Đánh giá sau học (canonical v3.17)
+    DbSet<PostAssessmentCampaign> PostAssessmentCampaigns { get; }
+    DbSet<PostAssessmentCampaignCourse> PostAssessmentCampaignCourses { get; }
+    DbSet<PostAssessmentCampaignDepartment> PostAssessmentCampaignDepartments { get; }
+    DbSet<PostAssessmentCriterion> PostAssessmentCriteria { get; }
+    DbSet<PostAssessmentManagerTask> PostAssessmentManagerTasks { get; }
+
     // Shared
     DbSet<UserFeedback> UserFeedbacks { get; }
     DbSet<AuditLog> AuditLogs { get; }

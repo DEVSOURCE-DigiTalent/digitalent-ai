@@ -4,6 +4,7 @@ import { badRequest, conflict, matchesSearch, notFound, paginate, pageRequest } 
 import { route, type RequestContext } from '../router';
 import type { DepartmentRecord, EmployeeRecord, JobFamilyRecord, JobPositionRecord, OrgData, RecordStatus } from '../types';
 import { recordAudit } from './audit';
+import { inRunningAssessment } from '../post-assessment-logic';
 import { departmentsHolding } from '../standard-positions';
 import { STANDARD_POSITIONS, standardPositionCode } from '../../../../lib/standard-positions';
 
@@ -117,6 +118,10 @@ route('DELETE', '/departments/:id', ({ params, session, update }) => update((dat
   if (!department) throw notFound('Không tìm thấy phòng ban.');
   if (data.employees.some((e) => e.departmentId === department.id && e.status === 'ACTIVE')) {
     throw conflict('Phòng ban còn nhân viên đang hoạt động. Hãy chuyển họ sang phòng ban khác trước.');
+  }
+  if (inRunningAssessment(data, department.id)) {
+    throw conflict('Bộ phận đang tham gia một đợt đánh giá sau học. Bỏ bộ phận khỏi đợt (hoặc hủy đợt) trước khi lưu trữ.',
+      'DEPARTMENT_IN_ASSESSMENT');
   }
   department.status = 'ARCHIVED';
   department.updatedAt = now();

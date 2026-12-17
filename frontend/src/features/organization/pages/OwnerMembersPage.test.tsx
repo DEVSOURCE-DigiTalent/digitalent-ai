@@ -167,6 +167,20 @@ describe('OW-02 Nhân sự', () => {
     await waitFor(() => expect(setManager).toHaveBeenCalledWith({ id: 'kd', managerEmployeeId: 'e-thang' }));
   });
 
+  it("gives the server's reason when the person cannot lead the department, and stays open to choose someone else", async () => {
+    const reason = 'Tài khoản của Bùi Đức Thắng đang bị khóa, chưa làm trưởng phòng được. Chọn người khác.';
+    setManager.mockRejectedValue(Object.assign(new Error('Request failed with status code 400'), {
+      response: { status: 400, data: { success: false, message: reason, errors: [{ field: 'managerEmployeeId', message: 'MANAGER_ACCOUNT_LOCKED' }] } },
+    }));
+    renderAt('/enterprise/members?tab=departments&manager=none');
+    fireEvent.click(screen.getByRole('button', { name: 'Chọn trưởng phòng' }));
+    const dialog = screen.getByRole('dialog', { name: 'Trưởng phòng Kinh doanh' });
+    fireEvent.click(within(dialog).getByRole('radio', { name: /Bùi Đức Thắng/ }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Đặt làm trưởng phòng' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith(reason));
+    expect(screen.getByRole('dialog', { name: 'Trưởng phòng Kinh doanh' })).toBeInTheDocument();
+  });
+
   it('leads the pages it opens back to Nhân sự with the same tab and filters', () => {
     const { unmount } = renderAt('/enterprise/members?status=PENDING');
     fireEvent.click(screen.getByRole('link', { name: 'Vị trí công việc' }));

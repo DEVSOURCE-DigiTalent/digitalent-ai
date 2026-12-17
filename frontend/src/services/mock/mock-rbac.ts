@@ -45,6 +45,8 @@ const EMPLOYEE = [
 const MANAGER = [
   ...SELF_SERVICE,
   P.ASSISTANT_CHAT,
+  P.POST_ASSESSMENT_CAMPAIGN_READ,
+  P.POST_ASSESSMENT_TASK_MANAGE,
   P.DIGITAL_NEWS_READ,
   P.DEPARTMENT_READ,
   P.EMPLOYEE_READ,
@@ -185,6 +187,10 @@ const OWNER = [
   // Báo cáo hành vi khi làm bài cuối khóa (trong Khoảng trống năng lực OW-21)
   P.BEHAVIOR_REPORT_READ,
   P.BEHAVIOR_REPORT_ANALYZE,
+  // Đánh giá sau học
+  P.POST_ASSESSMENT_CAMPAIGN_MANAGE,
+  P.POST_ASSESSMENT_CAMPAIGN_READ,
+  P.POST_ASSESSMENT_TASK_MANAGE,
 ];
 
 /** Personal workspace users: the employee capabilities, without any organization data (nor the enterprise news page). */
