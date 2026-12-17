@@ -50,7 +50,8 @@ public sealed class PostAssessmentPools
 /// <summary>
 /// Who a campaign may assess, computed on read (spec §5, Q2, Q3, Q25):
 /// <list type="bullet">
-/// <item>an active employee with an account that can sign in, in a participating department;</item>
+/// <item>an active employee with an account that can sign in (<see cref="LoginPolicy.CanSignIn"/>), in a
+/// participating department;</item>
 /// <item>who completed <b>at least one</b> course of the campaign — any revision of its code, a completion that was later
 /// cancelled by a content update still counts — on or after <c>completed_from</c> when set;</item>
 /// <item>never an owner;</item>
@@ -74,7 +75,7 @@ public class PostAssessmentEligibility
             .Where(d => d.OrganizationId == organizationId)
             .Select(d => new { d.Id, d.Name, d.Status, d.ManagerEmployeeId })
             .ToListAsync();
-        var employees = await (
+        var employees = (await (
                 from employee in _context.Employees.AsNoTracking()
                 join user in _context.Users.AsNoTracking() on employee.UserId equals (Guid?)user.Id
                 where employee.OrganizationId == organizationId && employee.Status == Statuses.Employee.Active
@@ -83,12 +84,16 @@ public class PostAssessmentEligibility
                 {
                     employee.Id,
                     UserId = user.Id,
+                    UserStatus = user.Status,
+                    user.LockedUntil,
                     employee.FullName,
                     employee.EmployeeCode,
                     employee.DepartmentId,
                     employee.JobPositionId,
                 })
-            .ToListAsync();
+            .ToListAsync())
+            .Where(e => LoginPolicy.CanSignIn(e.UserStatus, e.LockedUntil))
+            .ToList();
         var owners = (await (
                 from userRole in _context.UserRoles.AsNoTracking()
                 join role in _context.Roles.AsNoTracking() on userRole.RoleId equals role.Id
@@ -112,6 +117,12 @@ public class PostAssessmentEligibility
             .ToHashSet();
         var departmentName = departments.ToDictionary(d => d.Id, d => d.Name);
         var participating = departmentIds.ToHashSet();
+        var participatingHeadIds = departments.Where(d => participating.Contains(d.Id) && d.ManagerEmployeeId != null)
+            .Select(d => d.ManagerEmployeeId!.Value).Distinct().ToList();
+        // A head who cannot sign in keeps their name: the page says why nobody can take the task.
+        var headNames = await _context.Employees.AsNoTracking()
+            .Where(e => participatingHeadIds.Contains(e.Id))
+            .ToDictionaryAsync(e => e.Id, e => e.FullName);
 
         PostAssessmentPerson Person(Guid employeeId)
         {
@@ -147,7 +158,7 @@ public class PostAssessmentEligibility
                 Name = department.Name,
                 Archived = department.Status == Statuses.MasterData.Archived,
                 HeadEmployeeId = department.ManagerEmployeeId,
-                HeadName = head?.FullName,
+                HeadName = department.ManagerEmployeeId is { } namedId ? headNames.GetValueOrDefault(namedId) : null,
                 HeadUserId = department.Status == Statuses.MasterData.Archived ? null : head?.UserId,
                 Eligible = regular.Where(e => completions.ContainsKey(e.Id))
                     .Select(e => Person(e.Id))

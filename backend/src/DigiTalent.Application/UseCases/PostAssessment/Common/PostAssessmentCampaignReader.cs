@@ -168,7 +168,7 @@ public class PostAssessmentCampaignReader
             Handler = Handler(task, head),
             EligibleCount = eligible,
             OpenedAt = task.OpenedAt,
-            Flags = Flags(campaign, task, head, now),
+            Flags = Flags(campaign, task, head, now, pools == null ? null : eligible),
         };
     }
 
@@ -189,14 +189,17 @@ public class PostAssessmentCampaignReader
             : new PostAssessmentHandlerDto { Kind = PostAssessmentHandlerKind.None, EmployeeId = head?.EmployeeId, Name = head?.Name };
     }
 
-    public static List<string> Flags(PostAssessmentCampaign campaign, PostAssessmentManagerTask task, HeadUser? head,
-        DateTimeOffset now)
+    /// <param name="eligible">How many people the task may assess now; null = not counted.</param>
+    private static List<string> Flags(PostAssessmentCampaign campaign, PostAssessmentManagerTask task, HeadUser? head,
+        DateTimeOffset now, int? eligible)
     {
         var flags = new List<string>();
         var live = campaign.Status is Statuses.PostAssessmentCampaign.Scheduled or Statuses.PostAssessmentCampaign.Open
                    && task.Status is Statuses.PostAssessmentTask.Waiting or Statuses.PostAssessmentTask.Open
                        or Statuses.PostAssessmentTask.Assigned;
-        if (!live)
+        // Nobody to assess once the assign due date is behind: nothing is left to hand out, so nothing to warn about.
+        var nothingToAssign = eligible == 0 && now > campaign.AssignDueAt && task.Status != Statuses.PostAssessmentTask.Assigned;
+        if (!live || nothingToAssign)
         {
             return flags;
         }

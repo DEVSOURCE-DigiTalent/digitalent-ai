@@ -8,6 +8,6 @@ public class SetPostAssessmentTaskHandlerUseCaseInput
     public Guid CampaignId { get; set; }
     [JsonIgnore]
     public Guid TaskId { get; set; }
-    /// <summary>true = the owner does the department's work; false = back to the department's head.</summary>
-    public bool ByOwner { get; set; }
+    /// <summary>true = the owner does the department's work; false = back to the department's head. Required.</summary>
+    public bool? ByOwner { get; set; }
 }

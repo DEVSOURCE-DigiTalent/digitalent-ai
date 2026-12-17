@@ -52,6 +52,7 @@ public class PostAssessmentTasks
             }
             else if (keep && task.Status == Statuses.PostAssessmentTask.Cancelled)
             {
+                task.HandledByOwner = false; // it starts over with the department's head, whoever did it before it left
                 Activate(task, activeStatus, now, opened);
             }
         }
@@ -116,7 +117,9 @@ public class PostAssessmentTasks
     /// Tells whoever has a task that just opened: the head (or the owners when nobody heads the department, or when the
     /// owner does it). Writes notification rows; pushes after the commit.
     /// </summary>
-    public async Task NotifyOpenedAsync(PostAssessmentCampaign campaign, IReadOnlyCollection<PostAssessmentManagerTask> tasks)
+    /// <param name="takenOverBy">The owner who just pressed "Tôi làm thay": the other owners are told, not them.</param>
+    public async Task NotifyOpenedAsync(PostAssessmentCampaign campaign, IReadOnlyCollection<PostAssessmentManagerTask> tasks,
+        Guid? takenOverBy = null)
     {
         if (tasks.Count == 0)
         {
@@ -142,10 +145,10 @@ public class PostAssessmentTasks
             var head = task.DepartmentId is { } departmentId ? heads.GetValueOrDefault(departmentId) : null;
             if (task.HandledByOwner)
             {
-                foreach (var owner in owners)
+                foreach (var owner in owners.Where(o => o != takenOverBy))
                 {
                     Notify(owner, PostAssessments.NotificationType.TaskReceived, "Nhiệm vụ đánh giá sau học",
-                        $"Đợt “{campaign.Name}”: bạn làm thay trưởng phòng của {head?.DepartmentName}, giao bài trước {due}.",
+                        $"Đợt “{campaign.Name}”: chủ doanh nghiệp làm thay trưởng phòng của {head?.DepartmentName}, giao bài trước {due}.",
                         campaign, task);
                 }
             }
@@ -157,12 +160,42 @@ public class PostAssessmentTasks
             }
             else
             {
+                // A department keeps its head while the account is locked: no other head can be chosen, the owner can only step in.
+                var (title, message) = head?.Name is { } blocked
+                    ? ("Trưởng phòng không đăng nhập được",
+                        $"Đợt “{campaign.Name}”: tài khoản của {blocked}, trưởng phòng {head.DepartmentName}, đang bị khóa nên không nhận được nhiệm vụ. Bạn có thể tự làm thay.")
+                    : ("Bộ phận chưa có trưởng phòng",
+                        $"Đợt “{campaign.Name}”: {head?.DepartmentName ?? "một bộ phận"} chưa có trưởng phòng nhận nhiệm vụ. Chọn trưởng phòng hoặc tự làm thay.");
                 foreach (var owner in owners)
                 {
-                    Notify(owner, PostAssessments.NotificationType.NeedsManager, "Bộ phận chưa có trưởng phòng",
-                        $"Đợt “{campaign.Name}”: {head?.DepartmentName ?? "một bộ phận"} chưa có trưởng phòng nhận nhiệm vụ. Chọn trưởng phòng hoặc tự làm thay.",
-                        campaign, task);
+                    Notify(owner, PostAssessments.NotificationType.NeedsManager, title, message, campaign, task);
                 }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A head who had the task (open, not done by the owner) learns that it is no longer theirs: the owner took it over, or
+    /// took the department out of the campaign. Without it the task would just vanish from their list.
+    /// </summary>
+    public async Task NotifyWithdrawnAsync(PostAssessmentCampaign campaign, IReadOnlyCollection<PostAssessmentManagerTask> tasks,
+        bool takenOver, Guid? actorUserId)
+    {
+        if (tasks.Count == 0)
+        {
+            return;
+        }
+        var heads = await HeadUsersAsync(campaign.OrganizationId, tasks.Select(t => t.DepartmentId).OfType<Guid>().ToList());
+        foreach (var task in tasks)
+        {
+            if (task.DepartmentId is { } departmentId && heads.GetValueOrDefault(departmentId) is { UserId: { } userId } head
+                && userId != actorUserId)
+            {
+                Notify(userId, PostAssessments.NotificationType.TaskWithdrawn, "Bạn không còn phụ trách nhiệm vụ đánh giá",
+                    takenOver
+                        ? $"Đợt “{campaign.Name}”: chủ doanh nghiệp làm thay bạn phần của {head.DepartmentName}."
+                        : $"Đợt “{campaign.Name}”: {head.DepartmentName} không còn tham gia đợt.",
+                    campaign, task);
             }
         }
     }
@@ -204,24 +237,27 @@ public class PostAssessmentTasks
         var userIds = heads.Values.Where(e => e.UserId != null).Select(e => e.UserId!.Value).ToList();
         var users = await _context.Users.AsNoTracking()
             .Where(u => userIds.Contains(u.Id))
-            .ToDictionaryAsync(u => u.Id, u => u.Status);
+            .Select(u => new { u.Id, u.Status, u.LockedUntil })
+            .ToDictionaryAsync(u => u.Id, u => LoginPolicy.CanSignIn(u.Status, u.LockedUntil));
 
         return departments.ToDictionary(d => d.Id, d =>
         {
             var head = d.ManagerEmployeeId is { } headId ? heads.GetValueOrDefault(headId) : null;
             var usable = d.Status != Statuses.MasterData.Archived && head != null && head.Status == Statuses.Employee.Active
-                         && head.UserId is { } userId && users.TryGetValue(userId, out var status) && status != Statuses.User.Inactive;
+                         && head.UserId is { } userId && users.GetValueOrDefault(userId);
             return new HeadUser(d.Name, head?.Id, head?.FullName, usable ? head!.UserId : null);
         });
     }
 
+    /// <summary>The owners who can sign in (<see cref="LoginPolicy.CanSignIn"/>): a short lock-out must not cost them a notice.</summary>
     public static async Task<List<Guid>> OwnerUserIdsAsync(IApplicationDbContext context, Guid organizationId)
     {
         return await (
                 from user in context.Users.AsNoTracking()
                 join userRole in context.UserRoles.AsNoTracking() on user.Id equals userRole.UserId
                 join role in context.Roles.AsNoTracking() on userRole.RoleId equals role.Id
-                where user.OrganizationId == organizationId && user.Status == Statuses.User.Active && role.Code == Roles.Owner
+                where user.OrganizationId == organizationId && role.Code == Roles.Owner
+                      && (user.Status == Statuses.User.Active || (user.Status == Statuses.User.Locked && user.LockedUntil != null))
                 select user.Id)
             .Distinct()
             .ToListAsync();

@@ -89,6 +89,21 @@ public sealed class PostAssessmentTaskCountsDto
     public int Published { get; init; }
 }
 
+/// <summary>
+/// OW-48 status chips: the campaigns the caller sees that match the search, per status, whatever status is picked.
+/// <see cref="All"/> leaves ARCHIVED out, like the list without a status.
+/// </summary>
+public sealed class PostAssessmentStatusCountsDto
+{
+    public int All { get; init; }
+    public int Draft { get; init; }
+    public int Scheduled { get; init; }
+    public int Open { get; init; }
+    public int Closed { get; init; }
+    public int Cancelled { get; init; }
+    public int Archived { get; init; }
+}
+
 public sealed class PostAssessmentCampaignListItemDto
 {
     public Guid Id { get; init; }
@@ -119,6 +134,8 @@ public sealed class PostAssessmentAttentionDto
     public string DepartmentName { get; init; } = string.Empty;
     /// <summary><see cref="PostAssessmentFlags"/>.</summary>
     public string Reason { get; init; } = string.Empty;
+    /// <summary>NO_MANAGER of a department that has a head whose account is locked: the owner cannot choose another one.</summary>
+    public string? BlockedHeadName { get; init; }
     public DateTimeOffset AssignDueAt { get; init; }
 }
 

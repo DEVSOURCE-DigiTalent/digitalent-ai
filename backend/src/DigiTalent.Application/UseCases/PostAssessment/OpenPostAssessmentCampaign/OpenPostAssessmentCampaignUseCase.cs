@@ -1,3 +1,4 @@
+using DigiTalent.Application.Common;
 using DigiTalent.Application.Common.Exceptions;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.Common.UseCases;
@@ -14,16 +15,18 @@ public class OpenPostAssessmentCampaignUseCase : IUseCase<OpenPostAssessmentCamp
 {
     private readonly IApplicationDbContext _context;
     private readonly PostAssessmentAccess _access;
+    private readonly PostAssessmentCampaignForm _form;
     private readonly PostAssessmentTasks _tasks;
     private readonly PostAssessmentCampaignReader _reader;
     private readonly IAuditService _audit;
     private readonly TimeProvider _clock;
 
-    public OpenPostAssessmentCampaignUseCase(IApplicationDbContext context, PostAssessmentAccess access, PostAssessmentTasks tasks,
-        PostAssessmentCampaignReader reader, IAuditService audit, TimeProvider clock)
+    public OpenPostAssessmentCampaignUseCase(IApplicationDbContext context, PostAssessmentAccess access, PostAssessmentCampaignForm form,
+        PostAssessmentTasks tasks, PostAssessmentCampaignReader reader, IAuditService audit, TimeProvider clock)
     {
         _context = context;
         _access = access;
+        _form = form;
         _tasks = tasks;
         _reader = reader;
         _audit = audit;
@@ -33,13 +36,24 @@ public class OpenPostAssessmentCampaignUseCase : IUseCase<OpenPostAssessmentCamp
     public async Task<PostAssessmentCampaignDetailDto> ExecuteAsync(OpenPostAssessmentCampaignUseCaseInput input)
     {
         var organizationId = await _access.OrganizationAsync();
-        var campaign = await _access.CampaignForUpdateAsync(organizationId, input.CampaignId);
+        var (name, status, departments) = await _context.InSerializableTransactionAsync(() => OpenAsync(organizationId, input.CampaignId));
+
+        await _audit.LogAsync(PostAssessments.AuditAction.CampaignOpened, PostAssessments.CampaignEntity, input.CampaignId,
+            newValues: new { Status = status, departments }, entityLabel: name);
+        return await _reader.DetailAsync(organizationId, input.CampaignId);
+    }
+
+    private async Task<(string Name, string Status, int Departments)> OpenAsync(Guid organizationId, Guid campaignId)
+    {
+        var campaign = await _access.CampaignForUpdateAsync(organizationId, campaignId);
         if (campaign.Status != Statuses.PostAssessmentCampaign.Draft)
         {
-            throw new ConflictException("Đợt này đã được mở.", "status", "CAMPAIGN_NOT_DRAFT");
+            throw new ConflictException(campaign.Status is Statuses.PostAssessmentCampaign.Scheduled or Statuses.PostAssessmentCampaign.Open
+                ? "Đợt này đã được mở."
+                : "Đợt đã đóng, hủy hoặc lưu trữ: không mở được.", "status", "CAMPAIGN_NOT_DRAFT");
         }
 
-        if (string.IsNullOrWhiteSpace(campaign.Objective))
+        if (!PostAssessmentText.HasWords(campaign.Objective))
         {
             throw new BadRequestException("Nhập mục tiêu của đợt trước khi mở.", "objective", "CAMPAIGN_INCOMPLETE");
         }
@@ -55,6 +69,8 @@ public class OpenPostAssessmentCampaignUseCase : IUseCase<OpenPostAssessmentCamp
         {
             throw new BadRequestException("Thêm ít nhất một tiêu chí.", "criteria", "CAMPAIGN_INCOMPLETE");
         }
+        await _form.CheckReferencesAsync(organizationId, campaign);
+        await _form.EnsureNameIsFreeAsync(organizationId, campaign.Name, campaign.Id);
 
         var now = _clock.GetUtcNow();
         if (campaign.AssignDueAt <= now)
@@ -67,9 +83,6 @@ public class OpenPostAssessmentCampaignUseCase : IUseCase<OpenPostAssessmentCamp
         var opened = _tasks.Sync(campaign, now);
         await _tasks.NotifyOpenedAsync(campaign, opened);
         await _context.SaveChangesAsync();
-
-        await _audit.LogAsync(PostAssessments.AuditAction.CampaignOpened, PostAssessments.CampaignEntity, campaign.Id,
-            newValues: new { campaign.Status, departments = campaign.Departments.Count }, entityLabel: campaign.Name);
-        return await _reader.DetailAsync(organizationId, campaign.Id);
+        return (campaign.Name, campaign.Status, campaign.Departments.Count);
     }
 }

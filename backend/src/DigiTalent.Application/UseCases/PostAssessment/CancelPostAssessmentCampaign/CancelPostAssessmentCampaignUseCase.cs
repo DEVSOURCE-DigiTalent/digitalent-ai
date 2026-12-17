@@ -1,3 +1,4 @@
+using DigiTalent.Application.Common;
 using DigiTalent.Application.Common.Exceptions;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.Common.UseCases;
@@ -29,6 +30,17 @@ public class CancelPostAssessmentCampaignUseCase : IUseCase<CancelPostAssessment
     public async Task<PostAssessmentCampaignDetailDto> ExecuteAsync(CancelPostAssessmentCampaignUseCaseInput input)
     {
         var organizationId = await _access.OrganizationAsync();
+        var (name, oldStatus, reason) = await _context.InSerializableTransactionAsync(() => CancelAsync(organizationId, input));
+
+        await _audit.LogAsync(PostAssessments.AuditAction.CampaignCancelled, PostAssessments.CampaignEntity, input.CampaignId,
+            oldValues: new { status = oldStatus }, newValues: new { Status = Statuses.PostAssessmentCampaign.Cancelled, reason },
+            entityLabel: name);
+        return await _reader.DetailAsync(organizationId, input.CampaignId);
+    }
+
+    private async Task<(string Name, string OldStatus, string Reason)> CancelAsync(Guid organizationId,
+        CancelPostAssessmentCampaignUseCaseInput input)
+    {
         var campaign = await _access.CampaignForUpdateAsync(organizationId, input.CampaignId);
         if (campaign.Status is not (Statuses.PostAssessmentCampaign.Scheduled or Statuses.PostAssessmentCampaign.Open))
         {
@@ -50,10 +62,6 @@ public class CancelPostAssessmentCampaignUseCase : IUseCase<CancelPostAssessment
         }
         await _tasks.NotifyCancelledAsync(campaign, told);
         await _context.SaveChangesAsync();
-
-        await _audit.LogAsync(PostAssessments.AuditAction.CampaignCancelled, PostAssessments.CampaignEntity, campaign.Id,
-            oldValues: new { status = oldStatus }, newValues: new { campaign.Status, reason = campaign.CancelReason },
-            entityLabel: campaign.Name);
-        return await _reader.DetailAsync(organizationId, campaign.Id);
+        return (campaign.Name, oldStatus, campaign.CancelReason);
     }
 }

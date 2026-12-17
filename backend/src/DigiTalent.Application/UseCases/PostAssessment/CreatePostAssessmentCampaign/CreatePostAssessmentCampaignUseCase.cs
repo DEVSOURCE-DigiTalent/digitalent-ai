@@ -1,3 +1,4 @@
+using DigiTalent.Application.Common;
 using DigiTalent.Application.Common.Exceptions;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.Common.UseCases;
@@ -30,20 +31,28 @@ public class CreatePostAssessmentCampaignUseCase : IUseCase<CreatePostAssessment
     public async Task<PostAssessmentCampaignDetailDto> ExecuteAsync(CreatePostAssessmentCampaignUseCaseInput input)
     {
         var organizationId = await _access.OrganizationAsync();
+        var userId = _currentUser.UserId ?? throw new ForbiddenException("Cần đăng nhập.");
+        var (id, name) = await _context.InSerializableTransactionAsync(() => CreateAsync(organizationId, userId, input));
+
+        await _audit.LogAsync(PostAssessments.AuditAction.CampaignCreated, PostAssessments.CampaignEntity, id,
+            newValues: new { Name = name }, entityLabel: name);
+        return await _reader.DetailAsync(organizationId, id);
+    }
+
+    private async Task<(Guid Id, string Name)> CreateAsync(Guid organizationId, Guid userId, CreatePostAssessmentCampaignUseCaseInput input)
+    {
         var values = await _form.CheckAsync(organizationId, input);
+        await _form.EnsureNameIsFreeAsync(organizationId, values.Name);
 
         var campaign = new PostAssessmentCampaign
         {
             OrganizationId = organizationId,
             Status = Statuses.PostAssessmentCampaign.Draft,
-            CreatedByUserId = _currentUser.UserId ?? throw new ForbiddenException("Cần đăng nhập."),
+            CreatedByUserId = userId,
         };
         _context.PostAssessmentCampaigns.Add(campaign);
         _form.ApplyDraft(campaign, values);
         await _context.SaveChangesAsync();
-
-        await _audit.LogAsync(PostAssessments.AuditAction.CampaignCreated, PostAssessments.CampaignEntity, campaign.Id,
-            newValues: new { campaign.Name }, entityLabel: campaign.Name);
-        return await _reader.DetailAsync(organizationId, campaign.Id);
+        return (campaign.Id, campaign.Name);
     }
 }

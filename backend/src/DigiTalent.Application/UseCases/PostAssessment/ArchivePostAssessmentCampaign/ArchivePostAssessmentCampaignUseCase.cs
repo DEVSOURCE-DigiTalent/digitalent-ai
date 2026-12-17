@@ -1,3 +1,4 @@
+using DigiTalent.Application.Common;
 using DigiTalent.Application.Common.Exceptions;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.Common.UseCases;
@@ -22,7 +23,20 @@ public class ArchivePostAssessmentCampaignUseCase : IUseCase<ArchivePostAssessme
     public async Task<bool> ExecuteAsync(ArchivePostAssessmentCampaignUseCaseInput input)
     {
         var organizationId = await _access.OrganizationAsync();
-        var campaign = await _access.CampaignForUpdateAsync(organizationId, input.CampaignId);
+        var (name, oldStatus) = await _context.InSerializableTransactionAsync(() => ArchiveAsync(organizationId, input.CampaignId));
+
+        await _audit.LogAsync(PostAssessments.AuditAction.CampaignArchived, PostAssessments.CampaignEntity, input.CampaignId,
+            oldValues: new { status = oldStatus }, newValues: new { Status = Statuses.PostAssessmentCampaign.Archived }, entityLabel: name);
+        return true;
+    }
+
+    private async Task<(string Name, string OldStatus)> ArchiveAsync(Guid organizationId, Guid campaignId)
+    {
+        var campaign = await _access.CampaignForUpdateAsync(organizationId, campaignId);
+        if (campaign.Status == Statuses.PostAssessmentCampaign.Archived)
+        {
+            throw new ConflictException("Đợt đã được lưu trữ.", "status", "CAMPAIGN_ARCHIVED");
+        }
         if (campaign.Status is not (Statuses.PostAssessmentCampaign.Draft or Statuses.PostAssessmentCampaign.Closed
             or Statuses.PostAssessmentCampaign.Cancelled))
         {
@@ -32,9 +46,6 @@ public class ArchivePostAssessmentCampaignUseCase : IUseCase<ArchivePostAssessme
         var oldStatus = campaign.Status;
         campaign.Status = Statuses.PostAssessmentCampaign.Archived;
         await _context.SaveChangesAsync();
-
-        await _audit.LogAsync(PostAssessments.AuditAction.CampaignArchived, PostAssessments.CampaignEntity, campaign.Id,
-            oldValues: new { status = oldStatus }, newValues: new { campaign.Status }, entityLabel: campaign.Name);
-        return true;
+        return (campaign.Name, oldStatus);
     }
 }

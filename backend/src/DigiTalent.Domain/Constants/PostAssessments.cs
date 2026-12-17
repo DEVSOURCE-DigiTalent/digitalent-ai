@@ -24,6 +24,8 @@ public static class PostAssessments
         public const string TaskReceived = "POST_ASSESSMENT_TASK_RECEIVED";
         /// <summary>The owner: a department of an open campaign has no head.</summary>
         public const string NeedsManager = "POST_ASSESSMENT_NEEDS_MANAGER";
+        /// <summary>A head lost a task: the owner took it over, or took the department out of the campaign.</summary>
+        public const string TaskWithdrawn = "POST_ASSESSMENT_TASK_WITHDRAWN";
         /// <summary>A head who had a task: the owner cancelled the campaign.</summary>
         public const string CampaignCancelled = "POST_ASSESSMENT_CAMPAIGN_CANCELLED";
     }

@@ -1,21 +1,27 @@
+using DigiTalent.Application.Common;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Domain.Constants;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace DigiTalent.Application.UseCases.PostAssessment;
 
 /// <summary>
 /// Run by the background job (hourly): a SCHEDULED campaign whose start has come opens, its waiting tasks open and the
-/// people in charge are told. One save per campaign, so a failure leaves the others alone.
+/// people in charge are told. One transaction per campaign: one that fails is logged and tried again an hour later while the
+/// others open, and one cancelled at that very moment stays cancelled.
 /// </summary>
 public class PostAssessmentScheduler
 {
     private readonly IApplicationDbContext _context;
     private readonly PostAssessmentTasks _tasks;
     private readonly TimeProvider _clock;
+    private readonly ILogger<PostAssessmentScheduler> _logger;
 
-    public PostAssessmentScheduler(IApplicationDbContext context, PostAssessmentTasks tasks, TimeProvider clock)
+    public PostAssessmentScheduler(IApplicationDbContext context, PostAssessmentTasks tasks, TimeProvider clock,
+        ILogger<PostAssessmentScheduler> logger)
     {
+        _logger = logger;
         _context = context;
         _tasks = tasks;
         _clock = clock;
@@ -33,19 +39,34 @@ public class PostAssessmentScheduler
         var opened = 0;
         foreach (var id in dueIds)
         {
-            var campaign = await _context.PostAssessmentCampaigns
-                .Include(c => c.Tasks)
-                .FirstOrDefaultAsync(c => c.Id == id && c.Status == Statuses.PostAssessmentCampaign.Scheduled, cancellationToken);
-            if (campaign == null)
+            try
             {
-                continue;
+                if (await _context.InSerializableTransactionAsync(() => OpenAsync(id, now, cancellationToken), cancellationToken))
+                {
+                    opened++;
+                }
             }
-            campaign.Status = Statuses.PostAssessmentCampaign.Open;
-            var tasks = _tasks.OpenWaiting(campaign, now);
-            await _tasks.NotifyOpenedAsync(campaign, tasks);
-            await _context.SaveChangesAsync(cancellationToken);
-            opened++;
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                _logger.LogError(ex, "Post-assessment: campaign {CampaignId} could not open on its start day", id);
+            }
         }
         return opened;
+    }
+
+    private async Task<bool> OpenAsync(Guid id, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        var campaign = await _context.PostAssessmentCampaigns
+            .Include(c => c.Tasks)
+            .FirstOrDefaultAsync(c => c.Id == id && c.Status == Statuses.PostAssessmentCampaign.Scheduled, cancellationToken);
+        if (campaign == null)
+        {
+            return false;
+        }
+        campaign.Status = Statuses.PostAssessmentCampaign.Open;
+        var tasks = _tasks.OpenWaiting(campaign, now);
+        await _tasks.NotifyOpenedAsync(campaign, tasks);
+        await _context.SaveChangesAsync(cancellationToken);
+        return true;
     }
 }
