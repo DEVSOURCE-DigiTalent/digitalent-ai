@@ -75,6 +75,23 @@ export const ENTERPRISE_SHARED_SCREENS: ScreenDef[] = [
     allowUnpaid: true,
     priority: 'P1',
   },
+  // Đánh giá sau học: the paper of a task and what people handed in, for whoever runs the task (owner or head).
+  {
+    id: 'SHR-08',
+    title: 'Soạn bài đánh giá',
+    path: '/enterprise/assessment-papers/:taskId',
+    roles: [ROLES.OWNER, ROLES.MANAGER],
+    permission: PERMISSIONS.POST_ASSESSMENT_TASK_MANAGE,
+    priority: 'P0',
+  },
+  {
+    id: 'SHR-09',
+    title: 'Bài nộp',
+    path: '/enterprise/assessment-grading/:taskId/:assignmentId',
+    roles: [ROLES.OWNER, ROLES.MANAGER],
+    permission: PERMISSIONS.POST_ASSESSMENT_TASK_MANAGE,
+    priority: 'P0',
+  },
 ];
 
 /** Combined enterprise screens driving router and page resolution */

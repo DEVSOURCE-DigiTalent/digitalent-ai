@@ -9,6 +9,8 @@ export const PULSE_PATHS = {
   bugReports: '/enterprise/me/bug-reports',
   /** Bản tin năng lực số & AI (EM-16). */
   digitalNews: '/enterprise/me/digital-news',
+  /** Bài đánh giá sau học (EM-17). */
+  assessments: '/enterprise/me/assessments',
   course: (courseId: string) => `/enterprise/me/courses/${courseId}`,
   module: (courseId: string, moduleId: string) => `/enterprise/me/courses/${courseId}/modules/${moduleId}`,
   /** Bài đánh giá trước khi học (trang làm bài có giám sát). */
@@ -26,6 +28,7 @@ export const PULSE_PATHS = {
 /** Trang học một mô-đun (có cột đề cương riêng): menu nhân viên thu gọn mặc định để nhường chỗ cho bài học. */
 export const isModulePath = (pathname: string) => /^\/enterprise\/me\/courses\/[^/]+\/modules\/[^/]+\/?$/.test(pathname);
 
-/** Trang làm bài (có giám sát, hoặc kiểm tra vượt học tính giờ): dùng khung riêng, không có thanh điều hướng chính. */
+/** Trang làm bài (có giám sát, kiểm tra vượt học tính giờ, bài đánh giá sau học): dùng khung riêng, không có thanh điều hướng chính. */
 export const isExamPath = (pathname: string) =>
-  /^\/enterprise\/me\/courses\/[^/]+\/(pre-assessment|final|skip-test)\/?$/.test(pathname) || /^\/enterprise\/me\/trial-test\/exam\/?$/.test(pathname);
+  /^\/enterprise\/me\/courses\/[^/]+\/(pre-assessment|final|skip-test)\/?$/.test(pathname) || /^\/enterprise\/me\/trial-test\/exam\/?$/.test(pathname) ||
+  /^\/enterprise\/me\/assessments\/[^/]+\/?$/.test(pathname);

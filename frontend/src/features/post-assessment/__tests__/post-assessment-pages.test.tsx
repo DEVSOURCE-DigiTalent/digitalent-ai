@@ -377,8 +377,12 @@ describe('Đánh giá sau học — department head', () => {
     fireEvent.click(screen.getByRole('link', { name: /Giao bài/ }));
 
     expect(await screen.findByRole('heading', { name: 'Kinh doanh' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: /Người làm bài · \d+/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Bài đánh giá/ })).toBeDisabled();
+    // step 1 first: no paper yet, so the people are listed but nothing can be handed out
+    expect(screen.getByRole('link', { name: 'Soạn bài' })).toHaveAttribute('href', expect.stringMatching(/^\/enterprise\/assessment-papers\//));
+    expect(screen.getByRole('heading', { name: /^Giao bài · \d+ người$/ })).toBeInTheDocument();
+    expect(screen.getByText('Cần soạn bài trước.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Giao cho \d+ người$/ })).toBeDisabled();
+    expect(within(screen.getByRole('list', { name: 'Các bước giao bài' })).getByText('Soạn bài').closest('li')).toHaveAttribute('aria-current', 'step');
     expect(campaign.tasks.some((t) => t.kind === 'MANAGERS')).toBe(true);
     // from MG-15 the back link says "Đánh giá sau học", so the header names the campaign beside the due date
     expect(document.querySelector('.pas-taskhead__meta')).toHaveTextContent(/^Đợt Kinh doanh · Giao bài trước \d{2}\/\d{2}\/\d{4} · còn 7 ngày$/);

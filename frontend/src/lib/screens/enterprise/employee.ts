@@ -137,6 +137,23 @@ export const EMPLOYEE_SCREENS: ScreenDef[] = [
     allowUnpaid: true,
     priority: 'P1',
   },
+  // Đánh giá sau học: bài trưởng phòng hoặc chủ doanh nghiệp giao sau khi học xong khóa
+  {
+    id: 'EM-17',
+    title: 'Bài đánh giá',
+    path: '/enterprise/me/assessments',
+    roles: EMPLOYEE_ROLES,
+    permission: P.ASSESSMENT_READ,
+    priority: 'P0',
+  },
+  {
+    id: 'EM-18',
+    title: 'Làm bài đánh giá',
+    path: '/enterprise/me/assessments/:assignmentId',
+    roles: EMPLOYEE_ROLES,
+    permission: P.ASSESSMENT_READ,
+    priority: 'P0',
+  },
   {
     id: 'EM-16',
     title: 'Bản tin số & AI',

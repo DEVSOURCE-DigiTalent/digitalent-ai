@@ -25,7 +25,7 @@ export const MANAGER_SIDEBAR: SidebarConfig = [
   { label: 'Nhân viên', icon: Users, screenId: 'MG-02', activeFor: ['MG-03'] },
   { label: 'Năng lực đội ngũ', icon: TrendingUp, screenId: 'MG-05', activeFor: ['MG-04'] },
   { label: 'Kết quả bài làm', icon: FileCheck2, screenId: 'MG-13' },
-  { label: 'Đánh giá sau học', icon: ListChecks, screenId: 'MG-15', activeFor: ['MG-17'] },
+  { label: 'Đánh giá sau học', icon: ListChecks, screenId: 'MG-15', activeFor: ['MG-17', 'SHR-08', 'SHR-09'] },
   { label: 'Báo cáo chu kỳ', icon: FileBarChart, screenId: 'MG-14' },
   { label: 'Report Studio', icon: LayoutTemplate, screenId: 'MG-16' },
 

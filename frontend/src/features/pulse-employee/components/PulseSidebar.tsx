@@ -5,6 +5,7 @@ import {
   Award,
   Bell,
   Bug,
+  ClipboardCheck,
   LayoutDashboard,
   MessageSquare,
   Newspaper,
@@ -13,6 +14,7 @@ import {
   Route,
 } from 'lucide-react';
 import { useNotifications } from '@/hooks/use-platform';
+import { useMyAssessments } from '@/hooks/use-my-assessments';
 import { PULSE_PATHS, isModulePath } from '../lib/paths';
 import '../manager-learning.css';
 import { ManagerLearningNavigation } from './ManagerLearningNavigation';
@@ -48,6 +50,13 @@ const SIDEBAR_ITEMS: NavItem[] = [
     icon: Route,
     screenId: 'EM-02',
     match: [PULSE_PATHS.path, '/enterprise/me/courses'],
+  },
+  {
+    to: PULSE_PATHS.assessments,
+    label: 'Bài đánh giá',
+    icon: ClipboardCheck,
+    screenId: 'EM-17',
+    match: [PULSE_PATHS.assessments],
   },
   {
     to: PULSE_PATHS.outcomes,
@@ -87,15 +96,19 @@ const SIDEBAR_ITEMS: NavItem[] = [
   },
 ];
 
-const MANAGER_LEARNING_PAGES = new Set<string>([PULSE_PATHS.today, PULSE_PATHS.path]);
+const MANAGER_LEARNING_PAGES = new Set<string>([PULSE_PATHS.today, PULSE_PATHS.path, PULSE_PATHS.assessments]);
 
 export function PulseSidebar({ trialLearning = false, manager = false }: { trialLearning?: boolean; manager?: boolean } = {}) {
   useUiLanguage();
   const { pathname } = useLocation();
   const { data: unread } = useNotifications({ unreadOnly: true });
   const hasUnread = Boolean(unread && unread.length > 0);
+  // Trial learning has no post-learning assessment; elsewhere the menu says how many papers are still to hand in.
+  const { data: papers } = useMyAssessments(!trialLearning);
+  const toDo = (papers ?? []).filter((p) => (p.status === 'ASSIGNED' || p.status === 'IN_PROGRESS') && !p.overdue).length;
+  const countOf = (item: NavItem) => (item.to === PULSE_PATHS.activity ? (hasUnread ? unread!.length : 0) : item.to === PULSE_PATHS.assessments ? toDo : 0);
   const items = SIDEBAR_ITEMS.filter((item) =>
-    (!trialLearning || item.to !== PULSE_PATHS.today) && (!manager || MANAGER_LEARNING_PAGES.has(item.to)),
+    (!trialLearning || (item.to !== PULSE_PATHS.today && item.to !== PULSE_PATHS.assessments)) && (!manager || MANAGER_LEARNING_PAGES.has(item.to)),
   );
 
   const [collapsed, setCollapsed] = useState<boolean>(() => {
@@ -176,10 +189,10 @@ export function PulseSidebar({ trialLearning = false, manager = false }: { trial
                 >
                   <Icon size={18} className="pu-side-card-icon" strokeWidth={active ? 2.2 : 1.8} aria-hidden />
                   {!isCollapsed && <span className="pu-side-card-label truncate">{translateUi(label)}</span>}
-                  {!isCollapsed && item.to === PULSE_PATHS.activity && hasUnread && (
-                    <span className="pu-side-card-pill">{unread?.length}</span>
+                  {!isCollapsed && countOf(item) > 0 && (
+                    <span className="pu-side-card-pill">{countOf(item)}</span>
                   )}
-                  {isCollapsed && item.to === PULSE_PATHS.activity && hasUnread && (
+                  {isCollapsed && countOf(item) > 0 && (
                     <span className="pu-side-card-dot" />
                   )}
                   {isCollapsed && <span className="pu-side-tooltip">{translateUi(label)}</span>}

@@ -3,14 +3,17 @@
  * `po-owner pas-page` with PULSE_TOKENS (owner-theme.ts), which owner.css swaps in the dark theme and the manager shell
  * (manager-shell.css) replaces with its own; light values are the fallback for dialogs rendered on <body>.
  */
-.pas-page {
+/* The status colours are global too: dialogs (Modal) render on <body>, outside the page */
+:root, .pas-page {
   --pas-ok: #0f7b5f; --pas-ok-bg: #e7f6f0;
   --pas-info: #2557b8; --pas-info-bg: #eaf1fd;
   --pas-warn: #b45309; --pas-warn-bg: #fff7e6; --pas-warn-line: #f1dcb3;
   --pas-bad: #b42318; --pas-bad-bg: #fef1f0;
+}
+.pas-page {
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; width: 100%; max-width: 1180px; margin: 0 auto; padding: 4px 0 48px; color: var(--po-ink, #17243f);
 }
-html[data-theme='dark'] .pas-page {
+html[data-theme='dark'], html[data-theme='dark'] .pas-page {
   --pas-ok: #6fd3b2; --pas-ok-bg: rgba(111, 211, 178, .12);
   --pas-info: #9cbcf5; --pas-info-bg: rgba(156, 188, 245, .12);
   --pas-warn: #f3b562; --pas-warn-bg: rgba(243, 181, 98, .1); --pas-warn-line: rgba(243, 181, 98, .28);
@@ -27,7 +30,7 @@ html[data-theme='dark'] .pas-page {
 .pas-head__title { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .pas-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-/* OW-52 / MG-17 header: back link, then title · status · due date with the 4 steps on the same row (wraps when narrow) */
+/* OW-52 / MG-17 header: back link, then title · status · due date with the steps on the same row (wraps when narrow) */
 .pas-taskhead { display: grid; gap: 8px; }
 .pas-taskhead__row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 24px; }
 .pas-taskhead__title { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; }
@@ -36,16 +39,15 @@ html[data-theme='dark'] .pas-page {
 .pas-taskhead__meta { color: var(--po-muted, #5b6b7f); font-size: 13.5px; font-variant-numeric: tabular-nums; }
 .pas-taskhead__meta .is-warn { color: var(--pas-warn); font-weight: 750; }
 .pas-tsteps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 0; margin: 0; padding: 0; list-style: none; }
-.pas-tsteps li { display: flex; align-items: center; }
+.pas-tsteps li { display: flex; align-items: center; gap: 6px; color: var(--po-muted, #5b6b7f); font-size: 12.5px; font-weight: 750; white-space: nowrap; }
 .pas-tsteps li + li::before { content: ''; width: 16px; height: 2px; margin: 0 6px; border-radius: 1px; background: var(--po-line, #dfe7ec); }
-.pas-tsteps button { display: inline-flex; align-items: center; gap: 6px; padding: 2px 0; border: 0; background: none; color: var(--po-muted, #5b6b7f); font: inherit; font-size: 12.5px; font-weight: 750; white-space: nowrap; cursor: default; }
 .pas-tsteps__num { display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1.5px solid var(--po-line, #c8d3dc); border-radius: 50%; font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums; }
-.pas-tsteps button[aria-current='step'] { color: var(--po-ink, #17243f); }
-.pas-tsteps button[aria-current='step'] .pas-tsteps__num { border-color: var(--po-accent, #137b84); background: var(--po-accent, #137b84); color: #fff; }
-.pas-tsteps button:focus-visible { outline: 2px solid var(--po-accent, #137b84); outline-offset: 2px; border-radius: 6px; }
+.pas-tsteps li[aria-current='step'] { color: var(--po-ink, #17243f); }
+.pas-tsteps li[aria-current='step'] .pas-tsteps__num { border-color: var(--po-accent, #137b84); background: var(--po-accent, #137b84); color: #fff; }
+.pas-tsteps li.is-done .pas-tsteps__num { border-color: var(--pas-ok); background: var(--pas-ok-bg); color: var(--pas-ok); }
 /* Phones: only the current step keeps its label on screen (the others stay readable to screen readers) */
 @media (max-width: 640px) {
-  .pas-tsteps button:not([aria-current]) .pas-tsteps__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .pas-tsteps li:not([aria-current]) .pas-tsteps__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
 /* ── Buttons ── */

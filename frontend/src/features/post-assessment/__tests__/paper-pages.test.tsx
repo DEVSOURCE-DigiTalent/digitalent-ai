@@ -1,0 +1,196 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import apiClient from '@/services/api-client';
+import { assessmentPaperService, myAssessmentService } from '@/services/assessment-paper.service';
+import { postAssessmentService } from '@/services/post-assessment.service';
+import { resetMockDb } from '@/services/mock/mock-store';
+import { COURSES } from '@/services/mock/server/catalog';
+import { mockAdapter } from '@/services/mock/server/mock-adapter';
+import { updateOrgData } from '@/services/mock/server/org-store';
+import { ACME_ORGANIZATION_ID } from '@/services/mock/server/seed-acme';
+import { MOCK_EMAILS, signInAsMock, signOut } from '@/test/session';
+import { AssessmentTaskPage } from '../pages/AssessmentTaskPage';
+import { MyAssessmentPage } from '../pages/MyAssessmentPage';
+import { MyAssessmentsPage } from '../pages/MyAssessmentsPage';
+import { PaperBuilderPage } from '../pages/PaperBuilderPage';
+import { SubmissionPage } from '../pages/SubmissionPage';
+import { POST_ASSESSMENT_PATHS } from '../lib/paths';
+import { addDays, todayInVietnam } from '../lib/post-assessment';
+import { findEnterpriseScreen } from '@/lib/screens/enterprise';
+
+const path = (id: string) => findEnterpriseScreen(id)!.path;
+const EMPLOYEE = 'emp-01';
+
+function renderAt(route: string) {
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter initialEntries={[route]}>
+        <Routes>
+          <Route path={path('MG-17')} element={<AssessmentTaskPage />} />
+          <Route path={path('SHR-08')} element={<PaperBuilderPage />} />
+          <Route path={path('SHR-09')} element={<SubmissionPage />} />
+          <Route path={path('EM-17')} element={<MyAssessmentsPage />} />
+          <Route path={path('EM-18')} element={<MyAssessmentPage />} />
+        </Routes>
+      </MemoryRouter>
+    </QueryClientProvider>,
+  );
+}
+
+/** An open campaign over Kinh doanh; the head's task id. */
+async function salesTask() {
+  signInAsMock(MOCK_EMAILS.owner);
+  const options = await postAssessmentService.formOptions();
+  const today = todayInVietnam();
+  const draft = await postAssessmentService.create({
+    name: 'Áp dụng sau học',
+    objective: 'Dùng dữ liệu khách hàng trong công việc.',
+    courseCodes: ['M2-F', 'M6-I'],
+    completedFrom: null,
+    departmentIds: ['dep-kd'],
+    startDate: today,
+    assignDueDate: addDays(today, 7),
+    submitDueDate: addDays(today, 21),
+    reviewDueDate: addDays(today, 30),
+    passPercent: 70,
+    criteria: [{ competencyId: options.domains[1]!.competencies[0]!.id, targetLevel: 1, rubric: { levels: [{ level: 1, description: 'Tự tìm được dữ liệu cần dùng' }] } }],
+  });
+  const opened = await postAssessmentService.open(draft.id);
+  signInAsMock(MOCK_EMAILS.manager);
+  return opened.tasks.find((t) => t.kind === 'DEPARTMENT')!.id;
+}
+
+beforeAll(() => { apiClient.defaults.adapter = mockAdapter; });
+beforeEach(() => {
+  signOut();
+  resetMockDb();
+  // employee@ finished the Basic data course, so the campaign covers them
+  updateOrgData(ACME_ORGANIZATION_ID, (data) => {
+    data.assignments.push({
+      id: 'asg-test-done', employeeId: EMPLOYEE, courseId: COURSES.find((c) => c.code === 'A2-F')!.id, assignedByName: 'Test',
+      assignedAt: new Date(Date.now() - 30 * 86_400_000).toISOString(), source: 'MANUAL', status: 'COMPLETED', progressPercent: 100,
+      completedAt: new Date(Date.now() - 12 * 86_400_000).toISOString(),
+    });
+  });
+});
+afterEach(() => { vi.restoreAllMocks(); });
+
+describe('Bài đánh giá — trưởng phòng', () => {
+  it('starts the paper from a ready-made one, previews it as an employee would, then hands it out', async () => {
+    const taskId = await salesTask();
+    const view = renderAt(POST_ASSESSMENT_PATHS.paper(taskId));
+
+    expect(await screen.findByRole('heading', { name: 'Soạn bài đánh giá' })).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole('button', { name: /Sản phẩm công việc thật/ }));
+
+    // the preset is complete at once: two blocks, each with its score sheet, every criterion covered
+    const outline = await screen.findByRole('complementary', { name: 'Các khối của bài' });
+    expect(within(outline).getByRole('heading', { name: '2 khối · 20 điểm' })).toBeInTheDocument();
+    expect(within(outline).getAllByLabelText('Đã đủ')).toHaveLength(2);
+    expect(within(outline).getByLabelText('Đã có trong bài')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Xong, giao bài' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Tên bài')).toHaveValue('Áp dụng sau học');
+
+    fireEvent.click(screen.getByRole('button', { name: /Xem như nhân viên/ }));
+    expect(await screen.findByRole('button', { name: /Thoát xem thử/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /Sản phẩm bạn đã làm/ })).toBeInTheDocument();
+    view.unmount();
+
+    // step 2 on the task page: everyone eligible is ticked, the due date is the campaign's
+    renderAt(POST_ASSESSMENT_PATHS.managerTask(taskId));
+    const steps = await screen.findByRole('list', { name: 'Các bước giao bài' });
+    expect(within(steps).getByText('Giao bài').closest('li')).toHaveAttribute('aria-current', 'step');
+    expect(screen.getByText('Đủ để giao')).toBeInTheDocument();
+    const go = screen.getByRole('button', { name: /^Giao cho \d+ người$/ });
+    expect(go).toBeEnabled();
+    fireEvent.click(go);
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent('Bài sẽ khóa, không sửa được nữa.');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Giao bài' }));
+
+    expect(await screen.findByRole('heading', { name: 'Theo dõi' })).toBeInTheDocument();
+    expect(screen.getByText('Đã giao')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Xem bài' })).toBeInTheDocument();
+    expect(screen.getAllByText('Chưa làm').length).toBeGreaterThan(0);
+  });
+
+  it('does not hand out a paper that still misses something', async () => {
+    const taskId = await salesTask();
+    await assessmentPaperService.create(taskId, { source: 'PRESET', presetCode: 'CUSTOMER_CALL' });
+    renderAt(POST_ASSESSMENT_PATHS.managerTask(taskId));
+    expect(await screen.findByText('Còn thiếu 1 mục')).toBeInTheDocument();
+    expect(screen.getByText('Bài còn thiếu 1 mục.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Giao cho \d+ người$/ })).toBeDisabled();
+    expect(screen.getByRole('link', { name: 'Soạn tiếp' })).toHaveAttribute('href', POST_ASSESSMENT_PATHS.paper(taskId));
+  });
+});
+
+describe('Bài đánh giá — nhân viên', () => {
+  async function handedOut() {
+    const taskId = await salesTask();
+    const paper = await assessmentPaperService.create(taskId, { source: 'PRESET', presetCode: 'WORK_PRODUCT' });
+    await assessmentPaperService.assign(taskId, [EMPLOYEE], addDays(todayInVietnam(), 10));
+    signInAsMock(MOCK_EMAILS.employee);
+    const [mine] = await myAssessmentService.list();
+    return { taskId, paper, assignmentId: mine!.id };
+  }
+
+  it('lists the paper, starts it, answers every part and submits once', async () => {
+    const { taskId, assignmentId } = await handedOut();
+    const { container } = renderAt(POST_ASSESSMENT_PATHS.mine);
+
+    const todo = await screen.findByRole('region', { name: /Cần làm · 1/ });
+    fireEvent.click(within(todo).getByRole('link', { name: 'Áp dụng sau học' }));
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Bắt đầu làm' }));
+    const essay = await screen.findByLabelText('Bài làm của bạn');
+
+    // nothing is sent while a part is missing: the button points to it
+    fireEvent.click(screen.getByRole('button', { name: 'Nộp bài' }));
+    // said on the block and in the side panel
+    expect(screen.getAllByText('Chưa có file')).toHaveLength(2);
+    expect(screen.getAllByText('Chưa viết câu trả lời')).toHaveLength(2);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+
+    fireEvent.change(essay, { target: { value: 'Báo cáo giúp nhóm rút thời gian tổng hợp từ 2 ngày xuống nửa ngày.' } });
+    const input = container.querySelector<HTMLInputElement>('input[type="file"]')!;
+    fireEvent.change(input, { target: { files: [new File([new Uint8Array([0x50, 0x4b, 3, 4])], 'bao-cao.docx')] } });
+    // the chip of a stored file (the one shown while it goes up is replaced)
+    expect(await screen.findByRole('button', { name: 'Bỏ bao-cao.docx' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Nộp bài' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Nộp bài?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Nộp bài' }));
+    expect(await screen.findByText('Đã nộp')).toBeInTheDocument();
+    expect(localStorage.getItem(`dt-assessment-draft:v1:mock-employee:${assignmentId}`)).toBeNull();
+
+    // the head reads it
+    signInAsMock(MOCK_EMAILS.manager);
+    const submission = await assessmentPaperService.submission(taskId, assignmentId);
+    expect(submission.assignment.status).toBe('SUBMITTED');
+  });
+
+  it('keeps what was typed on the device until it is submitted', async () => {
+    const { assignmentId } = await handedOut();
+    await myAssessmentService.start(assignmentId);
+    const view = renderAt(POST_ASSESSMENT_PATHS.myPaper(assignmentId));
+    fireEvent.change(await screen.findByLabelText('Bài làm của bạn'), { target: { value: 'Bản nháp đang viết' } });
+    view.unmount();
+
+    renderAt(POST_ASSESSMENT_PATHS.myPaper(assignmentId));
+    await waitFor(async () => expect(await screen.findByLabelText('Bài làm của bạn')).toHaveValue('Bản nháp đang viết'));
+  });
+
+  it('says why a paper was taken back', async () => {
+    const { taskId, assignmentId } = await handedOut();
+    signInAsMock(MOCK_EMAILS.manager);
+    await assessmentPaperService.cancel(taskId, assignmentId, 'Nhân viên đã chuyển bộ phận khác');
+    signInAsMock(MOCK_EMAILS.employee);
+    renderAt(POST_ASSESSMENT_PATHS.myPaper(assignmentId));
+    expect(await screen.findByText('Bài này đã được thu hồi: Nhân viên đã chuyển bộ phận khác')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Bắt đầu làm' })).not.toBeInTheDocument();
+  });
+});

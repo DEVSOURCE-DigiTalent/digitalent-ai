@@ -42,6 +42,7 @@ type NavItem = { to: string; label: string; end?: boolean; match: string[]; scre
 const NAV: NavItem[] = [
   { to: PULSE_PATHS.today, label: 'Tổng quan', end: true, match: [PULSE_PATHS.today], screenId: 'EM-01' },
   { to: PULSE_PATHS.path, label: 'Lộ trình', match: [PULSE_PATHS.path, '/enterprise/me/courses'], screenId: 'EM-02' },
+  { to: PULSE_PATHS.assessments, label: 'Bài đánh giá', match: [PULSE_PATHS.assessments], screenId: 'EM-17' },
   { to: PULSE_PATHS.outcomes, label: 'Chứng nhận', match: [PULSE_PATHS.outcomes], screenId: 'EM-08' },
 ];
 
@@ -50,6 +51,7 @@ function getPageTitle(pathname: string): string {
   if (pathname === PULSE_PATHS.path) return 'Lộ trình năng lực';
   if (pathname.startsWith('/enterprise/me/courses')) return 'Chi tiết khóa học';
   if (pathname === PULSE_PATHS.trialTest) return 'Báo cáo năng lực đầu vào';
+  if (pathname === PULSE_PATHS.assessments) return 'Bài đánh giá';
   if (pathname === PULSE_PATHS.outcomes) return 'Chứng nhận số';
   if (pathname.startsWith('/enterprise/me/outcomes/')) return 'Chi tiết chứng nhận';
   if (pathname === PULSE_PATHS.activity) return 'Hoạt động';
@@ -64,6 +66,7 @@ type QuickSearchItem = { title: string; category: string; path: string; icon: ty
 const QUICK_SEARCH_PAGES: QuickSearchItem[] = [
   { title: 'Tổng quan học tập', category: 'Điều hướng', path: PULSE_PATHS.today, icon: Compass },
   { title: 'Lộ trình năng lực', category: 'Điều hướng', path: PULSE_PATHS.path, icon: BookOpen },
+  { title: 'Bài đánh giá', category: 'Điều hướng', path: PULSE_PATHS.assessments, icon: BookOpen },
   { title: 'Chứng nhận số', category: 'Hồ sơ', path: PULSE_PATHS.outcomes, icon: Award },
   { title: 'Hồ sơ cá nhân', category: 'Hồ sơ', path: PULSE_PATHS.profile, icon: UserRound },
 ];

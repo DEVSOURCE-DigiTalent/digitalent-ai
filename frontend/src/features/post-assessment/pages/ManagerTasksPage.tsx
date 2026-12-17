@@ -61,7 +61,7 @@ function TaskRow({ item }: { item: MyTask }) {
         <div className="pas-row__meta">
           <TaskStatusPill status={task.status} />
           <FlagPills flags={task.flags} />
-          <span>{[task.title, item.domainNames.join(', '), `${task.eligibleCount} người đủ điều kiện`].filter(Boolean).join(' · ')}</span>
+          <span>{[task.title, item.domainNames.join(', '), `${task.eligibleCount} người đủ điều kiện`, task.assignedCount > 0 ? `${task.submittedCount}/${task.assignedCount} đã nộp` : ''].filter(Boolean).join(' · ')}</span>
         </div>
         {open && (
           <div className="pas-row__meta">

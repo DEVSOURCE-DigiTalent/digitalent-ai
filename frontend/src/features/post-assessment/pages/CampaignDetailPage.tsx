@@ -354,6 +354,9 @@ function TaskBoard({ campaign, tasks }: { campaign: CampaignDetail; tasks: TaskS
                       {overdue ? <Pill tone="bad">{FLAG_LABEL.ASSIGN_OVERDUE}</Pill> : <TaskStatusPill status={task.status} />}
                     </div>
                     <EligibleCount eligible={task.eligibleCount} />
+                    {task.assignedCount > 0 && (
+                      <p className="pas-tcard__count"><strong>{task.submittedCount}/{task.assignedCount}</strong> đã nộp bài</p>
+                    )}
                     {task.handledByOwner && <p className="pas-tcard__note">Bạn đang làm thay trưởng phòng.</p>}
                     {changeable && blocked && <p className="pas-tcard__note pas-tcard__note--warn">Tài khoản của {department.headName} đang bị khóa.</p>}
                     {(lane.lane === 'HEAD' || actions.length > 0) && (
