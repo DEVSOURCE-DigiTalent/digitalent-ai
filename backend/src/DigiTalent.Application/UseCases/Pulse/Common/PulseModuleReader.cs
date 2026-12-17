@@ -79,24 +79,34 @@ public class PulseModuleReader
             .GroupBy(l => l.ModuleId)
             .ToDictionary(g => g.Key, g => g.Select(l => new PulseSlideInfo(l.Id, l.Title, l.LessonType, l.ContentBody, l.EstimatedMinutes)).ToList());
 
-        var quizzes = await _context.Assessments
-            .AsNoTracking()
-            .Where(a => a.ModuleId != null && moduleIds.Contains(a.ModuleId.Value)
-                        && a.AssessmentType == Statuses.AssessmentType.Quiz
-                        && a.Status == Statuses.Assessment.Published)
-            .Select(a => new
-            {
-                a.Id,
-                ModuleId = a.ModuleId!.Value,
-                a.VersionNo,
-                QuestionCount = _context.AssessmentQuestions.Count(q => q.AssessmentId == a.Id),
-                FinalCount = (from link in _context.AssessmentQuestions
-                              join question in _context.Questions on link.QuestionId equals question.Id
-                              where link.AssessmentId == a.Id && question.IsFinalQuiz
-                              select link).Count(),
-            })
+        // Số câu của mọi bài kiểm tra tính một lần bằng một phép nhóm (câu hỏi cuối khóa đếm bằng FILTER), không phải hai
+        // truy vấn con cho mỗi bài: truy vấn con thứ hai quét tuần tự `questions` một lần cho mỗi bài ôn tập (72 lần mỗi yêu cầu).
+        // Phép nhóm đọc mọi dòng assessment_questions một lần, nên chi phí tăng theo cỡ bảng đó (hiện hàng trăm dòng, dưới 1 ms);
+        // nếu bảng lớn hơn nhiều thì giới hạn phép nhóm theo các bài ôn tập đang cần.
+        var questionCounts =
+            from link in _context.AssessmentQuestions.AsNoTracking()
+            join question in _context.Questions.AsNoTracking() on link.QuestionId equals question.Id
+            group question by link.AssessmentId into g
+            select new { AssessmentId = g.Key, Total = g.Count(), Final = g.Count(q => q.IsFinalQuiz) };
+        var quizzes = await (
+                from a in _context.Assessments.AsNoTracking()
+                where a.ModuleId != null && moduleIds.Contains(a.ModuleId.Value)
+                      && a.AssessmentType == Statuses.AssessmentType.Quiz
+                      && a.Status == Statuses.Assessment.Published
+                join counts in questionCounts on a.Id equals counts.AssessmentId into countsOfQuiz
+                from counts in countsOfQuiz.DefaultIfEmpty()
+                select new
+                {
+                    a.Id,
+                    ModuleId = a.ModuleId!.Value,
+                    a.VersionNo,
+                    // Bài chưa có câu nào không có dòng ở phép nhóm: LEFT JOIN trả NULL, nên đọc ra int? rồi mới đổi về 0.
+                    QuestionCount = (int?)counts.Total,
+                    FinalCount = (int?)counts.Final,
+                })
             .ToListAsync();
         var quizByModule = quizzes
+            .Select(q => new { q.Id, q.ModuleId, q.VersionNo, QuestionCount = q.QuestionCount ?? 0, FinalCount = q.FinalCount ?? 0 })
             .GroupBy(q => q.ModuleId)
             .ToDictionary(g => g.Key, g => g.OrderByDescending(q => q.VersionNo).First());
 

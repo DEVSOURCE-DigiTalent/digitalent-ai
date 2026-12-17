@@ -1,0 +1,15 @@
+# calls|mean_ms|total_ms|query (pg_stat_statements, digitalent_pmr_load, top 12 theo tổng thời gian)
+6577|0.993|6528|SELECT l.id AS "Id", l.module_id AS "ModuleId", l.title AS "Title", l.lesson_type AS "LessonType", $2 AS "Cont
+6577|0.874|5749|SELECT a.id AS "Id", a.module_id AS "ModuleId", a.version_no AS "VersionNo", t."Total" AS "QuestionCount", t."
+243539|0.020|4867|DISCARD ALL
+6577|0.465|3060|SELECT c.organization_id AS "OrganizationId", c.id AS "Id", c.code AS "Code", c.title AS "Title", c.descriptio
+6577|0.347|2284|SELECT c.id AS "Id", c.course_id AS "CourseId", c.title AS "Title", c.description AS "Description", c.estimate
+13154|0.119|1565|SELECT p.requirement_set_id AS "RequirementSetId", p.required_level AS "RequiredLevel", p.note AS "Note", c.ca
+6577|0.206|1356|SELECT DISTINCT p.code FROM role_permissions AS r INNER JOIN roles AS r0 ON r.role_id = r0.id INNER JOIN permi
+6577|0.165|1085|SELECT e.id, e.completed_at, e.course_assignment_id, e.course_id, e.created_at, e.due_date, e.employee_id, e.p
+6577|0.159|1046|SELECT c.id AS "CompetencyId", c.category_id AS "CategoryId", c.code AS "Code", c.name AS "Name", p0.required_
+6577|0.090|590|SELECT c.competency_id AS "CompetencyId", c.source_code AS "SourceCode" FROM competency_framework_mappings AS 
+6577|0.075|496|SELECT d.name AS "DepartmentName", o.name AS "OrganizationName", ( SELECT j.name FROM job_positions AS j WHERE
+6577|0.071|470|SELECT EXISTS ( SELECT $2 FROM user_roles AS u INNER JOIN roles AS r ON u.role_id = r.id INNER JOIN users AS u
+# tổng: số câu|tổng ms|tổng lần gọi
+52|35117|487327
