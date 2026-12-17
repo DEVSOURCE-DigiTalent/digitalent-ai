@@ -4,9 +4,10 @@ import { PageLoading } from '@/components/shared/LoadingState';
 import { usePostAssessmentTask } from '@/hooks/use-post-assessments';
 import { personInitials } from '@/lib/utils';
 import type { TaskDetail } from '@/services/post-assessment.service';
-import { CriteriaList, FlagPills, LoadError, Pill, TaskStatusPill, Timeline } from '../components/parts';
-import { dueLabel, formatDay, levelLabel } from '../lib/post-assessment';
+import { FlagPills, LoadError, Pill, ScopeCard, TaskStatusPill, Timeline } from '../components/parts';
+import { daysUntil, dueLabel, formatDay } from '../lib/post-assessment';
 import { POST_ASSESSMENT_PATHS } from '../lib/paths';
+import { PULSE_TOKENS } from '@/features/organization/owner-theme';
 import '../post-assessment.css';
 
 const STEPS = ['Người làm bài', 'Bài đánh giá', 'Hạn & người chấm', 'Giao'];
@@ -26,7 +27,7 @@ export function AssessmentTaskPage() {
   if (isLoading) return <PageLoading label="Đang tải nhiệm vụ" variant="detail" />;
   if (isError || !data) {
     return (
-      <div className="pas-page">
+      <div className="po-owner pas-page" style={PULSE_TOKENS}>
         <Link className="pas-back" to={back.to}><ArrowLeft size={15} aria-hidden="true" />{back.label}</Link>
         <LoadError error={error} fallback="Không tìm thấy nhiệm vụ đánh giá." />
       </div>
@@ -38,30 +39,41 @@ export function AssessmentTaskPage() {
 function TaskView({ detail, back }: { detail: TaskDetail; back: { to: string; label: string } }) {
   const { task, campaign, eligible } = detail;
   const managersTask = task.kind === 'MANAGERS';
+  // The back link already names the campaign when it leads there (OW-52); from MG-15 it does not.
+  const showCampaign = back.label !== campaign.name;
+  const dueSoon = daysUntil(campaign.assignDueAt) <= 2;
 
   return (
-    <div className="pas-page">
-      <Link className="pas-back" to={back.to}><ArrowLeft size={15} aria-hidden="true" />{back.label}</Link>
-      <header className="pas-head">
-        <div>
-          <div className="pas-head__title">
+    <div className="po-owner pas-page" style={PULSE_TOKENS}>
+      {/* One compact block: back link, then title · status · due date with the steps on the same row */}
+      <header className="pas-taskhead">
+        <Link className="pas-back" to={back.to}><ArrowLeft size={15} aria-hidden="true" />{back.label}</Link>
+        <div className="pas-taskhead__row">
+          <div className="pas-taskhead__title">
             <h1>{task.title}</h1>
             <TaskStatusPill status={task.status} />
             <FlagPills flags={task.flags} />
+            {(showCampaign || task.status === 'OPEN') && (
+              <span className="pas-taskhead__meta">
+                {showCampaign && campaign.name}
+                {showCampaign && task.status === 'OPEN' && ' · '}
+                {task.status === 'OPEN' && (
+                  <span className={dueSoon ? 'is-warn' : undefined}>Giao bài trước {formatDay(campaign.assignDueAt)} · {dueLabel(campaign.assignDueAt)}</span>
+                )}
+              </span>
+            )}
           </div>
-          <p>{campaign.name}{task.status === 'OPEN' ? ` · giao bài trước ${formatDay(campaign.assignDueAt)} (${dueLabel(campaign.assignDueAt)})` : ''}</p>
+          <ol className="pas-tsteps" aria-label="Các bước giao bài">
+            {STEPS.map((label, index) => (
+              <li key={label}>
+                <button type="button" aria-current={index === 0 ? 'step' : undefined} disabled={index > 0}>
+                  <span className="pas-tsteps__num">{index + 1}</span><span className="pas-tsteps__label">{label}</span>
+                </button>
+              </li>
+            ))}
+          </ol>
         </div>
       </header>
-
-      <ol className="pas-steps" aria-label="Các bước giao bài">
-        {STEPS.map((label, index) => (
-          <li key={label}>
-            <button type="button" aria-current={index === 0 ? 'step' : undefined} disabled={index > 0}>
-              <span>{index + 1}</span>{label}
-            </button>
-          </li>
-        ))}
-      </ol>
 
       {!detail.canManage && (
         <p className="pas-note"><Info size={15} aria-hidden="true" />
@@ -118,20 +130,13 @@ function TaskView({ detail, back }: { detail: TaskDetail; back: { to: string; la
         <Timeline startsAt={campaign.startsAt} assignDueAt={campaign.assignDueAt} submitDueAt={campaign.submitDueAt} reviewDueAt={campaign.reviewDueAt} />
       </section>
 
-      <section className="pas-card" aria-labelledby="pas-task-scope">
-        <h2 id="pas-task-scope">Đợt đánh giá</h2>
-        <dl className="pas-summary">
-          {campaign.objective && <><dt>Mục tiêu</dt><dd style={{ whiteSpace: 'pre-line' }}>{campaign.objective}</dd></>}
-          <dt>Khóa học</dt>
-          <dd><ul className="pas-tags">{campaign.courses.map((c) => <li key={c.code}>{c.title} · {levelLabel(c.tier)}</li>)}</ul></dd>
-          <dt>Ngưỡng đạt</dt><dd>{campaign.passPercent}% điểm tổng</dd>
-        </dl>
-      </section>
-
-      <section className="pas-card" aria-labelledby="pas-task-criteria">
-        <h2 id="pas-task-criteria">Tiêu chí</h2>
-        <CriteriaList criteria={campaign.criteria} />
-      </section>
+      <ScopeCard
+        objective={campaign.objective}
+        courses={campaign.courses}
+        completedFrom={campaign.completedFrom}
+        passPercent={campaign.passPercent}
+        criteria={campaign.criteria}
+      />
     </div>
   );
 }

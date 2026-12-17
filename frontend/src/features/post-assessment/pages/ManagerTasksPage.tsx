@@ -6,6 +6,7 @@ import type { MyTask } from '@/services/post-assessment.service';
 import { FlagPills, LoadError, Pill, TaskStatusPill } from '../components/parts';
 import { daysUntil, dueLabel, formatDay } from '../lib/post-assessment';
 import { POST_ASSESSMENT_PATHS } from '../lib/paths';
+import { PULSE_TOKENS } from '@/features/organization/owner-theme';
 import '../post-assessment.css';
 
 /**
@@ -20,7 +21,7 @@ export function ManagerTasksPage() {
   const toAssign = tasks.filter((t) => t.task.status === 'OPEN').length;
 
   return (
-    <div className="pas-page pas-page--narrow">
+    <div className="po-owner pas-page pas-page--narrow" style={PULSE_TOKENS}>
       <header className="pas-head">
         <div>
           <h1>Đánh giá sau học</h1>

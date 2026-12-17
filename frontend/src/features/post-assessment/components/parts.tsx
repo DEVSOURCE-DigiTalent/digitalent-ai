@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react';
-import { AlertTriangle, ChevronDown } from 'lucide-react';
-import type { CampaignCriterion, CampaignStatus, TaskFlag, TaskStatus } from '@/services/post-assessment.service';
+import { useId, useState, type ReactNode } from 'react';
+import { AlertTriangle, BookOpen, CalendarCheck, ChevronDown, ListChecks, Target } from 'lucide-react';
+import type { CampaignCourse, CampaignCriterion, CampaignStatus, TaskFlag, TaskStatus } from '@/services/post-assessment.service';
 import { CAMPAIGN_STATUS, errorText, FLAG_LABEL, formatDay, levelLabel, TASK_STATUS, type Tone } from '../lib/post-assessment';
 
 export function Pill({ tone, children }: { tone: Tone; children: ReactNode }) {
@@ -58,6 +58,69 @@ export function Timeline({ startsAt, assignDueAt, submitDueAt, reviewDueAt, now 
   );
 }
 
+const COURSE_PREVIEW = 4;
+
+/**
+ * OW-51 / OW-52 / MG-17 "Phạm vi & tiêu chí" in one compact card: the objective when given (the task page; the campaign
+ * page has it in its header), the few facts on the left (courses — the first 4, the rest folded —, from which completion,
+ * pass mark), one line per criterion on the right with its rubric folded under "Thang chấm" (`CriterionRow`, also used by
+ * the wizard's review).
+ */
+export function ScopeCard({ objective, courses, completedFrom, passPercent, criteria }: {
+  objective?: string | null;
+  courses: CampaignCourse[];
+  completedFrom?: string | null;
+  passPercent: number;
+  criteria: CampaignCriterion[];
+}) {
+  const id = useId();
+  const [allCourses, setAllCourses] = useState(false);
+  const more = courses.length - COURSE_PREVIEW;
+  return (
+    <section className="pas-card pas-scope-card" aria-labelledby={`${id}-title`}>
+      <h2 id={`${id}-title`}>Phạm vi & tiêu chí</h2>
+      {objective?.trim() && <p className="pas-scope-objective"><b>Mục tiêu:</b> {objective.trim()}</p>}
+      <div className="pas-scope-grid">
+        <dl className="pas-facts">
+          <div className="pas-fact pas-fact--wide">
+            <dt><BookOpen size={14} aria-hidden="true" />Khóa học{courses.length > 1 ? ` · ${courses.length}` : ''}</dt>
+            <dd>
+              {courses.length === 0 ? <span className="pas-muted">Chưa chọn</span> : (
+                <ul className="pas-tags pas-scope-courses" id={`${id}-courses`}>
+                  {(allCourses ? courses : courses.slice(0, COURSE_PREVIEW)).map((c) => <li key={c.code}>{c.title} · {levelLabel(c.tier)}</li>)}
+                  {more > 0 && (
+                    <li className="pas-tags__more">
+                      <button type="button" aria-expanded={allCourses} aria-controls={`${id}-courses`} onClick={() => setAllCourses((v) => !v)}>
+                        {allCourses ? 'Thu gọn' : `+${more} khóa`}
+                      </button>
+                    </li>
+                  )}
+                </ul>
+              )}
+            </dd>
+          </div>
+          <div className="pas-fact">
+            <dt><CalendarCheck size={14} aria-hidden="true" />Học xong</dt>
+            <dd>{completedFrom ? `Từ ${formatDay(completedFrom)}` : 'Mọi lần học xong'}</dd>
+          </div>
+          <div className="pas-fact">
+            <dt><Target size={14} aria-hidden="true" />Ngưỡng đạt</dt>
+            <dd>{passPercent}% điểm tổng</dd>
+          </div>
+        </dl>
+        <div className="pas-crits">
+          <h3 className="pas-crits__head" id={`${id}-crits`}><ListChecks size={14} aria-hidden="true" />Tiêu chí · {criteria.length}</h3>
+          {criteria.length === 0 ? <p className="pas-muted" style={{ margin: 0, fontSize: 13 }}>Chưa có tiêu chí.</p> : (
+            <ul className="pas-crits__list" aria-labelledby={`${id}-crits`}>
+              {criteria.map((c) => <CriterionRow key={c.id} criterion={c} />)}
+            </ul>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 /** One line per criterion; its domain and rubric open under "Thang chấm" when the company wrote one. */
 export function CriterionRow({ criterion: c }: { criterion: CampaignCriterion }) {
   const levels = c.rubric.levels.filter((l) => l.description.trim());
@@ -87,26 +150,6 @@ export function CriterionRow({ criterion: c }: { criterion: CampaignCriterion })
         </div>
       </details>
     </li>
-  );
-}
-
-/** Criteria with their target level and the rubric written by the company. */
-export function CriteriaList({ criteria }: { criteria: CampaignCriterion[] }) {
-  if (criteria.length === 0) return <p className="pas-muted">Chưa có tiêu chí.</p>;
-  return (
-    <ul className="pas-crit-list">
-      {criteria.map((c) => (
-        <li key={c.id}>
-          <div>
-            <strong>{c.competencyCode} · {c.competencyName}</strong>
-            <Pill tone="info">Cần đạt: {levelLabel(c.targetLevel)}</Pill>
-          </div>
-          <p>Lĩnh vực {c.domainNumber}: {c.domainName}</p>
-          {c.rubric.levels.map((l) => <p key={l.level}><b>{levelLabel(l.level)}:</b> {l.description}</p>)}
-          {c.rubric.guidance && <p><b>Hướng dẫn chấm:</b> {c.rubric.guidance}</p>}
-        </li>
-      ))}
-    </ul>
   );
 }
 
