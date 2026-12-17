@@ -1,0 +1,15 @@
+# calls|mean_ms|total_ms|query (pg_stat_statements, digitalent_pmr_load, top 12 theo tổng thời gian)
+511907|0.048|24548|DISCARD ALL
+11212|2.039|22865|SELECT l.id AS "Id", l.module_id AS "ModuleId", l.title AS "Title", l.lesson_type AS "LessonType", $2 AS "Cont
+11212|1.632|18299|SELECT a.id AS "Id", a.module_id AS "ModuleId", a.version_no AS "VersionNo", t."Total" AS "QuestionCount", t."
+11958|1.337|15992|INSERT INTO assessment_answers (id, answer_text, attempt_id, created_at, is_correct, points_awarded, question_
+11212|0.884|9915|SELECT c.organization_id AS "OrganizationId", c.id AS "Id", c.code AS "Code", c.title AS "Title", c.descriptio
+11212|0.680|7624|SELECT c.id AS "Id", c.course_id AS "CourseId", c.title AS "Title", c.description AS "Description", c.estimate
+10794|0.518|5587|SELECT q.id AS "Id", q.content AS "Content", q.explanation AS "Explanation", q.is_final_quiz AS "IsFinalQuiz",
+22424|0.205|4591|SELECT p.requirement_set_id AS "RequirementSetId", p.required_level AS "RequiredLevel", p.note AS "Note", c.ca
+11212|0.394|4420|SELECT e.id, e.completed_at, e.course_assignment_id, e.course_id, e.created_at, e.due_date, e.employee_id, e.p
+11122|0.388|4316|SELECT DISTINCT p.code FROM role_permissions AS r INNER JOIN roles AS r0 ON r.role_id = r0.id INNER JOIN permi
+1903|1.818|3459|INSERT INTO assessment_attempts (id, assessment_id, attempt_no, created_at, enrollment_id, passed, score, scor
+11212|0.302|3391|SELECT c.id AS "CompetencyId", c.category_id AS "CategoryId", c.code AS "Code", c.name AS "Name", p0.required_
+# tổng: số câu|tổng ms|tổng lần gọi
+86|168083|1079467

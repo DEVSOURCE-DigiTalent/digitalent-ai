@@ -1,0 +1,15 @@
+# calls|mean_ms|total_ms|query (pg_stat_statements, digitalent_pmr_load, top 12 theo tổng thời gian)
+2983|17.217|51358|SELECT a.id AS "Id", a.module_id AS "ModuleId", a.version_no AS "VersionNo", ( SELECT count(*)::int FROM asses
+2983|2.130|6355|SELECT l.id AS "Id", l.module_id AS "ModuleId", l.title AS "Title", l.lesson_type AS "LessonType", $2 AS "Cont
+110535|0.035|3841|DISCARD ALL
+2983|0.939|2800|SELECT c.organization_id AS "OrganizationId", c.id AS "Id", c.code AS "Code", c.title AS "Title", c.descriptio
+2983|0.901|2687|SELECT DISTINCT p.code FROM role_permissions AS r INNER JOIN roles AS r0 ON r.role_id = r0.id INNER JOIN permi
+2983|0.682|2035|SELECT e.id, e.completed_at, e.course_assignment_id, e.course_id, e.created_at, e.due_date, e.employee_id, e.p
+2983|0.643|1918|SELECT c.id AS "Id", c.course_id AS "CourseId", c.title AS "Title", c.description AS "Description", c.estimate
+5966|0.271|1619|SELECT p.requirement_set_id AS "RequirementSetId", p.required_level AS "RequiredLevel", p.note AS "Note", c.ca
+2983|0.512|1527|SELECT c.id AS "CompetencyId", c.category_id AS "CategoryId", c.code AS "Code", c.name AS "Name", p0.required_
+2983|0.262|781|SELECT DISTINCT p.code FROM course_orders AS c INNER JOIN platform_courses AS p ON c.course_id = p.id WHERE c.
+2983|0.246|734|SELECT u.status AS "Status", u.locked_until AS "LockedUntil", EXISTS ( SELECT $2 FROM organizations AS o WHERE
+2983|0.190|565|SELECT c.competency_id AS "CompetencyId", c.source_code AS "SourceCode" FROM competency_framework_mappings AS 
+# tổng: số câu|tổng ms|tổng lần gọi
+52|81892|221344

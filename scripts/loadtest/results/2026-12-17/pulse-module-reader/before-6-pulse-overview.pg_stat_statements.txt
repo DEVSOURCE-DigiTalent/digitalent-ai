@@ -1,0 +1,15 @@
+# calls|mean_ms|total_ms|query (pg_stat_statements, digitalent_pmr_load, top 12 theo tổng thời gian)
+4536|15.313|69461|SELECT a.id AS "Id", a.module_id AS "ModuleId", a.version_no AS "VersionNo", ( SELECT count(*)::int FROM asses
+4536|1.750|7939|SELECT l.id AS "Id", l.module_id AS "ModuleId", l.title AS "Title", l.lesson_type AS "LessonType", $2 AS "Cont
+167996|0.032|5371|DISCARD ALL
+4536|0.752|3412|SELECT c.organization_id AS "OrganizationId", c.id AS "Id", c.code AS "Code", c.title AS "Title", c.descriptio
+4536|0.552|2505|SELECT c.id AS "Id", c.course_id AS "CourseId", c.title AS "Title", c.description AS "Description", c.estimate
+4536|0.441|2002|SELECT DISTINCT p.code FROM role_permissions AS r INNER JOIN roles AS r0 ON r.role_id = r0.id INNER JOIN permi
+9072|0.190|1722|SELECT p.requirement_set_id AS "RequirementSetId", p.required_level AS "RequiredLevel", p.note AS "Note", c.ca
+4536|0.360|1633|SELECT c.id AS "CompetencyId", c.category_id AS "CategoryId", c.code AS "Code", c.name AS "Name", p0.required_
+4536|0.172|782|SELECT e.id, e.completed_at, e.course_assignment_id, e.course_id, e.created_at, e.due_date, e.employee_id, e.p
+4536|0.170|770|SELECT c.competency_id AS "CompetencyId", c.source_code AS "SourceCode" FROM competency_framework_mappings AS 
+4536|0.156|709|SELECT DISTINCT p.code FROM course_orders AS c INNER JOIN platform_courses AS p ON c.course_id = p.id WHERE c.
+4536|0.127|578|SELECT c.id AS "Id", c.code AS "Code", c.name AS "Name" FROM competency_categories AS c WHERE c.id = ANY ($1) 
+# tổng: số câu|tổng ms|tổng lần gọi
+52|103468|336267
