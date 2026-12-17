@@ -67,6 +67,13 @@
   overflow-x: auto;
 }
 
+/* Khung cuộn ngang là containing block của chữ chỉ dành cho trình đọc màn hình (`.sr-only` là
+   position:absolute): nếu không, chữ ở cột cuối nằm ngoài khung, không bị cắt và làm cả trang rộng
+   thêm trên điện thoại (trang Tổ chức: 390 px thành 621 px). */
+.pulse-ui.pa-console .table-scroll {
+  position: relative;
+}
+
 /* Chân trang: đủ tương phản (trước đây 2,4:1) */
 .pulse-ui.pa-console .utility-footer {
   font-size: 12px;

@@ -91,3 +91,38 @@ Chi tiết và kế hoạch đầy đủ: `docs/performance/query-plans-2026-12.
 **Lỗi tự bắt được khi làm:** (1) cột lịch sử migration là `migration_id`, không phải `MigrationId` (script đầu tiên lỗi ngay ở lần chạy thật). (2) `tar -tzf "C:\..."` bị Git Bash hiểu `C:` là máy từ xa: đọc từ stdin. (3) Phép thử giữ bản lần đầu chỉ xóa 2 tệp vì tôi cắt đầu ra bằng `head` làm script chết (SIGPIPE): lỗi của phép thử, chạy lại đúng. (4) Tôi xóa volume thử trước khi so băm vì phần dọn dẹp nằm sau một lệnh lỗi: dựng lại phép thử rồi mới dọn.
 
 **Chưa kiểm / giới hạn đã ghi trong tài liệu:** chạy trên máy thật chưa; cron chưa cài; không có bản chép ra ngoài máy chủ (rủi ro lớn nhất); không mã hóa; chưa trỏ API vào bản khôi phục để đăng nhập; `pg_restore --clean --if-exists` (khôi phục đè lên cơ sở dữ liệu có sẵn) chưa thử; thời gian đo trên dữ liệu 6 MB không ngoại suy được.
+
+## Task 5: giới hạn đã biết, chia nhỏ kiểm thử giao diện, bớt cảnh báo lint, quét responsive (2026-12-17)
+
+**Cổng:** A (gộp nhánh hiệu năng, chạy lại toàn bộ backend), B (tsc, lint, vitest), C (quét responsive trên hệ thống thật), D (không áp dụng, không đo thêm). Tài liệu: `docs/operations/known-limits.md`.
+
+**Gộp nhánh:** `claude/loving-euclid-dc55ae` (commit `a4bdc370`, đếm câu hỏi mô-đun bằng một `GROUP BY`) vào nhánh này bằng merge `1a6749e0`, không xung đột (kiểm trước bằng `git merge-tree`). Số đo trước và sau của nhánh đó nằm trong `docs/performance/pulse-module-reader-2026-12.md`, tôi chưa tự đo lại.
+
+| Hạng mục | Cách chạy | Kết quả thật |
+|---|---|---|
+| Backend sau khi gộp | `dotnet test DigiTalent.sln` với PostgreSQL thật (`digitalent_it_test`, đã xóa sau khi chạy) | **1 474 đạt, 0 lỗi, 10 bỏ qua** (tổng 1 484), 4 phút 8 giây |
+| Kiểm kiểu | `npx tsc -b` | sạch |
+| Lint | `npx oxlint` | **111 xuống 49 cảnh báo, 0 lỗi**. `react-hooks/exhaustive-deps` 19 xuống 0; `no-useless-escape` 9 xuống 4; `no-unused-vars` 45 xuống 7; `only-export-components` 38 giữ nguyên |
+| Vitest, chạy trọn | `npx vitest run` | 248 tệp, **1 803 đạt**, 279 giây |
+| Vitest, chia 3 phần | `--shard=1/3`, `2/3`, `3/3` chạy lần lượt | 83 + 83 + 82 = **248 tệp**; 710 + 586 + 507 = **1 803 đạt**: khớp bản chạy trọn. Thời gian mỗi phần 105, 91, 115 giây |
+| Quy trình CI | `.github/workflows/frontend-ci.yml`: job `build` (audit, lint, build, no-mock) và job `test` ma trận 3 phần, `fail-fast: false` | kiểm cấu trúc bằng regex (không có công cụ kiểm YAML trên máy); **chưa chạy trên GitHub** vì nhánh chưa đẩy |
+
+**Cách sửa 19 cảnh báo `exhaustive-deps`:** 11 chỗ là `x ?? []` hoặc đối tượng dự phòng tạo mới mỗi lần vẽ rồi đưa vào `useMemo` / `useEffect` (bọc bằng `useMemo` theo dữ liệu gốc); 7 chỗ là phụ thuộc thiếu hoặc thừa, đổi sang giá trị nguyên thủy (`activeNumber`, `firstLessonId`, `allowedKey`) hoặc bỏ phụ thuộc thừa (`syncScrollState`, thay `PRODUCT_SCREENS.length` bằng hằng nguồn); 1 chỗ (`PublicTrialPages.tsx`, ô chọn) **cố ý giữ** phụ thuộc hẹp và có dòng `oxlint-disable-next-line` kèm lý do, vì thêm `value` / `options` sẽ định vị lại menu và chuyển tiêu điểm sau mỗi lần chọn. `oxlint --fix` sửa 5 escape thừa trong regex (đã xem diff, không đổi nghĩa); import thừa và `catch (e)` không dùng được gỡ bằng script rồi xem lại diff.
+
+**Quét responsive (cổng C), hệ thống thật:** Vite dev (cổng 5173) proxy tới API bản Release (cổng 5000) và PostgreSQL đo tải (202 nhân viên, 25 000 nhật ký); đăng nhập bằng 4 tài khoản demo. Đo `scrollWidth` của tài liệu so với bề rộng màn hình; khi lệch lớn thì tìm phần tử gây tràn. Phép đo được thử trước bằng cách chèn phần tử rộng 600 px: bắt được (tràn 210 px).
+
+| Nhóm | Số trang | 390 px | 768 px | 1440 px |
+|---|---|---|---|---|
+| Chủ doanh nghiệp `/enterprise/*` | 22 | 0 tràn | 0 tràn | 0 tràn |
+| Quản lý + nhân viên `/enterprise/team/*`, `/enterprise/me/*` | 13 | 1 lỗi, đã sửa | 0 tràn | 0 tràn |
+| Quản trị nền tảng `/platform/*` | 14 | 1 lỗi, đã sửa | 0 tràn | 0 tràn |
+| Công khai (landing, giá, đăng nhập, quên mật khẩu, dùng thử) | 9 / 6 / 6 | 0 tràn | 0 tràn | 0 tràn |
+
+**Hai lỗi thật tìm được và đã sửa:**
+1. **Lộ trình học `/enterprise/me/path` ở 390 px: trang rộng 917 px.** Nguyên nhân: `.pu-path-container` là lưới không khai báo cột, cột ngầm định `auto` giãn theo nội dung tối thiểu của dải chip lĩnh vực (không xuống dòng trên điện thoại). Sửa: `grid-template-columns: minmax(0, 1fr)` ở `pulse-roadmap.css`. Sau sửa: trang 390 px, dải chip cuộn ngang trong khung (370 / 907).
+2. **Tổ chức `/platform/organizations` ở 390 px: trang rộng 621 px.** Nguyên nhân: `<span class="sr-only">Thao tác</span>` ở cột cuối là `position: absolute` nhưng khung `.table-scroll` không phải containing block nên không bị cắt. Tìm bằng cách ẩn từng khối rồi thu hẹp xuống `thead`, rồi liệt kê phần tử tuyệt đối. Sửa: `.pulse-ui.pa-console .table-scroll { position: relative }` ở `pulse-admin-polish.css`. Sau sửa: trang 390 px, bảng cuộn trong khung (630 / 317).
+
+**Lỗi tự bắt được khi làm:** (1) bộ đo bản đầu in tên lớp SVG sai (`[object SVGAnimatedString]`), đổi sang `getAttribute('class')`. (2) Ở 768 px kết quả `over=-6` là thanh cuộn dọc chiếm 6 px, không phải tràn; bộ lọc ban đầu của tôi chỉ bắt `over=0`. (3) Trình giả lập điện thoại tự nới `innerWidth` khi trang tràn, nên phải so với bề rộng cố định 390 chứ không phải `innerWidth`.
+
+**Chưa kiểm / giới hạn:** phép đo chỉ bắt **tràn ngang**, không đánh giá chữ bị cắt, nút nhỏ hơn 44 px hay độ đẹp; chỉ chụp ảnh vài trang. Sau hai lần sửa CSS, chỉ đo lại hai trang bị lỗi ở 390 px; quét 768 và 1440 của nhóm Platform và EM-02 làm **trước** khi sửa (sửa chỉ thêm `position: relative` cho khung bảng Platform và đổi cột lưới của EM-02). Quét 390 px chưa gồm các trang động có tham số (`/enterprise/courses/:id`, `/enterprise/members/:id`...) và các màn đang chờ dữ liệu bất thường; không có kiểm thử đơn vị cho hai lỗi CSS vì jsdom không dựng bố cục. Không đo lại hiệu năng; Safari / Firefox chưa thử, chỉ trình duyệt trong ứng dụng (Chromium).
+

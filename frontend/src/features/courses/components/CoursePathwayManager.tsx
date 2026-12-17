@@ -62,11 +62,13 @@ export function CoursePathwayManager({ course, batchId, batchName }: CoursePathw
   const allLessons: LessonItem[] = modules.flatMap((m) => m.lessons);
 
   // Set default selected lesson if none
+  const firstLessonId = allLessons[0]?.id;
+  const hasSelectedLesson = allLessons.some((l) => l.id === selectedLessonId);
   useEffect(() => {
-    if (allLessons.length > 0 && (!selectedLessonId || !allLessons.some((l) => l.id === selectedLessonId))) {
-      setSelectedLessonId(allLessons[0].id);
+    if (firstLessonId && !hasSelectedLesson) {
+      setSelectedLessonId(firstLessonId);
     }
-  }, [activeLevel, allLessons.length]);
+  }, [firstLessonId, hasSelectedLesson]);
 
   const currentLesson: LessonItem | undefined = allLessons.find((l) => l.id === selectedLessonId) || allLessons[0];
 

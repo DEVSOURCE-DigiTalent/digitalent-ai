@@ -346,7 +346,7 @@ export function PulseActivityPage() {
   const [filter, setFilter] = useState<ActivityFilter>('all');
   const [searchQuery, setSearchQuery] = useState('');
 
-  const notifications = data ?? [];
+  const notifications = useMemo(() => data ?? [], [data]);
 
   const unreadCount = useMemo(() => notifications.filter((n) => !n.isRead).length, [notifications]);
 

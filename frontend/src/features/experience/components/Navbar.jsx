@@ -1,5 +1,5 @@
 import React from 'react';
-import { Moon, Sun, Zap } from 'lucide-react';
+import { Moon, Sun } from 'lucide-react';
 
 export default function Navbar({ currentTab, setCurrentTab, isDark, setIsDark, currentUser }) {
   const personal = ['landing','home','matrix','path','report','classroom'].includes(currentTab);

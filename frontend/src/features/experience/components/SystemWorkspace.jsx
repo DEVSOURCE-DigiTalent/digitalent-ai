@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, BookOpen, Building2, CheckCircle2, ClipboardCheck, FileText, LayoutDashboard, Settings2, ShieldCheck, Users } from 'lucide-react';
+import { ArrowRight, BookOpen, CheckCircle2, ClipboardCheck, FileText, LayoutDashboard, Settings2, ShieldCheck, Users } from 'lucide-react';
 import TrainingOperations, { useOperations } from './TrainingOperations';
 import { COMPETENCIES, OPERATIONAL_LEVELS } from '../utils/trainingOperations';
 import { createWorkTask, draftCourse, placeEmployee, publishCourse, reviewWorkTask, saveDepartment, saveWorkspaceSettings, submitWorkTask } from '../utils/systemDemo';

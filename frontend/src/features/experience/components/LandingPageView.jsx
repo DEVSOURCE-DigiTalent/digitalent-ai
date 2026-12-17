@@ -1,9 +1,5 @@
 import React, { useState } from 'react';
-import {
-  Zap, Award, CheckCircle2, ArrowRight, Sparkles, BookOpen, Clock,
-  ShieldCheck, FileText, Target, Users, BarChart3, Layers, ChevronRight,
-  BrainCircuit, Check, PlayCircle, HelpCircle, Lock, Star
-} from 'lucide-react';
+import { Award, CheckCircle2, ArrowRight, Sparkles, Target, Layers, ChevronRight } from 'lucide-react';
 import { JOB_ROLE_BENCHMARKS } from '../data/mockMarketingFlow';
 import { DIGCOMP_AREAS_FULL } from '../data/digcomp15Courses';
 

@@ -562,6 +562,9 @@ function PulseAuthSelect({
       window.removeEventListener('resize', handleReposition);
       window.removeEventListener('scroll', handleReposition, true);
     };
+    // Cố ý chỉ chạy khi mở/đóng hoặc đổi số lựa chọn: thêm `value`, `options`, `updateMenuPosition` (đổi mỗi lần vẽ)
+    // sẽ định vị lại và chuyển tiêu điểm vào menu sau mỗi lần chọn.
+    // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [open, options.length]);
 
   useEffect(() => {

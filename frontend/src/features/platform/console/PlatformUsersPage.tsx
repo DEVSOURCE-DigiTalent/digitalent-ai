@@ -76,17 +76,25 @@ export function PlatformUsersPage() {
   });
 
   const overview = overviewQuery.data;
-  const stats = data?.stats ?? {
-    total: overview?.userCount ?? 0,
-    owners: 0,
-    managers: 0,
-    employees: 0,
-    mentors: 0,
-    admins: 0,
-    learners: 0,
-    locked: overview?.lockedUserCount ?? 0,
-    active: (overview?.userCount ?? 0) - (overview?.lockedUserCount ?? 0),
-  };
+  const dataStats = data?.stats;
+  const overviewUserCount = overview?.userCount;
+  const overviewLockedCount = overview?.lockedUserCount;
+  // Bọc bằng useMemo: object dự phòng mới mỗi lần vẽ làm useEffect cuộn bên dưới gắn lại sự kiện mỗi lần vẽ.
+  const stats = useMemo(
+    () =>
+      dataStats ?? {
+        total: overviewUserCount ?? 0,
+        owners: 0,
+        managers: 0,
+        employees: 0,
+        mentors: 0,
+        admins: 0,
+        learners: 0,
+        locked: overviewLockedCount ?? 0,
+        active: (overviewUserCount ?? 0) - (overviewLockedCount ?? 0),
+      },
+    [dataStats, overviewUserCount, overviewLockedCount],
+  );
 
   // KPI Calculations
   // Không dùng số dự phòng gắn cứng: chưa có dữ liệu thì hiện 0.

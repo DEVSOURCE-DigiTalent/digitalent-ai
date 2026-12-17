@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BookOpen, CheckCircle2, Clock, PlayCircle, Award, Sparkles, AlertCircle, ShieldCheck, ArrowRight, UserCheck } from 'lucide-react';
+import { BookOpen, CheckCircle2, Clock, PlayCircle, Sparkles } from 'lucide-react';
 import { DIGCOMP_AREAS_FULL } from '../data/digcomp15Courses';
 import { ALL_DIGCOMP_COURSES as DIGCOMP_15_COURSES } from '../data/courseCatalog';
 

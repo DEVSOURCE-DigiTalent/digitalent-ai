@@ -74,7 +74,7 @@ export function PlatformCommercePage() {
 
   // Retrieve draft version details when a draft is open
   const draftVersionQuery = useCatalogVersion(draftNo ?? undefined);
-  const draftCourses = draftVersionQuery.data?.courses ?? [];
+  const draftCourses = useMemo(() => draftVersionQuery.data?.courses ?? [], [draftVersionQuery.data]);
 
   // Combine published courses with any new courses added in draft
   const combinedCourses = useMemo<AugmentedPlatformCourse[]>(() => {

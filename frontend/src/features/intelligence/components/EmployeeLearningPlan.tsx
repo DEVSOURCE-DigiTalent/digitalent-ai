@@ -73,7 +73,8 @@ export function EmployeeLearningPlan({ employee, canConfirm, onConfirm, onRefres
   const tabsRef = useRef<HTMLDivElement>(null);
   const tabId = useId();
   const active = employee.domains.find((domain) => domain.categoryId === selected) ?? (view === 'gaps' ? missing[0] : undefined) ?? employee.domains[0];
-  useEffect(() => { if (active) onDomainChange?.(active.number); }, [active?.number, onDomainChange]);
+  const activeNumber = active?.number;
+  useEffect(() => { if (activeNumber !== undefined) onDomainChange?.(activeNumber); }, [activeNumber, onDomainChange]);
   const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     let next: number;
     if (event.key === 'ArrowRight') next = (index + 1) % employee.domains.length;

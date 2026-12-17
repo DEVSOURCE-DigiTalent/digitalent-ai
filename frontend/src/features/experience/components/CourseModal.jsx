@@ -41,7 +41,7 @@ export default function CourseModal({ course, onClose, onCompleteQuiz }) {
           spread: 70,
           origin: { y: 0.6 }
         });
-      } catch (e) {
+      } catch {
         // Fallback gracefully
       }
       onCompleteQuiz(course.areaId, percentage);
