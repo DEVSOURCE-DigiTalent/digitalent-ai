@@ -9,7 +9,6 @@ import './learning';
 import './workforce';
 import './analytics';
 import './platform';
-import './tasks';
 import './personal';
 import './me';
 import './ceilings';

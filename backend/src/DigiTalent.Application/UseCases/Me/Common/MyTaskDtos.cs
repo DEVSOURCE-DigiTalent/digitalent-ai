@@ -1,11 +1,5 @@
 namespace DigiTalent.Application.UseCases.Me;
 
-public class GetMyTasksUseCaseOutput
-{
-    public List<MyTaskCardDto> Items { get; set; } = new();
-    public MyTaskSummaryDto Summary { get; set; } = new();
-}
-
 public class MyTaskSummaryDto
 {
     public int Total { get; set; }
@@ -22,7 +16,7 @@ public class MyTaskSummaryDto
 
 public class MyTaskCardDto
 {
-    /// <summary>task_assignments.id — định danh nhiệm vụ trên các trang /enterprise/me/tasks/:id.</summary>
+    /// <summary>task_assignments.id — định danh nhiệm vụ.</summary>
     public Guid AssignmentId { get; set; }
 
     public string Title { get; set; } = string.Empty;

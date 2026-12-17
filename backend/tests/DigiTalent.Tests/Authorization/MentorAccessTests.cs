@@ -36,7 +36,7 @@ public class MentorAccessTests
     [InlineData("GET", "api/v1/workforce")] // nhân sự doanh nghiệp
     [InlineData("GET", "api/v1/me/pulse/overview")] // cổng nhân viên
     [InlineData("POST", "api/v1/me/trial-assessment")] // làm bài đánh giá thay nhân viên
-    [InlineData("POST", "api/v1/submissions/{id:guid}/evaluate")] // chấm nhiệm vụ thực tế
+    [InlineData("GET", "api/v1/post-assessments/tasks/{taskId:guid}/assignments/{assignmentId:guid}/submission")] // bài đánh giá sau học của doanh nghiệp
     [InlineData("POST", "api/v1/content-ai/module/suggest/stream")] // soạn khóa học
     public void Cannot_call(string verb, string route) =>
         EndpointCatalog.RoleCanCall(Role, verb, route).Should().BeFalse();
