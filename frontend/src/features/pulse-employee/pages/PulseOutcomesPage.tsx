@@ -1,8 +1,9 @@
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useRef } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   Award,
   Printer,
+  Download,
   ShieldCheck,
   CheckCircle2,
   Calendar,
@@ -16,6 +17,8 @@ import {
 import { usePulseOutcome, usePulseOutcomes, usePulseOverview } from '@/hooks/use-pulse';
 import type { PulseOutcome, PulseOutcomeKind, PulseOverview } from '@/services/pulse.service';
 import { formatDate } from '@/lib/utils';
+import { certificatePdfFileName, downloadElementAsPdf } from '@/lib/certificate-pdf';
+import { toast } from 'sonner';
 import { Empty, LoadError, PageSkeleton, PuLink } from '../components/ui';
 import { pulseErrorMessage } from '../lib/labels';
 import { PULSE_PATHS } from '../lib/paths';
@@ -312,6 +315,20 @@ function PositionProgress({ overview }: { overview: PulseOverview }) {
 export function PulseOutcomeDetailPage() {
   const { outcomeId } = useParams<{ outcomeId: string }>();
   const { data, isLoading, error } = usePulseOutcome(outcomeId);
+  const sheetRef = useRef<HTMLElement>(null);
+  const [savingPdf, setSavingPdf] = useState(false);
+
+  const savePdf = async () => {
+    if (!sheetRef.current || !data || savingPdf) return;
+    setSavingPdf(true);
+    try {
+      await downloadElementAsPdf(sheetRef.current, certificatePdfFileName(data.reference));
+    } catch {
+      toast.error('Không tạo được tệp PDF. Hãy thử lại hoặc dùng nút In chứng nhận.');
+    } finally {
+      setSavingPdf(false);
+    }
+  };
 
   if (isLoading) return <PageSkeleton blocks={[120, 480]} />;
   if (error || !data) {
@@ -331,7 +348,11 @@ export function PulseOutcomeDetailPage() {
           <span>Danh sách chứng nhận</span>
         </Link>
         <div className="pu-detail-actions">
-          <button type="button" className="pu-btn-print" onClick={() => window.print()}>
+          <button type="button" className="pu-btn-print" onClick={savePdf} disabled={savingPdf}>
+            <Download className="w-4 h-4" />
+            <span>{savingPdf ? 'Đang tạo PDF…' : 'Tải PDF'}</span>
+          </button>
+          <button type="button" className="pu-btn-print pu-btn-print--ghost" onClick={() => window.print()}>
             <Printer className="w-4 h-4" />
             <span>In chứng nhận</span>
           </button>
@@ -359,6 +380,7 @@ export function PulseOutcomeDetailPage() {
       {/* ── High-Fidelity A4 Landscape Certificate Sheet (Theo chuẩn personal/certificates) ── */}
       <div className="pu-cert-sheet-wrapper">
         <article
+          ref={sheetRef}
           data-testid="certificate-document"
           className="certificate-print-sheet relative mx-auto w-full max-w-[880px] overflow-hidden rounded-xl bg-[#FDFBF7] text-[#1c1917] shadow-xl border border-[#b89758]/30 transition-all select-none print:shadow-none print:border-none print:rounded-none print:max-w-none print:w-full print:h-screen"
           style={{ aspectRatio: '1.414 / 1' }}

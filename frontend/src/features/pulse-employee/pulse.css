@@ -780,6 +780,19 @@
   border-color: #1e293b;
 }
 
+.pu-btn-print:disabled { opacity: 0.65; cursor: progress; }
+
+.pu-btn-print--ghost {
+  color: #0f172a;
+  background: #ffffff;
+  border-color: #cbd5e1;
+}
+
+.pu-btn-print--ghost:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+
 .pu-btn-course {
   display: inline-flex;
   align-items: center;
