@@ -1,9 +1,9 @@
 # Đánh giá sau học — đo sự thay đổi thật trong công việc sau khi học xong khóa
 
-Ngày: 2026-12-07 · Trạng thái: **bước 1 đã duyệt (2026-12-08); G1 xong (2026-12-08); G1 đã duyệt, Q6, Q9–Q18, Q25 chốt theo ĐX (2026-12-09) — đang làm G2** ·
-Nhánh G1: `feature/DT-post-learning-assessment-g1` ·
+Ngày: 2026-12-07 · Trạng thái: **bước 1 đã duyệt (2026-12-08); G1 xong (2026-12-08); G1 đã duyệt, Q6, Q9–Q18, Q25 chốt theo ĐX (2026-12-09); G2 + G3 xong (2026-12-18, xem §20) — tiếp theo G4** ·
+Nhánh G1: `feature/DT-post-learning-assessment-g1` · Nhánh G2 + G3: `feature/DT-post-learning-assessment-g2` ·
 Schema theo từng giai đoạn: G1 = v3.17 (`docs/database/DigiTalent_AI_Canonical_v3_17.sql`, migration
-`AddPostAssessmentCampaigns`); các giai đoạn sau thêm phiên bản kế tiếp. Số v3.16 để dành cho payOS (nhánh
+`AddPostAssessmentCampaigns`); G2 + G3 = v3.18 (migration `AddPostAssessmentPapers`); các giai đoạn sau thêm phiên bản kế tiếp. Số v3.16 để dành cho payOS (nhánh
 `feature/DT-payos-course-checkout`, chưa merge vào `develop`); hai bản chạm vào các bảng khác nhau.
 
 ## 1. Bối cảnh
@@ -753,6 +753,8 @@ Mỗi giai đoạn: chạy được, có test, một commit riêng (conventional
 | **G6** Báo cáo + xuất | API báo cáo, danh sách người, `.xlsx` | Tab Báo cáo OW-51 / MG-17 (C1–C6, bấm để xem người), in PDF; skill dataviz + validator | Số liệu khớp dữ liệu mẫu, phạm vi manager, file Excel mở được (đọc lại bằng OpenXml), có ngày xuất / bộ lọc |
 | **G7** Loại bài đề xuất | Chỉ phần được duyệt (§18), schema v3.18 nếu cần | | |
 
+G2 và G3 đã làm chung theo thiết kế khối ở §20; những chỗ khác với bảng trên ghi ở §20.6.
+
 **Bước 3 (tài liệu):** một đoạn mô tả trong CLAUDE.md (theo cách các tính năng khác đang viết), `docs/BE1_API_GUIDE.md`, và cập nhật spec này theo những gì đã làm.
 
 ## 18. Đề xuất thêm (G7, chỉ làm phần được duyệt)
@@ -813,3 +815,104 @@ Mỗi câu có phương án tôi đề xuất (**ĐX**). Anh/chị chỉ cần t
 | Q27 | Đợt có bài mẫu: trưởng phòng được sửa không? | Được sao chép rồi sửa, trừ khi owner bật "Bắt buộc dùng bài mẫu" (R14) |
 
 **Q28 (G7):** chọn những loại ở §18 sẽ làm (có thể không chọn loại nào).
+
+## 20. Đã làm ở G2 + G3 (2026-12-18)
+
+Khi bắt đầu G2, yêu cầu được mở rộng: ngoài trắc nghiệm và tự luận, doanh nghiệp cần bài nộp file Word / PDF, video thuyết trình của từng người, tình huống qua audio và tình huống qua video, ghép thành bài theo **khối**. Soạn + giao (G2) và làm + nộp (G3) làm chung trên nhánh `feature/DT-post-learning-assessment-g2`, schema v3.18 (`docs/database/DigiTalent_AI_Canonical_v3_18.sql`, migration `AddPostAssessmentPapers`).
+
+### 20.1 Bài = các khối
+
+Một bài có 1–20 khối, kéo lên / xuống được; bỏ một khối thì khối đó thành ARCHIVED và có "Hoàn tác".
+
+| Khối (`practical_task_sections.kind`) | Người soạn đưa vào | Nhân viên trả lời | Chấm |
+|---|---|---|---|
+| Trắc nghiệm `MULTIPLE_CHOICE` | Câu tự soạn, hoặc chép từ câu ôn tập của các khóa trong đợt (không lấy câu thi cuối khóa; trưởng phòng chưa học xong khóa thì không thấy đáp án). 2–6 phương án, một đáp án đúng. Mỗi câu có điểm và đo một tiêu chí của đợt | Chọn đáp án, phải trả lời hết | Máy chấm khi nộp (`auto_points`) |
+| Tự luận `ESSAY` | Đề | Chữ, ≤ 20 000 ký tự | Người chấm, theo bảng điểm |
+| Nộp file `FILE_UPLOAD` | Đề, loại file nhận (Word, PDF, Excel, PowerPoint, ảnh), số file 1–5 (mặc định 3), file mẫu nếu muốn | File, ≤ 50 MB mỗi file | Người chấm |
+| Video thuyết trình `VIDEO_PRESENTATION` | Đề, quay camera / màn hình / cả hai, dài 1–30 phút (mặc định 5), có cho tải video sẵn có lên không | Quay ngay trong trang, được quay lại trước khi nộp; hoặc tải video lên (≤ 500 MB) | Người chấm |
+| Tình huống audio `AUDIO_SCENARIO` | Đề + audio bắt buộc (tải lên hoặc ghi âm ngay trong trang, ≤ 50 MB) | Chữ hoặc giọng nói (mặc định 3 phút) | Người chấm |
+| Tình huống video `VIDEO_SCENARIO` | Đề + video bắt buộc (≤ 500 MB) | Chữ, giọng nói hoặc video quay bằng camera | Người chấm |
+
+- Khối do người chấm có **bảng điểm** (`practical_task_rubric_items`): mỗi mục có tên, mô tả "thế nào là đủ điểm", điểm tối đa và một tiêu chí của đợt.
+- **Bài đủ để giao** khi: có ít nhất một khối; khối nào cũng có đề; trắc nghiệm có câu; tình huống có audio / video; khối do người chấm có bảng điểm; mọi tiêu chí của đợt được ít nhất một câu hoặc một mục đo. Thiếu gì thì trang soạn liệt kê và bấm vào là tới chỗ sửa (`PaperChecker`: `NO_SECTION`, `PROMPT_MISSING`, `QUESTION_MISSING`, `QUESTION_INVALID`, `MATERIAL_MISSING`, `RUBRIC_MISSING`, `RUBRIC_INVALID`, `CRITERION_NOT_COVERED`).
+- **Bắt đầu nhanh** (`paper/sources`): 5 bài mẫu — Sản phẩm công việc thật, Thuyết trình bằng video, Xử lý cuộc gọi của khách hàng, Tình huống qua video, Kiến thức và thực hành — sao chép 30 bài gần nhất của doanh nghiệp, hoặc bài trống. Đã có bài thì phải xác nhận thay (`PAPER_EXISTS`, `replace`).
+- "Xem như nhân viên" hiện bài đúng như nhân viên sẽ thấy, không lưu gì.
+
+### 20.2 Giao bài, mở lại, thu hồi
+
+- MG-17 / OW-52 có 4 bước: Người làm bài → Soạn bài → Giao bài → Theo dõi.
+- Giao: chọn người đủ điều kiện + một hạn nộp (từ hôm nay đến hạn nộp của đợt, `TASK_DUE_OUTSIDE_CAMPAIGN`). Chỉ giao trước hạn giao bài của đợt (`ASSIGN_WINDOW_CLOSED`) và khi bài đủ (`PAPER_INCOMPLETE`).
+- Không tự giao cho mình (`SELF_ASSESSMENT`). Mỗi người một bài chưa hủy trong một đợt (`DUPLICATE_ASSIGNMENT`). Người không thuộc bộ phận, chưa học xong khóa hay tài khoản bị khóa thì bị từ chối (`EMPLOYEE_NOT_IN_DEPARTMENT`, `COURSE_NOT_COMPLETED`).
+- Giao xong thì bài khóa (`locked_at`, sửa → `PAPER_LOCKED`). Thu hồi hết thì bài mở lại để sửa.
+- Mở lại hạn cho một người chưa nộp: lý do ≥ 10 ký tự, hạn mới sau hạn cũ và không quá hạn chấm (`REOPEN_INVALID`).
+- Thu hồi bài của một người: lý do ≥ 10 ký tự. Bài đã nộp thì không mở lại hay thu hồi được (`ALREADY_SUBMITTED`).
+- Đợt hủy thì mọi bài thành CANCELLED với lý do của đợt.
+- Thông báo:
+  - nhân viên: `POST_ASSESSMENT_ASSIGNED`, `_REOPENED`, `_ASSIGNMENT_CANCELLED`;
+  - người giao, khi có bài nộp: `_SUBMITTED`;
+  - `_DUE_SOON` 2 ngày trước hạn (Q15), gửi cho nhân viên chưa nộp và cho người chưa giao bài, mỗi hạn một lần (`PostAssessmentReminders`).
+
+### 20.3 Nhân viên làm bài (EM-17, EM-18)
+
+- Menu "Bài đánh giá" cho nhân viên và trưởng phòng (trưởng phòng là người được đánh giá trong nhiệm vụ "Các trưởng phòng").
+- EM-17 chia nhóm Cần làm / Đã nộp. Bài đã thu hồi không còn trong danh sách; mở từ thông báo thì thấy lý do thu hồi. Bài cần làm còn hạn hiện ở đầu EM-01 (`MyAssessmentStrip`, Q16).
+- Đề chỉ hiện sau khi bấm "Bắt đầu làm" (IN_PROGRESS); trước đó là trang giới thiệu (số khối, thiết bị cần có, hạn).
+- Chữ và lựa chọn được giữ thành bản nháp trên máy (localStorage `dt-assessment-draft:{phiên bản}:{user}:{assignment}`) và xóa khi nộp. File và bản ghi được lưu lên server ngay.
+- Bản ghi quay trong trang được tải lên từng mẩu trong lúc quay. Mẩu phải theo thứ tự (`CHUNK_OUT_OF_ORDER`). "Kết thúc" kiểm tra đủ mẩu và độ dài (`RECORDING_NOT_FINISHED`, `RECORDING_TOO_LONG`). Mỗi lần quay lại thì tăng `take_no`.
+- Nguồn ghi phải đúng đề (`RECORDING_TRACKS_INVALID`) và trình duyệt phải hỗ trợ định dạng (`RECORDING_TYPE_INVALID`).
+- File được kiểm cả đuôi lẫn nội dung (`FILE_TYPE_NOT_ALLOWED`, `FILE_CONTENT_MISMATCH`, `FILE_TOO_LARGE`, `TOO_MANY_FILES`).
+- Nộp một lần (Q9). Không nộp được khi:
+  - còn khối chưa trả lời (`ANSWER_MISSING`, `FILE_REQUIRED`, `RECORDING_REQUIRED`); trang liệt kê các khối thiếu;
+  - đã quá hạn (`SUBMISSION_CLOSED`);
+  - đợt không còn chạy (`CAMPAIGN_NOT_OPEN`).
+
+### 20.4 Xem bài nộp (SHR-09)
+
+- Người giao bài (trưởng phòng, hoặc owner với nhiệm vụ đã tiếp quản / "Các trưởng phòng") xem bài nộp của từng người, có nút sang người trước / sau. Không ai xem bài của chính mình ở đây.
+- Trang hiện:
+  - chữ của từng khối;
+  - trắc nghiệm: đúng / sai từng câu và điểm máy chấm;
+  - file để tải về;
+  - audio và video để nghe, xem;
+  - bảng điểm của từng khối.
+- File được mở bằng link có chữ ký HMAC và hạn dùng (`GET /post-assessments/files/{id}/content`, không cần token, như link bản ghi của bài thi).
+- Chấm điểm và công bố chưa có (G4); trang ghi "Chấm điểm sẽ mở trong bản cập nhật tới."
+
+### 20.5 Gỡ module nhiệm vụ cũ
+
+- Backend: bỏ `TasksController`, `MyTasksController`, `ReviewQueueController`, `SubmissionsController` và các use case của chúng.
+- Frontend: bỏ các trang MG-08..MG-12 / OW cũ, `task.service.ts`, `use-tasks.ts`, mock `handlers/tasks`.
+- `practical_task_templates.kind` tách đề thi cuối khóa (`COURSE_FINAL`), bài của đợt (`POST_ASSESSMENT`) và dữ liệu cũ (`PRACTICAL`). Các chỗ đọc nhiệm vụ cũ còn lại (thành tích, chatbot) lọc theo `kind`.
+- Đã chạy migration trên bản sao dữ liệu dev: 360 đề cuối khóa → `COURSE_FINAL`, 108 dòng còn lại → `PRACTICAL`; `task_assignments` cũ giữ nguyên trạng thái.
+
+### 20.6 Khác với thiết kế ở §7, §12, §13, §17
+
+| Thiết kế | Đã làm | Lý do |
+|---|---|---|
+| Câu tự soạn vào `question_banks` / `questions`, câu của khóa được tham chiếu | Bảng riêng `practical_task_questions` (phương án trong jsonb); câu của khóa được **chép** vào | Bài đã giao không đổi khi khóa học đổi phiên bản; không trộn câu của doanh nghiệp vào ngân hàng câu của khóa |
+| Video qua `proctoring_sessions` (`TASK_VIDEO`, `monitored`) | Bản ghi nằm trong `task_answer_files` (FILE / CAMERA / SCREEN / AUDIO), không giám sát | Đây là bài làm, không phải bài thi; không cần nhật ký giám sát (Q12, Q22). Báo cáo hành vi cho video có giám sát để lại sau |
+| Quyền mới cho bài, giao, làm bài | Dùng quyền có sẵn: `post_assessment.task.manage` (soạn, giao, xem bài nộp), `task.read` / `task.submit` (nhân viên) | Không cần quyền mới |
+| Đề bài dạng HTML (QuizEditor, RichText) | Chữ thường | Đề ngắn; nhân viên đọc ở mọi thiết bị; không cần lọc HTML |
+| Thư viện bài SHR-07, `in_library`, bài mẫu của đợt (`sample_template_id`, R14) | Chưa làm. Thay bằng "Sao chép bài cũ" (30 bài gần nhất) và 5 bài mẫu dựng sẵn | Đủ cho việc dùng lại bài; thư viện để lại khi cần |
+| Trang soạn theo id bài | Theo id nhiệm vụ: `/enterprise/assessment-papers/:taskId` | Mỗi nhiệm vụ một bài đang dùng |
+| Người chấm, R&D chấm, `plan`, `skip` | Chưa làm | Thuộc G4 / G5 |
+| AI gợi ý soạn bài (stream) | Chưa làm | Làm sau, theo cách của trợ lý soạn khóa học |
+| Trắc nghiệm được bỏ trống | Phải trả lời hết mới nộp | Tránh nộp nhầm khi chưa làm xong |
+| Q11 (nhân viên đổi bộ phận giữa đợt) | Chưa tự chuyển bài; trưởng phòng thu hồi với lý do | Làm cùng G4 |
+| Đóng nhiệm vụ, `EXPIRED`, `GRADED` | Chưa làm | Thuộc G4 (công bố) |
+
+### 20.7 Kiểm thử
+
+- Backend:
+  - `PostAssessmentPaperTests` (InMemory) và `PostAssessmentPaperPersistenceTests` (PostgreSQL: CHECK, unique, migration);
+  - `dotnet test --filter PostAssessment` 62/62; cả bộ 1301 đạt, 1 bỏ qua.
+- Frontend:
+  - `paper-lib.test.ts` (quy tắc của bài, bản nháp, hạn);
+  - `assessment-papers-api.test.ts` (mock server: mã lỗi soạn, giao, mở lại, thu hồi, làm bài, ghi hình, nộp, phạm vi);
+  - `paper-pages.test.tsx` (soạn từ mẫu, xem thử, giao, bài thiếu, nhân viên tải file và nộp, giữ nháp, bài bị thu hồi);
+  - cả bộ 238 file / 1727 test đạt.
+- Trình duyệt (Playwright, backend thật, camera / micro giả), desktop 1440 sáng và mobile 390 tối:
+  - owner mở đợt;
+  - trưởng phòng soạn từ mẫu video, thêm khối audio, xem thử, giao 2 người;
+  - nhân viên quay video, tải PDF, nộp;
+  - trưởng phòng xem bài nộp.

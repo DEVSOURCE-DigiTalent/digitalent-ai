@@ -1074,6 +1074,78 @@ Cùng bộ lọc (trừ `groupBy`). Mảng `{ competencyId, frameworkCode, name,
 
 ---
 
+## 6. ĐÁNH GIÁ SAU HỌC — BÀI ĐÁNH GIÁ (G2 + G3)
+
+Spec `docs/specs/2026-12-07-post-learning-assessment.md` §20, schema v3.18, migration `AddPostAssessmentPapers`. Mọi route có tiền tố `api/v1`. Tổ chức dùng thử chưa mua khóa → 403 (`PostAssessmentAccess.TrialLockedMessage`); danh sách của nhân viên khi đó trả mảng rỗng.
+
+### 6.1 Soạn bài và giao bài — `post-assessments/tasks/{taskId}` (`post_assessment.task.manage`)
+
+Người gọi phải đang phụ trách nhiệm vụ (trưởng phòng của bộ phận, hoặc owner với nhiệm vụ "Các trưởng phòng" / đã tiếp quản); ngoài phạm vi → 404.
+
+| Method | Route | Body | Trả về |
+|---|---|---|---|
+| GET | `/paper` | — | `{ paper (null khi chưa có), campaignId, campaignName, taskTitle, criteria, courses, canEdit }` |
+| GET | `/paper/sources` | — | `{ presets[{code, title, description, sectionKinds}], copies[{id, title, campaignName, departmentName, sectionKinds, updatedAt}] }` (30 bài gần nhất) |
+| GET | `/paper/course-questions` | — | câu ôn tập của các khóa trong đợt, theo khóa: `{ courseCode, courseTitle, locked, questions[] }` (`locked` = người gọi chưa học xong khóa, không có đáp án) |
+| POST | `/paper` | `{ source: BLANK\|PRESET\|COPY, presetCode?, copyFromId?, replace }` | `PaperDto` |
+| PUT | `/paper` | `{ title, instructions }` | `PaperDto` |
+| POST | `/paper/sections` | `{ kind, index? }` | `PaperDto` |
+| PUT | `/paper/sections/{sectionId}` | `{ title, prompt, settings, questions?, rubric? }` | `PaperDto` |
+| PUT | `/paper/sections/{sectionId}/position` | `{ toIndex }` | `PaperDto` |
+| POST | `/paper/sections/{sectionId}/remove` · `/restore` | — | `PaperDto` |
+| POST | `/paper/sections/{sectionId}/material` | multipart, trường `file` (audio / video của tình huống, file mẫu) | `PaperDto` |
+| POST | `/paper/sections/{sectionId}/material/remove` | — | `PaperDto` |
+| POST | `/assignments` | `{ employeeIds, dueDate: "yyyy-MM-dd" }` | `{ assignedCount }` |
+| POST | `/assignments/{assignmentId}/reopen` | `{ until: "yyyy-MM-dd", reason }` | danh sách bài đã giao |
+| POST | `/assignments/{assignmentId}/cancel` | `{ reason }` | danh sách bài đã giao |
+| GET | `/assignments/{assignmentId}/submission` | — | `{ assignment, campaignName, paperTitle, sections, answers[{sectionId, text, autoPoints, maxPoints, choices[{questionId, optionId, isCorrect, points}], files[]}], previousId, nextId }` |
+
+- `PaperDto` = `{ id, taskId, title, instructions, locked, canEdit, totalPoints, sections[], problems[], updatedAt }`.
+- Một section = `{ id, kind, title, prompt, settings, material, questions[{id, competencyId, text, points, options[{id, text, isCorrect}]}], rubric[{id, competencyId, title, description, maxPoints}], points }`.
+- `kind` ∈ `MULTIPLE_CHOICE`, `ESSAY`, `FILE_UPLOAD`, `VIDEO_PRESENTATION`, `AUDIO_SCENARIO`, `VIDEO_SCENARIO`.
+- `settings` = `{ answerMode: CHOICE|TEXT|FILE|VIDEO|AUDIO, documentTypes[WORD|PDF|EXCEL|POWERPOINT|IMAGE], maxFiles 1–5, source: CAMERA|SCREEN|BOTH, maxMinutes 1–30, allowUpload }`; server chỉ giữ trường hợp với khối.
+- `GET /post-assessments/tasks/{taskId}` (G1) thêm `paper` (`PaperSummaryDto`: `{id, title, locked, totalPoints, sectionKinds, problemCount}`) và `assignments[]` (`{id, employeeId, fullName, employeeCode, departmentName, positionName, status, assignedAt, dueAt, reopened, overdue, startedAt, submittedAt, cancelReason, isSelf}`); danh sách nhiệm vụ thêm `assignedCount`, `submittedCount`.
+
+### 6.2 Nhân viên làm bài — `me/post-assessments` (`task.read` để xem, `task.submit` để làm)
+
+| Method | Route | Body | Ghi chú |
+|---|---|---|---|
+| GET | `` | — | `[{id, title, campaignName, status, assignedAt, dueAt, reopened, overdue, submittedAt, cancelReason, sectionKinds}]`; bài đã thu hồi không có trong danh sách |
+| GET | `/{assignmentId}` | — | `{ …, instructions, objective, assignedByName, canAnswer, sections, answers }`; `sections` rỗng cho tới khi bắt đầu |
+| POST | `/{assignmentId}/start` | — | ASSIGNED → IN_PROGRESS |
+| POST | `/{assignmentId}/sections/{sectionId}/files` | multipart, trường `file` | file tài liệu, hoặc video / audio có sẵn khi `allowUpload` |
+| POST | `/{assignmentId}/files/{fileId}/remove` | — | bỏ file / bản ghi (nội dung bị xóa khỏi kho) |
+| POST | `/{assignmentId}/sections/{sectionId}/recordings` | `{ tracks: [{ kind: CAMERA\|SCREEN\|AUDIO, contentType }] }` | mở một lần quay; trả `[{id, kind, takeNo}]` |
+| PUT | `/{assignmentId}/files/{fileId}/chunks/{seq}` | thân nhị phân, ≤ 16 MB | mẩu thứ `seq`, từ 0, đúng thứ tự |
+| POST | `/{assignmentId}/files/{fileId}/end` | `{ chunkCount, durationMs }` | đóng bản ghi |
+| POST | `/{assignmentId}/submit` | `{ answers: [{ sectionId, text?, choices?: { questionId: optionId } }] }` | nộp một lần; chấm trắc nghiệm ngay |
+
+### 6.3 Mở file — `GET post-assessments/files/{fileId}/content?exp=&sig=`
+
+Không cần token. Link có chữ ký HMAC và hạn dùng, chỉ có trong các DTO ở trên (`material.url`, `files[].url`). Hỗ trợ range request để tua audio / video. Link hết hạn → 403, tải lại trang để có link mới.
+
+### 6.4 Mã lỗi (`errors[0].message`)
+
+| Nhóm | Mã |
+|---|---|
+| Soạn bài | `PAPER_EXISTS`, `PAPER_LOCKED`, `PRESET_INVALID`, `SOURCE_INVALID`, `TOO_MANY_SECTIONS`, `SECTION_KIND_INVALID`, `SECTION_SETTINGS_INVALID`, `CRITERION_NOT_IN_CAMPAIGN`, `QUESTION_INVALID`, `RUBRIC_INVALID` |
+| Bài chưa đủ (`problems[].code`, và `PAPER_INCOMPLETE` khi giao) | `NO_SECTION`, `PROMPT_MISSING`, `QUESTION_MISSING`, `MATERIAL_MISSING`, `RUBRIC_MISSING`, `CRITERION_NOT_COVERED` |
+| Giao bài | `ASSIGN_WINDOW_CLOSED`, `TASK_DUE_OUTSIDE_CAMPAIGN`, `SELF_ASSESSMENT`, `DUPLICATE_ASSIGNMENT`, `EMPLOYEE_NOT_IN_DEPARTMENT`, `COURSE_NOT_COMPLETED`, `REOPEN_INVALID`, `ALREADY_SUBMITTED`, `ASSIGNMENT_CANCELLED`, `NOT_SUBMITTED` |
+| File | `FILE_TYPE_NOT_ALLOWED`, `FILE_CONTENT_MISMATCH`, `FILE_TOO_LARGE`, `TOO_MANY_FILES`, `UPLOAD_NOT_ALLOWED` |
+| Ghi hình, ghi âm | `NOT_STARTED`, `RECORDING_NOT_ALLOWED`, `RECORDING_TRACKS_INVALID`, `RECORDING_TYPE_INVALID`, `RECORDING_CLOSED`, `CHUNK_OUT_OF_ORDER`, `CHUNK_TOO_LARGE`, `CHUNK_EMPTY`, `RECORDING_EMPTY`, `RECORDING_NOT_FINISHED`, `RECORDING_TOO_LONG` |
+| Nộp bài | `ANSWER_MISSING`, `FILE_REQUIRED`, `RECORDING_REQUIRED`, `SUBMISSION_CLOSED`, `CAMPAIGN_NOT_OPEN`, `ALREADY_SUBMITTED` |
+
+### 6.5 Kiểm thử
+
+- `tests/DigiTalent.Tests/PostAssessment/PostAssessmentPaperTests.cs` (InMemory) và `PostAssessmentPaperPersistenceTests.cs` (PostgreSQL, cần `DIGITALENT_TEST_POSTGRES_CONNECTION`).
+- Thủ công:
+  1. Đăng nhập `owner@`, mở một đợt cho bộ phận Sale.
+  2. `sale.head@` vào MG-15, soạn bài từ mẫu "Thuyết trình bằng video" rồi giao cho một người.
+  3. Người đó đăng nhập, vào "Bài đánh giá", quay video, tải file rồi nộp.
+  4. `sale.head@` mở "Xem bài nộp".
+
+---
+
 ## Mapping trạng thái gói dịch vụ (FE ↔ BE)
 
 | FE mock (`SubscriptionStatus`) | BE trả về (`plan.status`) |
