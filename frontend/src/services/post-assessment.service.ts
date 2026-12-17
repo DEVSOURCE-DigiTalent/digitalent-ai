@@ -114,11 +114,26 @@ export interface AttentionItem {
   departmentId?: string | null;
   departmentName: string;
   reason: TaskFlag;
+  /** NO_MANAGER because the head's account is locked: no other head can be chosen, the owner can only step in. */
+  blockedHeadName?: string | null;
   assignDueAt: string;
+}
+
+/** Campaigns per status for the OW-48 chips: search applied, the status picked not; `all` leaves ARCHIVED out. */
+export interface CampaignStatusCounts {
+  all: number;
+  draft: number;
+  scheduled: number;
+  open: number;
+  closed: number;
+  cancelled: number;
+  archived: number;
 }
 
 export interface CampaignList {
   campaigns: PagedList<CampaignListItem>;
+  /** Absent from an older server: the chips then show no counts. */
+  statusCounts?: CampaignStatusCounts;
   needsAttention: AttentionItem[];
 }
 
@@ -284,7 +299,9 @@ export const postAssessmentService = {
   previewEligibility: (body: { courseCodes: string[]; completedFrom?: string | null; departmentIds: string[] }) =>
     unwrap<EligibilityPreview>(apiClient.post(`${BASE}/campaigns/eligibility-preview`, body)),
   create: (form: CampaignForm) => unwrap<CampaignDetail>(apiClient.post(`${BASE}/campaigns`, form)),
-  update: (id: string, form: CampaignForm) => unwrap<CampaignDetail>(apiClient.put(`${BASE}/campaigns/${id}`, form)),
+  /** `expectedUpdatedAt` = the campaign's `updatedAt` when the form was filled: saved elsewhere since → 409 CAMPAIGN_CHANGED. */
+  update: (id: string, form: CampaignForm, expectedUpdatedAt?: string) =>
+    unwrap<CampaignDetail>(apiClient.put(`${BASE}/campaigns/${id}`, { ...form, expectedUpdatedAt })),
   open: (id: string) => unwrap<CampaignDetail>(apiClient.post(`${BASE}/campaigns/${id}/open`)),
   cancel: (id: string, reason: string) => unwrap<CampaignDetail>(apiClient.post(`${BASE}/campaigns/${id}/cancel`, { reason })),
   archive: (id: string) => unwrap<boolean>(apiClient.post(`${BASE}/campaigns/${id}/archive`)),

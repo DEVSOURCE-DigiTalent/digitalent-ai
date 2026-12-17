@@ -179,7 +179,7 @@ export function checkForm(data: OrgData, form: CampaignForm, keptDepartmentIds: 
     throw new PostAssessmentRuleError(400, 'Các mốc phải theo thứ tự: ngày bắt đầu < hạn giao bài < hạn nộp < hạn chấm.', 'CAMPAIGN_DATES_INVALID', 'dates');
   }
   if (form.completedFrom && form.completedFrom > startDate) {
-    throw new PostAssessmentRuleError(400, 'Ngày hoàn thành khóa phải trước ngày bắt đầu đợt.', 'CAMPAIGN_DATES_INVALID', 'completedFrom');
+    throw new PostAssessmentRuleError(400, 'Ngày học xong khóa không được sau ngày bắt đầu đợt.', 'CAMPAIGN_DATES_INVALID', 'completedFrom');
   }
   const catalog = catalogCourses(data);
   const codes = [...new Set(form.courseCodes.map(canonicalCode))];
@@ -222,10 +222,60 @@ export function normalizeRubric(rubric: Rubric | undefined): Rubric {
   return guidance ? { levels, guidance } : { levels };
 }
 
+const REAL_DAY = /^\d{4}-\d{2}-\d{2}$/;
+const realDay = (day: unknown) => typeof day === 'string' && REAL_DAY.test(day) && day >= '2000-01-01' && day <= '2100-12-31';
+export const hasWords = (text: string | null | undefined) => /[\p{L}\p{Nd}]/u.test(text ?? '');
+
+/** What the backend's validators refuse before any rule (PostAssessmentCampaignFormValidator): the reason, or undefined. */
+export function invalidForm(form: CampaignForm): { field: string; message: string } | undefined {
+  if (!hasWords(form.name)) return { field: 'name', message: 'Nhập tên đợt.' };
+  if (form.name.length > 200) return { field: 'name', message: 'Tên đợt tối đa 200 ký tự.' };
+  if ((form.objective ?? '').length > 4000) return { field: 'objective', message: 'Mục tiêu tối đa 4000 ký tự.' };
+  if (![form.startDate, form.assignDueDate, form.submitDueDate, form.reviewDueDate].every(realDay)
+    || (form.completedFrom && !realDay(form.completedFrom))) return { field: 'dates', message: 'Ngày không hợp lệ.' };
+  if (!Number.isInteger(form.passPercent) || form.passPercent < 1 || form.passPercent > 100) {
+    return { field: 'passPercent', message: 'Ngưỡng đạt từ 1 đến 100%.' };
+  }
+  if (form.criteria.some((c) => ![1, 2, 3].includes(c.targetLevel))) {
+    return { field: 'criteria', message: 'Mức cần đạt là Cơ bản, Trung cấp hoặc Nâng cao.' };
+  }
+  return undefined;
+}
+
+const nameKey = (name: string) => name.normalize('NFC').trim().split(/\s+/).join(' ').toLocaleUpperCase('vi');
+
+/** Two campaigns still in use never share a name (backend EnsureNameIsFreeAsync). */
+export function ensureNameIsFree(data: OrgData, name: string, campaign?: MockPostAssessmentCampaign) {
+  const taken = (data.postAssessments ?? []).some((c) => c.id !== campaign?.id && nameKey(c.name) === nameKey(name)
+    && (c.status === 'DRAFT' || c.status === 'SCHEDULED' || c.status === 'OPEN'));
+  if (taken) {
+    throw new PostAssessmentRuleError(409, `Đã có đợt tên “${name.trim()}”. Đặt tên khác để trưởng phòng phân biệt được.`, 'CAMPAIGN_NAME_TAKEN', 'name');
+  }
+}
+
+export const sameName = (a: string, b: string) => nameKey(a) === nameKey(b);
+
 const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
-/** An opened campaign: name, objective, departments, later deadlines only (backend ApplyOpened). */
-export function applyOpened(campaign: MockPostAssessmentCampaign, form: CampaignForm) {
+/** "Mở đợt" checks the draft's departments again: one may have been archived since (backend CheckReferencesAsync). */
+export function checkReferences(data: OrgData, campaign: MockPostAssessmentCampaign) {
+  const archived = data.departments.filter((d) => campaign.departmentIds.includes(d.id) && d.status === 'ARCHIVED').map((d) => d.name);
+  if (archived.length > 0) {
+    throw new PostAssessmentRuleError(400, `Bộ phận đã lưu trữ: ${archived.join(', ')}. Bỏ khỏi đợt rồi mở.`, 'DEPARTMENT_INVALID', 'departmentIds');
+  }
+}
+
+/** A department with a live task of a running campaign is not archived (backend ArchiveDepartmentUseCase). */
+export function inRunningAssessment(data: OrgData, departmentId: string): boolean {
+  return (data.postAssessments ?? []).some((c) => c.tasks.some((t) => t.departmentId === departmentId
+    && (t.status === 'WAITING' || t.status === 'OPEN' || t.status === 'ASSIGNED')));
+}
+
+/**
+ * An opened campaign: name, objective, departments, later deadlines only; it keeps an objective and a department, and a
+ * department joins only while the assign due date is ahead (backend ApplyOpened).
+ */
+export function applyOpened(campaign: MockPostAssessmentCampaign, form: CampaignForm, now: Date) {
   const criteria = (list: { competencyId: string; targetLevel: number; rubric: Rubric }[]) =>
     list.map((c) => ({ competencyId: c.competencyId, targetLevel: c.targetLevel, rubric: normalizeRubric(c.rubric) }));
   const sameCourses = sameJson([...campaign.courseCodes].sort(), [...form.courseCodes].sort());
@@ -236,6 +286,14 @@ export function applyOpened(campaign: MockPostAssessmentCampaign, form: Campaign
   }
   if (form.assignDueDate < campaign.assignDueDate || form.submitDueDate < campaign.submitDueDate || form.reviewDueDate < campaign.reviewDueDate) {
     throw new PostAssessmentRuleError(400, 'Đợt đã mở: các hạn chỉ được lùi về sau.', 'CAMPAIGN_DATES_INVALID', 'dates');
+  }
+  if (!hasWords(form.objective)) throw new PostAssessmentRuleError(400, 'Đợt đã mở cần có mục tiêu.', 'CAMPAIGN_INCOMPLETE', 'objective');
+  if (form.departmentIds.length === 0) {
+    throw new PostAssessmentRuleError(400, 'Đợt đã mở cần ít nhất một bộ phận tham gia.', 'CAMPAIGN_INCOMPLETE', 'departmentIds');
+  }
+  if (form.departmentIds.some((id) => !campaign.departmentIds.includes(id)) && new Date(endOf(form.assignDueDate)).getTime() <= now.getTime()) {
+    throw new PostAssessmentRuleError(400, 'Hạn giao bài đã qua: lùi hạn giao bài trước khi thêm bộ phận, để trưởng phòng còn thời gian giao bài.',
+      'CAMPAIGN_DATES_INVALID', 'departmentIds');
   }
   campaign.name = form.name;
   campaign.objective = form.objective;
@@ -262,6 +320,7 @@ export function syncTasks(campaign: MockPostAssessmentCampaign, now: string, new
       }
       task.status = 'CANCELLED';
     } else if (keep && task.status === 'CANCELLED') {
+      task.handledByOwner = false; // it starts over with the department's head
       activate(task);
     }
   }
@@ -282,9 +341,16 @@ export function flagsOf(data: OrgData, campaign: MockPostAssessmentCampaign, tas
   const live = (campaign.status === 'SCHEDULED' || campaign.status === 'OPEN')
     && (task.status === 'WAITING' || task.status === 'OPEN' || task.status === 'ASSIGNED');
   if (!live) return [];
+  const late = now.getTime() > new Date(endOf(campaign.assignDueDate)).getTime();
+  if (late && task.status !== 'ASSIGNED') {
+    // nobody to assess once the assign due date is behind: nothing is left to hand out
+    const pools = eligibility(data, campaign.courseCodes, campaign.completedFrom, campaign.departmentIds);
+    const people = task.kind === 'MANAGERS' ? pools.managers.length : pools.departments.get(task.departmentId ?? '')?.eligibleCount ?? 0;
+    if (people === 0) return [];
+  }
   const flags: TaskFlag[] = [];
   if (task.kind === 'DEPARTMENT' && !task.handledByOwner && !headOf(data, task.departmentId)?.active) flags.push('NO_MANAGER');
-  if (task.status === 'OPEN' && now.getTime() > new Date(endOf(campaign.assignDueDate)).getTime()) flags.push('ASSIGN_OVERDUE');
+  if (task.status === 'OPEN' && late) flags.push('ASSIGN_OVERDUE');
   return flags;
 }
 

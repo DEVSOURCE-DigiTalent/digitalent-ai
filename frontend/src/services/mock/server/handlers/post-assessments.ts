@@ -1,5 +1,5 @@
 import { PERMISSIONS } from '../../../../hooks/use-permission';
-import type { CampaignForm, CampaignListItem } from '../../../post-assessment.service';
+import type { CampaignForm, CampaignListItem, CampaignStatus, CampaignStatusCounts } from '../../../post-assessment.service';
 import { CATEGORIES, COMPETENCIES } from '../catalog';
 import { forbidden, HttpError, notFound, pageRequest, paginate } from '../http';
 import {
@@ -9,12 +9,17 @@ import {
   campaignDetail,
   catalogCourses,
   checkForm,
+  checkReferences,
   eligibility,
+  ensureNameIsFree,
   flagsOf,
+  hasWords,
   headOf,
+  invalidForm,
   listItem,
   MANAGERS_TASK_TITLE,
   PostAssessmentRuleError,
+  sameName,
   startOf,
   syncTasks,
   taskSummary,
@@ -50,6 +55,16 @@ function rule<T>(run: () => T): T {
   }
 }
 
+/** The body as the backend's validators take it, else 400 with the reason. */
+function validForm(context: RequestContext): CampaignForm {
+  const form = context.body as unknown as CampaignForm;
+  const problem = invalidForm(form);
+  if (problem) throw new HttpError(400, 'Validation failed.', [problem]);
+  return form;
+}
+
+const STATUSES: string[] = ['DRAFT', 'SCHEDULED', 'OPEN', 'CLOSED', 'CANCELLED', 'ARCHIVED'];
+
 const campaignsOf = (data: OrgData) => data.postAssessments ?? [];
 
 /** Departments the caller heads now. */
@@ -84,12 +99,26 @@ route('GET', `${BASE}/campaigns`, (context) => {
   const visible = visibleTaskIds(data, owner, employeeId);
   const now = new Date();
   const status = String(context.query.status ?? '');
+  if (status && !STATUSES.includes(status)) {
+    throw new HttpError(400, 'Validation failed.', [{ field: 'status', message: 'Trạng thái đợt không hợp lệ.' }]);
+  }
   const search = String(context.query.search ?? '').trim().toLowerCase();
   const rank = (c: MockPostAssessmentCampaign) => (c.status === 'OPEN' ? 0 : c.status === 'SCHEDULED' ? 1 : 2);
-  const campaigns = campaignsOf(data)
+  const searched = campaignsOf(data)
     .filter((c) => owner || (c.status !== 'DRAFT' && c.tasks.some((t) => visible?.has(t.id))))
+    .filter((c) => !search || c.name.toLowerCase().includes(search));
+  const countOf = (s: CampaignStatus) => searched.filter((c) => c.status === s).length;
+  const statusCounts: CampaignStatusCounts = {
+    all: searched.filter((c) => c.status !== 'ARCHIVED').length,
+    draft: countOf('DRAFT'),
+    scheduled: countOf('SCHEDULED'),
+    open: countOf('OPEN'),
+    closed: countOf('CLOSED'),
+    cancelled: countOf('CANCELLED'),
+    archived: countOf('ARCHIVED'),
+  };
+  const campaigns = searched
     .filter((c) => (status ? c.status === status : c.status !== 'ARCHIVED'))
-    .filter((c) => !search || c.name.toLowerCase().includes(search))
     .sort((a, b) => rank(a) - rank(b) || b.updatedAt.localeCompare(a.updatedAt));
   const items: CampaignListItem[] = campaigns.map((c) => listItem(data, c, visible, owner, now));
   const attention = owner
@@ -101,10 +130,11 @@ route('GET', `${BASE}/campaigns`, (context) => {
         departmentId: t.departmentId ?? null,
         departmentName: t.kind === 'MANAGERS' ? MANAGERS_TASK_TITLE : headOf(data, t.departmentId)?.departmentName ?? '',
         reason,
+        blockedHeadName: reason === 'NO_MANAGER' ? headOf(data, t.departmentId)?.name ?? null : null,
         assignDueAt: new Date(`${c.assignDueDate}T23:59:59+07:00`).toISOString(),
       }))))
     : [];
-  return { campaigns: paginate(items, pageRequest(context.query)), needsAttention: attention };
+  return { campaigns: paginate(items, pageRequest(context.query)), statusCounts, needsAttention: attention };
 }, { permission: P.POST_ASSESSMENT_CAMPAIGN_READ });
 
 route('GET', `${BASE}/campaigns/form-options`, (context) => {
@@ -147,8 +177,8 @@ route('GET', `${BASE}/campaigns/:id`, (context) => {
 route('POST', `${BASE}/campaigns`, (context) => {
   const { owner, employeeId } = guard(context);
   return context.update((data) => {
-    const form = rule(() => checkForm(data, context.body as unknown as CampaignForm));
-    if (!form.name) throw new HttpError(400, 'Nhập tên đợt.', [{ field: 'name', message: 'Nhập tên đợt.' }]);
+    const form = rule(() => checkForm(data, validForm(context)));
+    rule(() => ensureNameIsFree(data, form.name));
     const now = new Date().toISOString();
     const campaign: MockPostAssessmentCampaign = {
       id: newId(),
@@ -180,7 +210,12 @@ route('PUT', `${BASE}/campaigns/:id`, (context) => {
     if (!['DRAFT', 'SCHEDULED', 'OPEN'].includes(campaign.status)) {
       throw new HttpError(409, 'Đợt đã đóng, hủy hoặc lưu trữ: không sửa được.', [{ field: 'status', message: 'CAMPAIGN_NOT_EDITABLE' }]);
     }
-    const form = rule(() => checkForm(data, context.body as unknown as CampaignForm, campaign.departmentIds));
+    const expected = (context.body as { expectedUpdatedAt?: string }).expectedUpdatedAt;
+    if (expected && expected !== campaign.updatedAt) {
+      throw new HttpError(409, 'Đợt vừa được sửa ở nơi khác. Tải lại trang để xem bản mới rồi sửa tiếp.', [{ field: 'updatedAt', message: 'CAMPAIGN_CHANGED' }]);
+    }
+    const form = rule(() => checkForm(data, validForm(context), campaign.departmentIds));
+    if (!sameName(campaign.name, form.name)) rule(() => ensureNameIsFree(data, form.name, campaign));
     rule(() => {
       if (campaign.status === 'DRAFT') {
         Object.assign(campaign, {
@@ -190,8 +225,9 @@ route('PUT', `${BASE}/campaigns/:id`, (context) => {
           criteria: form.criteria.map((c) => ({ id: campaign.criteria.find((x) => x.competencyId === c.competencyId)?.id ?? newId(), ...c })),
         });
       } else {
-        applyOpened(campaign, form);
-        syncTasks(campaign, new Date().toISOString(), newId);
+        const now = new Date();
+        applyOpened(campaign, form, now);
+        syncTasks(campaign, now.toISOString(), newId);
       }
     });
     campaign.updatedAt = new Date().toISOString();
@@ -204,11 +240,16 @@ route('POST', `${BASE}/campaigns/:id/open`, (context) => {
   return context.update((data) => {
     const campaign = findCampaign(data, context.params.id);
     const fail = (message: string, field: string, code = 'CAMPAIGN_INCOMPLETE') => new HttpError(400, message, [{ field, message: code }]);
-    if (campaign.status !== 'DRAFT') throw new HttpError(409, 'Đợt này đã được mở.', [{ field: 'status', message: 'CAMPAIGN_NOT_DRAFT' }]);
-    if (!campaign.objective.trim()) throw fail('Nhập mục tiêu của đợt trước khi mở.', 'objective');
+    if (campaign.status !== 'DRAFT') {
+      const message = campaign.status === 'SCHEDULED' || campaign.status === 'OPEN' ? 'Đợt này đã được mở.' : 'Đợt đã đóng, hủy hoặc lưu trữ: không mở được.';
+      throw new HttpError(409, message, [{ field: 'status', message: 'CAMPAIGN_NOT_DRAFT' }]);
+    }
+    if (!hasWords(campaign.objective)) throw fail('Nhập mục tiêu của đợt trước khi mở.', 'objective');
     if (campaign.courseCodes.length === 0) throw fail('Chọn ít nhất một khóa học.', 'courseCodes');
     if (campaign.departmentIds.length === 0) throw fail('Chọn ít nhất một bộ phận tham gia.', 'departmentIds');
     if (campaign.criteria.length === 0) throw fail('Thêm ít nhất một tiêu chí.', 'criteria');
+    rule(() => checkReferences(data, campaign));
+    rule(() => ensureNameIsFree(data, campaign.name, campaign));
     const now = new Date();
     if (new Date(`${campaign.assignDueDate}T23:59:59+07:00`).getTime() <= now.getTime()) {
       throw fail('Hạn giao bài đã qua. Lùi các hạn rồi mở đợt.', 'dates', 'CAMPAIGN_DATES_INVALID');
@@ -224,7 +265,8 @@ route('POST', `${BASE}/campaigns/:id/open`, (context) => {
 route('POST', `${BASE}/campaigns/:id/cancel`, (context) => {
   const { owner, employeeId } = guard(context);
   const reason = String((context.body as { reason?: string })?.reason ?? '').trim();
-  if (reason.length < 10) throw new HttpError(400, 'Lý do hủy cần ít nhất 10 ký tự.', [{ field: 'reason', message: 'Lý do hủy cần ít nhất 10 ký tự.' }]);
+  if (reason.length < 10) throw new HttpError(400, 'Validation failed.', [{ field: 'reason', message: 'Lý do hủy cần ít nhất 10 ký tự.' }]);
+  if (!hasWords(reason)) throw new HttpError(400, 'Validation failed.', [{ field: 'reason', message: 'Ghi lý do hủy bằng chữ: trưởng phòng nhận lý do này.' }]);
   return context.update((data) => {
     const campaign = findCampaign(data, context.params.id);
     if (campaign.status !== 'SCHEDULED' && campaign.status !== 'OPEN') {
@@ -243,6 +285,7 @@ route('POST', `${BASE}/campaigns/:id/archive`, (context) => {
   guard(context);
   return context.update((data) => {
     const campaign = findCampaign(data, context.params.id);
+    if (campaign.status === 'ARCHIVED') throw new HttpError(409, 'Đợt đã được lưu trữ.', [{ field: 'status', message: 'CAMPAIGN_ARCHIVED' }]);
     if (!['DRAFT', 'CLOSED', 'CANCELLED'].includes(campaign.status)) {
       throw new HttpError(409, 'Đợt đang chạy: hủy đợt trước khi lưu trữ.', [{ field: 'status', message: 'CAMPAIGN_RUNNING' }]);
     }
@@ -254,7 +297,10 @@ route('POST', `${BASE}/campaigns/:id/archive`, (context) => {
 
 route('PUT', `${BASE}/campaigns/:id/tasks/:taskId/handler`, (context) => {
   const { owner, employeeId } = guard(context);
-  const byOwner = Boolean((context.body as { byOwner?: boolean })?.byOwner);
+  const byOwner = (context.body as { byOwner?: boolean })?.byOwner;
+  if (typeof byOwner !== 'boolean') {
+    throw new HttpError(400, 'Validation failed.', [{ field: 'byOwner', message: 'Chọn người phụ trách: bạn làm thay hay trả lại cho trưởng phòng.' }]);
+  }
   return context.update((data) => {
     const campaign = findCampaign(data, context.params.id);
     const task = campaign.tasks.find((t) => t.id === context.params.taskId);
@@ -269,7 +315,6 @@ route('PUT', `${BASE}/campaigns/:id/tasks/:taskId/handler`, (context) => {
       throw new HttpError(409, 'Bộ phận chưa có trưởng phòng đang hoạt động. Chọn trưởng phòng trước.', [{ field: 'departmentId', message: 'NO_DEPARTMENT_MANAGER' }]);
     }
     task.handledByOwner = byOwner;
-    campaign.updatedAt = new Date().toISOString();
     return detailFor(data, campaign, owner, employeeId);
   });
 }, { permission: P.POST_ASSESSMENT_CAMPAIGN_MANAGE });

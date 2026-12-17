@@ -75,8 +75,8 @@ function useCampaignMutation<TVars>(run: (vars: TVars) => Promise<CampaignDetail
 }
 
 export function useSaveCampaign() {
-  return useCampaignMutation(({ id, form }: { id?: string; form: CampaignForm }) =>
-    id ? postAssessmentService.update(id, form) : postAssessmentService.create(form));
+  return useCampaignMutation(({ id, form, expectedUpdatedAt }: { id?: string; form: CampaignForm; expectedUpdatedAt?: string }) =>
+    id ? postAssessmentService.update(id, form, expectedUpdatedAt) : postAssessmentService.create(form));
 }
 
 export function useOpenCampaign() {

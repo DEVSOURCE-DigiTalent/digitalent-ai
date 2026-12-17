@@ -15,12 +15,13 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
 const asUser = (accountId: 'mock-owner' | 'mock-manager' | 'mock-employee') => localStorage.setItem('accessToken', `mock-token:${accountId}`);
 
-async function call<T>(method: 'get' | 'put' | 'post', url: string, payload?: unknown): Promise<T> {
+async function call<T>(method: 'get' | 'put' | 'post' | 'delete', url: string, payload?: unknown): Promise<T> {
   const response = await apiClient.request({ method, url, data: payload });
   return response.data.data as T;
 }
@@ -157,6 +158,93 @@ describe('Đánh giá sau học (mock, G1)', () => {
     asUser('mock-owner');
     const back = await call<CampaignDetail>('put', `/post-assessments/campaigns/${draft.id}/tasks/${sales.id}/handler`, { byOwner: false });
     expect(back.tasks.find((t) => t.id === sales.id)!.handler).toMatchObject({ kind: 'MANAGER', employeeId: 'emp-02' });
+  });
+
+  it('keeps an opened campaign complete: an objective, a department, and nobody joining after the assign due date', async () => {
+    asUser('mock-owner');
+    const values = await form();
+    const draft = await call<CampaignDetail>('post', '/post-assessments/campaigns', values);
+    await call('post', `/post-assessments/campaigns/${draft.id}/open`);
+    const url = `/post-assessments/campaigns/${draft.id}`;
+
+    expect(await failure(call('put', url, { ...values, objective: ' ' }))).toMatchObject({ status: 400, codes: ['CAMPAIGN_INCOMPLETE'] });
+    expect(await failure(call('put', url, { ...values, departmentIds: [] }))).toMatchObject({ status: 400, codes: ['CAMPAIGN_INCOMPLETE'] });
+
+    // two weeks later the assign due date is behind: a department joins only once it moves ahead again
+    const joined = { ...values, departmentIds: ['dep-kd', 'dep-mkt'] };
+    const later = { assignDueDate: plus(20), submitDueDate: plus(25) };
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 14 * 86_400_000 });
+    expect(await failure(call('put', url, joined))).toMatchObject({ status: 400, codes: ['CAMPAIGN_DATES_INVALID'] });
+    const moved = await call<CampaignDetail>('put', url, { ...joined, ...later });
+    expect(moved.tasks.filter((t) => t.kind === 'DEPARTMENT').map((t) => t.departmentId).sort()).toEqual(['dep-kd', 'dep-mkt']);
+  });
+
+  it('archives a department only when no running campaign needs it, and checks the departments again at opening', async () => {
+    asUser('mock-owner');
+    const { id } = await call<{ id: string }>('post', '/departments', { name: 'Kho vận', code: 'KHO' });
+    const running = await call<CampaignDetail>('post', '/post-assessments/campaigns', await form({ departmentIds: ['dep-kd', id] }));
+    const waiting = await call<CampaignDetail>('post', '/post-assessments/campaigns', await form({ name: 'Đợt sau', departmentIds: ['dep-kd', id] }));
+    await call('post', `/post-assessments/campaigns/${running.id}/open`);
+    expect(await failure(call('delete', `/departments/${id}`))).toMatchObject({ status: 409, codes: ['DEPARTMENT_IN_ASSESSMENT'] });
+
+    await call('post', `/post-assessments/campaigns/${running.id}/cancel`, { reason: 'Đổi kế hoạch đào tạo quý' });
+    await call('delete', `/departments/${id}`);
+    expect(await failure(call('post', `/post-assessments/campaigns/${waiting.id}/open`))).toMatchObject({ status: 400, codes: ['DEPARTMENT_INVALID'] });
+  });
+
+  it('never lets two campaigns in use share a name, whatever the case or the spaces', async () => {
+    asUser('mock-owner');
+    const first = await call<CampaignDetail>('post', '/post-assessments/campaigns', await form());
+    expect(await failure(call('post', '/post-assessments/campaigns', await form({ name: ' ÁP DỤNG  sau học quý i ' }))))
+      .toMatchObject({ status: 409, codes: ['CAMPAIGN_NAME_TAKEN'] });
+    const second = await call<CampaignDetail>('post', '/post-assessments/campaigns', await form({ name: 'Đợt khác' }));
+    expect(await failure(call('put', `/post-assessments/campaigns/${second.id}`, await form()))).toMatchObject({ status: 409, codes: ['CAMPAIGN_NAME_TAKEN'] });
+    await call('post', `/post-assessments/campaigns/${first.id}/archive`);
+    expect((await call<CampaignDetail>('put', `/post-assessments/campaigns/${second.id}`, await form())).name).toBe(first.name);
+  });
+
+  it('refuses a save based on an old version of the campaign', async () => {
+    asUser('mock-owner');
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    const draft = await call<CampaignDetail>('post', '/post-assessments/campaigns', await form());
+    const url = `/post-assessments/campaigns/${draft.id}`;
+    vi.setSystemTime(Date.now() + 1000);
+    await call('put', url, { ...(await form({ objective: 'Sửa ở tab thứ nhất' })), expectedUpdatedAt: draft.updatedAt });
+    expect(await failure(call('put', url, { ...(await form({ objective: 'Sửa ở tab thứ hai' })), expectedUpdatedAt: draft.updatedAt })))
+      .toMatchObject({ status: 409, codes: ['CAMPAIGN_CHANGED'] });
+    expect((await call<CampaignDetail>('get', url)).objective).toBe('Sửa ở tab thứ nhất');
+  });
+
+  it('answers each state with what it cannot do, and never reads a missing byOwner as "back to the head"', async () => {
+    asUser('mock-owner');
+    const draft = await call<CampaignDetail>('post', '/post-assessments/campaigns', await form());
+    const url = `/post-assessments/campaigns/${draft.id}`;
+    const reason = { reason: 'Đổi kế hoạch đào tạo quý' };
+    expect(await failure(call('post', `${url}/cancel`, reason))).toMatchObject({ status: 409, codes: ['CAMPAIGN_NOT_OPEN'] });
+    const opened = await call<CampaignDetail>('post', `${url}/open`);
+    const task = opened.tasks.find((t) => t.kind === 'DEPARTMENT')!;
+    expect(await failure(call('put', `${url}/tasks/${task.id}/handler`, {}))).toMatchObject({ status: 400 });
+    expect(await failure(call('post', `${url}/open`))).toMatchObject({ status: 409, codes: ['CAMPAIGN_NOT_DRAFT'] });
+    expect(await failure(call('post', `${url}/archive`))).toMatchObject({ status: 409, codes: ['CAMPAIGN_RUNNING'] });
+    expect(await failure(call('post', `${url}/cancel`, { reason: '............' }))).toMatchObject({ status: 400 });
+    await call('post', `${url}/cancel`, reason);
+    expect(await failure(call('put', `${url}/tasks/${task.id}/handler`, { byOwner: true }))).toMatchObject({ status: 409, codes: ['CAMPAIGN_NOT_OPEN'] });
+    await call('post', `${url}/archive`);
+    expect(await failure(call('post', `${url}/archive`))).toMatchObject({ status: 409, codes: ['CAMPAIGN_ARCHIVED'] });
+    expect(await failure(apiClient.get('/post-assessments/campaigns', { params: { status: 'RUNNING' } }))).toMatchObject({ status: 400 });
+  });
+
+  it('gives a department added back to its head, not to the owner who had taken it over', async () => {
+    asUser('mock-owner');
+    const values = await form({ departmentIds: ['dep-kd', 'dep-mkt'] });
+    const draft = await call<CampaignDetail>('post', '/post-assessments/campaigns', values);
+    const url = `/post-assessments/campaigns/${draft.id}`;
+    const opened = await call<CampaignDetail>('post', `${url}/open`);
+    const sales = opened.tasks.find((t) => t.departmentId === 'dep-kd')!;
+    await call('put', `${url}/tasks/${sales.id}/handler`, { byOwner: true });
+    await call('put', url, { ...values, departmentIds: ['dep-mkt'] });
+    const back = await call<CampaignDetail>('put', url, values);
+    expect(back.tasks.find((t) => t.departmentId === 'dep-kd')).toMatchObject({ handledByOwner: false, handler: { kind: 'MANAGER' } });
   });
 
   it('keeps the screens away from an employee', async () => {
