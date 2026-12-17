@@ -2,6 +2,7 @@ import { PERMISSIONS } from '../../../../hooks/use-permission';
 import type { CampaignForm, CampaignListItem, CampaignStatus, CampaignStatusCounts } from '../../../post-assessment.service';
 import { CATEGORIES, COMPETENCIES } from '../catalog';
 import { forbidden, HttpError, notFound, pageRequest, paginate } from '../http';
+import { assignmentList, paperSummary } from '../assessment-paper-logic';
 import {
   applyOpened,
   campaignCourses,
@@ -11,6 +12,7 @@ import {
   checkForm,
   checkReferences,
   eligibility,
+  endOf,
   ensureNameIsFree,
   flagsOf,
   hasWords,
@@ -36,9 +38,9 @@ import type { OrgData } from '../types';
 const P = PERMISSIONS;
 const BASE = '/post-assessments';
 
-const newId = () => `pa-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+export const newId = () => `pa-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-function guard(context: RequestContext) {
+export function guard(context: RequestContext) {
   const user = context.session;
   if (user.enterpriseTrialStatus && !user.enterpriseTrialPurchased) {
     throw forbidden('Đánh giá sau học mở khi doanh nghiệp mua khóa học đầu tiên.');
@@ -46,7 +48,7 @@ function guard(context: RequestContext) {
   return { owner: user.roles.includes('OWNER'), employeeId: user.employeeId };
 }
 
-function rule<T>(run: () => T): T {
+export function rule<T>(run: () => T): T {
   try {
     return run();
   } catch (error) {
@@ -65,14 +67,14 @@ function validForm(context: RequestContext): CampaignForm {
 
 const STATUSES: string[] = ['DRAFT', 'SCHEDULED', 'OPEN', 'CLOSED', 'CANCELLED', 'ARCHIVED'];
 
-const campaignsOf = (data: OrgData) => data.postAssessments ?? [];
+export const campaignsOf = (data: OrgData) => data.postAssessments ?? [];
 
 /** Departments the caller heads now. */
 const headed = (data: OrgData, employeeId: string | undefined) =>
   new Set(data.departments.filter((d) => employeeId && d.managerEmployeeId === employeeId && d.status !== 'ARCHIVED').map((d) => d.id));
 
 /** Task ids the caller may read (null = every task: the owner). */
-function visibleTaskIds(data: OrgData, owner: boolean, employeeId: string | undefined): Set<string> | null {
+export function visibleTaskIds(data: OrgData, owner: boolean, employeeId: string | undefined): Set<string> | null {
   if (owner) return null;
   const mine = headed(data, employeeId);
   return new Set(campaignsOf(data).flatMap((c) => c.tasks)
@@ -276,7 +278,13 @@ route('POST', `${BASE}/campaigns/:id/cancel`, (context) => {
     campaign.cancelledAt = new Date().toISOString();
     campaign.cancelReason = reason;
     campaign.updatedAt = campaign.cancelledAt;
-    for (const task of campaign.tasks) if (task.status !== 'PUBLISHED') task.status = 'CANCELLED';
+    for (const task of campaign.tasks) {
+      if (task.status !== 'PUBLISHED') task.status = 'CANCELLED';
+      for (const paper of (task.assignments ?? []).filter((a) => a.status === 'ASSIGNED' || a.status === 'IN_PROGRESS')) {
+        paper.status = 'CANCELLED';
+        paper.cancelReason = `đợt “${campaign.name}” đã hủy. ${reason}`;
+      }
+    }
     return detailFor(data, campaign, owner, employeeId);
   });
 }, { permission: P.POST_ASSESSMENT_CAMPAIGN_MANAGE, message: 'Đã hủy đợt đánh giá.' });
@@ -360,6 +368,9 @@ route('GET', `${BASE}/tasks/:taskId`, (context) => {
   const pools = eligibility(data, campaign.courseCodes, campaign.completedFrom, task.departmentId ? [task.departmentId] : campaign.departmentIds);
   const pool = task.departmentId ? pools.departments.get(task.departmentId) : undefined;
   const handles = task.kind === 'MANAGERS' || task.handledByOwner ? owner : headOf(data, task.departmentId)?.employeeId === employeeId;
+  const now = new Date();
+  const withPaper = new Set(campaign.tasks.flatMap((t) => (t.assignments ?? []).filter((a) => a.status !== 'CANCELLED').map((a) => a.employeeId)));
+  const people = (task.kind === 'MANAGERS' ? pools.managers : pool?.eligible ?? []).map((p) => ({ ...p, hasPaper: withPaper.has(p.employeeId) }));
   return {
     task: taskSummary(data, campaign, task, pools, new Date()),
     campaign: {
@@ -376,9 +387,13 @@ route('GET', `${BASE}/tasks/:taskId`, (context) => {
       courses: campaignCourses(data, campaign),
       criteria: campaignCriteria(campaign),
     },
-    eligible: task.kind === 'MANAGERS' ? pools.managers : pool?.eligible ?? [],
+    eligible: people,
     notCompletedCount: task.kind === 'MANAGERS' ? pools.managersNotCompleted : pool?.notCompletedCount ?? 0,
     headsElsewhereCount: pool?.headsElsewhereCount ?? 0,
     canManage: Boolean(handles),
+    paper: paperSummary(task.paper, campaign),
+    assignments: assignmentList(data, task, employeeId, now),
+    canAssign: Boolean(handles) && campaign.status === 'OPEN' && now.getTime() <= new Date(endOf(campaign.assignDueDate)).getTime()
+      && (task.status === 'OPEN' || task.status === 'ASSIGNED'),
   };
 }, { permission: P.POST_ASSESSMENT_TASK_MANAGE });

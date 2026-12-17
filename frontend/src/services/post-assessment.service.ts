@@ -1,9 +1,11 @@
 import apiClient from './api-client';
 import type { ApiResponse, PagedList } from '@/types/api';
+import type { Assignment, PaperSummary } from './assessment-paper.service';
 
 /**
  * Đánh giá sau học (`/post-assessments`, spec docs/specs/2026-12-07-post-learning-assessment.md).
- * G1: the owner's campaigns (draft → opened → tasks per department) and the department heads' tasks.
+ * The owner's campaigns (draft → opened → tasks per department) and the department heads' tasks; the papers are in
+ * `assessment-paper.service.ts`.
  */
 export type CampaignStatus = 'DRAFT' | 'SCHEDULED' | 'OPEN' | 'CLOSED' | 'CANCELLED' | 'ARCHIVED';
 export type TaskStatus = 'WAITING' | 'OPEN' | 'ASSIGNED' | 'SKIPPED' | 'PUBLISHED' | 'CANCELLED';
@@ -75,6 +77,9 @@ export interface TaskSummary {
   handledByOwner: boolean;
   handler: TaskHandler;
   eligibleCount: number;
+  /** People with a paper of this task, and how many handed it in. */
+  assignedCount: number;
+  submittedCount: number;
   openedAt?: string | null;
   flags: TaskFlag[];
 }
@@ -251,6 +256,8 @@ export interface EligiblePerson {
   departmentName: string;
   positionName?: string | null;
   completed: Completion[];
+  /** Already has a paper in this campaign. */
+  hasPaper: boolean;
 }
 
 export interface TaskCampaign {
@@ -274,7 +281,12 @@ export interface TaskDetail {
   eligible: EligiblePerson[];
   notCompletedCount: number;
   headsElsewhereCount: number;
+  /** Null = not started yet. */
+  paper?: PaperSummary | null;
+  assignments: Assignment[];
   canManage: boolean;
+  /** The paper can be written and handed out now (it may still be incomplete). */
+  canAssign: boolean;
 }
 
 export interface CampaignListQuery {

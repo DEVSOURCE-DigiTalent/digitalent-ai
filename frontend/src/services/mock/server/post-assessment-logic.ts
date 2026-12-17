@@ -14,6 +14,7 @@ import type {
 } from '../../post-assessment.service';
 import { CATEGORIES, COMPETENCY_BY_ID, COURSES } from './catalog';
 import type { OrgData } from './types';
+import type { MockAssignment, MockPaper } from './assessment-paper-logic';
 
 /**
  * Đánh giá sau học in mock mode: the same rules as the backend (PostAssessmentEligibility, PostAssessmentCampaignForm,
@@ -27,6 +28,9 @@ export interface MockPostAssessmentTask {
   handledByOwner: boolean;
   status: TaskStatus;
   openedAt?: string;
+  /** The paper being written or handed out (G2). */
+  paper?: MockPaper | null;
+  assignments?: MockAssignment[];
 }
 
 export interface MockPostAssessmentCampaign {
@@ -131,6 +135,7 @@ export function eligibility(data: OrgData, codes: string[], completedFrom: strin
     const e = data.employees.find((x) => x.id === id)!;
     return {
       employeeId: e.id,
+      hasPaper: false,
       fullName: e.fullName,
       employeeCode: e.employeeCode,
       departmentName: data.departments.find((d) => d.id === e.departmentId)?.name ?? '',
@@ -385,6 +390,8 @@ export function taskSummary(data: OrgData, campaign: MockPostAssessmentCampaign,
     eligibleCount: task.kind === 'MANAGERS' ? pools.managers.length : pools.departments.get(task.departmentId ?? '')?.eligibleCount ?? 0,
     openedAt: task.openedAt ?? null,
     flags: flagsOf(data, campaign, task, now),
+    assignedCount: (task.assignments ?? []).filter((a) => a.status !== 'CANCELLED').length,
+    submittedCount: (task.assignments ?? []).filter((a) => a.status === 'SUBMITTED').length,
   };
 }
 

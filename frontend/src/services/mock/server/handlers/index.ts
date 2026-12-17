@@ -19,3 +19,4 @@ import './assistant';
 import './mentor';
 import './digital-news';
 import './post-assessments';
+import './assessment-papers';
