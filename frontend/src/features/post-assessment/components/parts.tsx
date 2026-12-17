@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { AlertTriangle, ChevronDown } from 'lucide-react';
 import type { CampaignCriterion, CampaignStatus, TaskFlag, TaskStatus } from '@/services/post-assessment.service';
 import { CAMPAIGN_STATUS, errorText, FLAG_LABEL, formatDay, levelLabel, TASK_STATUS, type Tone } from '../lib/post-assessment';
 
@@ -25,6 +26,16 @@ export function FlagPills({ flags }: { flags: TaskFlag[] }) {
   );
 }
 
+/** Inside "Mở đợt đánh giá?": what the owner will have to handle once it is open (`openWarnings`). */
+export function OpenWarnings({ warnings }: { warnings: string[] }) {
+  if (warnings.length === 0) return null;
+  return (
+    <ul className="pas-openwarn" aria-label="Lưu ý trước khi mở">
+      {warnings.map((w) => <li key={w}><AlertTriangle size={15} aria-hidden="true" />{w}</li>)}
+    </ul>
+  );
+}
+
 /** The 4 dates of a campaign; a dot fills once its day has come. */
 export function Timeline({ startsAt, assignDueAt, submitDueAt, reviewDueAt, now = new Date() }: {
   startsAt: string; assignDueAt: string; submitDueAt: string; reviewDueAt: string; now?: Date;
@@ -44,6 +55,38 @@ export function Timeline({ startsAt, assignDueAt, submitDueAt, reviewDueAt, now 
         </li>
       ))}
     </ol>
+  );
+}
+
+/** One line per criterion; its domain and rubric open under "Thang chấm" when the company wrote one. */
+export function CriterionRow({ criterion: c }: { criterion: CampaignCriterion }) {
+  const levels = c.rubric.levels.filter((l) => l.description.trim());
+  const guidance = c.rubric.guidance?.trim();
+  const domain = `Lĩnh vực ${c.domainNumber}: ${c.domainName}`;
+  const line = (
+    <>
+      <span className="pas-crit__code" title={c.competencyCode}>{c.competencyCode.replace(/^TT02-/, '')}</span>
+      <span className="pas-crit__name">{c.competencyName}</span>
+      <Pill tone="info">Cần đạt: {levelLabel(c.targetLevel)}</Pill>
+    </>
+  );
+  if (levels.length === 0 && !guidance) {
+    return <li className="pas-crit"><div className="pas-crit__row" title={domain}>{line}<span className="pas-crit__toggle" aria-hidden="true" /></div></li>;
+  }
+  return (
+    <li className="pas-crit">
+      <details>
+        <summary className="pas-crit__row">
+          {line}
+          <span className="pas-crit__toggle">Thang chấm<ChevronDown size={14} aria-hidden="true" /></span>
+        </summary>
+        <div className="pas-crit__body">
+          <p>{domain}</p>
+          {levels.map((l) => <p key={l.level}><b>{levelLabel(l.level)}:</b> {l.description}</p>)}
+          {guidance && <p><b>Hướng dẫn chấm:</b> {guidance}</p>}
+        </div>
+      </details>
+    </li>
   );
 }
 

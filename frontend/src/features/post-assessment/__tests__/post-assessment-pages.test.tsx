@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { toast } from 'sonner';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import apiClient from '@/services/api-client';
@@ -14,7 +15,7 @@ import { CampaignDetailPage } from '../pages/CampaignDetailPage';
 import { CampaignFormPage } from '../pages/CampaignFormPage';
 import { CampaignListPage } from '../pages/CampaignListPage';
 import { ManagerTasksPage } from '../pages/ManagerTasksPage';
-import { addDays, todayInVietnam } from '../lib/post-assessment';
+import { addDays, formFromDetail, todayInVietnam } from '../lib/post-assessment';
 
 const path = (id: string) => findEnterpriseScreen(id)!.path;
 
@@ -76,19 +77,45 @@ describe('Đánh giá sau học — owner', () => {
     fireEvent.click(screen.getByRole('button', { name: /Tiếp/ }));
 
     const courses = await screen.findByRole('group', { name: 'Chọn khóa học' });
-    fireEvent.click(within(courses).getByRole('button', { name: 'Cả mức Cơ bản' }));
-    expect(within(courses).getAllByRole('button', { pressed: true })).toHaveLength(6);
-    fireEvent.click(screen.getByRole('checkbox', { name: /^Kinh doanh/ }));
+    const basic = within(courses).getByRole('checkbox', { name: 'Chọn cả mức Cơ bản' });
+    fireEvent.click(basic);
+    expect(basic).toHaveAttribute('aria-checked', 'true');
+    const picked = within(courses).getAllByRole('button', { pressed: true });
+    expect(picked).toHaveLength(6);
+    // taking one course off leaves the level half chosen
+    fireEvent.click(picked[0]!);
+    expect(basic).toHaveAttribute('aria-checked', 'mixed');
+    fireEvent.click(picked[0]!);
+    expect(screen.getByText('Chọn bộ phận tham gia.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Kinh doanh' }));
     expect(await screen.findByText(/người sẽ được đánh giá/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Tiếp/ }));
 
-    fireEvent.click(await screen.findByRole('button', { name: /Thêm tiêu chí/ }));
-    const competency = screen.getByLabelText('Tiêu chí 1 · Năng lực') as HTMLSelectElement;
-    const first = [...competency.options].find((o) => o.value)!;
-    fireEvent.change(competency, { target: { value: first.value } });
+    // a preset fills the deadlines; a new start day moves them all
+    const start = await screen.findByLabelText('Bắt đầu') as HTMLInputElement;
+    fireEvent.click(screen.getByRole('button', { name: '2 tuần' }));
+    expect(screen.getByRole('button', { name: '2 tuần' })).toHaveAttribute('aria-pressed', 'true');
+    const assign = screen.getByLabelText('Hạn giao bài') as HTMLInputElement;
+    expect(Date.parse(assign.value) - Date.parse(start.value)).toBe(3 * 86_400_000);
+    const today = start.value;
+    fireEvent.change(start, { target: { value: '2099-03-01' } });
+    expect(assign.value).toBe('2099-03-04');
+    expect(screen.getByRole('button', { name: '2 tuần' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.change(start, { target: { value: today } }); // back to today, so opening runs it at once
+
+    // a criterion is one tick: it takes the level of the chosen course
+    const criteriaCard = screen.getByRole('region', { name: 'Tiêu chí chấm' });
+    fireEvent.click(within(criteriaCard).getAllByRole('checkbox')[0]!);
+    expect(within(criteriaCard).getByText('1 tiêu chí')).toBeInTheDocument();
+    const level = within(criteriaCard).getAllByRole('group', { name: /^Mức cần đạt/ })[0]!;
+    expect(within(level).getByRole('button', { name: 'Cơ bản' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('button', { name: /Tiếp/ }));
 
     expect(await screen.findByRole('heading', { name: 'Xem lại' })).toBeInTheDocument();
+    expect(screen.getByText('Sẵn sàng mở đợt')).toBeInTheDocument();
+    const steps = screen.getByRole('list', { name: 'Các bước' });
+    expect(within(steps).getByRole('button', { name: /Thông tin.*đã xong/ })).toHaveTextContent('1'); // the number stays
+    expect(screen.getByRole('heading', { name: 'Tiêu chí chấm · 1' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Lưu và mở đợt' }));
     const dialog = await screen.findByRole('dialog', { name: 'Mở đợt đánh giá?' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Mở đợt' }));
@@ -99,6 +126,110 @@ describe('Đánh giá sau học — owner', () => {
     expect(within(table).getByText('Các trưởng phòng')).toBeInTheDocument();
     expect(within(table).getByText('Kinh doanh')).toBeInTheDocument();
     expect(within(table).getByRole('button', { name: 'Tôi làm thay' })).toBeInTheDocument();
+  });
+
+  it('lists on the review what opening still needs, each item leading to its step', async () => {
+    renderAt(path('OW-49'));
+    fireEvent.click(await screen.findByRole('button', { name: /Xem lại/ }));
+    expect(await screen.findByText('Còn thiếu 4 mục để mở đợt')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Lưu và mở đợt' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Mục tiêu của đợt: đến bước Thông tin' }));
+    expect(await screen.findByLabelText('Mục tiêu')).toBeInTheDocument();
+  });
+
+  it('keeps the start, the criteria and the pass mark of an opened campaign, deadlines still editable', async () => {
+    const campaign = await openedCampaign('Đợt đã mở');
+    renderAt(`/enterprise/post-assessments/${campaign.id}/edit`);
+    fireEvent.click(await screen.findByRole('button', { name: /Thời gian & tiêu chí/ }));
+
+    expect(await screen.findByLabelText('Bắt đầu')).toBeDisabled();
+    expect(screen.getByLabelText('Hạn chấm')).toBeEnabled();
+    expect(screen.queryByRole('group', { name: 'Thời lượng gợi ý' })).not.toBeInTheDocument();
+    const criteriaCard = screen.getByRole('region', { name: 'Tiêu chí chấm' });
+    const ticked = within(criteriaCard).getAllByRole('checkbox');
+    expect(ticked).toHaveLength(1); // only what the campaign grades, nothing to add
+    expect(ticked[0]).toBeChecked();
+    expect(ticked[0]).toBeDisabled();
+    expect(screen.getByRole('button', { name: '80%' })).toBeDisabled();
+  });
+
+  it('refuses to save an opened campaign without a department, on the step where it is fixed', async () => {
+    const campaign = await openedCampaign('Đợt đang chạy');
+    const update = vi.spyOn(postAssessmentService, 'update');
+    renderAt(`/enterprise/post-assessments/${campaign.id}/edit`);
+    fireEvent.click(await screen.findByRole('button', { name: /Khóa & đối tượng/ }));
+    fireEvent.click(await screen.findByRole('checkbox', { name: /Kinh doanh/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Xem lại/ }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Lưu thay đổi' }));
+    expect(await screen.findByText('Đợt đã mở cần ít nhất một bộ phận tham gia.')).toBeInTheDocument();
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('keeps what was saved elsewhere: an old page is told, and takes the new version on request', async () => {
+    const campaign = await openedCampaign('Đợt sửa ở hai nơi');
+    renderAt(`/enterprise/post-assessments/${campaign.id}/edit`);
+    const objective = await screen.findByLabelText('Mục tiêu') as HTMLTextAreaElement;
+    const other = await postAssessmentService.get(campaign.id);
+    await new Promise((resolve) => { setTimeout(resolve, 5); });
+    await postAssessmentService.update(campaign.id, { ...formFromDetail(other), objective: 'Mục tiêu sửa ở tab khác' }, other.updatedAt);
+
+    const message = vi.spyOn(toast, 'error');
+    fireEvent.change(objective, { target: { value: 'Mục tiêu của tab cũ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    await waitFor(() => expect(message).toHaveBeenCalled());
+    expect(message.mock.calls[0]![0]).toMatch(/^Đợt vừa được sửa ở nơi khác/);
+    expect((await postAssessmentService.get(campaign.id)).objective).toBe('Mục tiêu sửa ở tab khác');
+
+    const action = (message.mock.calls[0]![1] as { action: { label: string; onClick: () => void } }).action;
+    expect(action.label).toBe('Tải bản mới');
+    act(() => { action.onClick(); });
+    expect(await screen.findByDisplayValue('Mục tiêu sửa ở tab khác')).toBeInTheDocument();
+  });
+
+  it('shows a criterion whose competency left the framework, so the draft can drop it and open', async () => {
+    const options = await postAssessmentService.formOptions();
+    const campaign = await openedCampaign('Đợt có tiêu chí cũ');
+    const gone = campaign.criteria[0]!;
+    vi.spyOn(postAssessmentService, 'get').mockResolvedValue({ ...campaign, status: 'DRAFT', fieldsLocked: false, tasks: [] });
+    vi.spyOn(postAssessmentService, 'formOptions').mockResolvedValue({
+      ...options,
+      domains: options.domains.map((d) => ({ ...d, competencies: d.competencies.filter((c) => c.id !== gone.competencyId) })),
+    });
+    renderAt(`/enterprise/post-assessments/${campaign.id}/edit`);
+    fireEvent.click(await screen.findByRole('button', { name: /Xem lại/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Bỏ 1 tiêu chí không còn trong Khung năng lực số/ }));
+
+    expect(await screen.findByText('Bỏ các tiêu chí này để mở được đợt.')).toBeInTheDocument();
+    const old = screen.getByRole('list', { name: 'Không còn trong Khung năng lực số' });
+    expect(within(old).getByText(gone.competencyName)).toBeInTheDocument();
+    fireEvent.click(within(old).getByRole('checkbox'));
+    expect(screen.queryByText('Bỏ các tiêu chí này để mở được đợt.')).not.toBeInTheDocument();
+  });
+
+  it('asks to drop a department archived since the draft was saved, and lets it go for good', async () => {
+    const options = await postAssessmentService.formOptions();
+    const campaign = await openedCampaign('Đợt có bộ phận đã lưu trữ');
+    const gone = campaign.departments[0]!;
+    vi.spyOn(postAssessmentService, 'get').mockResolvedValue({
+      ...campaign, status: 'DRAFT', fieldsLocked: false, tasks: [],
+      departments: [{ ...gone, archived: true, hasActiveHead: false, headName: null }],
+    });
+    vi.spyOn(postAssessmentService, 'formOptions').mockResolvedValue({
+      ...options, departments: options.departments.filter((d) => d.id !== gone.departmentId),
+    });
+    vi.spyOn(postAssessmentService, 'previewEligibility').mockResolvedValue({ departments: [], managersEligibleCount: 0, managersNotCompletedCount: 0, totalEligible: 0 });
+    renderAt(`/enterprise/post-assessments/${campaign.id}/edit`);
+    fireEvent.click(await screen.findByRole('button', { name: /Xem lại/ }));
+    expect(await screen.findByText(`${gone.name} (đã lưu trữ)`)).toBeInTheDocument();
+    expect(screen.getByText('Cần bỏ khỏi đợt')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`Bỏ bộ phận đã lưu trữ \\(${gone.name}\\)`) }));
+    const box = await screen.findByRole('checkbox', { name: `${gone.name} (đã lưu trữ)` });
+    expect(box).toBeChecked();
+    fireEvent.click(box);
+    expect(box).not.toBeChecked();
+    expect(box).toBeDisabled(); // once out, it cannot come back
+    expect(screen.getByText('Đã bỏ khỏi đợt')).toBeInTheDocument();
   });
 
   it('keeps "Mở đợt" closed on a draft until it has what opening needs', async () => {

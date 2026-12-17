@@ -1,29 +1,40 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft, ArrowRight, Info, Lock } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Lock } from 'lucide-react';
 import { Modal } from '@/components/shared';
 import { PageLoading } from '@/components/shared/LoadingState';
-import { useOpenCampaign, usePostAssessmentCampaign, usePostAssessmentFormOptions, useSaveCampaign } from '@/hooks/use-post-assessments';
+import {
+  useEligibilityPreview,
+  useOpenCampaign,
+  usePostAssessmentCampaign,
+  usePostAssessmentFormOptions,
+  useSaveCampaign,
+} from '@/hooks/use-post-assessments';
 import type { CampaignDetail, CampaignForm, FormOptions } from '@/services/post-assessment.service';
-import { CriteriaEditor } from '../components/CriteriaEditor';
-import { CriteriaList, LoadError } from '../components/parts';
+import { LoadError, OpenWarnings } from '../components/parts';
+import { ReviewStep } from '../components/ReviewStep';
+import { ScheduleStep } from '../components/ScheduleStep';
 import { ScopeStep } from '../components/ScopeStep';
 import {
   emptyForm,
+  errorCode,
   errorText,
   formatDay,
   formForSave,
   formFromDetail,
   formProblems,
-  levelLabel,
   LIMITS,
-  missingToOpen,
+  missingItems,
+  openWarnings,
+  staleReferences,
   todayInVietnam,
   WIZARD_STEPS,
+  wizardStepState,
   type WizardStep,
 } from '../lib/post-assessment';
 import { POST_ASSESSMENT_PATHS } from '../lib/paths';
+import { PULSE_TOKENS } from '@/features/organization/owner-theme';
 import '../post-assessment.css';
 
 /**
@@ -34,11 +45,17 @@ export function CampaignFormPage() {
   const { id } = useParams();
   const options = usePostAssessmentFormOptions();
   const campaign = usePostAssessmentCampaign(id);
+  const [version, setVersion] = useState(0);
+  // "Tải bản mới" after somebody else saved the campaign: the wizard starts again from what is stored now
+  const reload = async () => {
+    await campaign.refetch();
+    setVersion((v) => v + 1);
+  };
 
   if (options.isLoading || (id && campaign.isLoading)) return <PageLoading label="Đang tải biểu mẫu" variant="detail" />;
   if (options.isError || !options.data || (id && (campaign.isError || !campaign.data))) {
     return (
-      <div className="pas-page pas-page--narrow">
+      <div className="po-owner pas-page" style={PULSE_TOKENS}>
         <LoadError error={options.error ?? campaign.error} fallback="Không tải được đợt đánh giá." />
         <Link className="pas-back" to={POST_ASSESSMENT_PATHS.list}><ArrowLeft size={15} aria-hidden="true" />Đánh giá sau học</Link>
       </div>
@@ -46,29 +63,31 @@ export function CampaignFormPage() {
   }
   if (campaign.data && !campaign.data.canEdit) {
     return (
-      <div className="pas-page pas-page--narrow">
+      <div className="po-owner pas-page" style={PULSE_TOKENS}>
         <Link className="pas-back" to={POST_ASSESSMENT_PATHS.campaign(campaign.data.id)}><ArrowLeft size={15} aria-hidden="true" />{campaign.data.name}</Link>
         <p className="pas-lock"><Lock size={15} aria-hidden="true" />Đợt này đã đóng, hủy hoặc lưu trữ nên không sửa được.</p>
       </div>
     );
   }
-  return <CampaignWizard key={id ?? 'new'} options={options.data} detail={campaign.data} />;
+  return <CampaignWizard key={`${id ?? 'new'}-${version}`} options={options.data} detail={campaign.data} onReload={reload} />;
 }
 
-function CampaignWizard({ options, detail }: { options: FormOptions; detail?: CampaignDetail }) {
+function CampaignWizard({ options, detail, onReload }: { options: FormOptions; detail?: CampaignDetail; onReload: () => void }) {
   const navigate = useNavigate();
   const [form, setForm] = useState<CampaignForm>(() => (detail ? formFromDetail(detail) : emptyForm()));
   const [step, setStep] = useState<WizardStep>('info');
   const [showProblems, setShowProblems] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // The campaign this form was filled from: not `detail.updatedAt`, which follows a refetch while the form does not.
+  const [basedOn, setBasedOn] = useState(detail?.updatedAt);
   const save = useSaveCampaign();
   const open = useOpenCampaign();
   const locked = Boolean(detail?.fieldsLocked);
   const isDraft = !detail || detail.status === 'DRAFT';
 
   const patch = (change: Partial<CampaignForm>) => setForm((current) => ({ ...current, ...change }));
-  const problems = formProblems(form);
-  const missing = missingToOpen(form);
+  const problems = formProblems(form, locked && detail ? formFromDetail(detail) : undefined);
+  const missing = isDraft ? missingItems(form, todayInVietnam(), staleReferences(form, options, detail)) : [];
   const stepIndex = WIZARD_STEPS.findIndex((s) => s.id === step);
 
   const courseLevels = useMemo(() => {
@@ -86,9 +105,12 @@ function CampaignWizard({ options, detail }: { options: FormOptions; detail?: Ca
       return null;
     }
     try {
-      return await save.mutateAsync({ id: detail?.id, form: formForSave(form) });
+      const saved = await save.mutateAsync({ id: detail?.id, form: formForSave(form), expectedUpdatedAt: basedOn });
+      setBasedOn(saved.updatedAt);
+      return saved;
     } catch (error) {
-      toast.error(errorText(error, 'Không lưu được đợt đánh giá.'));
+      toast.error(errorText(error, 'Không lưu được đợt đánh giá.'),
+        errorCode(error) === 'CAMPAIGN_CHANGED' ? { action: { label: 'Tải bản mới', onClick: onReload } } : undefined);
       return null;
     }
   };
@@ -121,7 +143,7 @@ function CampaignWizard({ options, detail }: { options: FormOptions; detail?: Ca
   const fieldProblem = (field: string) => (showProblems ? problems.find((p) => p.field === field)?.message : undefined);
 
   return (
-    <div className="pas-page pas-page--narrow">
+    <div className="po-owner pas-page" style={PULSE_TOKENS}>
       <Link className="pas-back" to={back.to}><ArrowLeft size={15} aria-hidden="true" />{back.label}</Link>
       <header className="pas-head">
         <div>
@@ -132,19 +154,28 @@ function CampaignWizard({ options, detail }: { options: FormOptions; detail?: Ca
         </div>
       </header>
 
-      <ol className="pas-steps" aria-label="Các bước">
-        {WIZARD_STEPS.map((s, index) => (
-          <li key={s.id}>
-            <button
-              type="button"
-              aria-current={s.id === step ? 'step' : undefined}
-              data-problem={showProblems && problems.some((p) => p.step === s.id)}
-              onClick={() => setStep(s.id)}
-            >
-              <span>{index + 1}</span>{s.label}
-            </button>
-          </li>
-        ))}
+      <ol className="pas-wsteps" aria-label="Các bước">
+        {WIZARD_STEPS.map((s, index) => {
+          const state = wizardStepState(s.id, problems, missing, showProblems);
+          const current = s.id === step;
+          return (
+            <li key={s.id} className={`pas-wstep is-${state}${current ? ' is-current' : ''}`}>
+              <button type="button" aria-current={current ? 'step' : undefined} onClick={() => setStep(s.id)}>
+                <span className="pas-wstep__dot" aria-hidden="true">
+                  {index + 1}
+                  {state !== 'todo' && (
+                    <span className="pas-wstep__badge">{state === 'problem' ? '!' : <Check size={9} strokeWidth={4} />}</span>
+                  )}
+                </span>
+                <span className="pas-wstep__label">{s.label}</span>
+                {state !== 'todo' && <span className="sr-only">{state === 'done' ? ', đã xong' : ', cần sửa'}</span>}
+              </button>
+              {index < WIZARD_STEPS.length - 1 && (
+                <span className="pas-wstep__line" aria-hidden="true"><ChevronRight size={18} strokeWidth={2.5} /></span>
+              )}
+            </li>
+          );
+        })}
       </ol>
 
       {showProblems && problems.length > 0 && (
@@ -176,9 +207,11 @@ function CampaignWizard({ options, detail }: { options: FormOptions; detail?: Ca
               style={{ minHeight: 120 }}
               maxLength={LIMITS.objective}
               value={form.objective}
+              aria-invalid={Boolean(fieldProblem('objective')) || undefined}
               placeholder="Doanh nghiệp muốn thấy nhân viên làm được gì trong công việc sau khi học."
               onChange={(e) => patch({ objective: e.target.value })}
             />
+            {fieldProblem('objective') && <span className="pas-error">{fieldProblem('objective')}</span>}
             <small>Cần có trước khi mở đợt. Trưởng phòng đọc mục tiêu này khi giao bài.</small>
           </div>
         </section>
@@ -189,45 +222,20 @@ function CampaignWizard({ options, detail }: { options: FormOptions; detail?: Ca
       )}
 
       {step === 'schedule' && (
-        <>
-          <section className="pas-card" aria-labelledby="pas-dates-title">
-            <h2 id="pas-dates-title">Thời gian</h2>
-            <div className="pas-grid4">
-              <DateField id="pas-start" label="Ngày bắt đầu" value={form.startDate} disabled={locked} onChange={(v) => patch({ startDate: v })} hint="Trưởng phòng nhận nhiệm vụ từ ngày này." />
-              <DateField id="pas-assign" label="Hạn giao bài" value={form.assignDueDate} min={detail?.fieldsLocked ? detail.assignDueDate : undefined} onChange={(v) => patch({ assignDueDate: v })} hint="Trưởng phòng giao bài trước ngày này." />
-              <DateField id="pas-submit" label="Hạn nộp bài" value={form.submitDueDate} min={detail?.fieldsLocked ? detail.submitDueDate : undefined} onChange={(v) => patch({ submitDueDate: v })} hint="Nhân viên nộp bài trước ngày này." />
-              <DateField id="pas-review" label="Hạn chấm" value={form.reviewDueDate} min={detail?.fieldsLocked ? detail.reviewDueDate : undefined} onChange={(v) => patch({ reviewDueDate: v })} hint="Chấm xong và công bố trước ngày này." />
-            </div>
-            {fieldProblem('dates') && <span className="pas-error" style={{ color: 'var(--pas-bad)', fontSize: 12.5, fontWeight: 700 }}>{fieldProblem('dates')}</span>}
-            {locked && <p className="pas-lock"><Lock size={15} aria-hidden="true" />Đợt đã mở: ngày bắt đầu và ngưỡng đạt giữ nguyên, các hạn chỉ lùi được.</p>}
-            <div className="pas-field" style={{ maxWidth: 220 }}>
-              <label htmlFor="pas-pass">Ngưỡng đạt (% điểm tổng)</label>
-              <input
-                id="pas-pass"
-                className="pas-input"
-                type="number"
-                min={1}
-                max={100}
-                value={Number.isFinite(form.passPercent) ? form.passPercent : ''}
-                disabled={locked}
-                aria-invalid={Boolean(fieldProblem('passPercent'))}
-                onChange={(e) => patch({ passPercent: e.target.value === '' ? Number.NaN : Number(e.target.value) })}
-              />
-              {fieldProblem('passPercent') && <span className="pas-error">{fieldProblem('passPercent')}</span>}
-            </div>
-          </section>
-          <section className="pas-card" aria-labelledby="pas-criteria-title">
-            <div className="pas-card__head">
-              <h2 id="pas-criteria-title">Tiêu chí</h2>
-              <span className="pas-muted">{form.criteria.length}/{LIMITS.criteria}</span>
-            </div>
-            {locked && <p className="pas-lock"><Lock size={15} aria-hidden="true" />Đợt đã mở: tiêu chí giữ nguyên để mọi bộ phận chấm cùng một thước đo.</p>}
-            <CriteriaEditor criteria={form.criteria} options={options} courseLevels={courseLevels} locked={locked} onChange={(criteria) => patch({ criteria })} />
-          </section>
-        </>
+        <ScheduleStep
+          form={form}
+          options={options}
+          courseLevels={courseLevels}
+          locked={locked}
+          minDates={detail?.fieldsLocked ? { assignDueDate: detail.assignDueDate, submitDueDate: detail.submitDueDate, reviewDueDate: detail.reviewDueDate } : undefined}
+          savedCriteria={detail?.criteria}
+          problem={fieldProblem}
+          onChange={patch}
+          onGoToCourses={() => setStep('scope')}
+        />
       )}
 
-      {step === 'review' && <ReviewStep form={form} options={options} detail={detail} missing={isDraft ? missing : []} />}
+      {step === 'review' && <ReviewStep form={form} options={options} detail={detail} isDraft={isDraft} onEdit={setStep} />}
 
       <div className="pas-wizard-foot">
         <div className="pas-actions">
@@ -250,7 +258,7 @@ function CampaignWizard({ options, detail }: { options: FormOptions; detail?: Ca
               type="button"
               className="pas-btn pas-btn--primary"
               disabled={busy || missing.length > 0}
-              title={missing.length > 0 ? `Còn thiếu: ${missing.join(', ')}` : undefined}
+              title={missing.length > 0 ? `Còn thiếu: ${missing.map((item) => item.label).join(', ')}` : undefined}
               onClick={() => (problems.length > 0 ? void persist() : setConfirmOpen(true))}
             >
               Lưu và mở đợt
@@ -276,70 +284,16 @@ function CampaignWizard({ options, detail }: { options: FormOptions; detail?: Ca
         <p style={{ margin: 0, fontSize: 14 }}>
           Sau khi mở, khóa học, ngày hoàn thành, ngày bắt đầu, ngưỡng đạt và tiêu chí không đổi được nữa.
         </p>
+        <FormOpenWarnings form={form} />
       </Modal>
     </div>
   );
 }
 
-function DateField({ id, label, value, min, disabled, hint, onChange }: {
-  id: string; label: string; value: string; min?: string; disabled?: boolean; hint: string; onChange: (value: string) => void;
-}) {
-  return (
-    <div className="pas-field">
-      <label htmlFor={id}>{label}</label>
-      <input id={id} className="pas-input" type="date" value={value} min={min} disabled={disabled} required onChange={(e) => e.target.value && onChange(e.target.value)} />
-      <small>{hint}</small>
-    </div>
-  );
-}
-
-function ReviewStep({ form, options, detail, missing }: { form: CampaignForm; options: FormOptions; detail?: CampaignDetail; missing: string[] }) {
-  const courses = options.courses.filter((c) => form.courseCodes.includes(c.code));
-  const departments = form.departmentIds.map((id) =>
-    options.departments.find((d) => d.id === id)?.name ?? detail?.departments.find((d) => d.departmentId === id)?.name ?? '');
-  const competencies = new Map(options.domains.flatMap((d) => d.competencies.map((c) => [c.id, { ...c, domain: d }] as const)));
-  const criteria = form.criteria.filter((c) => c.competencyId).map((c, index) => {
-    const competency = competencies.get(c.competencyId);
-    return {
-      id: `${index}`,
-      competencyId: c.competencyId,
-      competencyCode: competency?.code ?? '',
-      competencyName: competency?.name ?? '',
-      categoryId: competency?.domain.categoryId ?? '',
-      domainNumber: competency?.domain.number ?? 0,
-      domainName: competency?.domain.name ?? '',
-      targetLevel: c.targetLevel,
-      rubric: { levels: c.rubric.levels.filter((l) => l.description.trim()), guidance: c.rubric.guidance?.trim() || null },
-    };
+/** Counted on the form as it is now (the same question as the review step, so it is already answered). */
+function FormOpenWarnings({ form }: { form: CampaignForm }) {
+  const { data } = useEligibilityPreview({
+    courseCodes: form.courseCodes, completedFrom: form.completedFrom || null, departmentIds: form.departmentIds,
   });
-
-  return (
-    <>
-      {missing.length > 0 && (
-        <p className="pas-note"><Info size={15} aria-hidden="true" />Lưu nháp được. Để mở đợt còn thiếu: {missing.join(', ')}.</p>
-      )}
-      <section className="pas-card" aria-labelledby="pas-review-title">
-        <h2 id="pas-review-title">Xem lại</h2>
-        <dl className="pas-summary">
-          <dt>Tên đợt</dt><dd>{form.name || <span className="pas-muted">Chưa đặt</span>}</dd>
-          <dt>Mục tiêu</dt><dd style={{ whiteSpace: 'pre-line' }}>{form.objective || <span className="pas-muted">Chưa có</span>}</dd>
-          <dt>Khóa học</dt>
-          <dd>{courses.length === 0 ? <span className="pas-muted">Chưa chọn</span> : (
-            <ul className="pas-tags">{courses.map((c) => <li key={c.code}>{c.title} · {levelLabel(c.tier)}</li>)}</ul>
-          )}</dd>
-          <dt>Học xong từ</dt><dd>{form.completedFrom ? formatDay(form.completedFrom) : 'Mọi lần học xong'}</dd>
-          <dt>Bộ phận</dt>
-          <dd>{departments.length === 0 ? <span className="pas-muted">Chưa chọn</span> : <ul className="pas-tags">{departments.map((name, i) => <li key={`${name}-${i}`}>{name}</li>)}</ul>}</dd>
-          <dt>Thời gian</dt>
-          <dd>Bắt đầu {formatDay(form.startDate)} · giao bài trước {formatDay(form.assignDueDate)} · nộp trước {formatDay(form.submitDueDate)} · chấm trước {formatDay(form.reviewDueDate)}</dd>
-          <dt>Ngưỡng đạt</dt><dd>{Number.isFinite(form.passPercent) ? `${form.passPercent}% điểm tổng` : '—'}</dd>
-        </dl>
-      </section>
-      <section className="pas-card" aria-labelledby="pas-review-criteria">
-        <h2 id="pas-review-criteria">Tiêu chí</h2>
-        <CriteriaList criteria={criteria} />
-      </section>
-      <p className="pas-note"><Info size={15} aria-hidden="true" />Bài mẫu gắn sẵn cho đợt sẽ có khi thư viện bài đánh giá ra mắt.</p>
-    </>
-  );
+  return data ? <OpenWarnings warnings={openWarnings(data.departments, data.managersEligibleCount)} /> : null;
 }

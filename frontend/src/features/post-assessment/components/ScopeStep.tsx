@@ -1,8 +1,10 @@
-import { useMemo } from 'react';
-import { Lock } from 'lucide-react';
+import { useId, useMemo } from 'react';
+import { Check, Lock, Minus } from 'lucide-react';
 import { useEligibilityPreview } from '@/hooks/use-post-assessments';
 import type { CampaignDepartment, CampaignForm, FormOptions } from '@/services/post-assessment.service';
-import { courseGrid, LEVELS, toggleLevel } from '../lib/post-assessment';
+import { domainColors, domainIcon, domainShort } from '@/features/pulse-employee/components/domain-identity';
+import { personInitials } from '@/lib/utils';
+import { courseGrid, LEVELS, levelState, noHeadLabel, toggleLevel, type CourseCell } from '../lib/post-assessment';
 
 interface Props {
   form: CampaignForm;
@@ -13,14 +15,128 @@ interface Props {
   onChange: (patch: Partial<CampaignForm>) => void;
 }
 
-/** Step 2 "Khóa & đối tượng": courses (domain × level), the completion date and the departments with who each would cover. */
+/**
+ * Step 2 "Khóa & đối tượng": a domain × level grid of the courses (a course not bought is only a lock), the completion
+ * day, then the departments as tiles with their head and how many of them finished a chosen course.
+ */
 export function ScopeStep({ form, options, keptDepartments, locked, onChange }: Props) {
   const rows = useMemo(() => courseGrid(options.courses), [options.courses]);
   const selected = new Set(form.courseCodes);
+  const anyLocked = rows.some((row) => row.cells.some((cell) => cell && !cell.owned));
   const toggle = (code: string) => onChange({
     courseCodes: selected.has(code) ? form.courseCodes.filter((c) => c !== code) : [...form.courseCodes, code],
   });
 
+  return (
+    <div className="pas-scope">
+      <section className="pas-card" aria-labelledby="pas-courses-title">
+        <div className="pas-card__head">
+          <h2 id="pas-courses-title">Khóa học</h2>
+          <span className="pas-count-chip" aria-live="polite">{form.courseCodes.length} khóa</span>
+        </div>
+        <p className="pas-hint">Ai học xong ít nhất một khóa được chọn sẽ vào đợt.</p>
+        {locked && <p className="pas-lock"><Lock size={15} aria-hidden="true" />Đợt đã mở: không đổi khóa học và ngày học xong.</p>}
+
+        <div className="pas-pick" role="group" aria-label="Chọn khóa học">
+          <div className="pas-pick__head">
+            <span aria-hidden="true" />
+            {LEVELS.map((level) => {
+              const state = levelState(form.courseCodes, rows, level.value);
+              return (
+                <span key={level.value}>
+                  <button
+                    type="button"
+                    role="checkbox"
+                    className="pas-pick__level"
+                    aria-checked={state === 'some' ? 'mixed' : state === 'all'}
+                    aria-label={`Chọn cả mức ${level.label}`}
+                    title={state === 'none-owned' ? 'Chưa mua khóa nào ở mức này' : undefined}
+                    disabled={locked || state === 'none-owned'}
+                    onClick={() => onChange({ courseCodes: toggleLevel(form.courseCodes, rows, level.value) })}
+                  >
+                    <span className="pas-box" aria-hidden="true">
+                      {state === 'all' && <Check size={12} strokeWidth={3} />}
+                      {state === 'some' && <Minus size={12} strokeWidth={3} />}
+                    </span>
+                    {level.label}
+                  </button>
+                </span>
+              );
+            })}
+          </div>
+          {rows.map((row) => {
+            const Icon = domainIcon(row.domainNumber);
+            const [from, to] = domainColors(row.domainNumber);
+            return (
+              <div key={row.categoryId} className="pas-pick__row">
+                <span className="pas-pick__domain" title={`${row.domainNumber}. ${row.domainName}`}>
+                  <span className="pas-pick__icon" style={{ backgroundImage: `linear-gradient(135deg, ${from}, ${to})` }} aria-hidden="true">
+                    <Icon size={15} strokeWidth={2.2} />
+                  </span>
+                  <span>{domainShort(row.domainNumber, row.domainName)}</span>
+                </span>
+                {row.cells.map((cell, index) => cell
+                  ? <CourseTile key={cell.code} cell={cell} level={LEVELS[index]!.label} pressed={selected.has(cell.code)} locked={locked} onToggle={toggle} />
+                  : <span key={index} className="pas-tile pas-tile--none" aria-hidden="true" />)}
+              </div>
+            );
+          })}
+        </div>
+
+        <div className="pas-pick__foot">
+          <div className="pas-inline-field">
+            <label htmlFor="pas-completed-from">Học xong từ ngày</label>
+            <input
+              id="pas-completed-from"
+              className="pas-input"
+              type="date"
+              value={form.completedFrom ?? ''}
+              max={form.startDate}
+              disabled={locked}
+              aria-describedby="pas-completed-hint"
+              onChange={(e) => onChange({ completedFrom: e.target.value || null })}
+            />
+            <small id="pas-completed-hint">Để trống: tính mọi lần học xong</small>
+          </div>
+          {anyLocked && <span className="pas-legend"><Lock size={13} aria-hidden="true" />Chưa mua</span>}
+        </div>
+      </section>
+
+      <DepartmentPicker form={form} options={options} keptDepartments={keptDepartments} onChange={onChange} />
+    </div>
+  );
+}
+
+function CourseTile({ cell, level, pressed, locked, onToggle }: {
+  cell: CourseCell; level: string; pressed: boolean; locked: boolean; onToggle: (code: string) => void;
+}) {
+  // a course not bought cannot be chosen (nobody finished it); one already chosen can still be taken off
+  if (!cell.owned && !pressed) {
+    return (
+      <span className="pas-tile pas-tile--locked" role="img" aria-label={`${cell.title} · ${level} · Chưa mua`} title={`${cell.title} · Chưa mua`}>
+        <Lock size={14} aria-hidden="true" />
+      </span>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className="pas-tile"
+      aria-pressed={pressed}
+      aria-label={`${cell.title} · ${level}`}
+      title={cell.title}
+      disabled={locked}
+      onClick={() => onToggle(cell.code)}
+    >
+      <span className="pas-box pas-box--round" aria-hidden="true">{pressed && <Check size={12} strokeWidth={3} />}</span>
+      <span className="pas-tile__title">{cell.title}</span>
+      <span className="pas-tile__level">{level}</span>
+    </button>
+  );
+}
+
+function DepartmentPicker({ form, options, keptDepartments, onChange }: Omit<Props, 'locked'>) {
+  const baseId = useId();
   const departments = useMemo(() => {
     const list = options.departments.map((d) => ({ id: d.id, name: d.name, headName: d.headName ?? null, hasActiveHead: d.hasActiveHead, archived: false }));
     for (const kept of keptDepartments) {
@@ -32,127 +148,92 @@ export function ScopeStep({ form, options, keptDepartments, locked, onChange }: 
   }, [options.departments, keptDepartments]);
 
   const allIds = useMemo(() => departments.map((d) => d.id), [departments]);
+  const selectable = departments.filter((d) => !d.archived).map((d) => d.id);
   const preview = useEligibilityPreview({ courseCodes: form.courseCodes, completedFrom: form.completedFrom || null, departmentIds: allIds });
   const chosen = useEligibilityPreview({ courseCodes: form.courseCodes, completedFrom: form.completedFrom || null, departmentIds: form.departmentIds });
   const counts = new Map((preview.data?.departments ?? []).map((d) => [d.departmentId, d]));
   const noCourse = form.courseCodes.length === 0;
+  const allChosen = selectable.length > 0 && selectable.every((id) => form.departmentIds.includes(id));
 
-  const toggleDepartment = (id: string) => onChange({
+  const toggle = (id: string) => onChange({
     departmentIds: form.departmentIds.includes(id) ? form.departmentIds.filter((d) => d !== id) : [...form.departmentIds, id],
+  });
+  const toggleAll = () => onChange({
+    departmentIds: allChosen
+      ? form.departmentIds.filter((id) => !selectable.includes(id))
+      : [...new Set([...form.departmentIds, ...selectable])],
   });
 
   return (
-    <div className="pas-scope" style={{ display: 'grid', gap: 18 }}>
-      <section className="pas-card" aria-labelledby="pas-courses-title">
-        <div className="pas-card__head">
-          <h2 id="pas-courses-title">Khóa học đã học</h2>
-          <span className="pas-muted">{form.courseCodes.length} khóa đã chọn</span>
+    <section className="pas-card" aria-labelledby="pas-depts-title">
+      <div className="pas-card__head">
+        <h2 id="pas-depts-title">Bộ phận</h2>
+        <div className="pas-card__tools">
+          {selectable.length > 1 && (
+            <button type="button" className="pas-linkbtn" onClick={toggleAll}>{allChosen ? 'Bỏ chọn tất cả' : 'Chọn tất cả'}</button>
+          )}
+          <span className="pas-count-chip">{form.departmentIds.length}/{departments.length}</span>
         </div>
-        <p className="pas-muted" style={{ margin: 0, fontSize: 13 }}>
-          Người đủ điều kiện là người đã học xong ít nhất một khóa đã chọn. Khóa chưa mua thì chưa ai học xong nên không chọn được.
-        </p>
-        {locked && <p className="pas-lock"><Lock size={15} aria-hidden="true" />Đợt đã mở: không đổi khóa học và ngày hoàn thành.</p>}
-        <div className="pas-courses" role="group" aria-label="Chọn khóa học">
-          <div className="pas-courses__head">
-            <span>Lĩnh vực</span>
-            {LEVELS.map((level) => (
-              <span key={level.value}>
-                {locked ? level.label : (
-                  <button type="button" onClick={() => onChange({ courseCodes: toggleLevel(form.courseCodes, rows, level.value) })}>
-                    Cả mức {level.label}
-                  </button>
-                )}
-              </span>
-            ))}
-          </div>
-          {rows.map((row) => (
-            <div key={row.categoryId} className="pas-courses__row">
-              <span className="pas-courses__domain">{row.domainNumber}. {row.domainName}</span>
-              {row.cells.map((cell, index) => cell ? (
-                <button
-                  key={cell.code}
-                  type="button"
-                  className="pas-course"
-                  aria-pressed={selected.has(cell.code)}
-                  disabled={locked || (!cell.owned && !selected.has(cell.code))}
-                  onClick={() => toggle(cell.code)}
-                  title={cell.owned ? cell.title : 'Doanh nghiệp chưa mua khóa này'}
-                >
-                  {cell.title}
-                  <small>{LEVELS[index]!.label}{cell.owned ? '' : ' · Chưa mua'}</small>
-                </button>
-              ) : <span key={index} className="pas-course pas-course--none" aria-hidden="true" />)}
-            </div>
-          ))}
-        </div>
-        <div className="pas-field" style={{ maxWidth: 320 }}>
-          <label htmlFor="pas-completed-from">Chỉ tính người học xong từ ngày (tùy chọn)</label>
-          <input
-            id="pas-completed-from"
-            className="pas-input"
-            type="date"
-            value={form.completedFrom ?? ''}
-            max={form.startDate}
-            disabled={locked}
-            onChange={(e) => onChange({ completedFrom: e.target.value || null })}
-          />
-          <small>Để trống: tính mọi lần học xong, kể cả trước khi có đợt.</small>
-        </div>
-      </section>
+      </div>
+      <p className="pas-hint">Mỗi bộ phận là một nhiệm vụ của trưởng phòng.</p>
 
-      <section className="pas-card" aria-labelledby="pas-depts-title">
-        <div className="pas-card__head">
-          <h2 id="pas-depts-title">Bộ phận tham gia</h2>
-          <span className="pas-muted">{form.departmentIds.length} bộ phận</span>
-        </div>
-        <p className="pas-muted" style={{ margin: 0, fontSize: 13 }}>
-          Mỗi bộ phận có một nhiệm vụ cho trưởng phòng. Trưởng phòng không tự đánh giá mình: họ thuộc nhiệm vụ “Các trưởng phòng” do bạn làm.
-        </p>
-        {departments.length === 0 ? <p className="pas-muted">Doanh nghiệp chưa có bộ phận nào.</p> : (
-          <ul className="pas-depts">
-            {departments.map((d) => {
-              const count = counts.get(d.id);
-              const checked = form.departmentIds.includes(d.id);
-              return (
-                <li key={d.id} className="pas-dept">
+      {departments.length === 0 ? <p className="pas-muted">Doanh nghiệp chưa có bộ phận nào.</p> : (
+        <ul className="pas-dtiles">
+          {departments.map((d) => {
+            const count = counts.get(d.id);
+            const checked = form.departmentIds.includes(d.id);
+            const nameId = `${baseId}-${d.id}-name`;
+            const metaId = `${baseId}-${d.id}-meta`;
+            const finished = count ? count.eligibleCount : 0;
+            const members = count ? count.eligibleCount + count.notCompletedCount : 0;
+            return (
+              <li key={d.id}>
+                <label className={`pas-dtile${checked ? ' is-on' : ''}${d.hasActiveHead ? '' : ' is-warn'}`}>
                   <input
-                    id={`pas-dept-${d.id}`}
                     type="checkbox"
+                    className="sr-only"
                     checked={checked}
                     disabled={d.archived && !checked}
-                    onChange={() => toggleDepartment(d.id)}
+                    aria-labelledby={nameId}
+                    aria-describedby={metaId}
+                    onChange={() => toggle(d.id)}
                   />
-                  <label htmlFor={`pas-dept-${d.id}`} className="pas-dept__name">
-                    {d.name}{d.archived ? ' (đã lưu trữ)' : ''}
-                    {d.hasActiveHead
-                      ? <small>Trưởng phòng: {d.headName}</small>
-                      : <small className="is-warn">Chưa có trưởng phòng — nhiệm vụ sẽ vào “Cần xử lý” của bạn</small>}
-                  </label>
-                  <span className="pas-dept__count" aria-live="polite">
-                    {noCourse ? <span>Chọn khóa để đếm</span> : count ? (
-                      <>
-                        <strong>{count.eligibleCount}</strong>
-                        <span>người đủ điều kiện</span>
-                        {count.notCompletedCount > 0 && <span>{count.notCompletedCount} chưa học xong</span>}
-                      </>
-                    ) : <span>Đang đếm…</span>}
+                  <span className="pas-box" aria-hidden="true">{checked && <Check size={12} strokeWidth={3} />}</span>
+                  <span className="pas-dtile__name" id={nameId}>{d.name}{d.archived ? ' (đã lưu trữ)' : ''}</span>
+                  <span className="pas-dtile__count" aria-live="polite">
+                    {noCourse ? null : count ? (
+                      <><strong>{finished}</strong>/{members} học xong</>
+                    ) : <span className="pas-muted">…</span>}
                   </span>
-                </li>
-              );
-            })}
-          </ul>
-        )}
-        {!noCourse && form.departmentIds.length > 0 && chosen.data && (
-          <p className="pas-total" aria-live="polite">
-            <strong>{chosen.data.totalEligible}</strong>
-            <span>người sẽ được đánh giá</span>
-            <span className="pas-muted">
-              trong đó {chosen.data.managersEligibleCount} trưởng phòng ở nhiệm vụ “Các trưởng phòng”
-              {chosen.data.managersNotCompletedCount > 0 ? ` (${chosen.data.managersNotCompletedCount} trưởng phòng chưa học xong)` : ''}
-            </span>
-          </p>
-        )}
-      </section>
-    </div>
+                  <span className="pas-dtile__meta" id={metaId}>
+                    {d.hasActiveHead ? (
+                      <span className="pas-dtile__head">
+                        <span className="pas-avatar pas-avatar--xs" aria-hidden="true">{personInitials(d.headName ?? '')}</span>
+                        {d.headName}
+                      </span>
+                    ) : <span className="pas-dtile__nohead">{d.archived && !checked ? 'Đã bỏ khỏi đợt' : noHeadLabel(d)}</span>}
+                    {!noCourse && count && <span className="sr-only">, {finished} trên {members} người đã học xong</span>}
+                  </span>
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <p className="pas-total" aria-live="polite">
+        {noCourse ? <span className="pas-muted">Chọn khóa học để biết ai được đánh giá.</span>
+          : form.departmentIds.length === 0 ? <span className="pas-muted">Chọn bộ phận tham gia.</span>
+            : chosen.data ? (
+              <>
+                <strong>{chosen.data.totalEligible}</strong>
+                <span>người sẽ được đánh giá</span>
+                {chosen.data.managersEligibleCount > 0 && (
+                  <span className="pas-muted">gồm {chosen.data.managersEligibleCount} trưởng phòng do bạn đánh giá</span>
+                )}
+              </>
+            ) : <span className="pas-muted">Đang đếm…</span>}
+      </p>
+    </section>
   );
 }
