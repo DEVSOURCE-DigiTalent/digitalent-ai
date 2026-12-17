@@ -433,8 +433,9 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                     b.HasIndex("ActorUserId")
                         .HasDatabaseName("ix_audit_logs_actor_user_id");
 
-                    b.HasIndex("OrganizationId")
-                        .HasDatabaseName("ix_audit_logs_organization_id");
+                    b.HasIndex("OrganizationId", "CreatedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_audit_logs_organization_created_desc");
 
                     b.HasIndex("EntityType", "EntityId", "CreatedAt")
                         .IsDescending(false, false, true)
