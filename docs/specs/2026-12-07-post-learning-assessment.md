@@ -1,7 +1,7 @@
 # Đánh giá sau học — đo sự thay đổi thật trong công việc sau khi học xong khóa
 
 Ngày: 2026-12-07 · Trạng thái: **bước 1 đã duyệt (2026-12-08); G1 xong (2026-12-08); G1 đã duyệt, Q6, Q9–Q18, Q25 chốt theo ĐX (2026-12-09) — đang làm G2** ·
-Nhánh: `feature/DT-post-course-task-assignment` ·
+Nhánh G1: `feature/DT-post-learning-assessment-g1` ·
 Schema theo từng giai đoạn: G1 = v3.17 (`docs/database/DigiTalent_AI_Canonical_v3_17.sql`, migration
 `AddPostAssessmentCampaigns`); các giai đoạn sau thêm phiên bản kế tiếp. Số v3.16 để dành cho payOS (nhánh
 `feature/DT-payos-course-checkout`, chưa merge vào `develop`); hai bản chạm vào các bảng khác nhau.
@@ -155,7 +155,13 @@ Quy tắc sửa:
   - các hạn chỉ được lùi về sau, và không sớm hơn hạn mà các nhiệm vụ đã đặt;
   - thêm được bộ phận (tạo nhiệm vụ mới);
   - chỉ bỏ được bộ phận khi nhiệm vụ của nó chưa giao bài;
-  - khóa học, tiêu chí, ngưỡng đạt bị khóa → 409 `CAMPAIGN_FIELD_LOCKED`.
+  - khóa học, tiêu chí, ngưỡng đạt bị khóa → 409 `CAMPAIGN_FIELD_LOCKED`;
+  - đợt đã mở luôn giữ mục tiêu và ít nhất một bộ phận; bộ phận chỉ vào thêm khi hạn giao bài còn ở phía trước (R27);
+  - bộ phận bỏ ra rồi thêm lại bắt đầu lại với trưởng phòng, dù trước đó chủ doanh nghiệp làm thay.
+- **Mở đợt** kiểm tra lại những gì bản nháp trỏ tới: bộ phận đã lưu trữ hay năng lực đã rời Khung năng lực số thì không mở được (R28).
+- **Đồng thời:** mở, sửa, hủy, lưu trữ, đổi người phụ trách, job mở đợt và lưu trữ bộ phận đều chạy trong transaction
+  serializable và chạy lại khi có người khác ghi xen vào, nên hai thao tác cùng lúc không bao giờ cùng thành công trên dữ
+  liệu cũ.
 - **Hủy đợt:** hủy mọi bài chưa công bố, có thông báo, có audit.
 
 ### 6.2 Nhiệm vụ của bộ phận (`post_assessment_manager_tasks.status`)
@@ -459,6 +465,15 @@ Chỉ mục: `post_assessment_manager_tasks (campaign_id, status)`, `task_assign
 | R22 | Gửi yêu cầu R&D khi doanh nghiệp không có R&D phụ trách (`CourseUpdateDeciders` ≠ RND); gửi trùng yêu cầu đang mở | 409 `RND_NOT_AVAILABLE` / `SUPPORT_REQUEST_OPEN` |
 | R23 | Phân công người không phải mentor đang hoạt động | 400 `MENTOR_INVALID` |
 | R24 | Doanh nghiệp đang dùng thử, chưa mua khóa | 403 + `PostAssessmentAccess.TrialLockedMessage` (403 không mang mã riêng) |
+| R25 | Tên trùng với một đợt còn dùng (bản nháp, chờ mở, đang chạy), không phân biệt hoa thường, khoảng trắng, cách gõ dấu. Đợt đóng, hủy, lưu trữ trả lại tên | 409 `CAMPAIGN_NAME_TAKEN` |
+| R26 | Lưu từ một trang cũ: `expectedUpdatedAt` gửi kèm khác bản đang lưu (không gửi thì không kiểm tra) | 409 `CAMPAIGN_CHANGED` |
+| R27 | Đợt đã mở: xóa mục tiêu, bỏ hết bộ phận / thêm bộ phận khi hạn giao bài đã qua | 400 `CAMPAIGN_INCOMPLETE` / `CAMPAIGN_DATES_INVALID` |
+| R28 | Mở đợt có bộ phận đã lưu trữ / có tiêu chí không còn trong Khung năng lực số | 400 `DEPARTMENT_INVALID` / `CRITERION_INVALID` |
+| R29 | Lưu trữ bộ phận đang có nhiệm vụ của một đợt chờ mở hoặc đang chạy | 409 `DEPARTMENT_IN_ASSESSMENT` |
+| R30 | Thao tác sai trạng thái: mở đợt không phải bản nháp / sửa, hủy đợt đã kết thúc / lưu trữ đợt đang chạy / lưu trữ hai lần | 409 `CAMPAIGN_NOT_DRAFT` / `CAMPAIGN_NOT_EDITABLE`, `CAMPAIGN_NOT_OPEN` / `CAMPAIGN_RUNNING` / `CAMPAIGN_ARCHIVED` |
+| R31 | Trả nhiệm vụ cho bộ phận chưa có trưởng phòng, hoặc tài khoản trưởng phòng bị khóa (khóa tạm vì sai mật khẩu không tính) / đổi người phụ trách của nhiệm vụ MANAGERS, đã hủy, đã công bố | 409 `NO_DEPARTMENT_MANAGER` / `TASK_NOT_ACTIVE` |
+| R32 | Dữ liệu gửi lên không dùng được: tên, mục tiêu, lý do không có chữ hay số nào; tên nhiều dòng; ký tự điều khiển; ngày ngoài 2000–2100; danh sách null; thiếu `byOwner`; bộ lọc trạng thái lạ; trang ngoài 1–100 000 | 400, lý do trong `errors[].message` |
+| R33 | Chọn trưởng phòng là người có tài khoản bị khóa không thời hạn hoặc ngừng hoạt động (trưởng phòng chưa thay được, nên bộ phận sẽ kẹt với người không đăng nhập được). Áp dụng ở mọi nơi chọn trưởng phòng | 400 `MANAGER_ACCOUNT_LOCKED` |
 
 Lỗi theo dạng sẵn có: `BadRequestException` / `ConflictException` kèm mã trong `errors[].message`.
 
@@ -520,9 +535,9 @@ Tiền tố `api/v1`. Mọi action đều có `[HasPermission]`. Use case đặt
 | `GET /` `?status&search&page` | campaign.read | Danh sách + `needsAttention` (owner) |
 | `GET /{id}` | campaign.read | Chi tiết + tiến độ từng nhiệm vụ (manager: chỉ nhiệm vụ của mình) |
 | `POST /eligibility-preview` | campaign.manage | Khóa, bộ phận, `completedFrom` → số người đủ điều kiện theo bộ phận (cả trưởng phòng) |
-| `POST /` · `PUT /{id}` | campaign.manage | Tạo DRAFT · sửa (theo §6.1) |
+| `POST /` · `PUT /{id}` | campaign.manage | Tạo DRAFT · sửa (theo §6.1); `PUT` nhận thêm `expectedUpdatedAt` (R26) |
 | `POST /{id}/open` · `/cancel {reason}` · `/archive` | campaign.manage | Theo sơ đồ 6.1 |
-| `PUT /{id}/tasks/{taskId}/handler {byOwner}` | campaign.manage | Owner làm thay / trả lại cho trưởng phòng |
+| `PUT /{id}/tasks/{taskId}/handler {byOwner}` | campaign.manage | Owner làm thay / trả lại cho trưởng phòng (`byOwner` bắt buộc) |
 
 **Nhiệm vụ** — `PostAssessmentTasksController` `post-assessments/tasks`:
 
@@ -692,7 +707,8 @@ Tiền tố `api/v1`. Mọi action đều có `[HasPermission]`. Use case đặt
 | Mã | Người nhận | Lúc gửi |
 |---|---|---|
 | `POST_ASSESSMENT_TASK_RECEIVED` | Trưởng phòng / owner | Đợt mở; trưởng phòng đổi; owner trả việc |
-| `POST_ASSESSMENT_NEEDS_MANAGER` | Owner | Đợt mở mà bộ phận chưa có trưởng phòng |
+| `POST_ASSESSMENT_NEEDS_MANAGER` | Owner | Đợt mở mà bộ phận chưa có trưởng phòng, hoặc tài khoản trưởng phòng bị khóa |
+| `POST_ASSESSMENT_TASK_WITHDRAWN` | Trưởng phòng | Nhiệm vụ đang mở không còn của mình: owner làm thay, hoặc bộ phận bị bỏ khỏi đợt |
 | `POST_ASSESSMENT_ASSIGNED` | Nhân viên | Được giao bài |
 | `POST_ASSESSMENT_REOPENED` | Nhân viên | Được mở lại hạn |
 | `POST_ASSESSMENT_SUBMITTED` | Người chấm | Nhân viên nộp |
