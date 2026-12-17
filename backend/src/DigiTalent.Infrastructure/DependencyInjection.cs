@@ -74,6 +74,7 @@ public static class DependencyInjection
         services.AddSingleton<IPlatformAssetUrlSigner, DigiTalent.Infrastructure.Content.PlatformAssetUrlSigner>();
         services.AddSingleton<IPlatformAssetUploadSigner, DigiTalent.Infrastructure.Content.PlatformAssetUploadSigner>();
         services.AddSingleton<IProctoringRecordingUrlSigner, DigiTalent.Infrastructure.Content.ProctoringRecordingUrlSigner>();
+        services.AddSingleton<IAssessmentFileUrlSigner, DigiTalent.Infrastructure.Content.AssessmentFileUrlSigner>();
 
         // Audit Logging
         services.AddScoped<IAuditService, AuditService>();

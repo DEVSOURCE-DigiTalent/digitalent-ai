@@ -142,7 +142,7 @@ public class GetOrganizationOverviewUseCase : IUseCase<GetOrganizationOverviewUs
         (from submission in _context.TaskSubmissions
          join assignment in _context.TaskAssignments on submission.TaskAssignmentId equals assignment.Id
          join employee in _context.Employees on assignment.EmployeeId equals employee.Id
-         where employee.OrganizationId == organizationId
+         where employee.OrganizationId == organizationId && assignment.ManagerTaskId == null
                && (submission.Status == Statuses.TaskSubmission.Submitted || submission.Status == Statuses.TaskSubmission.UnderReview)
                && !_context.TaskEvaluations.Any(e => e.TaskSubmissionId == submission.Id)
          select submission.Id).CountAsync();

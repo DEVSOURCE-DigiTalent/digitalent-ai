@@ -1,0 +1,249 @@
+using DigiTalent.Infrastructure.Auth;
+using DigiTalent.Application.Common.Events;
+using DigiTalent.Application.Common.Interfaces;
+using DigiTalent.Application.UseCases.PostAssessment;
+using DigiTalent.Application.UseCases.Pulse;
+using DigiTalent.Domain.Constants;
+using DigiTalent.Domain.Constants.Authorization;
+using DigiTalent.Domain.Entities;
+using DigiTalent.Infrastructure.Content;
+using DigiTalent.Infrastructure.Persistence;
+using DigiTalent.Tests.Pulse;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
+using CompetencyEntity = DigiTalent.Domain.Entities.Competency;
+
+namespace DigiTalent.Tests.PostAssessment;
+
+internal sealed class Clock : TimeProvider
+{
+    public DateTimeOffset At { get; set; } = World.Now;
+    public override DateTimeOffset GetUtcNow() => At;
+}
+
+/// <summary>
+/// Sales (head Minh): An completed M1-F through its old "A1-F" revision, Bình is learning, Chi completed too long ago for a
+/// campaign starting a month back, Oanh is the owner. Ops (head Lan, no course): Dũng completed, then the course got
+/// new content and the enrollment was cancelled — it still counts. Kho has no head. Hà left (inactive).
+/// </summary>
+internal sealed class World
+{
+    public readonly DbContextOptions<AppDbContext> Options =
+        new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+    public readonly AppDbContext Db;
+    public readonly Guid Org = Guid.NewGuid();
+    public readonly Clock Clock = new();
+    public readonly Mock<INotificationSender> Sender = new();
+    public readonly Mock<IAfterCommitQueue> AfterCommit = new();
+    public readonly Mock<IAuditService> Audit = new();
+    public readonly MemoryFileStorage Storage = new();
+    public Mock<ICurrentUser> User = new();
+
+    public Department Sales = null!, Ops = null!, Kho = null!;
+    public Employee Minh = null!, Lan = null!, An = null!, Binh = null!, Chi = null!, Dung = null!, Oanh = null!, Ha = null!;
+    public CompetencyEntity Search = null!, Evaluate = null!;
+
+    // 10:00 in Vietnam on 10/12/2026.
+    public static readonly DateTimeOffset Now = new(2026, 12, 10, 3, 0, 0, TimeSpan.Zero);
+    public static readonly DateOnly Today = new(2026, 12, 10);
+
+    public World()
+    {
+        Db = new AppDbContext(Options);
+        var ownerRole = new Role { Code = Roles.Owner, Name = "Owner" };
+        Db.Roles.Add(ownerRole);
+        Sales = Department("SALES", "Kinh doanh");
+        Ops = Department("OPS", "Vận hành");
+        Kho = Department("KHO", "Kho");
+        Minh = Person("Minh", Sales);
+        Lan = Person("Lan", Ops);
+        An = Person("An", Sales);
+        Binh = Person("Bình", Sales);
+        Chi = Person("Chi", Sales);
+        Dung = Person("Dũng", Ops);
+        Oanh = Person("Oanh", Sales);
+        Ha = Person("Hà", Sales, Statuses.Employee.Inactive);
+        Sales.ManagerEmployeeId = Minh.Id;
+        Ops.ManagerEmployeeId = Lan.Id;
+        Db.UserRoles.Add(new UserRole { UserId = Oanh.UserId!.Value, RoleId = ownerRole.Id });
+
+        var data = new CompetencyCategory { OrganizationId = Org, Code = "TT02_D1", Name = "1. Khai thác dữ liệu và thông tin", SortOrder = 1 };
+        Search = new CompetencyEntity { CategoryId = data.Id, Code = "TT02-1.1", Name = "Tìm kiếm", Status = Statuses.Competency.Active };
+        Evaluate = new CompetencyEntity { CategoryId = data.Id, Code = "TT02-1.2", Name = "Đánh giá", Status = Statuses.Competency.Active };
+        Db.AddRange(data, Search, Evaluate);
+
+        var oldBasic = Course("A1-F", 1, Statuses.Course.Archived);
+        var basic = Course("M1-F", 2, Statuses.Course.Published);
+        Course("M1-I", 1, Statuses.Course.Published, tier: 2); // paid, not bought
+        Completed(An, oldBasic, Now.AddDays(-5));
+        Completed(Chi, basic, Now.AddDays(-60));
+        Completed(Dung, basic, Now.AddDays(-3), Statuses.Enrollment.Cancelled);
+        Completed(Oanh, basic, Now.AddDays(-2));
+        Completed(Minh, basic, Now.AddDays(-4));
+        Completed(Ha, basic, Now.AddDays(-4));
+        Db.Enrollments.Add(new Enrollment { EmployeeId = Binh.Id, CourseId = basic.Id, Status = Statuses.Enrollment.InProgress });
+        Db.SaveChanges();
+        SignInAsOwner();
+    }
+
+    private Department Department(string code, string name)
+    {
+        var department = new Department { OrganizationId = Org, Code = code, Name = name };
+        Db.Departments.Add(department);
+        return department;
+    }
+
+    public Employee Person(string name, Department department, string status = Statuses.Employee.Active)
+    {
+        var user = new User { OrganizationId = Org, Email = $"{Guid.NewGuid():N}@x.vn", DisplayName = name };
+        var employee = new Employee
+        {
+            OrganizationId = Org, UserId = user.Id, DepartmentId = department.Id, FullName = name,
+            EmployeeCode = name.ToUpperInvariant(), Status = status,
+        };
+        Db.AddRange(user, employee);
+        return employee;
+    }
+
+    private Course Course(string code, int version, string status, int tier = 1)
+    {
+        var course = new Course { OrganizationId = Org, Code = code, VersionNo = version, Title = $"Khóa {code}", Status = status };
+        Db.Courses.Add(course);
+        Db.CourseCompetencies.Add(new CourseCompetency
+        {
+            CourseId = course.Id, CompetencyId = Search.Id, TargetLevel = (short)tier, CoverageType = Statuses.CourseCoverageType.Primary,
+        });
+        return course;
+    }
+
+    private void Completed(Employee employee, Course course, DateTimeOffset at, string status = Statuses.Enrollment.Completed) =>
+        Db.Enrollments.Add(new Enrollment { EmployeeId = employee.Id, CourseId = course.Id, Status = status, CompletedAt = at });
+
+    public void SignInAsOwner() => SignIn(Oanh, owner: true);
+
+    public void SignIn(Employee employee, bool owner = false)
+    {
+        User = new Mock<ICurrentUser>();
+        User.Setup(u => u.GetRequiredOrganizationId()).Returns(Org);
+        User.SetupGet(u => u.OrganizationId).Returns(Org);
+        User.SetupGet(u => u.UserId).Returns(employee.UserId);
+        User.SetupGet(u => u.EmployeeId).Returns(employee.Id);
+        User.SetupGet(u => u.IsAdmin).Returns(owner);
+        User.SetupGet(u => u.IsDepartmentManager).Returns(!owner);
+    }
+
+    public PostAssessmentAccess Access() => new(Db, User.Object);
+    public PostAssessmentCatalog Catalog() => new(Db, new PulseCatalogReader(Db));
+    public PostAssessmentEligibility Eligibility() => new(Db);
+    public PostAssessmentTasks Tasks() => new(Db, Sender.Object, AfterCommit.Object);
+    public PostAssessmentCampaignForm CampaignForm() => new(Db, Catalog());
+    public PostAssessmentCampaignReader Reader() => new(Db, Access(), Catalog(), Eligibility(), Tasks(), Assignments(), Clock);
+
+    public CreatePostAssessmentCampaignUseCase Create() => new(Db, User.Object, Access(), CampaignForm(), Reader(), Audit.Object);
+    public UpdatePostAssessmentCampaignUseCase Update() => new(Db, Access(), CampaignForm(), Tasks(), Reader(), Clock);
+    public OpenPostAssessmentCampaignUseCase Open() => new(Db, Access(), CampaignForm(), Tasks(), Reader(), Audit.Object, Clock);
+    public CancelPostAssessmentCampaignUseCase Cancel() => new(Db, Access(), Tasks(), Reader(), Assignments(), Audit.Object, Clock);
+    public SetPostAssessmentTaskHandlerUseCase Handler() => new(Db, Access(), Tasks(), Reader(), Audit.Object);
+    public GetPostAssessmentCampaignUseCase Get() => new(Access(), Reader());
+    public GetPostAssessmentCampaignsUseCase List() => new(Db, Access(), Catalog(), Eligibility(), Tasks(), Clock);
+    public PostAssessmentScheduler Scheduler() => new(Db, Tasks(), Clock, NullLogger<PostAssessmentScheduler>.Instance);
+    public ArchivePostAssessmentCampaignUseCase Archive() => new(Db, Access(), Audit.Object);
+    public GetMyPostAssessmentTasksUseCase Mine() =>
+        new(Db, Access(), Catalog(), Eligibility(), Tasks(), Assignments(), Clock);
+    public GetPostAssessmentTaskUseCase Task() =>
+        new(Db, Access(), Catalog(), Eligibility(), Tasks(), Reader(), Assignments(), Papers(), Clock);
+
+    // ----- Papers, assignments, answers (G2, G3) -----
+
+    public AssessmentFileUrlSigner Signer() => new(new JwtSettings { SigningKey = "test-key-for-signed-links-0123456789" }, Clock);
+    public PaperReader Papers() => new(Db, Signer());
+    public PaperEditor Editor() => new(Db, Access(), Tasks(), Papers());
+    public AssessmentFiles Files() => new(Storage, NullLogger<AssessmentFiles>.Instance);
+    public PostAssessmentAssignments Assignments() => new(Db, Tasks(), Sender.Object, AfterCommit.Object, Clock);
+    public AssignmentEditor AssignmentEditor() => new(Db, Editor());
+    public AnswerWorkspace Workspace() => new(Db, Access(), Papers(), Clock);
+
+    public CreatePaperUseCase CreatePaper() => new(Db, User.Object, Access(), Editor(), Papers());
+    public GetPaperUseCase GetPaper() => new(Db, Access(), Tasks(), Reader(), Editor(), Papers());
+    public GetPaperSourcesUseCase PaperSources() => new(Db, Access());
+    public UpdatePaperSectionUseCase SaveSection() => new(Db, Editor());
+    public AddPaperSectionUseCase AddSection() => new(Editor());
+    public MovePaperSectionUseCase MoveSection() => new(Editor());
+    public RemovePaperSectionUseCase RemoveSection() => new(Editor());
+    public UploadPaperMaterialUseCase UploadMaterial() => new(Db, User.Object, Access(), Editor(), Files());
+    public AssignPaperUseCase Assign() => new(Db, User.Object, Access(), Editor(), Papers(), Eligibility(), Assignments(), Audit.Object, Clock);
+    public ReopenAssignmentUseCase Reopen() => new(Db, Access(), AssignmentEditor(), Assignments(), Audit.Object, Clock);
+    public CancelAssignmentUseCase TakeBack() => new(Db, Access(), AssignmentEditor(), Assignments(), Audit.Object);
+    public GetSubmissionUseCase Submission() => new(Db, Access(), Editor(), Papers(), Assignments(), Workspace());
+    public PostAssessmentReminders Reminders() => new(Db, Assignments(), Eligibility(), Tasks(), Clock);
+
+    public GetMyPapersUseCase MyPapers() => new(Db, User.Object, Assignments(), Clock);
+    public GetMyPaperUseCase MyPaper() => new(Db, Workspace(), Papers(), Assignments(), Clock);
+    public StartMyPaperUseCase Start() => new(Db, Workspace(), MyPaper(), Clock);
+    public UploadAnswerFileUseCase UploadAnswer() => new(Db, User.Object, Workspace(), Files());
+    public RemoveAnswerFileUseCase RemoveAnswer() => new(Db, Workspace(), Files());
+    public StartAnswerRecordingUseCase StartRecording() => new(Db, Workspace(), Files());
+    public AppendAnswerRecordingUseCase AppendRecording() => new(Db, User.Object, Workspace(), Storage);
+    public EndAnswerRecordingUseCase EndRecording() => new(Db, Workspace(), Files());
+    public SubmitMyPaperUseCase Submit() => new(Db, Workspace(), Papers(), Assignments(), Files(), MyPaper(), Clock);
+
+    private int _forms;
+
+    /// <summary>A complete form; each one after the first gets a name of its own (two campaigns never share one).</summary>
+    public CreatePostAssessmentCampaignUseCaseInput Form(params Department[] departments) => new()
+    {
+        Name = _forms++ == 0 ? "Áp dụng dữ liệu sau khóa Cơ bản" : $"Áp dụng dữ liệu sau khóa Cơ bản · {_forms}",
+        Objective = "Xem nhân viên dùng được kỹ năng tìm kiếm trong việc thật.",
+        CourseCodes = new() { "M1-F" },
+        DepartmentIds = departments.Select(d => d.Id).ToList(),
+        StartDate = Today,
+        AssignDueDate = Today.AddDays(7),
+        SubmitDueDate = Today.AddDays(21),
+        ReviewDueDate = Today.AddDays(31),
+        PassPercent = 70,
+        Criteria = new()
+        {
+            new PostAssessmentCriterionInput
+            {
+                CompetencyId = Search.Id, TargetLevel = 2, // above the course's tier: the company's call (Q4)
+                Rubric = new PostAssessmentRubricDto
+                {
+                    Levels = new() { new() { Level = 2, Description = "  Tự tìm đúng nguồn số liệu  " } },
+                },
+            },
+        },
+    };
+
+    /// <summary>The form of <see cref="Form"/> sent again for a campaign, with one change.</summary>
+    public UpdatePostAssessmentCampaignUseCaseInput Edit(Guid campaignId, Action<UpdatePostAssessmentCampaignUseCaseInput>? change,
+        params Department[] departments)
+    {
+        var form = Form(departments);
+        var input = new UpdatePostAssessmentCampaignUseCaseInput
+        {
+            CampaignId = campaignId, Name = Db.PostAssessmentCampaigns.AsNoTracking().Single(c => c.Id == campaignId).Name,
+            Objective = form.Objective, CourseCodes = form.CourseCodes,
+            DepartmentIds = form.DepartmentIds, StartDate = form.StartDate, AssignDueDate = form.AssignDueDate,
+            SubmitDueDate = form.SubmitDueDate, ReviewDueDate = form.ReviewDueDate, PassPercent = form.PassPercent,
+            Criteria = form.Criteria,
+        };
+        change?.Invoke(input);
+        return input;
+    }
+
+    /// <summary>The Platform Admin locks the account: LOCKED with no end.</summary>
+    public void Lock(Employee employee, DateTimeOffset? until = null)
+    {
+        var user = Db.Users.Single(u => u.Id == employee.UserId);
+        user.Status = Statuses.User.Locked;
+        user.LockedUntil = until;
+        Db.SaveChanges();
+    }
+
+    public async Task<PostAssessmentCampaignDetailDto> OpenedAsync(params Department[] departments)
+    {
+        var draft = await Create().ExecuteAsync(Form(departments));
+        return await Open().ExecuteAsync(new OpenPostAssessmentCampaignUseCaseInput { CampaignId = draft.Id });
+    }
+}

@@ -2,6 +2,7 @@ using DigiTalent.Api.Authorization;
 using DigiTalent.Api.Common;
 using DigiTalent.Application.Common.Exceptions;
 using DigiTalent.Application.Common.Interfaces;
+using DigiTalent.Application.UseCases.PostAssessment;
 using DigiTalent.Domain.Constants.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -74,6 +75,10 @@ public class FilesController : ControllerBase
         if (string.IsNullOrWhiteSpace(storagePath))
         {
             throw new BadRequestException("Storage path is required.");
+        }
+        if (storagePath.Replace('\\', '/').Contains(AssessmentFiles.Bucket + "/", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new NotFoundException("Không tìm thấy tệp."); // papers and answers are opened by their signed links only
         }
 
         var stream = await _fileStorageService.DownloadAsync(storagePath, cancellationToken);

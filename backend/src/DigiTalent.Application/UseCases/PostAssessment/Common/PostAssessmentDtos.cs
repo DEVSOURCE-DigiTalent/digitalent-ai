@@ -75,6 +75,9 @@ public sealed class PostAssessmentTaskSummaryDto
     public bool HandledByOwner { get; init; }
     public PostAssessmentHandlerDto Handler { get; init; } = new();
     public int EligibleCount { get; init; }
+    /// <summary>People who have a paper of this task, and how many of them handed it in.</summary>
+    public int AssignedCount { get; init; }
+    public int SubmittedCount { get; init; }
     public DateTimeOffset? OpenedAt { get; init; }
     public List<string> Flags { get; init; } = new();
 }

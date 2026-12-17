@@ -35,6 +35,11 @@ public sealed class PostAssessmentBackgroundService(
                 {
                     logger.LogInformation("Post-assessment: opened {Count} scheduled campaign(s)", opened);
                 }
+                var reminded = await scope.ServiceProvider.GetRequiredService<PostAssessmentReminders>().SendAsync(stoppingToken);
+                if (reminded > 0)
+                {
+                    logger.LogInformation("Post-assessment: reminded {Count} person(s) of a due date", reminded);
+                }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
@@ -42,7 +47,7 @@ public sealed class PostAssessmentBackgroundService(
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Post-assessment: opening scheduled campaigns failed");
+                logger.LogError(ex, "Post-assessment: the hourly run failed");
             }
 
             try

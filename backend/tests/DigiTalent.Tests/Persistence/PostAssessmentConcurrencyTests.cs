@@ -79,7 +79,10 @@ public class PostAssessmentConcurrencyTests
         private PostAssessmentCatalog Catalog => new(_db, new PulseCatalogReader(_db));
         private PostAssessmentTasks Tasks => new(_db, Mock.Of<INotificationSender>(), Mock.Of<IAfterCommitQueue>());
         private PostAssessmentCampaignForm Form => new(_db, Catalog);
-        private PostAssessmentCampaignReader Reader => new(_db, Access, Catalog, new PostAssessmentEligibility(_db), Tasks, _clock);
+        private PostAssessmentAssignments Assignments =>
+            new(_db, Tasks, Mock.Of<INotificationSender>(), Mock.Of<IAfterCommitQueue>(), _clock);
+        private PostAssessmentCampaignReader Reader =>
+            new(_db, Access, Catalog, new PostAssessmentEligibility(_db), Tasks, Assignments, _clock);
 
         public Task<PostAssessmentCampaignDetailDto> Create(CreatePostAssessmentCampaignUseCaseInput input) =>
             new CreatePostAssessmentCampaignUseCase(_db, _user, Access, Form, Reader, _audit).ExecuteAsync(input);
@@ -89,7 +92,7 @@ public class PostAssessmentConcurrencyTests
             new OpenPostAssessmentCampaignUseCase(_db, Access, Form, Tasks, Reader, _audit, _clock)
                 .ExecuteAsync(new OpenPostAssessmentCampaignUseCaseInput { CampaignId = id });
         public Task<PostAssessmentCampaignDetailDto> Cancel(Guid id) =>
-            new CancelPostAssessmentCampaignUseCase(_db, Access, Tasks, Reader, _audit, _clock)
+            new CancelPostAssessmentCampaignUseCase(_db, Access, Tasks, Reader, Assignments, _audit, _clock)
                 .ExecuteAsync(new CancelPostAssessmentCampaignUseCaseInput { CampaignId = id, Reason = "Đổi kế hoạch đào tạo quý 1" });
         public Task<int> OpenDue() =>
             new PostAssessmentScheduler(_db, Tasks, _clock, NullLogger<PostAssessmentScheduler>.Instance).OpenDueAsync();

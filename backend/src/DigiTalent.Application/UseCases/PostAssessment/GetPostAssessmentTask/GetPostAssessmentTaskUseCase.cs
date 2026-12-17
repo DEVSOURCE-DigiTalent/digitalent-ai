@@ -26,6 +26,8 @@ public sealed class PostAssessmentPersonDto
     public string DepartmentName { get; init; } = string.Empty;
     public string? PositionName { get; init; }
     public List<PostAssessmentCompletionDto> Completed { get; init; } = new();
+    /// <summary>Already has a paper in this campaign: not to be picked again.</summary>
+    public bool HasPaper { get; init; }
 }
 
 public sealed class PostAssessmentTaskCampaignDto
@@ -54,11 +56,16 @@ public sealed class GetPostAssessmentTaskUseCaseOutput
     public int NotCompletedCount { get; init; }
     /// <summary>Members who head a department: the owner assesses them in "Các trưởng phòng".</summary>
     public int HeadsElsewhereCount { get; init; }
+    /// <summary>Null = the paper has not been started.</summary>
+    public PaperSummaryDto? Paper { get; init; }
+    public List<AssignmentDto> Assignments { get; init; } = new();
     /// <summary>The caller is the one who works on this task.</summary>
     public bool CanManage { get; init; }
+    /// <summary>The paper can be written and handed out now (the paper itself may still be incomplete).</summary>
+    public bool CanAssign { get; init; }
 }
 
-/// <summary>MG-17 / OW-52 step 1: a task with the people it covers (heads → only their own department's tasks; else 404).</summary>
+/// <summary>MG-17 / OW-52: a task with the people it covers, its paper and who does it (heads → only their own department's tasks; else 404).</summary>
 public class GetPostAssessmentTaskUseCase : IUseCase<GetPostAssessmentTaskUseCaseInput, GetPostAssessmentTaskUseCaseOutput>
 {
     private readonly IApplicationDbContext _context;
@@ -67,10 +74,13 @@ public class GetPostAssessmentTaskUseCase : IUseCase<GetPostAssessmentTaskUseCas
     private readonly PostAssessmentEligibility _eligibility;
     private readonly PostAssessmentTasks _tasks;
     private readonly PostAssessmentCampaignReader _reader;
+    private readonly PostAssessmentAssignments _assignments;
+    private readonly PaperReader _papers;
     private readonly TimeProvider _clock;
 
     public GetPostAssessmentTaskUseCase(IApplicationDbContext context, PostAssessmentAccess access, PostAssessmentCatalog catalog,
-        PostAssessmentEligibility eligibility, PostAssessmentTasks tasks, PostAssessmentCampaignReader reader, TimeProvider clock)
+        PostAssessmentEligibility eligibility, PostAssessmentTasks tasks, PostAssessmentCampaignReader reader,
+        PostAssessmentAssignments assignments, PaperReader papers, TimeProvider clock)
     {
         _context = context;
         _access = access;
@@ -78,6 +88,8 @@ public class GetPostAssessmentTaskUseCase : IUseCase<GetPostAssessmentTaskUseCas
         _eligibility = eligibility;
         _tasks = tasks;
         _reader = reader;
+        _assignments = assignments;
+        _papers = papers;
         _clock = clock;
     }
 
@@ -107,11 +119,18 @@ public class GetPostAssessmentTaskUseCase : IUseCase<GetPostAssessmentTaskUseCas
         var heads = await _tasks.HeadUsersAsync(organizationId, task.DepartmentId is { } id ? new[] { id } : Array.Empty<Guid>());
         var pool = task.DepartmentId is { } poolId ? pools.Departments.GetValueOrDefault(poolId) : null;
         var people = task.Kind == PostAssessments.TaskKind.Managers ? pools.Managers : pool?.Eligible ?? new List<PostAssessmentPerson>();
+        var canManage = _access.Handles(task, heads.GetValueOrDefault(task.DepartmentId ?? Guid.Empty)?.UserId);
+        var now = _clock.GetUtcNow();
+        var withPaper = (await _context.TaskAssignments.AsNoTracking()
+            .Where(a => a.CampaignId == campaign.Id && a.Status != Statuses.TaskAssignment.Cancelled)
+            .Select(a => a.EmployeeId)
+            .ToListAsync()).ToHashSet();
         var titles = detail.Courses.ToDictionary(c => c.Code, c => c.Title, StringComparer.OrdinalIgnoreCase);
 
         return new GetPostAssessmentTaskUseCaseOutput
         {
-            Task = PostAssessmentCampaignReader.TaskSummary(campaign, task, heads, pools, _clock.GetUtcNow()),
+            Task = PostAssessmentCampaignReader.TaskSummary(campaign, task, heads, pools, now,
+                await _assignments.CountsAsync(new[] { task.Id })),
             Campaign = new PostAssessmentTaskCampaignDto
             {
                 Id = campaign.Id,
@@ -140,10 +159,15 @@ public class GetPostAssessmentTaskUseCase : IUseCase<GetPostAssessmentTaskUseCas
                     Title = titles.GetValueOrDefault(c.Code) ?? c.Code,
                     CompletedAt = c.CompletedAt,
                 }).ToList(),
+                HasPaper = withPaper.Contains(p.EmployeeId),
             }).ToList(),
+            Paper = await _papers.SummaryAsync(task.Id),
+            Assignments = await _assignments.ListAsync(task.Id, _access.CallerEmployeeId),
             NotCompletedCount = task.Kind == PostAssessments.TaskKind.Managers ? pools.ManagersNotCompletedCount : pool?.NotCompletedCount ?? 0,
             HeadsElsewhereCount = pool?.HeadsElsewhereCount ?? 0,
-            CanManage = _access.Handles(task, heads.GetValueOrDefault(task.DepartmentId ?? Guid.Empty)?.UserId),
+            CanManage = canManage,
+            CanAssign = canManage && campaign.Status == Statuses.PostAssessmentCampaign.Open && now <= campaign.AssignDueAt
+                        && task.Status is Statuses.PostAssessmentTask.Open or Statuses.PostAssessmentTask.Assigned,
         };
     }
 }

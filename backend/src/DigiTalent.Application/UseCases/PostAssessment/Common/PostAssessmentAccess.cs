@@ -34,6 +34,8 @@ public class PostAssessmentAccess
 
     public Guid? CallerUserId => _currentUser.UserId;
 
+    public Guid? CallerEmployeeId => _currentUser.EmployeeId;
+
     /// <summary>The caller's organization, once the trial lock is checked.</summary>
     public async Task<Guid> OrganizationAsync()
     {

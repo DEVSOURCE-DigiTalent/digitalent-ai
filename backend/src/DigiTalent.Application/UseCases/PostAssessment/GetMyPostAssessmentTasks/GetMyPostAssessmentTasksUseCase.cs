@@ -32,16 +32,18 @@ public class GetMyPostAssessmentTasksUseCase : IUseCase<GetMyPostAssessmentTasks
     private readonly PostAssessmentCatalog _catalog;
     private readonly PostAssessmentEligibility _eligibility;
     private readonly PostAssessmentTasks _tasks;
+    private readonly PostAssessmentAssignments _assignments;
     private readonly TimeProvider _clock;
 
     public GetMyPostAssessmentTasksUseCase(IApplicationDbContext context, PostAssessmentAccess access, PostAssessmentCatalog catalog,
-        PostAssessmentEligibility eligibility, PostAssessmentTasks tasks, TimeProvider clock)
+        PostAssessmentEligibility eligibility, PostAssessmentTasks tasks, PostAssessmentAssignments assignments, TimeProvider clock)
     {
         _context = context;
         _access = access;
         _catalog = catalog;
         _eligibility = eligibility;
         _tasks = tasks;
+        _assignments = assignments;
         _clock = clock;
     }
 
@@ -73,6 +75,7 @@ public class GetMyPostAssessmentTasksUseCase : IUseCase<GetMyPostAssessmentTasks
         var domains = (await _catalog.DomainsAsync(organizationId)).ToDictionary(d => d.CategoryId);
         var heads = await _tasks.HeadUsersAsync(organizationId,
             tasks.Where(t => t.DepartmentId != null).Select(t => t.DepartmentId!.Value).ToList());
+        var counts = await _assignments.CountsAsync(tasks.Select(t => t.Id).ToList());
         var now = _clock.GetUtcNow();
 
         var result = new List<PostAssessmentMyTaskDto>();
@@ -87,7 +90,7 @@ public class GetMyPostAssessmentTasksUseCase : IUseCase<GetMyPostAssessmentTasks
                 task.DepartmentId is { } departmentId ? new[] { departmentId } : campaign.Departments.Select(d => d.DepartmentId).ToArray());
             result.Add(new PostAssessmentMyTaskDto
             {
-                Task = PostAssessmentCampaignReader.TaskSummary(campaign, task, heads, pools, now),
+                Task = PostAssessmentCampaignReader.TaskSummary(campaign, task, heads, pools, now, counts),
                 CampaignName = campaign.Name,
                 CampaignStatus = campaign.Status,
                 StartsAt = campaign.StartsAt,

@@ -113,6 +113,13 @@ public static class DependencyInjection
         services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentCampaignForm>();
         services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentCampaignReader>();
         services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentScheduler>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentReminders>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PaperReader>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PaperEditor>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentAssignments>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.AssignmentEditor>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.AnswerWorkspace>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.AssessmentFiles>();
 
         // 8. Trần nhà năng lực của doanh nghiệp / phòng ban (OW-05)
         services.AddScoped<CapabilityCeilingReader>();

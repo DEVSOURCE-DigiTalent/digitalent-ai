@@ -17,16 +17,18 @@ public class PostAssessmentCampaignReader
     private readonly PostAssessmentCatalog _catalog;
     private readonly PostAssessmentEligibility _eligibility;
     private readonly PostAssessmentTasks _tasks;
+    private readonly PostAssessmentAssignments _assignments;
     private readonly TimeProvider _clock;
 
     public PostAssessmentCampaignReader(IApplicationDbContext context, PostAssessmentAccess access, PostAssessmentCatalog catalog,
-        PostAssessmentEligibility eligibility, PostAssessmentTasks tasks, TimeProvider clock)
+        PostAssessmentEligibility eligibility, PostAssessmentTasks tasks, PostAssessmentAssignments assignments, TimeProvider clock)
     {
         _context = context;
         _access = access;
         _catalog = catalog;
         _eligibility = eligibility;
         _tasks = tasks;
+        _assignments = assignments;
         _clock = clock;
     }
 
@@ -65,12 +67,13 @@ public class PostAssessmentCampaignReader
         var pools = await _eligibility.ComputeAsync(organizationId,
             campaign.Courses.Select(c => c.CourseCode).ToList(), campaign.CompletedFrom, departmentIds);
         var heads = await _tasks.HeadUsersAsync(organizationId, departmentIds);
+        var counts = await _assignments.CountsAsync(campaign.Tasks.Select(t => t.Id).ToList());
         var now = _clock.GetUtcNow();
 
         var tasks = campaign.Tasks
             .Where(t => owner || visibleTaskIds.Contains(t.Id))
             .Where(t => t.Status != Statuses.PostAssessmentTask.Cancelled)
-            .Select(t => TaskSummary(campaign, t, heads, pools, now))
+            .Select(t => TaskSummary(campaign, t, heads, pools, now, counts))
             .OrderBy(t => t.Kind == PostAssessments.TaskKind.Managers ? 1 : 0)
             .ThenBy(t => t.Title, StringComparer.CurrentCulture)
             .ToList();
@@ -150,8 +153,10 @@ public class PostAssessmentCampaignReader
     }
 
     public static PostAssessmentTaskSummaryDto TaskSummary(PostAssessmentCampaign campaign, PostAssessmentManagerTask task,
-        IReadOnlyDictionary<Guid, HeadUser> heads, PostAssessmentPools? pools, DateTimeOffset now)
+        IReadOnlyDictionary<Guid, HeadUser> heads, PostAssessmentPools? pools, DateTimeOffset now,
+        IReadOnlyDictionary<Guid, AssignmentCounts>? counts = null)
     {
+        var progress = counts?.GetValueOrDefault(task.Id);
         var head = task.DepartmentId is { } departmentId ? heads.GetValueOrDefault(departmentId) : null;
         var eligible = task.Kind == PostAssessments.TaskKind.Managers
             ? pools?.Managers.Count ?? 0
@@ -167,6 +172,8 @@ public class PostAssessmentCampaignReader
             HandledByOwner = task.HandledByOwner,
             Handler = Handler(task, head),
             EligibleCount = eligible,
+            AssignedCount = progress?.Assigned ?? 0,
+            SubmittedCount = progress?.Submitted ?? 0,
             OpenedAt = task.OpenedAt,
             Flags = Flags(campaign, task, head, now, pools == null ? null : eligible),
         };

@@ -200,6 +200,12 @@ public class PostAssessmentTasks
         }
     }
 
+    /// <summary>The assign due date is close and nobody of the task has a paper yet.</summary>
+    public void NotifyDueSoon(PostAssessmentCampaign campaign, PostAssessmentManagerTask task, Guid userId, int people) =>
+        Notify(userId, PostAssessments.NotificationType.DueSoon, "Sắp hết hạn giao bài",
+            $"Đợt “{campaign.Name}”: còn {people} người chưa được giao bài, hạn giao {PostAssessmentCalendar.DayOf(campaign.AssignDueAt):dd/MM/yyyy}.",
+            campaign, task);
+
     /// <summary>A head who had the task learns that the campaign was cancelled.</summary>
     public async Task NotifyCancelledAsync(PostAssessmentCampaign campaign, IReadOnlyCollection<PostAssessmentManagerTask> tasks)
     {

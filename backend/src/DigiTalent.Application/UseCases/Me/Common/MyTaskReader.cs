@@ -74,7 +74,7 @@ public class MyTaskReader
     {
         var query = _context.TaskAssignments
             .AsNoTracking()
-            .Where(a => a.EmployeeId == employeeId && a.Status != Statuses.TaskAssignment.Cancelled);
+            .Where(a => a.EmployeeId == employeeId && a.Status != Statuses.TaskAssignment.Cancelled && a.ManagerTaskId == null); // not the post-assessment papers
         if (assignmentId.HasValue)
         {
             query = query.Where(a => a.Id == assignmentId.Value);
