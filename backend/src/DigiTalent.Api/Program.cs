@@ -149,6 +149,7 @@ if (args.Contains("--migrate-only"))
 // ──────────────────────────────────────────────
 
 app.UseForwardedHeaders(ProxyHeaders.Options(app.Configuration)); // địa chỉ người dùng thật sau nginx, trước mọi bước dùng IP
+app.UseApiSecurityHeaders(); // X-Content-Type-Options trên mọi trả lời, kể cả lỗi
 app.UseMiddleware<ExceptionHandlingMiddleware>(); // phải đứng đầu để bắt được mọi lỗi
 
 if (app.Environment.IsDevelopment())

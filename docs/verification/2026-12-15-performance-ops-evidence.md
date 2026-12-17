@@ -47,3 +47,26 @@ Chi tiết và kế hoạch đầy đủ: `docs/performance/query-plans-2026-12.
 **Sự cố trong lúc làm:** Docker Desktop tắt giữa chừng (không do tôi); sau khi bạn bật lại, dữ liệu đo tải còn nguyên, tôi chạy lại API và các phép đo dở.
 
 **Không kiểm:** quy mô lớn hơn 25 000 dòng `audit_logs`; dữ liệu nhiều tổ chức; CPU/RAM của PostgreSQL.
+
+## Task 3: quét ZAP baseline (2026-12-17)
+
+**Cổng:** A + D (không đổi giao diện nên không cần B, C). Tài liệu phân loại: `docs/security/zap-baseline-2026-12.md`.
+
+| Hạng mục | Cách chạy | Kết quả thật |
+|---|---|---|
+| Image | `docker pull ghcr.io/zaproxy/zaproxy:stable` (người dùng đã đồng ý) | 3,49 GB |
+| nginx cục bộ | `scripts/loadtest/zap-stack.sh up`: nginx 1.27.5 với đúng `default.conf` | `nginx -t` đạt; đủ 6 header bảo mật; `/health` 200 qua proxy |
+| Quét web, lần 1 | `scripts/loadtest/zap-baseline.sh` | Cao 1, Trung bình 2, Thấp 4, Thông tin 5; FAIL 0, WARN 9, PASS 59 |
+| Sửa 1 | `server_tokens off;` trong `docker/nginx/conf.d/default.conf` | `Server: nginx` (không còn số phiên bản) |
+| Quét web, lần 2 | như trên | **Cao 0**, Trung bình 2, **Thấp 3**, Thông tin 5; FAIL 0, WARN 7, PASS 61 |
+| Quét API, lần 1 | `MODE=api`, OpenAPI 351 đường dẫn, Bearer của `owner@digitalent.ai` | Cao 0, Trung bình 0, Thấp 3, Thông tin 4; WARN 3, PASS 117 |
+| Sửa 2 | `UseApiSecurityHeaders()` (`X-Content-Type-Options: nosniff` trên mọi trả lời) | `/health` 200 và `POST /auth/login` 415 đều có header |
+| Quét API, lần 2 | như trên | Cao 0, Trung bình 0, **Thấp 2**, Thông tin 4; WARN 2, PASS 118 |
+| Test mới | `SecurityHeadersTests` (3 test) | Xanh; bỏ dòng đặt header thì cả 3 đỏ; trả lại thì xanh |
+| `dotnet test` toàn bộ (cổng A) | PostgreSQL thật | **1 470 qua, 0 lỗi, 10 bỏ qua** (ffmpeg / MinIO) |
+| Rò rỉ token | `grep` JWT trong 4 báo cáo HTML | 0 chuỗi |
+| Dữ liệu sau quét API | đếm lại | 209 người dùng, 0 đơn khóa học: không đổi |
+
+**Lỗi trong lúc làm:** (1) `openssl` thất bại âm thầm trong `zap-stack.sh` vì Git Bash đổi `/CN=localhost` thành đường dẫn: dùng `//CN=localhost`. (2) Test header đầu tiên đỏ vì `DefaultHttpContext` không chạy hàm đăng ký bằng `OnStarting`: thêm một `IHttpResponseFeature` giả để chạy chúng, rồi thử ngược mới chứng minh test có tác dụng. (3) Một lệnh của tôi bị chặn vì kèm bước kéo thêm image `curlimages/curl` chưa được cho phép: bỏ bước đó, ZAP tự báo nếu không tới được nginx.
+
+**Giới hạn đã ghi trong tài liệu:** chỉ quét thụ động; API chỉ bằng một vai trò; nginx cục bộ chứng chỉ tự ký, không phải máy chủ thật; ZAP báo nginx 1.27.5 có 32 lỗ hổng đã biết, `server_tokens off` chỉ ẩn phiên bản chứ không vá: chưa nâng; CSP vẫn ở chế độ chỉ báo cáo.
