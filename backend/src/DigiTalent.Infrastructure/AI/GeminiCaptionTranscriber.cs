@@ -235,6 +235,7 @@ public sealed class GeminiCaptionTranscriber : ICaptionTranscriber
             for (var attempt = 0; attempt < 3; attempt++)
             {
                 using var timeout = Linked(cancellationToken, GenerateTimeout);
+                var started = System.Diagnostics.Stopwatch.StartNew();
                 HttpResponseMessage response;
                 try
                 {
@@ -255,6 +256,7 @@ public sealed class GeminiCaptionTranscriber : ICaptionTranscriber
                     if (response.IsSuccessStatusCode)
                     {
                         var json = await response.Content.ReadFromJsonAsync<JsonObject>(cancellationToken: timeout.Token);
+                        GeminiUsage.Log(_logger, "CaptionTranscription", model, GeminiUsage.Read(json), started.Elapsed);
                         var text = json?["candidates"]?[0]?["content"]?["parts"]?.AsArray()
                             .Select(p => p?["text"]?.GetValue<string>())
                             .FirstOrDefault(t => !string.IsNullOrWhiteSpace(t));

@@ -56,6 +56,12 @@ kịch bản trượt.
 Biến đổi được: `BASE_URL`, `VUS` (mặc định 50), `QUICK=1`, `P95_MS` (800), `MAX_ERROR_RATE` (0.01), `COURSE_CODE` (`M1-F`),
 `USER_EMAIL` và `USER_PASSWORD` (cho `owner-dashboard.js`), `DATA_SIZE` và `MACHINE` (ghi vào kết quả).
 
+## Công cụ phụ
+
+- `import-members.py`: đo `POST /members/invitations` với N người (mặc định 200). `--demo-addresses` bỏ qua SMTP; `--base https://localhost:8443 --insecure` để đi qua nginx dựng bằng `zap-stack.sh`. Chỉ chạy với địa chỉ cục bộ.
+- `fake-smtp.py`: máy chủ SMTP giả trên 127.0.0.1:2525, trả lời sau `--delay-ms`, không lưu và không gửi thư. Trỏ API vào đó bằng `IndividualCommerce__Smtp__Host=127.0.0.1`, `__Port=2525`, `__EnableSsl=false` (đặt luôn `__UserName`, `__Password` giả để không dùng thông tin thật).
+- Tăng tải: `VUS=100 scripts/loadtest/run.sh pulse-overview` (tối đa 200 người dùng mẫu). Kết quả chép đè cùng tên tệp trong ngày: đổi tên sau mỗi lần chạy.
+
 ## Hai điều cần biết khi đọc số đo
 
 - **Giới hạn đăng nhập.** API cho tối đa 30 lần đăng nhập mỗi phút cho mỗi IP (`AuthRateLimitPolicies`). Từ một máy, mọi

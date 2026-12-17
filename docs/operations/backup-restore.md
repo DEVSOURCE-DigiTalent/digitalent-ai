@@ -17,6 +17,19 @@ Hai script, một thư viện dùng chung: `scripts/backup-daily.sh`, `scripts/r
 | Lỗi | Thoát khác 0 và in lý do (container không chạy, dump rỗng, danh mục không đọc được, tệp lưu trữ hỏng). Ghi qua `.partial` rồi đổi tên nên không bao giờ để lại tệp dở dang trông như bản hợp lệ |
 | Image phụ | `postgres:16-alpine` (đã có trên máy chủ vì compose dùng nó): không phải tải thêm |
 
+### Sao chép ra ngoài máy chủ (tùy chọn, `OFFSITE_REMOTE`)
+
+Bản sao lưu nằm cùng ổ đĩa với dữ liệu: mất máy chủ là mất cả hai. Script có sẵn bước chép ra ngoài bằng `rclone`, **tắt mặc định** (không đặt biến thì chỉ in một dòng nhắc, thoát 0).
+
+```bash
+OFFSITE_REMOTE=ten-remote:duong-dan  /opt/digitalent-ai/scripts/backup-daily.sh
+```
+
+- Nên đặt remote kiểu `crypt` của rclone, để bản dump (có băm mật khẩu và dữ liệu cá nhân) được mã hóa trước khi rời máy. Khóa mã hóa phải lưu **ngoài** máy chủ; mất khóa là mất bản sao.
+- Với từng tệp của đêm đó: `rclone copy --checksum`, rồi `rclone check --one-way --size-only` để chắc tệp bên kia đủ kích thước. Lỗi ở bước này: giữ bản cục bộ, vẫn dọn bản cũ, **thoát 1** (cron/log thấy được).
+- Chưa cài rclone, chưa có remote, chưa cài cron trên máy chủ thật: ba việc này tôi không làm được từ máy phát triển. Đã chạy thật trên máy phát triển với remote là một thư mục cục bộ: tệp sang đủ, `rclone check` không khác biệt, SHA-256 của bản dump trùng; remote không tồn tại thì thoát 1 và giữ nguyên 3 tệp cục bộ; không đặt biến thì thoát 0.
+- Việc dọn bản cũ phía remote chưa có: cần đặt theo chính sách lưu trữ của nhà cung cấp (hoặc `rclone delete --min-age`), chưa tự động.
+
 ### Lịch chạy (cron của máy chủ, **chưa cài**)
 
 Việc cài lịch phải làm trên máy chủ thật; tôi không có quyền và không chạy trên đó. Dòng cần thêm vào `crontab -e` của người dùng chạy Docker:

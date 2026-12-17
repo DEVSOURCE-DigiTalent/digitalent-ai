@@ -13,7 +13,9 @@
 # Biến: BACKUP_DIR, PG_CONTAINER (digitalent-postgres), POSTGRES_DB / POSTGRES_USER (lấy từ container nếu bỏ trống),
 #       FILE_VOLUMES (mặc định "docker_backend_uploads docker_minio_data digitalent-platform-assets"; volume không có thì bỏ qua và báo),
 #       HELPER_IMAGE (postgres:16-alpine: image đã có sẵn trên máy chủ vì compose dùng nó, không phải tải thêm),
-#       KEEP_DAILY (7), KEEP_WEEKLY (4), TODAY (YYYY-MM-DD, chỉ để thử).
+#       KEEP_DAILY (7), KEEP_WEEKLY (4), TODAY (YYYY-MM-DD, chỉ để thử),
+#       OFFSITE_REMOTE (bỏ trống = không chép ra ngoài; ví dụ "backup-crypt:digitalent", một remote của rclone, NÊN là remote kiểu crypt vì
+#       bản sao lưu có băm mật khẩu và dữ liệu cá nhân). Chép xong kiểm lại bằng rclone check; chép lỗi thì bản trên máy vẫn giữ, script thoát 1.
 # Lịch chạy (cron của máy chủ, 02:15 mỗi đêm): xem docs/operations/backup-restore.md.
 set -euo pipefail
 umask 077
@@ -26,6 +28,7 @@ FILE_VOLUMES="${FILE_VOLUMES:-docker_backend_uploads docker_minio_data digitalen
 HELPER_IMAGE="${HELPER_IMAGE:-postgres:16-alpine}"
 KEEP_DAILY="${KEEP_DAILY:-7}"
 KEEP_WEEKLY="${KEEP_WEEKLY:-4}"
+OFFSITE_REMOTE="${OFFSITE_REMOTE:-}"
 TODAY="${TODAY:-$(date +%F)}"
 [[ "$TODAY" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]] || die "TODAY phải có dạng YYYY-MM-DD"
 
@@ -101,7 +104,32 @@ else
   echo "    CẢNH BÁO: không có volume tệp nào, chỉ sao lưu cơ sở dữ liệu" >&2
 fi
 
+# Chép bản của hôm nay ra ngoài máy chủ. Lỗi ở đây KHÔNG được làm mất bản trên máy: vẫn dọn bản cũ, rồi mới báo lỗi.
+offsite_failed=no
+offsite_copy() {
+  command -v rclone >/dev/null 2>&1 || { echo "    LỖI: OFFSITE_REMOTE đã đặt nhưng không có lệnh rclone" >&2; return 1; }
+  local file
+  for file in "$DB_FILE" "$COUNTS_FILE" "$FILES_FILE"; do
+    [ -f "$file" ] || continue
+    rclone copy --checksum "$file" "$OFFSITE_REMOTE" || return 1
+  done
+  # Chỉ so các tệp của hôm nay: bản cũ ở nơi lưu ngoài do chính nơi đó giữ và dọn.
+  rclone check --one-way --size-only --include "*-$TODAY.*" "$BACKUP_DIR" "$OFFSITE_REMOTE" || return 1
+}
+if [ -n "$OFFSITE_REMOTE" ]; then
+  echo "==> Chép ra ngoài máy chủ: $OFFSITE_REMOTE"
+  if offsite_copy; then
+    echo "    đã chép và đối chiếu kích thước"
+  else
+    offsite_failed=yes
+    echo "    LỖI: chép ra ngoài không thành công; bản trên máy chủ vẫn còn" >&2
+  fi
+else
+  echo "    (OFFSITE_REMOTE chưa đặt: bản sao lưu chỉ nằm trên máy chủ này)"
+fi
+
 echo "==> Xóa bản quá hạn"
 prune
 echo "==> Xong sau $(( $(date +%s) - started )) giây; còn trong $BACKUP_DIR:"
 ls -l "$BACKUP_DIR" | sed 's/^/    /'
+[ "$offsite_failed" = no ] || exit 1
