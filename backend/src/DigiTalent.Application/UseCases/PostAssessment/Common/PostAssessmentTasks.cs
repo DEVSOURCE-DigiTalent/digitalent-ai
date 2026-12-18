@@ -269,6 +269,51 @@ public class PostAssessmentTasks
             .ToListAsync();
     }
 
+    /// <summary>
+    /// A task that stops running (results published, "không giao bài", its department left the campaign, the campaign
+    /// cancelled) ends the support requests still live on it, so nobody is given or takes work on a closed task. A request
+    /// being worked on becomes DONE when the work is necessarily finished (<paramref name="workDone"/>: publishing needs the
+    /// paper handed out and every paper graded), any other CANCELLED; whoever holds it is told. The caller saves.
+    /// </summary>
+    public async Task EndSupportRequestsAsync(IReadOnlyCollection<Guid> taskIds, string note, string message, DateTimeOffset now,
+        bool workDone = false)
+    {
+        if (taskIds.Count == 0)
+        {
+            return;
+        }
+        var requests = await _context.PostAssessmentSupportRequests
+            .Where(r => taskIds.Contains(r.ManagerTaskId) && Statuses.SupportRequest.Live.Contains(r.Status))
+            .ToListAsync();
+        var stored = note.Length > PostAssessments.NoteMaxLength ? note[..PostAssessments.NoteMaxLength] : note;
+        foreach (var request in requests)
+        {
+            request.Status = workDone && request.Status == Statuses.SupportRequest.InProgress
+                ? Statuses.SupportRequest.Done
+                : Statuses.SupportRequest.Cancelled;
+            request.ResolvedAt = now;
+            request.ResolutionNote = stored;
+            if (request.HandlerUserId is not { } userId)
+            {
+                continue;
+            }
+            const string title = "Yêu cầu hỗ trợ đã kết thúc";
+            _context.Notifications.Add(new Notification
+            {
+                RecipientUserId = userId,
+                Type = PostAssessments.NotificationType.SupportUpdated,
+                Title = title,
+                Message = message,
+                RelatedEntityType = PostAssessments.SupportRequestEntity,
+                RelatedEntityId = request.Id,
+            });
+            var payload = new { supportRequestId = request.Id, taskId = request.ManagerTaskId };
+            _afterCommit.Enqueue($"push {PostAssessments.NotificationType.SupportUpdated} to user {userId}",
+                ct => _notificationSender.SendNotificationToUserAsync(userId, title, message,
+                    PostAssessments.NotificationType.SupportUpdated, payload, ct));
+        }
+    }
+
     private void Notify(Guid userId, string type, string title, string message, PostAssessmentCampaign campaign,
         PostAssessmentManagerTask task)
     {

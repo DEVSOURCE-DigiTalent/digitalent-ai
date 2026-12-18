@@ -6,8 +6,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DigiTalent.Application.UseCases.PostAssessment;
 
-/// <summary>How far a task is: people with a paper (not taken back), and how many of them handed it in.</summary>
-public sealed record AssignmentCounts(int Assigned, int Submitted);
+/// <summary>How far a task is: people with a paper (not taken back), how many of them handed it in and how many are graded.</summary>
+public sealed record AssignmentCounts(int Assigned, int Submitted, int Graded = 0);
 
 /// <summary>The papers handed out: due dates, lists, counts and the notices around them. The caller saves.</summary>
 public class PostAssessmentAssignments
@@ -34,6 +34,14 @@ public class PostAssessmentAssignments
     /// <summary>Given and not handed in yet.</summary>
     public static bool IsPending(string status) => status is Statuses.TaskAssignment.Assigned or Statuses.TaskAssignment.InProgress;
 
+    /// <summary>Handed in (graded or published included); a paper that expired unsubmitted is not.</summary>
+    public static bool IsSubmitted(string status) => status is Statuses.TaskAssignment.Submitted or Statuses.TaskAssignment.Graded
+        or Statuses.TaskAssignment.Passed or Statuses.TaskAssignment.Failed;
+
+    /// <summary>Graded for good (a final grade), published or not.</summary>
+    public static bool IsGraded(string status) => status is Statuses.TaskAssignment.Graded or Statuses.TaskAssignment.Passed
+        or Statuses.TaskAssignment.Failed;
+
     public async Task<Dictionary<Guid, AssignmentCounts>> CountsAsync(IReadOnlyCollection<Guid> taskIds)
     {
         var rows = await _context.TaskAssignments.AsNoTracking()
@@ -42,7 +50,8 @@ public class PostAssessmentAssignments
             .Select(g => new { g.Key.TaskId, g.Key.Status, Count = g.Count() })
             .ToListAsync();
         return rows.GroupBy(r => r.TaskId).ToDictionary(g => g.Key,
-            g => new AssignmentCounts(g.Sum(r => r.Count), g.Where(r => !IsPending(r.Status)).Sum(r => r.Count)));
+            g => new AssignmentCounts(g.Sum(r => r.Count), g.Where(r => IsSubmitted(r.Status)).Sum(r => r.Count),
+                g.Where(r => IsGraded(r.Status)).Sum(r => r.Count)));
     }
 
     /// <summary>Everyone given a paper in a task; a paper taken back only while the person has no other.</summary>
@@ -72,6 +81,9 @@ public class PostAssessmentAssignments
                 })
             .ToDictionaryAsync(p => p.Id);
         var submitted = await SubmittedAtAsync(shown.Select(a => a.Id).ToList());
+        var grades = await GradesAsync(shown.Select(a => a.Id).ToList());
+        var graders = await new PostAssessmentSupportScope(_context).ActiveGradersAsync(taskId);
+        var reviewerNames = await UserNamesAsync(shown.Select(a => a.ReviewerUserId).Distinct().ToList());
         var now = _clock.GetUtcNow();
 
         return shown
@@ -95,11 +107,46 @@ public class PostAssessmentAssignments
                     SubmittedAt = submitted.TryGetValue(a.Id, out var at) ? at : null,
                     CancelReason = a.CancelReason,
                     IsSelf = a.EmployeeId == callerEmployeeId,
+                    EvaluationStatus = grades.GetValueOrDefault(a.Id)?.Status,
+                    Score = grades.GetValueOrDefault(a.Id) is { Status: not Statuses.TaskEvaluation.Draft } grade ? grade.OverallScore : null,
+                    Verdict = grades.GetValueOrDefault(a.Id) is { Status: not Statuses.TaskEvaluation.Draft } final ? final.Verdict : null,
+                    ReviewerUserId = PostAssessmentSupportScope.ExternalReviewerOf(a, graders),
+                    ReviewerName = PostAssessmentSupportScope.ExternalReviewerOf(a, graders) is { } reviewer
+                        ? reviewerNames.GetValueOrDefault(reviewer)
+                        : null,
+                    PublishedAt = a.PublishedAt,
                 };
             })
             .OrderBy(a => a.Status == Statuses.TaskAssignment.Cancelled)
             .ThenBy(a => a.FullName, StringComparer.CurrentCulture)
             .ToList();
+    }
+
+    /// <summary>The grade of each paper's current submission.</summary>
+    public async Task<Dictionary<Guid, TaskEvaluation>> GradesAsync(IReadOnlyCollection<Guid> assignmentIds) =>
+        (await (
+                from submission in _context.TaskSubmissions.AsNoTracking()
+                join evaluation in _context.TaskEvaluations.AsNoTracking() on submission.Id equals evaluation.TaskSubmissionId
+                where assignmentIds.Contains(submission.TaskAssignmentId) && submission.Status != Statuses.TaskSubmission.Superseded
+                select new { submission.TaskAssignmentId, submission.VersionNo, Evaluation = evaluation })
+            .ToListAsync())
+        .GroupBy(r => r.TaskAssignmentId)
+        .ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.VersionNo).First().Evaluation);
+
+    /// <summary>The name shown for a user: their employee profile, else the account's display name (R&amp;D, mentors).</summary>
+    public async Task<Dictionary<Guid, string>> UserNamesAsync(IReadOnlyCollection<Guid> userIds)
+    {
+        var names = await _context.Users.AsNoTracking()
+            .Where(u => userIds.Contains(u.Id))
+            .ToDictionaryAsync(u => u.Id, u => u.DisplayName);
+        foreach (var employee in await _context.Employees.AsNoTracking()
+                     .Where(e => e.UserId != null && userIds.Contains(e.UserId.Value))
+                     .Select(e => new { UserId = e.UserId!.Value, e.FullName })
+                     .ToListAsync())
+        {
+            names[employee.UserId] = employee.FullName;
+        }
+        return names;
     }
 
     public async Task<Dictionary<Guid, DateTimeOffset>> SubmittedAtAsync(IReadOnlyCollection<Guid> assignmentIds) =>

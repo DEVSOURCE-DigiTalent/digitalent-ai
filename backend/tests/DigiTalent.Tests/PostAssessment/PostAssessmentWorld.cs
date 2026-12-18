@@ -38,6 +38,7 @@ internal sealed class World
     public readonly Mock<IAfterCommitQueue> AfterCommit = new();
     public readonly Mock<IAuditService> Audit = new();
     public readonly MemoryFileStorage Storage = new();
+    public readonly Mock<IGeminiService> Gemini = new();
     public Mock<ICurrentUser> User = new();
 
     public Department Sales = null!, Ops = null!, Kho = null!;
@@ -133,6 +134,52 @@ internal sealed class World
         User.SetupGet(u => u.IsDepartmentManager).Returns(!owner);
     }
 
+    /// <summary>An account of a role with no employee profile: R&amp;D of the company, or platform staff (no organization).</summary>
+    public User Account(string name, string role, bool inCompany = true)
+    {
+        var roleRow = Db.Roles.Local.FirstOrDefault(r => r.Code == role) ?? Db.Roles.FirstOrDefault(r => r.Code == role);
+        if (roleRow == null)
+        {
+            roleRow = new Role { Code = role, Name = role };
+            Db.Roles.Add(roleRow);
+        }
+        var user = new User
+        {
+            OrganizationId = inCompany ? Org : null, Email = $"{Guid.NewGuid():N}@x.vn", DisplayName = name, Status = Statuses.User.Active,
+        };
+        Db.Users.Add(user);
+        Db.UserRoles.Add(new UserRole { UserId = user.Id, RoleId = roleRow.Id });
+        Db.SaveChanges();
+        return user;
+    }
+
+    /// <summary>The company switches R&amp;D on (R&amp;D is in charge once an active R&amp;D account exists).</summary>
+    public void EnableResearch()
+    {
+        Db.SystemSettings.Add(new SystemSetting { OrganizationId = Org, Key = "rnd.enabled", Value = "true" });
+        Db.SaveChanges();
+    }
+
+    /// <summary>Signs in an account without an employee profile in the given role.</summary>
+    public void SignInAccount(User account, string role)
+    {
+        User = new Mock<ICurrentUser>();
+        if (account.OrganizationId is { } organizationId)
+        {
+            User.Setup(u => u.GetRequiredOrganizationId()).Returns(organizationId);
+        }
+        else
+        {
+            User.Setup(u => u.GetRequiredOrganizationId()).Throws(new DigiTalent.Application.Common.Exceptions.ForbiddenException("Không có tổ chức."));
+        }
+        User.SetupGet(u => u.OrganizationId).Returns(account.OrganizationId);
+        User.SetupGet(u => u.UserId).Returns(account.Id);
+        User.SetupGet(u => u.EmployeeId).Returns((Guid?)null);
+        User.SetupGet(u => u.IsAdmin).Returns(false);
+        User.SetupGet(u => u.IsDepartmentManager).Returns(false);
+        User.Setup(u => u.IsInRole(It.IsAny<string>())).Returns<string>(code => code == role);
+    }
+
     public PostAssessmentAccess Access() => new(Db, User.Object);
     public PostAssessmentCatalog Catalog() => new(Db, new PulseCatalogReader(Db));
     public PostAssessmentEligibility Eligibility() => new(Db);
@@ -152,13 +199,13 @@ internal sealed class World
     public GetMyPostAssessmentTasksUseCase Mine() =>
         new(Db, Access(), Catalog(), Eligibility(), Tasks(), Assignments(), Clock);
     public GetPostAssessmentTaskUseCase Task() =>
-        new(Db, Access(), Catalog(), Eligibility(), Tasks(), Reader(), Assignments(), Papers(), Clock);
+        new(Db, Access(), Catalog(), Eligibility(), Tasks(), Reader(), Assignments(), Papers(), SupportDesk(), Clock);
 
     // ----- Papers, assignments, answers (G2, G3) -----
 
     public AssessmentFileUrlSigner Signer() => new(new JwtSettings { SigningKey = "test-key-for-signed-links-0123456789" }, Clock);
     public PaperReader Papers() => new(Db, Signer());
-    public PaperEditor Editor() => new(Db, Access(), Tasks(), Papers());
+    public PaperEditor Editor() => new(Db, Access(), Tasks(), Papers(), Support());
     public AssessmentFiles Files() => new(Storage, NullLogger<AssessmentFiles>.Instance);
     public PostAssessmentAssignments Assignments() => new(Db, Tasks(), Sender.Object, AfterCommit.Object, Clock);
     public AssignmentEditor AssignmentEditor() => new(Db, Editor());
@@ -166,12 +213,12 @@ internal sealed class World
 
     public CreatePaperUseCase CreatePaper() => new(Db, User.Object, Access(), Editor(), Papers());
     public GetPaperUseCase GetPaper() => new(Db, Access(), Tasks(), Reader(), Editor(), Papers());
-    public GetPaperSourcesUseCase PaperSources() => new(Db, Access());
+    public GetPaperSourcesUseCase PaperSources() => new(Db, Access(), Editor());
     public UpdatePaperSectionUseCase SaveSection() => new(Db, Editor());
     public AddPaperSectionUseCase AddSection() => new(Editor());
     public MovePaperSectionUseCase MoveSection() => new(Editor());
     public RemovePaperSectionUseCase RemoveSection() => new(Editor());
-    public UploadPaperMaterialUseCase UploadMaterial() => new(Db, User.Object, Access(), Editor(), Files());
+    public UploadPaperMaterialUseCase UploadMaterial() => new(Db, User.Object, Editor(), Files());
     public AssignPaperUseCase Assign() => new(Db, User.Object, Access(), Editor(), Papers(), Eligibility(), Assignments(), Audit.Object, Clock);
     public ReopenAssignmentUseCase Reopen() => new(Db, Access(), AssignmentEditor(), Assignments(), Audit.Object, Clock);
     public CancelAssignmentUseCase TakeBack() => new(Db, Access(), AssignmentEditor(), Assignments(), Audit.Object);
@@ -187,6 +234,53 @@ internal sealed class World
     public AppendAnswerRecordingUseCase AppendRecording() => new(Db, User.Object, Workspace(), Storage);
     public EndAnswerRecordingUseCase EndRecording() => new(Db, Workspace(), Files());
     public SubmitMyPaperUseCase Submit() => new(Db, Workspace(), Papers(), Assignments(), Files(), MyPaper(), Clock);
+
+    // ----- Grading, publishing (G4) -----
+
+    public PostAssessmentSupportScope Support() => new(Db);
+    public GradingDesk Desk() => new(Db, Access(), Tasks(), Support());
+    public GradingSheetReader SheetReader() =>
+        new(Db, Reader(), Catalog(), new PulseCatalogReader(Db), Papers(), Workspace(), Gemini.Object);
+    public GetGradingSheetUseCase Sheet() => new(Desk(), SheetReader(), Access());
+    public EvaluationWriter EvaluationWriter() => new(Db, Access(), Papers(), Assignments(), Clock);
+    public SaveEvaluationUseCase SaveGrade() => new(Db, Desk(), EvaluationWriter(), Sheet());
+    public CompleteEvaluationUseCase CompleteGrade() => new(Db, Desk(), EvaluationWriter(), Audit.Object, Sheet());
+    public ApproveEvaluationUseCase ApproveGrade() => new(Db, Desk(), Access(), Audit.Object, Clock, Sheet());
+    public ReturnEvaluationUseCase ReturnGrade() => new(Db, Desk(), Assignments(), Audit.Object, Sheet());
+    public RequestAiReviewUseCase AiReview() => new(Db, Desk(), Papers(), Gemini.Object, Clock);
+    public GetGradingQueueUseCase Queue() => new(Db, Access(), Tasks(), Support(), Clock);
+    public PublishPostAssessmentTaskUseCase Publish() => new(Db, Access(), Desk(), Assignments(), Tasks(), Audit.Object, Clock);
+    public SkipPostAssessmentTaskUseCase Skip() => new(Db, Access(), Desk(), Tasks(), Audit.Object, Clock, Task());
+
+    // ----- Support requests (G5) -----
+
+    public PostAssessmentSupport SupportDesk() => new(Db, Access(), Assignments());
+    public GetSupportRequestsUseCase SupportRequests() => new(SupportDesk());
+    public CreateSupportRequestUseCase AskSupport() =>
+        new(Db, Access(), Desk(), SupportDesk(), Sender.Object, AfterCommit.Object, Audit.Object);
+    public CancelSupportRequestUseCase CancelSupport() => new(Db, Access(), SupportDesk(), Sender.Object, AfterCommit.Object, Audit.Object, Clock);
+    public AcceptSupportRequestUseCase AcceptSupport() =>
+        new(Db, Access(), SupportDesk(), Assignments(), Sender.Object, AfterCommit.Object, Audit.Object, Clock);
+    public CompleteSupportRequestUseCase CompleteSupport() =>
+        new(Db, Access(), SupportDesk(), Assignments(), Papers(), Sender.Object, AfterCommit.Object, Audit.Object, Clock);
+    public ReturnSupportRequestUseCase ReturnSupport() =>
+        new(Db, Access(), SupportDesk(), Assignments(), Sender.Object, AfterCommit.Object, Audit.Object);
+    public DeclineSupportRequestUseCase DeclineSupport() =>
+        new(Db, Access(), SupportDesk(), Assignments(), Sender.Object, AfterCommit.Object, Audit.Object, Clock);
+    public GetPlatformSupportRequestsUseCase PlatformSupport() => new(Db, SupportDesk(), Clock);
+    public AssignSupportMentorUseCase AssignMentor() =>
+        new(Db, Access(), SupportDesk(), Sender.Object, AfterCommit.Object, Audit.Object, Clock);
+    public DeclinePlatformSupportRequestUseCase PlatformDecline() =>
+        new(Db, SupportDesk(), Assignments(), Sender.Object, AfterCommit.Object, Audit.Object, Clock);
+    public SetAssignmentReviewerUseCase SetReviewer() => new(Db, Access(), Desk(), Support(), Assignments(), Audit.Object);
+
+    // ----- Report (G6) -----
+
+    public PostAssessmentReportBuilder ReportBuilder() =>
+        new(Db, Access(), Reader(), Eligibility(), Assignments(), Catalog(), new PulseCatalogReader(Db), Clock);
+    public GetPostAssessmentReportUseCase Report() => new(ReportBuilder());
+    public ExportPostAssessmentReportUseCase ExportReport() =>
+        new(ReportBuilder(), Access(), Assignments(), new DigiTalent.Infrastructure.Documents.AssessmentReportWorkbookWriter());
 
     private int _forms;
 

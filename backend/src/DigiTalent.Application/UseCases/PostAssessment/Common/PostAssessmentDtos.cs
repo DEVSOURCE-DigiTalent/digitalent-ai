@@ -78,7 +78,11 @@ public sealed class PostAssessmentTaskSummaryDto
     /// <summary>People who have a paper of this task, and how many of them handed it in.</summary>
     public int AssignedCount { get; init; }
     public int SubmittedCount { get; init; }
+    /// <summary>Papers with a final grade (published or not).</summary>
+    public int GradedCount { get; init; }
     public DateTimeOffset? OpenedAt { get; init; }
+    public DateTimeOffset? PublishedAt { get; init; }
+    public string? SkipReason { get; init; }
     public List<string> Flags { get; init; } = new();
 }
 

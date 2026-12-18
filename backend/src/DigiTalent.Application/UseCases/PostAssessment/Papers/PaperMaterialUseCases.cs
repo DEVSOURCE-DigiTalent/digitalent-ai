@@ -24,23 +24,20 @@ public class UploadPaperMaterialUseCase : IUseCase<UploadPaperMaterialUseCaseInp
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUser _currentUser;
-    private readonly PostAssessmentAccess _access;
     private readonly PaperEditor _editor;
     private readonly AssessmentFiles _files;
 
-    public UploadPaperMaterialUseCase(IApplicationDbContext context, ICurrentUser currentUser, PostAssessmentAccess access,
-        PaperEditor editor, AssessmentFiles files)
+    public UploadPaperMaterialUseCase(IApplicationDbContext context, ICurrentUser currentUser, PaperEditor editor, AssessmentFiles files)
     {
         _context = context;
         _currentUser = currentUser;
-        _access = access;
         _editor = editor;
         _files = files;
     }
 
     public async Task<PaperDto> ExecuteAsync(UploadPaperMaterialUseCaseInput input)
     {
-        var organizationId = await _access.OrganizationAsync();
+        var organizationId = await _editor.OrganizationForAsync(input.TaskId);
         var work = await _editor.LoadAsync(organizationId, input.TaskId, tracking: false);
         var paperId = (work.Paper ?? throw new NotFoundException("Nhiệm vụ này chưa có bài đánh giá.")).Id;
         PaperEditor.EnsureUnlocked(work.Paper);

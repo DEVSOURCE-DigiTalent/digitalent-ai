@@ -76,7 +76,7 @@ public class PostAssessmentPaperPersistenceTests
         private PostAssessmentAccess Access => new(_db, _user);
         private PostAssessmentTasks Tasks => new(_db, Mock.Of<INotificationSender>(), Mock.Of<IAfterCommitQueue>());
         private PaperReader Papers => new(_db, new AssessmentFileUrlSigner(new JwtSettings { SigningKey = "test-key-for-signed-links-0123456789" }, _clock));
-        private PaperEditor Editor => new(_db, Access, Tasks, Papers);
+        private PaperEditor Editor => new(_db, Access, Tasks, Papers, new PostAssessmentSupportScope(_db));
         private AssessmentFiles Files => new(_storage, NullLogger<AssessmentFiles>.Instance);
         private PostAssessmentEligibility Eligibility => new(_db);
         private PostAssessmentAssignments Assignments => new(_db, Tasks, Mock.Of<INotificationSender>(), Mock.Of<IAfterCommitQueue>(), _clock);

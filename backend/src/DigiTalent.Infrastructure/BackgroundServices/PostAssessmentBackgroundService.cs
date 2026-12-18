@@ -35,6 +35,11 @@ public sealed class PostAssessmentBackgroundService(
                 {
                     logger.LogInformation("Post-assessment: opened {Count} scheduled campaign(s)", opened);
                 }
+                var closed = await scheduler.CloseFinishedAsync(stoppingToken);
+                if (closed > 0)
+                {
+                    logger.LogInformation("Post-assessment: closed {Count} finished campaign(s)", closed);
+                }
                 var reminded = await scope.ServiceProvider.GetRequiredService<PostAssessmentReminders>().SendAsync(stoppingToken);
                 if (reminded > 0)
                 {

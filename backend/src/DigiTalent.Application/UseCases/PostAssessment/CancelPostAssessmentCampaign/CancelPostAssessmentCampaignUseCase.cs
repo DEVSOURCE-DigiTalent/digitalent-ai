@@ -7,8 +7,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DigiTalent.Application.UseCases.PostAssessment;
 
-/// <summary>The owner cancels an opened campaign with a reason: every task not published is cancelled with the
-/// papers still out; the heads and the employees are told.</summary>
+/// <summary>The owner cancels an opened campaign with a reason: every task still running is cancelled (a published or
+/// skipped task keeps its end) with the papers not published and the support requests still live; the heads, the
+/// employees and the R&amp;D / mentor holding a request are told.</summary>
 public class CancelPostAssessmentCampaignUseCase : IUseCase<CancelPostAssessmentCampaignUseCaseInput, PostAssessmentCampaignDetailDto>
 {
     private readonly IApplicationDbContext _context;
@@ -60,15 +61,19 @@ public class CancelPostAssessmentCampaignUseCase : IUseCase<CancelPostAssessment
         campaign.Status = Statuses.PostAssessmentCampaign.Cancelled;
         campaign.CancelledAt = _clock.GetUtcNow();
         campaign.CancelReason = input.Reason.Trim();
-        foreach (var task in campaign.Tasks.Where(t => t.Status != Statuses.PostAssessmentTask.Published))
+        foreach (var task in campaign.Tasks.Where(t => t.Status is not (Statuses.PostAssessmentTask.Published
+                     or Statuses.PostAssessmentTask.Skipped)))
         {
             task.Status = Statuses.PostAssessmentTask.Cancelled;
         }
         await _tasks.NotifyCancelledAsync(campaign, told);
         var papers = await _context.TaskAssignments
-            .Where(a => a.CampaignId == campaign.Id
-                        && (a.Status == Statuses.TaskAssignment.Assigned || a.Status == Statuses.TaskAssignment.InProgress))
+            .Where(a => a.CampaignId == campaign.Id && a.PublishedAt == null
+                        && (a.Status == Statuses.TaskAssignment.Assigned || a.Status == Statuses.TaskAssignment.InProgress
+                            || a.Status == Statuses.TaskAssignment.Submitted || a.Status == Statuses.TaskAssignment.Graded))
             .ToListAsync();
+        await _tasks.EndSupportRequestsAsync(campaign.Tasks.Select(t => t.Id).ToList(), campaign.CancelReason,
+            $"Đợt “{campaign.Name}” đã hủy: {campaign.CancelReason}", _clock.GetUtcNow());
         foreach (var paper in papers)
         {
             paper.Status = Statuses.TaskAssignment.Cancelled;

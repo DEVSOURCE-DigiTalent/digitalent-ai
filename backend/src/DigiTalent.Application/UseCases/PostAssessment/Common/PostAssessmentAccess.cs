@@ -4,6 +4,7 @@ using DigiTalent.Application.Common.Exceptions;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.UseCases.Pulse;
 using DigiTalent.Domain.Constants;
+using DigiTalent.Domain.Constants.Authorization;
 using DigiTalent.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 
@@ -35,6 +36,13 @@ public class PostAssessmentAccess
     public Guid? CallerUserId => _currentUser.UserId;
 
     public Guid? CallerEmployeeId => _currentUser.EmployeeId;
+
+    /// <summary>Null for platform staff (a mentor) — they reach a company's papers only through a request given to them.</summary>
+    public Guid? CallerOrganizationId => _currentUser.OrganizationId;
+
+    public bool IsResearch => _currentUser.IsInRole(Roles.Research);
+
+    public bool IsMentor => _currentUser.IsInRole(Roles.Mentor);
 
     /// <summary>The caller's organization, once the trial lock is checked.</summary>
     public async Task<Guid> OrganizationAsync()

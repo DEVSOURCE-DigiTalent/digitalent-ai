@@ -37,13 +37,51 @@ public class PaperEditor
     private readonly PostAssessmentAccess _access;
     private readonly PostAssessmentTasks _tasks;
     private readonly PaperReader _reader;
+    private readonly PostAssessmentSupportScope _scope;
 
-    public PaperEditor(IApplicationDbContext context, PostAssessmentAccess access, PostAssessmentTasks tasks, PaperReader reader)
+    public PaperEditor(IApplicationDbContext context, PostAssessmentAccess access, PostAssessmentTasks tasks, PaperReader reader,
+        PostAssessmentSupportScope scope)
     {
         _context = context;
         _access = access;
         _tasks = tasks;
         _reader = reader;
+        _scope = scope;
+    }
+
+    /// <summary>The writing request on this task that R&amp;D or a mentor took and is working on (§4), else null.</summary>
+    public async Task<PostAssessmentSupportRequest?> ComposingAsync(Guid taskId) =>
+        _access.CallerUserId is { } user && (_access.IsResearch || _access.IsMentor)
+            ? await _scope.WorkingOnAsync(taskId, user, compose: true)
+            : null;
+
+    /// <summary>
+    /// The organization of a task whose paper the caller reaches: the task's for a helper writing it (a mentor has no
+    /// organization of their own), the caller's otherwise. The trial lock holds either way.
+    /// </summary>
+    public async Task<Guid> OrganizationForAsync(Guid taskId)
+    {
+        if (await ComposingAsync(taskId) is not { } request)
+        {
+            return await _access.OrganizationAsync();
+        }
+        if (await PostAssessmentAccess.IsTrialLimitedAsync(_context, request.OrganizationId))
+        {
+            throw new ForbiddenException(PostAssessmentAccess.TrialLockedMessage);
+        }
+        return request.OrganizationId;
+    }
+
+    /// <summary>A task of the organization the caller may read the paper of: visible to them, or being written by them as a helper.</summary>
+    public async Task<PostAssessmentManagerTask> ReachableTaskAsync(Guid organizationId, Guid taskId)
+    {
+        var task = await (await _access.VisibleTasksAsync(organizationId)).FirstOrDefaultAsync(t => t.Id == taskId);
+        if (task == null && await ComposingAsync(taskId) != null)
+        {
+            task = await _context.PostAssessmentManagerTasks.AsNoTracking()
+                .FirstOrDefaultAsync(t => t.Id == taskId && t.OrganizationId == organizationId);
+        }
+        return task ?? throw new NotFoundException(PostAssessmentAccess.TaskNotFoundMessage);
     }
 
     /// <summary>A task the caller runs, in a running campaign: 404 outside their reach, 409 when somebody else runs it.</summary>
@@ -51,8 +89,11 @@ public class PaperEditor
     public async Task<PaperWork> LoadAsync(Guid organizationId, Guid taskId, bool tracking = true)
     {
         var mode = tracking ? QueryTrackingBehavior.TrackAll : QueryTrackingBehavior.NoTracking;
-        var visible = await (await _access.VisibleTasksAsync(organizationId)).AnyAsync(t => t.Id == taskId);
-        var task = visible ? await _context.PostAssessmentManagerTasks.AsTracking(mode).FirstOrDefaultAsync(t => t.Id == taskId) : null;
+        var visible = await (await _access.VisibleTasksAsync(organizationId)).AnyAsync(t => t.Id == taskId)
+                      || await ComposingAsync(taskId) != null;
+        var task = visible
+            ? await _context.PostAssessmentManagerTasks.AsTracking(mode).FirstOrDefaultAsync(t => t.Id == taskId && t.OrganizationId == organizationId)
+            : null;
         if (task == null)
         {
             throw new NotFoundException(PostAssessmentAccess.TaskNotFoundMessage);
@@ -103,8 +144,13 @@ public class PaperEditor
         }
     }
 
+    /// <summary>Whether the caller writes this task's paper: whoever runs the task, or the helper working on a writing request.</summary>
     public async Task<bool> HandlesAsync(Guid organizationId, PostAssessmentManagerTask task)
     {
+        if (await ComposingAsync(task.Id) != null)
+        {
+            return true;
+        }
         var head = task.DepartmentId is { } departmentId
             ? (await _tasks.HeadUsersAsync(organizationId, new[] { departmentId })).GetValueOrDefault(departmentId)
             : null;
@@ -114,7 +160,7 @@ public class PaperEditor
     /// <summary>Changes the paper of a task and returns the whole paper, as the builder shows it.</summary>
     public async Task<PaperDto> EditAsync(Guid taskId, Func<PaperWork, PracticalTaskTemplate, Task> change)
     {
-        var organizationId = await _access.OrganizationAsync();
+        var organizationId = await OrganizationForAsync(taskId);
         await _context.InSerializableTransactionAsync(async () =>
         {
             var work = await LoadAsync(organizationId, taskId);

@@ -13,7 +13,7 @@ public class MyPaperDto
     public Guid Id { get; init; }
     public string Title { get; init; } = string.Empty;
     public string CampaignName { get; init; } = string.Empty;
-    /// <summary>ASSIGNED | IN_PROGRESS | SUBMITTED | CANCELLED.</summary>
+    /// <summary>ASSIGNED | IN_PROGRESS | SUBMITTED | PASSED | FAILED | EXPIRED | CANCELLED (graded, not published = SUBMITTED).</summary>
     public string Status { get; init; } = string.Empty;
     public DateTimeOffset AssignedAt { get; init; }
     public DateTimeOffset DueAt { get; init; }
@@ -22,6 +22,9 @@ public class MyPaperDto
     public DateTimeOffset? SubmittedAt { get; init; }
     public string? CancelReason { get; init; }
     public List<string> SectionKinds { get; init; } = new();
+    /// <summary>Once the results are published.</summary>
+    public decimal? Score { get; init; }
+    public DateTimeOffset? PublishedAt { get; init; }
 }
 
 public sealed class MyPaperAnswerDto
@@ -42,6 +45,8 @@ public sealed class MyPaperDetailDto : MyPaperDto
     /// <summary>Empty until the employee starts; never holds the right answers.</summary>
     public List<PaperSectionDto> Sections { get; init; } = new();
     public List<MyPaperAnswerDto> Answers { get; init; } = new();
+    /// <summary>EM-19, only once the results are published.</summary>
+    public MyPaperResultDto? Result { get; init; }
 }
 
 public class GetMyPapersUseCaseInput
@@ -87,6 +92,7 @@ public class GetMyPapersUseCase : IUseCase<GetMyPapersUseCaseInput, List<MyPaper
                 .ToListAsync())
             .ToLookup(s => s.TemplateId, s => s.Kind);
         var submitted = await _assignments.SubmittedAtAsync(rows.Select(r => r.Assignment.Id).ToList());
+        var grades = await _assignments.GradesAsync(rows.Where(r => r.Assignment.PublishedAt != null).Select(r => r.Assignment.Id).ToList());
         var now = _clock.GetUtcNow();
 
         return rows
@@ -95,13 +101,15 @@ public class GetMyPapersUseCase : IUseCase<GetMyPapersUseCaseInput, List<MyPaper
                 Id = r.Assignment.Id,
                 Title = r.Assignment.TitleSnapshot,
                 CampaignName = r.CampaignName,
-                Status = r.Assignment.Status,
+                Status = MyPaperResult.PublicStatus(r.Assignment),
                 AssignedAt = r.Assignment.AssignedAt,
                 DueAt = PostAssessmentAssignments.DueOf(r.Assignment),
                 Reopened = r.Assignment.ReopenedUntil != null,
                 Overdue = PostAssessmentAssignments.IsPending(r.Assignment.Status) && now > PostAssessmentAssignments.DueOf(r.Assignment),
                 SubmittedAt = submitted.TryGetValue(r.Assignment.Id, out var at) ? at : null,
                 SectionKinds = r.Assignment.TaskTemplateId is { } paperId ? kinds[paperId].ToList() : new List<string>(),
+                Score = r.Assignment.PublishedAt != null ? grades.GetValueOrDefault(r.Assignment.Id)?.OverallScore : null,
+                PublishedAt = r.Assignment.PublishedAt,
             })
             .OrderBy(p => !PostAssessmentAssignments.IsPending(p.Status) ? 2 : p.Overdue ? 1 : 0)
             .ThenBy(p => PostAssessmentAssignments.IsPending(p.Status) ? p.DueAt : DateTimeOffset.MaxValue)
@@ -140,6 +148,7 @@ public class GetMyPaperUseCase : IUseCase<GetMyPaperUseCaseInput, MyPaperDetailD
         var assignment = work.Assignment;
         var sections = assignment.TaskTemplateId is { } paperId ? await _reader.SectionsAsync(paperId) : new List<PaperSection>();
         var visible = assignment.Status != Statuses.TaskAssignment.Cancelled && assignment.StartedAt != null;
+        var result = await MyPaperResult.LoadAsync(_context, assignment, work.Campaign, sections);
         var due = PostAssessmentAssignments.DueOf(assignment);
         var submitted = await _assignments.SubmittedAtAsync(new[] { assignment.Id });
         var author = await _context.Employees.AsNoTracking()
@@ -156,7 +165,7 @@ public class GetMyPaperUseCase : IUseCase<GetMyPaperUseCaseInput, MyPaperDetailD
             Id = assignment.Id,
             Title = assignment.TitleSnapshot,
             CampaignName = work.Campaign.Name,
-            Status = assignment.Status,
+            Status = MyPaperResult.PublicStatus(assignment),
             AssignedAt = assignment.AssignedAt,
             DueAt = due,
             Reopened = assignment.ReopenedUntil != null,
@@ -170,6 +179,9 @@ public class GetMyPaperUseCase : IUseCase<GetMyPaperUseCaseInput, MyPaperDetailD
             CanAnswer = _workspace.CanAnswer(work),
             Sections = visible ? await SectionsAsync(sections) : new List<PaperSectionDto>(),
             Answers = visible ? await AnswersAsync(assignment.Id, sections) : new List<MyPaperAnswerDto>(),
+            Score = result?.OverallScore,
+            PublishedAt = assignment.PublishedAt,
+            Result = result,
         };
     }
 

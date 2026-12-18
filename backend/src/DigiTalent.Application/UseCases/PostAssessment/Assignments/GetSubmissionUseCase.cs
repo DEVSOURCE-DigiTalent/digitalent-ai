@@ -43,6 +43,36 @@ public sealed class GetSubmissionUseCaseOutput
     public Guid? NextId { get; init; }
 }
 
+/// <summary>The answers of a submission in the order of the paper, with the files behind signed links.</summary>
+public static class SubmissionAnswers
+{
+    public static async Task<List<SubmissionAnswerDto>> LoadAsync(IApplicationDbContext context, AnswerWorkspace workspace,
+        Guid submissionId, Guid assignmentId, IEnumerable<PaperSection> sections)
+    {
+        var responses = await context.TaskSectionResponses.AsNoTracking().Where(r => r.SubmissionId == submissionId).ToListAsync();
+        var ids = responses.Select(r => r.Id).ToList();
+        var choices = (await context.TaskChoiceAnswers.AsNoTracking().Where(c => ids.Contains(c.ResponseId)).ToListAsync())
+            .ToLookup(c => c.ResponseId);
+        var files = await workspace.FilesAsync(assignmentId);
+        return sections
+            .Select(s => responses.FirstOrDefault(r => r.SectionId == s.Id))
+            .OfType<TaskSectionResponse>()
+            .Select(r => new SubmissionAnswerDto
+            {
+                SectionId = r.SectionId,
+                Text = r.AnswerText,
+                AutoPoints = r.AutoPoints,
+                MaxPoints = r.MaxPoints,
+                Choices = choices[r.Id].Select(c => new SubmissionChoiceDto
+                {
+                    QuestionId = c.QuestionId, OptionId = c.OptionId, IsCorrect = c.IsCorrect, Points = c.Points,
+                }).ToList(),
+                Files = files.GetValueOrDefault(r.SectionId) ?? new List<AnswerFileDto>(),
+            })
+            .ToList();
+    }
+}
+
 /// <summary>
 /// What one person handed in, read by whoever sees the task: text, choices against the right answers, files and
 /// recordings behind signed links. Never the caller's own paper, never an unfinished one.
@@ -102,30 +132,8 @@ public class GetSubmissionUseCase : IUseCase<GetSubmissionUseCaseInput, GetSubmi
         };
     }
 
-    private async Task<List<SubmissionAnswerDto>> AnswersAsync(TaskSubmission submission, Guid assignmentId, IEnumerable<PaperSection> sections)
-    {
-        var responses = await _context.TaskSectionResponses.AsNoTracking().Where(r => r.SubmissionId == submission.Id).ToListAsync();
-        var ids = responses.Select(r => r.Id).ToList();
-        var choices = (await _context.TaskChoiceAnswers.AsNoTracking().Where(c => ids.Contains(c.ResponseId)).ToListAsync())
-            .ToLookup(c => c.ResponseId);
-        var files = await _workspace.FilesAsync(assignmentId);
-        return sections
-            .Select(s => responses.FirstOrDefault(r => r.SectionId == s.Id))
-            .OfType<TaskSectionResponse>()
-            .Select(r => new SubmissionAnswerDto
-            {
-                SectionId = r.SectionId,
-                Text = r.AnswerText,
-                AutoPoints = r.AutoPoints,
-                MaxPoints = r.MaxPoints,
-                Choices = choices[r.Id].Select(c => new SubmissionChoiceDto
-                {
-                    QuestionId = c.QuestionId, OptionId = c.OptionId, IsCorrect = c.IsCorrect, Points = c.Points,
-                }).ToList(),
-                Files = files.GetValueOrDefault(r.SectionId) ?? new List<AnswerFileDto>(),
-            })
-            .ToList();
-    }
+    private Task<List<SubmissionAnswerDto>> AnswersAsync(TaskSubmission submission, Guid assignmentId, IEnumerable<PaperSection> sections) =>
+        SubmissionAnswers.LoadAsync(_context, _workspace, submission.Id, assignmentId, sections);
 }
 
 public class GetAssessmentFileContentUseCaseInput

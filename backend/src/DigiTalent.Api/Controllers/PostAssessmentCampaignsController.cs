@@ -112,4 +112,29 @@ public class PostAssessmentCampaignsController : ControllerBase
         input.TaskId = taskId;
         return Ok(ApiResponse<PostAssessmentCampaignDetailDto>.Ok(await useCase.ExecuteAsync(input)));
     }
+
+    // ----- Báo cáo (G6) -----------------------------------------------------------------------
+
+    /// <summary>The charts C1–C6 and the papers behind them (spec §14), in the reader's scope.</summary>
+    [HttpGet("{id:guid}/report")]
+    [HasPermission(Permissions.PostAssessment.ReportRead)]
+    public async Task<ActionResult<ApiResponse<PostAssessmentReportDto>>> Report(
+        Guid id, [FromQuery] GetPostAssessmentReportUseCaseInput input,
+        [FromServices] IUseCase<GetPostAssessmentReportUseCaseInput, PostAssessmentReportDto> useCase)
+    {
+        input.CampaignId = id;
+        return Ok(ApiResponse<PostAssessmentReportDto>.Ok(await useCase.ExecuteAsync(input)));
+    }
+
+    /// <summary>The report as an .xlsx (spec §15), with the same filters.</summary>
+    [HttpGet("{id:guid}/report.xlsx")]
+    [HasPermission(Permissions.PostAssessment.ReportRead)]
+    public async Task<IActionResult> ExportReport(
+        Guid id, [FromQuery] ExportPostAssessmentReportUseCaseInput input,
+        [FromServices] IUseCase<ExportPostAssessmentReportUseCaseInput, ExportPostAssessmentReportUseCaseOutput> useCase)
+    {
+        input.CampaignId = id;
+        var file = await useCase.ExecuteAsync(input);
+        return File(file.Content, ExportPostAssessmentReportUseCase.ContentType, file.FileName);
+    }
 }

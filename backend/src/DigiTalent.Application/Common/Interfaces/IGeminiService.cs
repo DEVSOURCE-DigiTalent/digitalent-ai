@@ -1,6 +1,7 @@
 using DigiTalent.Application.UseCases.BehaviorReports;
 using DigiTalent.Application.UseCases.Learning.ContentAi;
 using DigiTalent.Application.UseCases.News;
+using DigiTalent.Application.UseCases.PostAssessment;
 using DigiTalent.Application.UseCases.Pulse;
 using DigiTalent.Application.UseCases.TrialProgram;
 
@@ -83,6 +84,13 @@ public interface IGeminiService
     /// </summary>
     Task<NewsTrendAiResult?> AnalyzeNewsTrendsAsync(NewsTrendAiInput input, CancellationToken cancellationToken = default) =>
         Task.FromResult<NewsTrendAiResult?>(null);
+
+    /// <summary>
+    /// Đánh giá sau học (spec §10): suggests points for each line of a block's score sheet from an answer written by an
+    /// employee, already anonymised. Null when no key is configured or the AI did not answer — never made-up points.
+    /// </summary>
+    Task<AssessmentAnswerAiResult?> EvaluateAssessmentAnswerAsync(AssessmentAnswerAiInput input, CancellationToken cancellationToken = default) =>
+        Task.FromResult<AssessmentAnswerAiResult?>(null);
 }
 
 public sealed record ProctoringEventInfo(string Kind, long OffsetMs, long? DurationMs);

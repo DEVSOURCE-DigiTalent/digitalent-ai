@@ -49,9 +49,8 @@ public class GetPaperUseCase : IUseCase<GetPaperUseCaseInput, GetPaperUseCaseOut
 
     public async Task<GetPaperUseCaseOutput> ExecuteAsync(GetPaperUseCaseInput input)
     {
-        var organizationId = await _access.OrganizationAsync();
-        var task = await (await _access.VisibleTasksAsync(organizationId)).FirstOrDefaultAsync(t => t.Id == input.TaskId)
-                   ?? throw new NotFoundException(PostAssessmentAccess.TaskNotFoundMessage);
+        var organizationId = await _editor.OrganizationForAsync(input.TaskId);
+        var task = await _editor.ReachableTaskAsync(organizationId, input.TaskId);
         await _editor.EnsureNotOwnPaperAsync(task.Id);
         var campaign = await _context.PostAssessmentCampaigns.AsNoTracking()
             .Include(c => c.Courses)
@@ -114,20 +113,19 @@ public class GetPaperSourcesUseCase : IUseCase<GetPaperSourcesUseCaseInput, GetP
 
     private readonly IApplicationDbContext _context;
     private readonly PostAssessmentAccess _access;
+    private readonly PaperEditor _editor;
 
-    public GetPaperSourcesUseCase(IApplicationDbContext context, PostAssessmentAccess access)
+    public GetPaperSourcesUseCase(IApplicationDbContext context, PostAssessmentAccess access, PaperEditor editor)
     {
         _context = context;
         _access = access;
+        _editor = editor;
     }
 
     public async Task<GetPaperSourcesUseCaseOutput> ExecuteAsync(GetPaperSourcesUseCaseInput input)
     {
-        var organizationId = await _access.OrganizationAsync();
-        if (!await (await _access.VisibleTasksAsync(organizationId)).AnyAsync(t => t.Id == input.TaskId))
-        {
-            throw new NotFoundException(PostAssessmentAccess.TaskNotFoundMessage);
-        }
+        var organizationId = await _editor.OrganizationForAsync(input.TaskId);
+        await _editor.ReachableTaskAsync(organizationId, input.TaskId);
         var papers = await (
                 from paper in await CopySources.QueryAsync(_context, _access, organizationId)
                 join task in _context.PostAssessmentManagerTasks.AsNoTracking() on paper.ManagerTaskId equals (Guid?)task.Id
@@ -200,20 +198,22 @@ public class GetPaperCourseQuestionsUseCase : IUseCase<GetPaperCourseQuestionsUs
     private readonly PostAssessmentAccess _access;
     private readonly PulseCatalogReader _catalog;
 
+    private readonly PaperEditor _editor;
+
     public GetPaperCourseQuestionsUseCase(IApplicationDbContext context, ICurrentUser currentUser, PostAssessmentAccess access,
-        PulseCatalogReader catalog)
+        PulseCatalogReader catalog, PaperEditor editor)
     {
         _context = context;
         _currentUser = currentUser;
         _access = access;
         _catalog = catalog;
+        _editor = editor;
     }
 
     public async Task<List<PaperCourseQuestionsDto>> ExecuteAsync(GetPaperCourseQuestionsUseCaseInput input)
     {
-        var organizationId = await _access.OrganizationAsync();
-        var task = await (await _access.VisibleTasksAsync(organizationId)).FirstOrDefaultAsync(t => t.Id == input.TaskId)
-                   ?? throw new NotFoundException(PostAssessmentAccess.TaskNotFoundMessage);
+        var organizationId = await _editor.OrganizationForAsync(input.TaskId);
+        var task = await _editor.ReachableTaskAsync(organizationId, input.TaskId);
         var codes = (await _context.PostAssessmentCampaignCourses.AsNoTracking()
             .Where(c => c.CampaignId == task.CampaignId)
             .Select(c => c.CourseCode)
@@ -225,7 +225,8 @@ public class GetPaperCourseQuestionsUseCase : IUseCase<GetPaperCourseQuestionsUs
             .Select(g => g.First())
             .OrderBy(c => c.Code, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        var open = _access.IsOwner ? codes : await CompletedCodesAsync(organizationId, codes);
+        // R&D and mentors know the course content: they write it or teach it.
+        var open = _access.IsOwner || await _editor.ComposingAsync(task.Id) != null ? codes : await CompletedCodesAsync(organizationId, codes);
         var openIds = courses.Where(c => open.Contains(c.Code)).Select(c => c.Id).ToList();
 
         var questions = await (

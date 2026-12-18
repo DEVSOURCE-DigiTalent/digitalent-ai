@@ -120,6 +120,13 @@ public static class DependencyInjection
         services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.AssignmentEditor>();
         services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.AnswerWorkspace>();
         services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.AssessmentFiles>();
+        // ... chấm, duyệt, công bố (G4) và hỗ trợ của R&D / mentor (G5), báo cáo (G6).
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentSupportScope>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.GradingDesk>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.GradingSheetReader>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.EvaluationWriter>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentSupport>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentReportBuilder>();
 
         // 8. Trần nhà năng lực của doanh nghiệp / phòng ban (OW-05)
         services.AddScoped<CapabilityCeilingReader>();

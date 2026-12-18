@@ -174,7 +174,10 @@ public class PostAssessmentCampaignReader
             EligibleCount = eligible,
             AssignedCount = progress?.Assigned ?? 0,
             SubmittedCount = progress?.Submitted ?? 0,
+            GradedCount = progress?.Graded ?? 0,
             OpenedAt = task.OpenedAt,
+            PublishedAt = task.PublishedAt,
+            SkipReason = task.SkipReason,
             Flags = Flags(campaign, task, head, now, pools == null ? null : eligible),
         };
     }

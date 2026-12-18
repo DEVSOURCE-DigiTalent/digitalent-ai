@@ -51,7 +51,7 @@ public class CreatePaperUseCase : IUseCase<CreatePaperUseCaseInput, PaperDto>
 
     public async Task<PaperDto> ExecuteAsync(CreatePaperUseCaseInput input)
     {
-        var organizationId = await _access.OrganizationAsync();
+        var organizationId = await _editor.OrganizationForAsync(input.TaskId);
         await _context.InSerializableTransactionAsync(() => CreateAsync(organizationId, input));
         return await _editor.ReadAsync(input.TaskId);
     }
@@ -154,6 +154,10 @@ public static class CopySources
             .Where(p => p.OrganizationId == organizationId && p.Kind == PostAssessments.PaperKind.PostAssessment
                         && p.Status != Statuses.TaskTemplate.Archived
                         && context.PaperSections.Any(s => s.TemplateId == p.Id && s.Status == Statuses.PaperSection.Active));
+        if (access.CallerOrganizationId != organizationId)
+        {
+            return papers.Where(_ => false); // a mentor writing for a company never sees its other papers
+        }
         if (access.IsOwner)
         {
             return papers;

@@ -14,14 +14,14 @@ namespace DigiTalent.Tests.PostAssessment;
 /// </summary>
 public class PostAssessmentPaperTests
 {
-    private static readonly byte[] Docx = { 0x50, 0x4B, 0x03, 0x04, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 };
-    private static readonly byte[] Webm = { 0x1A, 0x45, 0xDF, 0xA3, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 };
+    internal static readonly byte[] Docx = { 0x50, 0x4B, 0x03, 0x04, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 };
+    internal static readonly byte[] Webm = { 0x1A, 0x45, 0xDF, 0xA3, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13 };
     private static readonly byte[] Mp3 = { 0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
     private const string Reason = "Nhân viên nghỉ phép tuần này";
 
     /// <summary>An open campaign over Sales and Ops with the Sales task, signed in as its head.</summary>
-    private static async Task<(World World, Guid TaskId)> OpenAsync()
+    internal static async Task<(World World, Guid TaskId)> OpenAsync()
     {
         var world = new World();
         var campaign = await world.OpenedAsync(world.Sales, world.Ops);
@@ -29,7 +29,7 @@ public class PostAssessmentPaperTests
         return (world, campaign.Tasks.Single(t => t.DepartmentId == world.Sales.Id).Id);
     }
 
-    private static async Task<string> CodeOf(Func<Task> act)
+    internal static async Task<string> CodeOf(Func<Task> act)
     {
         try
         {
@@ -54,18 +54,18 @@ public class PostAssessmentPaperTests
         return "OK";
     }
 
-    private static PaperQuestionInput Question(World world, decimal points = 2) => new()
+    internal static PaperQuestionInput Question(World world, decimal points = 2) => new()
     {
         Id = Guid.NewGuid(), CompetencyId = world.Search.Id, Text = "Nguồn nào đáng tin nhất?", Points = points,
         Options = new() { new() { Id = Guid.NewGuid(), Text = "Trang chính phủ", IsCorrect = true }, new() { Id = Guid.NewGuid(), Text = "Diễn đàn" } },
     };
 
-    private static PaperRubricItemInput Rubric(World world, decimal points = 10) => new()
+    internal static PaperRubricItemInput Rubric(World world, decimal points = 10) => new()
     {
         Id = Guid.NewGuid(), CompetencyId = world.Search.Id, Title = "Tìm đúng nguồn", Description = "Nêu được nguồn và lý do chọn", MaxPoints = points,
     };
 
-    private static async Task<PaperSectionDto> BlockAsync(World world, Guid taskId, string kind, Action<UpdatePaperSectionUseCaseInput>? change = null)
+    internal static async Task<PaperSectionDto> BlockAsync(World world, Guid taskId, string kind, Action<UpdatePaperSectionUseCaseInput>? change = null)
     {
         var added = await world.AddSection().ExecuteAsync(new AddPaperSectionUseCaseInput { TaskId = taskId, Kind = kind });
         var section = added.Sections[^1];
@@ -83,7 +83,7 @@ public class PostAssessmentPaperTests
         new() { TaskId = taskId, SectionId = sectionId, Content = new MemoryStream(content), FileName = name, Length = content.Length };
 
     /// <summary>A complete paper: multiple choice, essay, file, video; handed to An, who started it.</summary>
-    private static async Task<(World World, Guid TaskId, Guid AssignmentId, Dictionary<string, PaperSectionDto> Blocks)> StartedAsync()
+    internal static async Task<(World World, Guid TaskId, Guid AssignmentId, Dictionary<string, PaperSectionDto> Blocks)> StartedAsync()
     {
         var (world, taskId) = await OpenAsync();
         await world.CreatePaper().ExecuteAsync(new CreatePaperUseCaseInput { TaskId = taskId, Source = PaperSource.Blank });
@@ -99,7 +99,7 @@ public class PostAssessmentPaperTests
         return (world, taskId, mine.Id, blocks);
     }
 
-    private static async Task<List<AnswerFileDto>> RecordAsync(World world, Guid assignmentId, Guid sectionId, params byte[][] chunks)
+    internal static async Task<List<AnswerFileDto>> RecordAsync(World world, Guid assignmentId, Guid sectionId, params byte[][] chunks)
     {
         var track = (await world.StartRecording().ExecuteAsync(new StartAnswerRecordingUseCaseInput
         {
@@ -118,7 +118,7 @@ public class PostAssessmentPaperTests
         });
     }
 
-    private static SubmitMyPaperUseCaseInput Answers(Guid assignmentId, Dictionary<string, PaperSectionDto> blocks, bool right = true)
+    internal static SubmitMyPaperUseCaseInput Answers(Guid assignmentId, Dictionary<string, PaperSectionDto> blocks, bool right = true)
     {
         var question = blocks["MULTIPLE_CHOICE"].Questions.Single();
         return new SubmitMyPaperUseCaseInput
@@ -398,7 +398,7 @@ public class PostAssessmentPaperTests
         (await CodeOf(() => world.UploadAnswer().ExecuteAsync(Answer(mine.Id, file.Id, Docx, "bai.docx")))).Should().Be("NOT_STARTED");
     }
 
-    private static UploadAnswerFileUseCaseInput Answer(Guid assignmentId, Guid sectionId, byte[] content, string name) =>
+    internal static UploadAnswerFileUseCaseInput Answer(Guid assignmentId, Guid sectionId, byte[] content, string name) =>
         new() { AssignmentId = assignmentId, SectionId = sectionId, Content = new MemoryStream(content), FileName = name, Length = content.Length };
 
     [Fact]

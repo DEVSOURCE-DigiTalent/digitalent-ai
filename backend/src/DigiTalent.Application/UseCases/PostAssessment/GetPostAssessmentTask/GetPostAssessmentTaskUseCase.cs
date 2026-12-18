@@ -63,6 +63,14 @@ public sealed class GetPostAssessmentTaskUseCaseOutput
     public bool CanManage { get; init; }
     /// <summary>The paper can be written and handed out now (the paper itself may still be incomplete).</summary>
     public bool CanAssign { get; init; }
+    /// <summary>"Công bố kết quả" may be pressed: the caller runs the task, papers were handed out, nothing blocks (R20).</summary>
+    public bool CanPublish { get; init; }
+    /// <summary>What still stops the publication; null when nothing was handed out or it is published.</summary>
+    public PublishBlockersDto? PublishBlockers { get; init; }
+    /// <summary>"Không giao": the task is open and has no paper out.</summary>
+    public bool CanSkip { get; init; }
+    /// <summary>The company has R&amp;D in charge with an active account, so "Nhờ R&amp;D" can be sent (else RND_NOT_AVAILABLE).</summary>
+    public bool ResearchAvailable { get; init; }
 }
 
 /// <summary>MG-17 / OW-52: a task with the people it covers, its paper and who does it (heads → only their own department's tasks; else 404).</summary>
@@ -76,12 +84,14 @@ public class GetPostAssessmentTaskUseCase : IUseCase<GetPostAssessmentTaskUseCas
     private readonly PostAssessmentCampaignReader _reader;
     private readonly PostAssessmentAssignments _assignments;
     private readonly PaperReader _papers;
+    private readonly PostAssessmentSupport _support;
     private readonly TimeProvider _clock;
 
     public GetPostAssessmentTaskUseCase(IApplicationDbContext context, PostAssessmentAccess access, PostAssessmentCatalog catalog,
         PostAssessmentEligibility eligibility, PostAssessmentTasks tasks, PostAssessmentCampaignReader reader,
-        PostAssessmentAssignments assignments, PaperReader papers, TimeProvider clock)
+        PostAssessmentAssignments assignments, PaperReader papers, PostAssessmentSupport support, TimeProvider clock)
     {
+        _support = support;
         _context = context;
         _access = access;
         _catalog = catalog;
@@ -126,6 +136,13 @@ public class GetPostAssessmentTaskUseCase : IUseCase<GetPostAssessmentTaskUseCas
             .Select(a => a.EmployeeId)
             .ToListAsync()).ToHashSet();
         var titles = detail.Courses.ToDictionary(c => c.Code, c => c.Title, StringComparer.OrdinalIgnoreCase);
+        var live = await _context.TaskAssignments.AsNoTracking()
+            .Where(a => a.ManagerTaskId == task.Id && a.Status != Statuses.TaskAssignment.Cancelled)
+            .ToListAsync();
+        var running = canManage && campaign.Status == Statuses.PostAssessmentCampaign.Open;
+        var blockers = live.Count > 0 && task.Status == Statuses.PostAssessmentTask.Assigned
+            ? PublishReadiness.Of(live, await _assignments.GradesAsync(live.Select(a => a.Id).ToList()), now)
+            : null;
 
         return new GetPostAssessmentTaskUseCaseOutput
         {
@@ -168,6 +185,10 @@ public class GetPostAssessmentTaskUseCase : IUseCase<GetPostAssessmentTaskUseCas
             CanManage = canManage,
             CanAssign = canManage && campaign.Status == Statuses.PostAssessmentCampaign.Open && now <= campaign.AssignDueAt
                         && task.Status is Statuses.PostAssessmentTask.Open or Statuses.PostAssessmentTask.Assigned,
+            CanPublish = running && blockers is { Any: false },
+            PublishBlockers = blockers,
+            CanSkip = running && task.Status == Statuses.PostAssessmentTask.Open && live.Count == 0,
+            ResearchAvailable = canManage && (await _support.ResearchUsersAsync(organizationId)).Count > 0,
         };
     }
 }

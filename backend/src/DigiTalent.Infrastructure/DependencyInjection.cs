@@ -131,6 +131,7 @@ public static class DependencyInjection
         // Circulars of the course builder's AI downloaded as Word (PA-19, schema v3.14)
         services.AddSingleton<ICircularDocumentWriter, DigiTalent.Infrastructure.Documents.CircularWordWriter>();
         services.AddSingleton<IReportStudioWorkbookWriter, DigiTalent.Infrastructure.Documents.ReportStudioWorkbookWriter>();
+        services.AddSingleton<IAssessmentReportWorkbookWriter, DigiTalent.Infrastructure.Documents.AssessmentReportWorkbookWriter>();
         services.AddHttpClient<IReportStudioInsightProvider, DigiTalent.Infrastructure.AI.ReportStudioGeminiProvider>();
         services.AddScoped<GetLearningActivityUseCase>();
         services.AddScoped<GetCourseProgressUseCase>();

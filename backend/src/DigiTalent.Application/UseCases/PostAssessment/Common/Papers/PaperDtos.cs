@@ -106,7 +106,7 @@ public sealed class AssignmentDto
     public string EmployeeCode { get; init; } = string.Empty;
     public string DepartmentName { get; init; } = string.Empty;
     public string? PositionName { get; init; }
-    /// <summary>ASSIGNED | IN_PROGRESS | SUBMITTED | CANCELLED (computed on read: see <see cref="Overdue"/>).</summary>
+    /// <summary>ASSIGNED | IN_PROGRESS | SUBMITTED | GRADED | PASSED | FAILED | EXPIRED | CANCELLED (late: see <see cref="Overdue"/>).</summary>
     public string Status { get; init; } = string.Empty;
     public DateTimeOffset AssignedAt { get; init; }
     public DateTimeOffset DueAt { get; init; }
@@ -118,6 +118,15 @@ public sealed class AssignmentDto
     public string? CancelReason { get; init; }
     /// <summary>The caller's own paper: they follow it on the employee side, never here.</summary>
     public bool IsSelf { get; init; }
+    /// <summary>DRAFT | AWAITING_APPROVAL | FINAL; null = nobody started grading.</summary>
+    public string? EvaluationStatus { get; init; }
+    /// <summary>The total of a grade completed (not of a draft).</summary>
+    public decimal? Score { get; init; }
+    public string? Verdict { get; init; }
+    /// <summary>R&amp;D or a mentor grading this paper for the person who runs the task; null = that person grades.</summary>
+    public Guid? ReviewerUserId { get; init; }
+    public string? ReviewerName { get; init; }
+    public DateTimeOffset? PublishedAt { get; init; }
 }
 
 /// <summary>A document or a recording that is part of an answer.</summary>
