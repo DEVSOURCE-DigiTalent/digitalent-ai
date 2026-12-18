@@ -36,7 +36,6 @@ public class OwnerAccessTests
     [InlineData("GET", "api/v1/platform/organizations")] // danh sách tổ chức của nền tảng
     [InlineData("POST", "api/v1/platform/catalog/versions")] // tạo phiên bản catalog
     [InlineData("PUT", "api/v1/reference-positions/levels")] // sửa mẫu vị trí của nền tảng
-    [InlineData("GET", "api/v1/mentor/trials")] // việc của mentor
     [InlineData("POST", "api/v1/me/pulse/courses/{courseId:guid}/final")] // nộp bài cuối khóa (chỉ người học)
     [InlineData("POST", "api/v1/learning/courses/{courseId}/enroll")] // tự ghi danh như nhân viên
     [InlineData("POST", "api/v1/pulse/final-reviews/{submissionId:guid}/decision")] // chỉ mentor chấm bài cuối khóa (BR-39)

@@ -5,7 +5,6 @@ using DigiTalent.Application.UseCases.Competency.Common;
 using DigiTalent.Application.UseCases.JobArchitecture.JobPositions;
 using DigiTalent.Application.UseCases.Me;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Logging;
 
 namespace DigiTalent.Application.UseCases.TrialProgram;
 
@@ -15,21 +14,15 @@ public class GetMyTrialAssessmentUseCase : IUseCase<GetMyTrialAssessmentUseCaseI
     private readonly IApplicationDbContext _context;
     private readonly MyEmployeeContext _me;
     private readonly TrialProgramReader _reader;
-    private readonly IGeminiService _ai;
-    private readonly ILogger<GetMyTrialAssessmentUseCase> _logger;
 
     public GetMyTrialAssessmentUseCase(
         IApplicationDbContext context,
         MyEmployeeContext me,
-        TrialProgramReader reader,
-        IGeminiService ai,
-        ILogger<GetMyTrialAssessmentUseCase> logger)
+        TrialProgramReader reader)
     {
         _context = context;
         _me = me;
         _reader = reader;
-        _ai = ai;
-        _logger = logger;
     }
 
     public async Task<GetMyTrialAssessmentUseCaseOutput> ExecuteAsync(GetMyTrialAssessmentUseCaseInput input)
@@ -43,8 +36,6 @@ public class GetMyTrialAssessmentUseCase : IUseCase<GetMyTrialAssessmentUseCaseI
 
         List<int>? levels = null;
         List<TrialReportEmployeeDomainDetailDto>? domainDetails = null;
-        List<MyTrialEssayResultDto>? essayResults = null;
-        string? essaySummary = null;
 
         var results = assessment == null ? null
             : (await _reader.LoadDomainResultsAsync(new[] { assessment.Id })).GetValueOrDefault(assessment.Id);
@@ -107,15 +98,10 @@ public class GetMyTrialAssessmentUseCase : IUseCase<GetMyTrialAssessmentUseCaseI
             ChoiceScore = levels != null ? assessment?.ChoiceScore : null,
             ChoiceTotal = levels != null ? assessment?.ChoiceTotal : null,
             Domains = domains.Select(TrialDomainDto.From).ToList(),
-            Essays = new(),
             SubmittedAt = assessment?.SubmittedAt,
             ReportPublished = published && levels != null,
             Levels = levels,
             DomainDetails = domainDetails,
-            EssayResults = essayResults,
-            EssaySummary = essaySummary,
-            ReviewNote = levels != null ? assessment!.ReviewNote : null,
-            MentorName = null,
         };
     }
 }

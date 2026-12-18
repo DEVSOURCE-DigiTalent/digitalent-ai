@@ -147,7 +147,7 @@ describe('Personal track (demo learner: Marketing, entry assessment done)', () =
     expect(screen.queryByText(/\/6\b/)).not.toBeInTheDocument();
   });
 
-  it('certificates open a printable sheet with print and public verification options', async () => {
+  it('certificates open a printable sheet with print and no public verification', async () => {
     renderPage(<LearnerCertificatesPage />);
 
     expect(await screen.findByRole('heading', { level: 2, name: 'Ứng dụng AI cơ bản' })).toBeInTheDocument();
@@ -156,7 +156,7 @@ describe('Personal track (demo learner: Marketing, entry assessment done)', () =
     const dialog = screen.getByRole('dialog', { name: 'Chứng nhận hoàn thành khóa học' });
     expect(within(dialog).getByText('Bùi Thị Cá Nhân')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: /In \/ Tải PDF|In chứng nhận/ })).toBeInTheDocument();
-    expect(within(dialog).getByRole('link', { name: 'Tra cứu công khai' })).toBeInTheDocument();
+    expect(within(dialog).queryByRole('link', { name: /Tra cứu/ })).toBeNull();
   });
 
   it('tasks: submits evidence for the open task of the course in progress', async () => {

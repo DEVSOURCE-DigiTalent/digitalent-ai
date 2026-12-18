@@ -135,7 +135,6 @@ export function TrialEmployeeResults({ assessment, overview }: {
             );
           })}
         </div>
-        {assessment.reviewNote && <p className="tt-card-desc">{assessment.reviewNote}</p>}
       </section>
     </>
   );

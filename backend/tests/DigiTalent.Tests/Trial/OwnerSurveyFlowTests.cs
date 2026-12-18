@@ -149,7 +149,6 @@ public class OwnerSurveyFlowTests
         (await asEmployee.Mine.ExecuteAsync(new GetMyTrialAssessmentUseCaseInput())).CanStart.Should().BeFalse();
         await asOwner.Request.ExecuteAsync(new SubmitTrialRequestUseCaseInput { TestDeadline = world.Clock.Now.AddDays(2) });
         var session = await asEmployee.Start.ExecuteAsync(new StartMyTrialAssessmentUseCaseInput { ConsentVersion = ProctoringConsent.CurrentVersion });
-        session.Essays.Should().BeEmpty();
         session.Kind.Should().Be(Statuses.ProctoringKind.TrialAssessment);
         session.Questions.Should().HaveCount(90);
         session.Questions.Select(q => q.Tier).Should().BeInAscendingOrder();
@@ -163,9 +162,6 @@ public class OwnerSurveyFlowTests
         var result = await asEmployee.Mine.ExecuteAsync(new GetMyTrialAssessmentUseCaseInput());
         result.Status.Should().Be(TrialProgramRules.ParticipantReviewed);
         result.ReportPublished.Should().BeTrue();
-        result.Essays.Should().BeEmpty();
-        result.MentorName.Should().BeNull();
-        result.EssayResults.Should().BeNull();
         result.Levels.Should().OnlyContain(level => level == 2);
         (await world.Context.ExamChoiceAnswers.CountAsync(a => a.TrialAssessmentId == submitted.AssessmentId))
             .Should().Be(session.Questions.Count);
@@ -405,10 +401,6 @@ public class OwnerSurveyFlowTests
         SubmitMyTrialAssessmentUseCase Submit,
         GetPlatformTrialsUseCase PlatformTrials,
         AssignTrialMentorUseCase Assign,
-        GetMentorTrialUseCase MentorTrial,
-        ReviewTrialAssessmentUseCase Review,
-        ReviewTrialEssaysWithAiUseCase AiReview,
-        PublishTrialReportUseCase Publish,
         JoinTrialAsParticipantUseCase Join,
         PulseReviewScope ReviewScope,
         CapabilityCeilingReader Ceilings);
@@ -453,22 +445,15 @@ public class OwnerSurveyFlowTests
         var paper = new TrialAssessmentPaper(context, catalog, modules);
         var reader = new TrialProgramReader(context, current.Object, paper, world.Clock);
         var proctoring = new PulseProctoring(context, me, world.Clock);
-        var examPaper = new PulseExamPaper(context, new PulseQuizReader(context));
-        var ai = new StubGeminiService();
-        var signer = new ProctoringRecordingUrlSigner(new JwtSettings { SigningKey = "trial-test-signing-key-0123456789abcdef" }, world.Clock);
 
         return new TrialUseCases(
             new GetTrialProgramUseCase(context, reader),
             new SubmitTrialRequestUseCase(context, reader),
-            new GetMyTrialAssessmentUseCase(context, me, reader, ai, Microsoft.Extensions.Logging.Abstractions.NullLogger<GetMyTrialAssessmentUseCase>.Instance),
+            new GetMyTrialAssessmentUseCase(context, me, reader),
             new StartMyTrialAssessmentUseCase(context, me, reader, paper, proctoring),
             new SubmitMyTrialAssessmentUseCase(context, me, reader, paper, proctoring),
             new GetPlatformTrialsUseCase(context),
             new AssignTrialMentorUseCase(context, reader, Mock.Of<IAuditService>()),
-            new GetMentorTrialUseCase(context, reader, examPaper, new PulseRecordingReader(context, signer), ai),
-            new ReviewTrialAssessmentUseCase(context, reader),
-            new ReviewTrialEssaysWithAiUseCase(context, reader, ai),
-            new PublishTrialReportUseCase(context, reader),
             new JoinTrialAsParticipantUseCase(context, reader),
             new PulseReviewScope(context, new DigiTalent.Application.Common.Authorization.EmployeeScope(context, current.Object), current.Object),
             new CapabilityCeilingReader(context, catalog));

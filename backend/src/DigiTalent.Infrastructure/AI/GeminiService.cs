@@ -408,67 +408,6 @@ public sealed partial class GeminiService : IGeminiService, ICircularAiReader
         }
     }
 
-    public async Task<TrialEssayAiReviewDto?> EvaluateTrialEssaysAsync(
-        IReadOnlyList<TrialEssayAiInput> essays,
-        CancellationToken cancellationToken = default)
-    {
-        if (!IsConfigured || essays.Count == 0) return null;
-
-        var levels = new Dictionary<int, string> { [1] = "Cơ bản", [2] = "Trung cấp", [3] = "Nâng cao" };
-        var parts = essays.Select(e =>
-            "BÀI " + e.Tier + " — cấp " + levels.GetValueOrDefault(e.Tier, e.Tier.ToString()) + " · " + e.Title + "\n"
-            + "Đề: " + e.Prompt + "\n"
-            + "Bài làm:\n" + e.Answer.Trim());
-        var prompt =
-            "Bạn là mentor chấm bài đánh giá năng lực số (Khung năng lực số TT02/2025) của nhân viên doanh nghiệp. "
-            + "Chấm từng bài tự luận dưới đây theo thang 0–10 (đạt khi từ " + TrialProgramRules.EssayPassScore + " điểm), "
-            + "theo yêu cầu của đúng cấp bài đó: Cơ bản = làm được việc số hằng ngày; Trung cấp = tự giải quyết vấn đề của nhóm "
-            + "bằng công cụ số; Nâng cao = đề xuất cải tiến, quản trị rủi ro dữ liệu và đo hiệu quả.\n"
-            + "Tiêu chí: đúng trọng tâm đề; cụ thể (công cụ, các bước, dữ liệu); kiểm chứng được (cách kiểm tra hoặc đo kết quả); "
-            + "độ sâu phù hợp cấp. Bài sơ sài, chung chung, lạc đề hoặc chép lại đề thì dưới 5.\n\n"
-            + string.Join("\n\n", parts) + "\n\n"
-            + "Trả JSON thuần (không markdown): {\"essays\":[{\"tier\":1,\"score\":0,\"feedback\":\"...\"}],\"summary\":\"...\"}. "
-            + "feedback: 1–2 câu nêu điểm làm được và điều còn thiếu. summary: 1 câu nhận xét chung. Trả lời bằng tiếng Việt.";
-
-        try
-        {
-            var (text, usedModel) = await GenerateJsonAsync(prompt, cancellationToken);
-            if (string.IsNullOrWhiteSpace(text)) return null;
-
-            var parsed = JsonSerializer.Deserialize<EssayReviewResponse>(TrimCodeFences(text), JsonOptions);
-            var byTier = (parsed?.Essays ?? new List<EssayScoreResponse>())
-                .GroupBy(e => e.Tier)
-                .ToDictionary(g => g.Key, g => g.First());
-            if (essays.Any(e => !byTier.ContainsKey(e.Tier)))
-            {
-                _logger.LogWarning("Gemini essay review is missing tiers, ignoring it.");
-                return null;
-            }
-
-            return new TrialEssayAiReviewDto
-            {
-                Essays = essays.Select(e =>
-                {
-                    var score = Math.Clamp(byTier[e.Tier].Score, 0, TrialProgramRules.EssayMaxScore);
-                    return new TrialEssayAiScoreDto
-                    {
-                        Tier = e.Tier,
-                        Score = score,
-                        Passed = score >= TrialProgramRules.EssayPassScore,
-                        Feedback = byTier[e.Tier].Feedback?.Trim() ?? "",
-                    };
-                }).ToList(),
-                Summary = parsed?.Summary?.Trim() ?? "",
-                Model = usedModel ?? _model,
-            };
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Gemini essay review failed.");
-            return null;
-        }
-    }
-
     public async Task<BehaviorAiResult?> AnalyzeExamBehaviorAsync(BehaviorAiInput input, CancellationToken cancellationToken = default)
     {
         if (!IsConfigured) return null;
@@ -1139,19 +1078,6 @@ public sealed partial class GeminiService : IGeminiService, ICircularAiReader
                 string.IsNullOrEmpty(action) ? null : action[..Math.Min(action.Length, 400)]));
         }
         return result;
-    }
-
-    private sealed class EssayReviewResponse
-    {
-        [JsonPropertyName("essays")] public List<EssayScoreResponse>? Essays { get; set; }
-        [JsonPropertyName("summary")] public string? Summary { get; set; }
-    }
-
-    private sealed class EssayScoreResponse
-    {
-        [JsonPropertyName("tier")] public int Tier { get; set; }
-        [JsonPropertyName("score")] public int Score { get; set; }
-        [JsonPropertyName("feedback")] public string? Feedback { get; set; }
     }
 
     private sealed class SuggestionResponse

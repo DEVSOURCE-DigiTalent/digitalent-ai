@@ -314,7 +314,6 @@ export function TrialTestPage() {
               })}
             </div>
 
-            {data.reviewNote && <p className="tp-notice" style={{ marginTop: 14 }}>{data.reviewNote}</p>}
           </section>
 
         </>

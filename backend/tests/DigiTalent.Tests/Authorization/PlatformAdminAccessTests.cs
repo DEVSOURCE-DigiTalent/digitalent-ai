@@ -41,7 +41,6 @@ public class PlatformAdminAccessTests
     [InlineData("POST", "api/v1/course-assignments")] // giao khóa học
     [InlineData("GET", "api/v1/trial")] // OW-T1 dùng thử của doanh nghiệp
     [InlineData("GET", "api/v1/me/pulse/overview")] // EM-01 cổng nhân viên
-    [InlineData("GET", "api/v1/mentor/trials")] // MT-01 việc của mentor
     [InlineData("GET", "api/v1/pulse/final-reviews")] // chấm bài cuối khóa
     public void Cannot_call(string verb, string route) =>
         EndpointCatalog.RoleCanCall(Role, verb, route).Should().BeFalse();

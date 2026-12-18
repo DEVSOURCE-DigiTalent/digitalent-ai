@@ -44,7 +44,6 @@ function initialProgram(data: OrgData): TrialProgram {
     organizationName: data.settings.name,
     stage: 'ASSIGNED',
     choiceCount: 18,
-    essayCount: 0,
     requestedAt: new Date().toISOString(),
     testDeadline: new Date(Date.now() + 3 * 86400000).toISOString(),
     participants,

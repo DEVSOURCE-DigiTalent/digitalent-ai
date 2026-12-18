@@ -1,6 +1,6 @@
 import apiClient from './api-client';
 import type { ApiResponse } from '../types/api';
-import type { PulseAnswer, PulseChoiceItem, PulseOption, PulseProctoringSession, PulseRecording } from './pulse.service';
+import type { PulseAnswer, PulseOption, PulseProctoringSession } from './pulse.service';
 
 /**
  * Dùng thử doanh nghiệp (docs/specs/2026-10-27-enterprise-trial-assessment.md) — khớp
@@ -87,10 +87,6 @@ export interface TrialReportEmployee {
   levels: number[];
   choiceScore?: number;
   choiceTotal?: number;
-  essayBasicScore?: number | null;
-  essayIntermediateScore?: number | null;
-  essayAdvancedScore?: number | null;
-  reviewNote?: string | null;
   submittedAt?: string | null;
   reviewedAt?: string | null;
   domainDetails?: TrialEmployeeDomainDetail[];
@@ -116,7 +112,6 @@ export interface TrialProgram {
   mentorAssignedAt?: string | null;
   reportPublishedAt?: string | null;
   choiceCount: number;
-  essayCount: number;
   participants: TrialParticipant[];
   departments: string[];
   positions: string[];
@@ -140,12 +135,6 @@ export interface TrialRequestInput {
   testDeadline: string;
 }
 
-export interface TrialEssayPrompt {
-  tier: number;
-  title: string;
-  prompt: string;
-}
-
 export interface MyTrialAssessment {
   organizationName: string;
   testDeadline?: string | null;
@@ -156,25 +145,10 @@ export interface MyTrialAssessment {
   choiceScore?: number | null;
   choiceTotal?: number | null;
   domains: TrialDomain[];
-  essays: TrialEssayPrompt[];
   submittedAt?: string | null;
   reportPublished: boolean;
   levels?: number[] | null;
   domainDetails?: TrialEmployeeDomainDetail[] | null;
-  essayResults?: MyTrialEssayResult[] | null;
-  essaySummary?: string | null;
-  reviewNote?: string | null;
-  mentorName?: string | null;
-}
-
-export interface MyTrialEssayResult {
-  tier: number;
-  title: string;
-  prompt: string;
-  answer: string;
-  score?: number | null;
-  passed?: boolean | null;
-  feedback?: string | null;
 }
 
 export interface TrialExamQuestion {
@@ -190,15 +164,11 @@ export interface TrialExamQuestion {
 export interface TrialExamSession extends Omit<PulseProctoringSession, 'kind' | 'questions'> {
   kind: 'TRIAL_ASSESSMENT';
   questions: TrialExamQuestion[];
-  essays: TrialEssayPrompt[];
 }
 
 export interface TrialExamSubmission {
   proctoringSessionId: string;
   answers: PulseAnswer[];
-  essayBasic?: string;
-  essayIntermediate?: string;
-  essayAdvanced?: string;
 }
 
 export interface PlatformTrialItem {
@@ -246,67 +216,6 @@ export interface MentorItem {
   createdAt: string;
 }
 
-/** Gợi ý chấm tự luận của AI (Gemini) — mentor tham khảo, vẫn tự cho điểm. */
-export interface TrialEssayAiReview {
-  essays: { tier: number; score: number; passed: boolean; feedback: string }[];
-  summary: string;
-  model: string;
-  reviewedAt: string;
-}
-
-export interface MentorAssessment {
-  assessmentId: string;
-  employeeId: string;
-  fullName: string;
-  departmentName?: string | null;
-  positionName?: string | null;
-  submittedAt: string;
-  reviewedAt?: string | null;
-  reviewNote?: string | null;
-  choiceScore: number;
-  choiceTotal: number;
-  domains: {
-    categoryId: string;
-    number: number;
-    name: string;
-    /** [Cơ bản, Trung cấp, Nâng cao]. */
-    correct: number[];
-    total: number[];
-    suggestedLevel: number;
-    mentorLevel?: number | null;
-  }[];
-  /** score = điểm mentor đã cho (0–10), null khi chưa chấm. */
-  essays: (TrialEssayPrompt & { text: string; score?: number | null })[];
-  choiceItems: PulseChoiceItem[];
-  recording?: PulseRecording | null;
-  aiReview?: TrialEssayAiReview | null;
-}
-
-export interface TrialReviewInput {
-  levels: { categoryId: string; level: number }[];
-  /** [Cơ bản, Trung cấp, Nâng cao], 0–10. */
-  essayScores: number[];
-  note?: string | null;
-}
-
-export interface MentorTrial {
-  organizationId: string;
-  organizationName: string;
-  stage: TrialStage;
-  testDeadline?: string | null;
-  preferredReviewAt?: string | null;
-  requestNote?: string | null;
-  reportPublishedAt?: string | null;
-  domains: TrialDomain[];
-  participants: TrialParticipant[];
-  assessments: MentorAssessment[];
-  canPublish: boolean;
-  /** Có khóa AI để gợi ý chấm tự luận. */
-  aiAvailable: boolean;
-  essayMaxScore: number;
-  essayPassScore: number;
-}
-
 export const trialProgramService = {
   // Chủ doanh nghiệp
   get: () => apiClient.get<ApiResponse<TrialProgram>>('/trial'),
@@ -315,10 +224,6 @@ export const trialProgramService = {
   /** Chủ doanh nghiệp tự tham gia làm bài và học thử (thêm hồ sơ nhân viên + role Nhân viên). */
   joinAsParticipant: (input: { department: string; position: string }) =>
     apiClient.post<ApiResponse<{ employeeId: string }>>('/trial/me/join', input),
-  publish: (organizationId?: string) =>
-    organizationId
-      ? apiClient.post<ApiResponse<unknown>>(`/mentor/trials/${organizationId}/publish`)
-      : apiClient.post<ApiResponse<{ publishedAt: string; assessed: number }>>('/trial/publish'),
 
   // Nhân viên
   getMine: () => apiClient.get<ApiResponse<MyTrialAssessment>>('/me/trial-assessment'),
@@ -336,13 +241,4 @@ export const trialProgramService = {
   mentors: () => apiClient.get<ApiResponse<{ items: MentorItem[] }>>('/platform/mentors'),
   createMentor: (input: { fullName: string; email: string; password: string }) =>
     apiClient.post<ApiResponse<{ mentor: MentorItem }>>('/platform/mentors', input),
-
-  // Mentor
-  mentorTrials: () => apiClient.get<ApiResponse<{ items: PlatformTrialItem[] }>>('/mentor/trials'),
-  mentorTrial: (organizationId: string) => apiClient.get<ApiResponse<MentorTrial>>(`/mentor/trials/${organizationId}`),
-  review: (organizationId: string, assessmentId: string, input: TrialReviewInput) =>
-    apiClient.put<ApiResponse<unknown>>(`/mentor/trials/${organizationId}/assessments/${assessmentId}`, input),
-  /** AI gợi ý điểm tự luận (lưu lại cho lần mở sau). */
-  aiReview: (organizationId: string, assessmentId: string) =>
-    apiClient.post<ApiResponse<TrialEssayAiReview>>(`/mentor/trials/${organizationId}/assessments/${assessmentId}/ai-review`),
 };

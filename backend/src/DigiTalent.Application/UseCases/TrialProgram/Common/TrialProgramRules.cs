@@ -15,11 +15,6 @@ public static class TrialProgramRules
     public const int ChoicePerCell = 5;
 
     public const int MaxRequestNoteLength = 500;
-    public const int MaxReviewNoteLength = 2000;
-
-    /// <summary>Điểm tự luận: mentor cho 0–10 mỗi bài, đạt khi từ 5 điểm.</summary>
-    public const int EssayMaxScore = 10;
-    public const int EssayPassScore = 5;
 
     /// <summary>Hạn làm bài xa nhất tính từ lúc gửi yêu cầu.</summary>
     public const int MaxDeadlineDays = 60;
@@ -53,17 +48,6 @@ public static class TrialProgramRules
         : trial.MentorUserId != null ? StageAssigned
         : trial.RequestedAt != null ? StageRequested
         : StageSetup;
-
-    /// <summary>Đề tự luận của mỗi cấp (một bài mỗi cấp).</summary>
-    public static readonly IReadOnlyList<TrialEssayPromptDto> Essays = new[]
-    {
-        new TrialEssayPromptDto(1, "Công việc số hằng ngày",
-            "Mô tả một việc bạn làm trên máy tính hoặc điện thoại mỗi ngày: công cụ, các bước, cách bạn kiểm tra kết quả."),
-        new TrialEssayPromptDto(2, "Giải quyết một vấn đề",
-            "Kể một lần bạn dùng công cụ số để xử lý vấn đề của nhóm: dữ liệu lấy từ đâu, bạn làm gì, kết quả ra sao."),
-        new TrialEssayPromptDto(3, "Cải tiến quy trình",
-            "Đề xuất số hóa hoặc tự động hóa một quy trình của bộ phận: hiện trạng, giải pháp, rủi ro dữ liệu và cách đo hiệu quả."),
-    };
 
     /// <summary>
     /// Ma trận đề của một ô (lĩnh vực, cấp): rút <paramref name="count"/> câu lần lượt từng mô đun theo vòng tròn, bắt đầu ở
@@ -137,24 +121,4 @@ public static class TrialProgramRules
 
         return level;
     }
-
-    /// <summary>Mức theo tự luận: số cấp đạt liên tiếp từ Cơ bản (điểm của bài cấp đó ≥ 5). Điểm theo thứ tự cấp.</summary>
-    public static short EssayLevel(IReadOnlyList<int?> scoresByTier)
-    {
-        short level = 0;
-        foreach (var score in scoresByTier)
-        {
-            if (score is not >= EssayPassScore)
-            {
-                break;
-            }
-
-            level++;
-        }
-
-        return level;
-    }
 }
-
-/// <summary>Đề tự luận của một cấp: 1 = Cơ bản, 2 = Trung cấp, 3 = Nâng cao.</summary>
-public sealed record TrialEssayPromptDto(int Tier, string Title, string Prompt);

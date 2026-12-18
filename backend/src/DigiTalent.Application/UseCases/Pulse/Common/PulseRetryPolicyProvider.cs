@@ -8,14 +8,14 @@ namespace DigiTalent.Application.UseCases.Pulse;
 /// <summary>Chính sách nộp lại bài cuối khóa (§10.2): chờ sau lần 1 chưa đạt, rồi có hạn cho lần nộp cuối.</summary>
 public sealed record PulseRetryPolicy(int CooldownHours, int DeadlineDays)
 {
-    public static readonly PulseRetryPolicy Default = new(48, 7);
+    public static readonly PulseRetryPolicy Default = new(24, 7);
 
     public bool IsValid => CooldownHours is >= 1 and <= 720 && DeadlineDays is >= 1 and <= 90;
 }
 
 /// <summary>
-/// Đọc chính sách từ system_settings key "pulse.final_retry_policy" ({"cooldownHours":48,"deadlineDays":7}):
-/// cấu hình của tổ chức → cấu hình toàn cục → mặc định 48 giờ / 7 ngày. Giá trị hỏng → cảnh báo và dùng mặc định.
+/// Đọc chính sách từ system_settings key "pulse.final_retry_policy" ({"cooldownHours":24,"deadlineDays":7}):
+/// cấu hình của tổ chức → cấu hình toàn cục → mặc định 24 giờ / 7 ngày. Giá trị hỏng → cảnh báo và dùng mặc định.
 /// Chủ doanh nghiệp chỉnh ở màn khung năng lực; quản lý chấm lần 1 sẽ chụp cửa sổ vào bài nộp.
 /// </summary>
 public class PulseRetryPolicyProvider

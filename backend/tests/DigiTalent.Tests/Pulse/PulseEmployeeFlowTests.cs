@@ -686,8 +686,8 @@ public class PulseEmployeeFlowTests
         waiting.Status.Should().Be(PulseFinalStatus.RetryWait);
         waiting.CanSubmit.Should().BeFalse();
         waiting.ClosedMessage.Should().NotBeNullOrEmpty();
-        waiting.Attempts.Single().RetryOpensAt.Should().Be(world.Clock.Now.AddHours(48));
-        waiting.Attempts.Single().RetryDueAt.Should().Be(world.Clock.Now.AddHours(48).AddDays(7));
+        waiting.Attempts.Single().RetryOpensAt.Should().Be(world.Clock.Now.AddHours(24));
+        waiting.Attempts.Single().RetryDueAt.Should().Be(world.Clock.Now.AddHours(24).AddDays(7));
         waiting.Attempts.Single().DecisionReason.Should().Be(CommentReason);
 
         world.Clock.Advance(TimeSpan.FromHours(49));

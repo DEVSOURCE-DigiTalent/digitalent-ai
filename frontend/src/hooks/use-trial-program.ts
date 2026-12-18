@@ -11,7 +11,6 @@ import {
   type TrialExamSubmission,
   type TrialParticipantRow,
   type TrialRequestInput,
-  type TrialReviewInput,
 } from '../services/trial-program.service';
 
 /** Query keys của luồng dùng thử doanh nghiệp — mọi dữ liệu dưới ['trial-program']. */
@@ -21,8 +20,6 @@ export const TRIAL_PROGRAM_KEYS = {
   mine: ['trial-program', 'mine'] as const,
   platform: ['trial-program', 'platform'] as const,
   mentors: ['trial-program', 'mentors'] as const,
-  mentorTrials: ['trial-program', 'mentor'] as const,
-  mentorTrial: (organizationId?: string) => ['trial-program', 'mentor', organizationId] as const,
 };
 
 /** Tài khoản thuộc doanh nghiệp đang dùng thử (chưa chuyển gói). */
@@ -185,49 +182,5 @@ export function useCreateMentor() {
   return useMutation({
     mutationFn: (input: { fullName: string; email: string; password: string }) => trialProgramService.createMentor(input).then((r) => r.data.data!.mentor),
     onSuccess: () => client.invalidateQueries({ queryKey: TRIAL_PROGRAM_KEYS.mentors }),
-  });
-}
-
-export function useMentorTrials() {
-  return useQuery({ queryKey: TRIAL_PROGRAM_KEYS.mentorTrials, queryFn: () => trialProgramService.mentorTrials().then((r) => r.data.data!.items) });
-}
-
-export function useMentorTrial(organizationId?: string) {
-  return useQuery({
-    queryKey: TRIAL_PROGRAM_KEYS.mentorTrial(organizationId),
-    queryFn: () => trialProgramService.mentorTrial(organizationId!).then((r) => r.data.data!),
-    enabled: Boolean(organizationId),
-  });
-}
-
-export function useReviewTrialAssessment(organizationId?: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: ({ assessmentId, ...input }: TrialReviewInput & { assessmentId: string }) =>
-      trialProgramService.review(organizationId!, assessmentId, input),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: TRIAL_PROGRAM_KEYS.all });
-      void client.invalidateQueries({ queryKey: ['pulse'] });
-    },
-  });
-}
-
-/** AI gợi ý điểm ba bài tự luận của một bài làm; kết quả được lưu nên tải lại trang mentor. */
-export function useTrialEssayAiReview(organizationId?: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: (assessmentId: string) => trialProgramService.aiReview(organizationId!, assessmentId).then((r) => r.data.data!),
-    onSuccess: () => client.invalidateQueries({ queryKey: TRIAL_PROGRAM_KEYS.mentorTrial(organizationId) }),
-  });
-}
-
-export function usePublishTrialReport(organizationId?: string) {
-  const client = useQueryClient();
-  return useMutation({
-    mutationFn: () => trialProgramService.publish(organizationId),
-    onSuccess: () => {
-      void client.invalidateQueries({ queryKey: TRIAL_PROGRAM_KEYS.all });
-      void client.invalidateQueries({ queryKey: ['pulse'] });
-    },
   });
 }
