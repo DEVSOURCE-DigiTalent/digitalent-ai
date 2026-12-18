@@ -30,14 +30,6 @@ public interface IGeminiService
         Task.FromResult<string?>(null);
 
     /// <summary>
-    /// Gợi ý điểm (0–10) và nhận xét cho các bài tự luận của bài đánh giá dùng thử. Null khi chưa cấu hình khóa hoặc AI
-    /// không trả lời được — không có điểm giả thay thế.
-    /// </summary>
-    Task<TrialEssayAiReviewDto?> EvaluateTrialEssaysAsync(
-        IReadOnlyList<TrialEssayAiInput> essays,
-        CancellationToken cancellationToken = default);
-
-    /// <summary>
     /// Phân tích hành vi khi làm bài cuối khóa từ nhật ký giám sát (không có video, tên hay nội dung bài làm). Null khi AI
     /// không trả lời được — không có kết quả giả thay thế.
     /// </summary>

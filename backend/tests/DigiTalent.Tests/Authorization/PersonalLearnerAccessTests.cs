@@ -31,7 +31,6 @@ public class PersonalLearnerAccessTests
     [InlineData("GET", "api/v1/notifications")] // thông báo doanh nghiệp
     [InlineData("POST", "api/v1/feedbacks")] // góp ý trong workspace
     [InlineData("GET", "api/v1/platform/overview")] // console nền tảng
-    [InlineData("GET", "api/v1/mentor/trials")] // việc của mentor
     public void Cannot_call(string verb, string route) =>
         EndpointCatalog.RoleCanCall(Role, verb, route).Should().BeFalse();
 

@@ -40,7 +40,6 @@ public class ManagerAccessTests
     [InlineData("GET", "api/v1/subscription")] // gói dịch vụ
     [InlineData("GET", "api/v1/trial")] // chương trình dùng thử
     [InlineData("GET", "api/v1/platform/overview")] // console nền tảng
-    [InlineData("GET", "api/v1/mentor/trials")] // việc của mentor
     public void Cannot_call(string verb, string route) =>
         EndpointCatalog.RoleCanCall(Role, verb, route).Should().BeFalse();
 

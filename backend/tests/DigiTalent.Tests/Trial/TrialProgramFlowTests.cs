@@ -111,7 +111,6 @@ public class TrialProgramFlowTests
         program.Report!.Assessed.Should().Be(1);
         var result = await asEmployee.Mine.ExecuteAsync(new GetMyTrialAssessmentUseCaseInput());
         result.Status.Should().Be(TrialProgramRules.ParticipantReviewed);
-        result.Essays.Should().BeEmpty();
         result.Levels.Should().BeEquivalentTo(domains.Select(d => (int)d.SuggestedLevel));
     }
 
@@ -652,10 +651,6 @@ public class TrialProgramFlowTests
         SubmitMyTrialAssessmentUseCase Submit,
         GetPlatformTrialsUseCase PlatformTrials,
         AssignTrialMentorUseCase Assign,
-        GetMentorTrialUseCase MentorTrial,
-        ReviewTrialAssessmentUseCase Review,
-        ReviewTrialEssaysWithAiUseCase AiReview,
-        PublishTrialReportUseCase Publish,
         JoinTrialAsParticipantUseCase Join,
         PulseReviewScope ReviewScope,
         AutoAssignTrialMentorsUseCase AutoAssign);
@@ -684,22 +679,15 @@ public class TrialProgramFlowTests
         var paper = new TrialAssessmentPaper(context, catalog, modules);
         var reader = new TrialProgramReader(context, current.Object, paper, world.Clock);
         var proctoring = new PulseProctoring(context, me, world.Clock);
-        var examPaper = new PulseExamPaper(context, new PulseQuizReader(context));
-        var ai = new StubGeminiService();
-        var signer = new ProctoringRecordingUrlSigner(new JwtSettings { SigningKey = "trial-test-signing-key-0123456789abcdef" }, world.Clock);
 
         return new TrialUseCases(
             new GetTrialProgramUseCase(context, reader),
             new SubmitTrialRequestUseCase(context, reader),
-            new GetMyTrialAssessmentUseCase(context, me, reader, ai, Microsoft.Extensions.Logging.Abstractions.NullLogger<GetMyTrialAssessmentUseCase>.Instance),
+            new GetMyTrialAssessmentUseCase(context, me, reader),
             new StartMyTrialAssessmentUseCase(context, me, reader, paper, proctoring),
             new SubmitMyTrialAssessmentUseCase(context, me, reader, paper, proctoring),
             new GetPlatformTrialsUseCase(context),
             new AssignTrialMentorUseCase(context, reader, Mock.Of<IAuditService>()),
-            new GetMentorTrialUseCase(context, reader, examPaper, new PulseRecordingReader(context, signer), ai),
-            new ReviewTrialAssessmentUseCase(context, reader),
-            new ReviewTrialEssaysWithAiUseCase(context, reader, ai),
-            new PublishTrialReportUseCase(context, reader),
             new JoinTrialAsParticipantUseCase(context, reader),
             new PulseReviewScope(context, new DigiTalent.Application.Common.Authorization.EmployeeScope(context, current.Object), current.Object),
             new AutoAssignTrialMentorsUseCase(context, reader, Mock.Of<IAuditService>()));

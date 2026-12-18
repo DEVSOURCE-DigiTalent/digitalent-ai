@@ -20,7 +20,6 @@ public interface IPersonalLearningService
     Task<IReadOnlyList<PersonalTaskDto>> GetTasksAsync(CancellationToken cancellationToken = default);
     Task<PersonalTaskDto> SubmitTaskAsync(string taskId, SubmitTaskRequest request, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<PersonalCertificateDto>> GetCertificatesAsync(CancellationToken cancellationToken = default);
-    Task<PersonalCertificateDto?> VerifyCertificateAsync(string code, CancellationToken cancellationToken = default);
     Task<PersonalProgressDto> GetProgressAsync(CancellationToken cancellationToken = default);
     Task<PersonalAccessDto> GetAccessAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyDictionary<string, string>> MarkSeenAsync(string key, CancellationToken cancellationToken = default);

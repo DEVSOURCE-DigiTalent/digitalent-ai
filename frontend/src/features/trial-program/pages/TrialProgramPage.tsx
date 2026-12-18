@@ -291,7 +291,7 @@ function SurveyFacts({ program }: { program: TrialProgram }) {
   const facts = [
     program.choiceCount > 0 && {
       Icon: ListChecks,
-      title: program.essayCount > 0 ? `${program.choiceCount} câu trắc nghiệm + ${program.essayCount} bài viết` : `${program.choiceCount} câu trắc nghiệm`,
+      title: `${program.choiceCount} câu trắc nghiệm`,
       note: `${perDomain} câu mỗi lĩnh vực`,
     },
     { Icon: Video, title: 'Làm trên máy tính', note: 'Bật camera, micro và chia sẻ màn hình khi làm bài' },

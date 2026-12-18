@@ -7,7 +7,6 @@ import {
   Eye,
   Award,
   ArrowRight,
-  FileText,
   Search,
   Database,
   MessageSquare,
@@ -728,16 +727,6 @@ export function CompetencyReport({ report, participantCount, provisional = false
         >
           <div className="space-y-4 py-1">
             <PersonSummary employee={selectedEmployee} details={selectedDetails} score={employeeScore} total={employeeQuestionCount} />
-
-            {selectedEmployee.reviewNote && (
-              <div className="trial-person-note">
-                <FileText className="size-4" aria-hidden="true" />
-                <div>
-                  <strong>{translateUi('Nhận xét của chuyên gia')}</strong>
-                  <p>{selectedEmployee.reviewNote}</p>
-                </div>
-              </div>
-            )}
 
             <div className="space-y-3 pt-1">
               <h4 className="flex items-center gap-1.5 text-sm font-bold text-slate-800">

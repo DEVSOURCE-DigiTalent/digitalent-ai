@@ -123,9 +123,6 @@ export function TrialExam({ organizationName, deadline, choiceCount, domainCount
       await submitExam.mutateAsync({
         proctoringSessionId: result.sessionId,
         answers: questions.map((q) => ({ questionId: q.questionId, optionId: answers[q.questionId]! })),
-        essayBasic: '',
-        essayIntermediate: '',
-        essayAdvanced: '',
       });
       controller.markFinished();
       setStage('done');

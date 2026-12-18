@@ -35,7 +35,7 @@ export interface ProctoredExamProps {
   intro?: ReactNode;
   assignmentContent?: ReactNode;
   assignmentPrompt?: string | null;
-  /** Chưa đạt thì sao, một dòng ngắn ("Làm lại sau 48 giờ, trong 7 ngày"). */
+  /** Chưa đạt thì sao, một dòng ngắn ("Làm lại sau 24 giờ, trong 7 ngày"). */
   retryNote?: string;
 }
 
