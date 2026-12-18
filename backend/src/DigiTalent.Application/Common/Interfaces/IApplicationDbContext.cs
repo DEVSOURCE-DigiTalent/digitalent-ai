@@ -163,6 +163,9 @@ public interface IApplicationDbContext
     DbSet<TaskAnswerFile> TaskAnswerFiles { get; }
     DbSet<TaskSectionResponse> TaskSectionResponses { get; }
     DbSet<TaskChoiceAnswer> TaskChoiceAnswers { get; }
+    DbSet<TaskRubricScore> TaskRubricScores { get; }
+    DbSet<TaskEvaluationDomain> TaskEvaluationDomains { get; }
+    DbSet<PostAssessmentSupportRequest> PostAssessmentSupportRequests { get; }
 
     // Shared
     DbSet<UserFeedback> UserFeedbacks { get; }

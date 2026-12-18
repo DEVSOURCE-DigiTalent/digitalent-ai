@@ -25,6 +25,8 @@ public class TaskAssignment : IHasTimestamps
     public Guid? ReopenedByUserId { get; set; }
     public string? ReopenReason { get; set; }
     public string? CancelReason { get; set; }
+    /// <summary>Đánh giá sau học (v3.19): when the results of the task were published to this person.</summary>
+    public DateTimeOffset? PublishedAt { get; set; }
     public string TitleSnapshot { get; set; } = string.Empty;
     public string DescriptionSnapshot { get; set; } = string.Empty;
     public string ExpectedOutputSnapshot { get; set; } = string.Empty;

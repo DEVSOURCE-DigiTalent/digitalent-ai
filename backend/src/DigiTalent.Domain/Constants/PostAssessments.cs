@@ -38,6 +38,18 @@ public static class PostAssessments
         public const string Submitted = "POST_ASSESSMENT_SUBMITTED";
         /// <summary>Two days before a due date: the employee who has not submitted, the head who has not handed out.</summary>
         public const string DueSoon = "POST_ASSESSMENT_DUE_SOON";
+        /// <summary>Whoever runs the task: R&amp;D or a mentor finished grading a paper.</summary>
+        public const string ApprovalNeeded = "POST_ASSESSMENT_APPROVAL_NEEDED";
+        /// <summary>The grader: the person who runs the task sent the grade back with a note.</summary>
+        public const string Returned = "POST_ASSESSMENT_RETURNED";
+        /// <summary>The employee: the results of their paper are out.</summary>
+        public const string Published = "POST_ASSESSMENT_PUBLISHED";
+        /// <summary>The company's R&amp;D accounts / the Platform Admins: a new request.</summary>
+        public const string SupportRequested = "POST_ASSESSMENT_SUPPORT_REQUESTED";
+        /// <summary>A mentor: the Platform Admin gave them a request.</summary>
+        public const string SupportAssigned = "POST_ASSESSMENT_SUPPORT_ASSIGNED";
+        /// <summary>Whoever sent a request: taken, done, sent back or declined.</summary>
+        public const string SupportUpdated = "POST_ASSESSMENT_SUPPORT_UPDATED";
     }
 
     /// <summary>audit_logs.action.</summary>
@@ -51,6 +63,40 @@ public static class PostAssessments
         public const string Assigned = "POST_ASSESSMENT_ASSIGNED";
         public const string Reopened = "POST_ASSESSMENT_REOPENED";
         public const string AssignmentCancelled = "POST_ASSESSMENT_ASSIGNMENT_CANCELLED";
+        public const string TaskSkipped = "POST_ASSESSMENT_TASK_SKIPPED";
+        public const string EvaluationCompleted = "POST_ASSESSMENT_EVALUATION_COMPLETED";
+        public const string EvaluationApproved = "POST_ASSESSMENT_EVALUATION_APPROVED";
+        public const string EvaluationReturned = "POST_ASSESSMENT_EVALUATION_RETURNED";
+        public const string Published = "POST_ASSESSMENT_PUBLISHED";
+        public const string ReviewerChanged = "POST_ASSESSMENT_REVIEWER_CHANGED";
+        public const string SupportRequested = "POST_ASSESSMENT_SUPPORT_REQUESTED";
+        public const string SupportCancelled = "POST_ASSESSMENT_SUPPORT_CANCELLED";
+        public const string SupportAccepted = "POST_ASSESSMENT_SUPPORT_ACCEPTED";
+        public const string SupportCompleted = "POST_ASSESSMENT_SUPPORT_COMPLETED";
+        public const string SupportReturned = "POST_ASSESSMENT_SUPPORT_RETURNED";
+        public const string SupportDeclined = "POST_ASSESSMENT_SUPPORT_DECLINED";
+        public const string MentorAssigned = "POST_ASSESSMENT_MENTOR_ASSIGNED";
+        public const string ReportExported = "POST_ASSESSMENT_REPORT_EXPORTED";
+    }
+
+    /// <summary>post_assessment_support_requests.target: who is asked for help.</summary>
+    public static class SupportTarget
+    {
+        /// <summary>The company's own R&amp;D department.</summary>
+        public const string Research = "RND";
+        /// <summary>A DigiTalent mentor, assigned by a Platform Admin.</summary>
+        public const string Mentor = "MENTOR";
+
+        public static readonly string[] All = { Research, Mentor };
+    }
+
+    /// <summary>The conclusion of a grade (task_evaluations.verdict): no "needs revision", a paper is handed in once (Q9).</summary>
+    public static class Verdict
+    {
+        public const string Passed = "PASSED";
+        public const string Failed = "FAILED";
+
+        public static readonly string[] All = { Passed, Failed };
     }
 
     /// <summary>practical_task_templates.kind (schema v3.18).</summary>
@@ -129,6 +175,7 @@ public static class PostAssessments
     public const string CampaignEntity = "post_assessment_campaign";
     public const string TaskEntity = "post_assessment_manager_task";
     public const string AssignmentEntity = "post_assessment_assignment";
+    public const string SupportRequestEntity = "post_assessment_support_request";
 
     public const int NameMaxLength = 200;
     public const int ObjectiveMaxLength = 4000;
@@ -165,4 +212,13 @@ public static class PostAssessments
 
     /// <summary>Days before a due date the people who have not done their part are reminded (Q15).</summary>
     public const int ReminderDays = 2;
+
+    /// <summary>A grader's comment on one score line, the overall feedback, a note sent back with a grade.</summary>
+    public const int CommentMaxLength = 2000;
+    public const int FeedbackMaxLength = 4000;
+    public const int NoteMaxLength = 1000;
+    /// <summary>The highest level a criterion or a domain can reach: Cơ bản 1, Trung cấp 2, Nâng cao 3.</summary>
+    public const short MaxLevel = 3;
+    public const int SupportMessageMinLength = 10;
+    public const int SupportMessageMaxLength = 2000;
 }

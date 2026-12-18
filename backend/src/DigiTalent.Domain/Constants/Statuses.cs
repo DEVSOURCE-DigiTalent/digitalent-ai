@@ -303,6 +303,39 @@ public static class Statuses
         public const string Passed = "PASSED";
         public const string Failed = "FAILED";
         public const string Cancelled = "CANCELLED";
+        /// <summary>Đánh giá sau học: the grade is final, not published yet (v3.19).</summary>
+        public const string Graded = "GRADED";
+        /// <summary>Đánh giá sau học: not handed in by its due date when the results were published (v3.19).</summary>
+        public const string Expired = "EXPIRED";
+
+        public static readonly string[] All = { Assigned, InProgress, Submitted, NeedsRevision, Passed, Failed, Cancelled, Graded, Expired };
+    }
+
+    /// <summary>task_evaluations.status (canonical v3.19): a grade being written, waiting for its approver, or final.</summary>
+    public static class TaskEvaluation
+    {
+        public const string Draft = "DRAFT";
+        /// <summary>Written by R&amp;D or a mentor: the person who runs the task approves it.</summary>
+        public const string AwaitingApproval = "AWAITING_APPROVAL";
+        public const string Final = "FINAL";
+
+        public static readonly string[] All = { Draft, AwaitingApproval, Final };
+    }
+
+    /// <summary>post_assessment_support_requests.status (canonical v3.19).</summary>
+    public static class SupportRequest
+    {
+        public const string Open = "OPEN";
+        /// <summary>A mentor request the Platform Admin gave to a mentor, who has not taken it yet.</summary>
+        public const string Assigned = "ASSIGNED";
+        public const string InProgress = "IN_PROGRESS";
+        public const string Done = "DONE";
+        public const string Declined = "DECLINED";
+        public const string Cancelled = "CANCELLED";
+
+        public static readonly string[] All = { Open, Assigned, InProgress, Done, Declined, Cancelled };
+        /// <summary>Not answered yet: at most one per task and target.</summary>
+        public static readonly string[] Live = { Open, Assigned, InProgress };
     }
 
     /// <summary>task_evaluations.verdict, competency_evaluation_results.verdict</summary>

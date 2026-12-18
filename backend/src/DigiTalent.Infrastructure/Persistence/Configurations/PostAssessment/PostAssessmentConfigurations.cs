@@ -106,6 +106,9 @@ public class PostAssessmentManagerTaskConfiguration : IEntityTypeConfiguration<P
             table.HasCheckConstraint("ck_post_assessment_manager_tasks_status", $"status IN ({statuses})");
             table.HasCheckConstraint("ck_post_assessment_manager_tasks_opened",
                 "status = 'WAITING' OR status = 'CANCELLED' OR opened_at IS NOT NULL");
+            table.HasCheckConstraint("ck_post_assessment_manager_tasks_published",
+                "(status = 'PUBLISHED') = (published_at IS NOT NULL) AND (published_at IS NULL) = (published_by_user_id IS NULL)");
+            table.HasCheckConstraint("ck_post_assessment_manager_tasks_skipped", "status <> 'SKIPPED' OR skip_reason IS NOT NULL");
         });
         builder.HasKey(x => x.Id);
 
@@ -113,6 +116,7 @@ public class PostAssessmentManagerTaskConfiguration : IEntityTypeConfiguration<P
         builder.Property(x => x.Status).IsRequired().HasMaxLength(20);
         builder.Property(x => x.HandledByOwner).HasDefaultValue(false);
         builder.Property(x => x.SkipReason).HasMaxLength(PostAssessments.ReasonMaxLength);
+        builder.HasOne<User>().WithMany().HasForeignKey(x => x.PublishedByUserId);
 
         builder.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId);
         builder.HasOne<Department>().WithMany().HasForeignKey(x => x.DepartmentId);

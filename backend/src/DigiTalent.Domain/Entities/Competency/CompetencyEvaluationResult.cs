@@ -15,6 +15,8 @@ public class CompetencyEvaluationResult : IHasTimestamps
     public string Verdict { get; set; } = string.Empty;
     public bool LevelConfirming { get; set; }
     public short? ConfirmedLevel { get; set; }
+    /// <summary>Đánh giá sau học (v3.19): the level the grader saw, 0 (below Cơ bản) .. the criterion's target level.</summary>
+    public short? AchievedLevel { get; set; }
     public string? Feedback { get; set; }
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset UpdatedAt { get; set; }

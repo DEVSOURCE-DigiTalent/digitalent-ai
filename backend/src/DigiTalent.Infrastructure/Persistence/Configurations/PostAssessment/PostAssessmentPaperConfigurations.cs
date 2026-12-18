@@ -119,6 +119,9 @@ public class TaskSectionResponseConfiguration : IEntityTypeConfiguration<TaskSec
 
         builder.Property(x => x.AutoPoints).HasPrecision(6, 2);
         builder.Property(x => x.MaxPoints).HasPrecision(6, 2);
+        builder.Property(x => x.AiReview).HasColumnType("jsonb");
+        builder.Property(x => x.AiModel).HasMaxLength(100);
+        builder.Property(x => x.AiInputHash).HasMaxLength(64);
         builder.HasOne<TaskSubmission>().WithMany().HasForeignKey(x => x.SubmissionId);
         builder.HasOne<PaperSection>().WithMany().HasForeignKey(x => x.SectionId);
 

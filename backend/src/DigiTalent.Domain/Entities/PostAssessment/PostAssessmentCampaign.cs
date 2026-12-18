@@ -103,4 +103,7 @@ public class PostAssessmentManagerTask : BaseEntity
     /// <summary>When the task reached the person in charge (the campaign opened).</summary>
     public DateTimeOffset? OpenedAt { get; set; }
     public string? SkipReason { get; set; }
+    /// <summary>The results reached the employees (v3.19): once per task (Q20).</summary>
+    public DateTimeOffset? PublishedAt { get; set; }
+    public Guid? PublishedByUserId { get; set; }
 }

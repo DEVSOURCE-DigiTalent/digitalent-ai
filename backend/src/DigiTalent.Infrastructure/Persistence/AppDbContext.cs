@@ -183,6 +183,9 @@ public class AppDbContext : DbContext, IApplicationDbContext
     public DbSet<TaskAnswerFile> TaskAnswerFiles => Set<TaskAnswerFile>();
     public DbSet<TaskSectionResponse> TaskSectionResponses => Set<TaskSectionResponse>();
     public DbSet<TaskChoiceAnswer> TaskChoiceAnswers => Set<TaskChoiceAnswer>();
+    public DbSet<TaskRubricScore> TaskRubricScores => Set<TaskRubricScore>();
+    public DbSet<TaskEvaluationDomain> TaskEvaluationDomains => Set<TaskEvaluationDomain>();
+    public DbSet<PostAssessmentSupportRequest> PostAssessmentSupportRequests => Set<PostAssessmentSupportRequest>();
 
     // Shared
     public DbSet<UserFeedback> UserFeedbacks => Set<UserFeedback>();

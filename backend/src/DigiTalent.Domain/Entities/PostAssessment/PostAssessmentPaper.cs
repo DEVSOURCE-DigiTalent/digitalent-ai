@@ -84,6 +84,12 @@ public class TaskSectionResponse : BaseEntity
     /// <summary>Points of the multiple-choice block, counted by the server; null for the blocks a person grades.</summary>
     public decimal? AutoPoints { get; set; }
     public decimal MaxPoints { get; set; }
+    /// <summary>The AI's suggested points for the score lines (v3.19), JSON; shown beside the grader's boxes, never copied in.</summary>
+    public string? AiReview { get; set; }
+    public string? AiModel { get; set; }
+    public DateTimeOffset? AiReviewedAt { get; set; }
+    /// <summary>SHA-256 of what was sent: the suggestion is reused while the prompt, score sheet and answer stay the same.</summary>
+    public string? AiInputHash { get; set; }
 }
 
 /// <summary>Table task_choice_answers (schema v3.18): the option picked for a question.</summary>

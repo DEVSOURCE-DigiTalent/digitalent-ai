@@ -16,7 +16,7 @@ public class TaskAssignmentConfiguration : IEntityTypeConfiguration<TaskAssignme
         {
             table.HasCheckConstraint(
                 "ck_task_assignments_status",
-                "status IN ('ASSIGNED','IN_PROGRESS','SUBMITTED','NEEDS_REVISION','PASSED','FAILED','CANCELLED')");
+                "status IN ('ASSIGNED','IN_PROGRESS','SUBMITTED','NEEDS_REVISION','PASSED','FAILED','CANCELLED','GRADED','EXPIRED')");
             table.HasCheckConstraint("ck_task_assignments_campaign",
                 "(campaign_id IS NULL) = (manager_task_id IS NULL) AND (campaign_id IS NULL OR due_at IS NOT NULL)");
             table.HasCheckConstraint("ck_task_assignments_reopened",
