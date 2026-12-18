@@ -29,6 +29,10 @@ public class ResearchAccessTests
     [InlineData("PUT", "api/v1/content-ai/circular")] // chọn thông tư cho AI
     [InlineData("GET", "api/v1/digital-news/overview")] // bản tin số & AI
     [InlineData("POST", "api/v1/digital-news/refresh")] // cập nhật bản tin
+    [InlineData("GET", "api/v1/post-assessments/support-requests")] // RD-02 yêu cầu soạn / chấm bài đánh giá sau học
+    [InlineData("POST", "api/v1/post-assessments/support-requests/{requestId:guid}/complete")] // RD-02 báo xong
+    [InlineData("PUT", "api/v1/post-assessments/tasks/{taskId:guid}/paper/sections/{sectionId:guid}")] // soạn đề hộ (chỉ khi đang hỗ trợ)
+    [InlineData("PUT", "api/v1/post-assessments/grading/{assignmentId:guid}/evaluation")] // chấm hộ
     [InlineData("GET", "api/v1/auth/me")] // phiên đăng nhập
     [InlineData("GET", "api/v1/account/profile")] // hồ sơ của tôi
     [InlineData("POST", "api/v1/account/change-password")] // đổi mật khẩu
@@ -51,6 +55,11 @@ public class ResearchAccessTests
     [InlineData("POST", "api/v1/assistant/chat")] // trợ lý AI (OWNER / MANAGER / EMPLOYEE)
     [InlineData("GET", "api/v1/platform/overview")] // console quản trị nền tảng
     [InlineData("GET", "api/v1/mentor/trials")] // chấm dùng thử
+    [InlineData("POST", "api/v1/post-assessments/tasks/{taskId:guid}/assignments")] // giao bài (trưởng phòng / chủ doanh nghiệp)
+    [InlineData("POST", "api/v1/post-assessments/tasks/{taskId:guid}/publish")] // công bố kết quả
+    [InlineData("GET", "api/v1/post-assessments/campaigns")] // đợt đánh giá
+    [InlineData("POST", "api/v1/post-assessments/support-requests")] // R&D không tự tạo yêu cầu
+    [InlineData("GET", "api/v1/me/post-assessments")] // R&D không làm bài
     public void Cannot_call(string verb, string route) =>
         EndpointCatalog.RoleCanCall(Role, verb, route).Should().BeFalse();
 
@@ -61,8 +70,12 @@ public class ResearchAccessTests
         {
             "api/v1/auth/", "api/v1/account/", "api/v1/me/dashboard", "api/v1/enterprise/rnd/", "api/v1/course-updates", "api/v1/content-ai/", "api/v1/digital-news",
             "api/v1/notifications",
+            // G5: R&D writes or grades a post-learning paper only for a support request it took (PostAssessmentSupportScope).
+            "api/v1/post-assessments/grading/", "api/v1/post-assessments/support-requests",
         };
+        var supportPaper = new System.Text.RegularExpressions.Regex(@"^api/v1/post-assessments/tasks/\{taskId:guid\}/paper");
         EndpointCatalog.All.Where(e => e.Permissions.Count > 0 && EndpointCatalog.RoleCanCall(Role, e))
+            .Where(e => !supportPaper.IsMatch(e.Route))
             .Where(e => !allowed.Any(prefix => e.Route.StartsWith(prefix))).Select(e => e.ToString())
             .Should().BeEmpty();
     }
