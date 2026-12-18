@@ -108,7 +108,7 @@ describe('handing it out', () => {
       assignment({ id: 'doing', fullName: 'An', status: 'IN_PROGRESS' }),
     ];
     expect(orderAssignments(list).map((a) => a.id)).toEqual(['late', 'doing', 'done', 'gone']);
-    expect(progressOf(list)).toEqual({ total: 3, submitted: 1, overdue: 1 });
+    expect(progressOf(list)).toEqual({ total: 3, submitted: 1, graded: 0, overdue: 1 });
     expect(assignmentState(list[2]!)).toEqual({ label: 'Quá hạn', tone: 'bad' });
     expect(assignmentState(list[0]!)).toEqual({ label: 'Đã nộp', tone: 'ok' });
   });

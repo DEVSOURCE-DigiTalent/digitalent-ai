@@ -17,7 +17,9 @@ export type AnswerMode = 'CHOICE' | 'TEXT' | 'FILE' | 'AUDIO' | 'VIDEO';
 export type DocumentType = 'WORD' | 'PDF' | 'EXCEL' | 'POWERPOINT' | 'IMAGE';
 export type RecordingSource = 'CAMERA' | 'SCREEN' | 'BOTH';
 export type AnswerFileKind = 'FILE' | 'CAMERA' | 'SCREEN' | 'AUDIO';
-export type AssignmentStatus = 'ASSIGNED' | 'IN_PROGRESS' | 'SUBMITTED' | 'CANCELLED';
+export type AssignmentStatus = 'ASSIGNED' | 'IN_PROGRESS' | 'SUBMITTED' | 'GRADED' | 'PASSED' | 'FAILED' | 'EXPIRED' | 'CANCELLED';
+export type EvaluationStatus = 'DRAFT' | 'AWAITING_APPROVAL' | 'FINAL';
+export type Verdict = 'PASSED' | 'FAILED';
 
 export interface PaperSettings {
   answerMode?: AnswerMode | null;
@@ -170,6 +172,14 @@ export interface Assignment {
   cancelReason?: string | null;
   /** The caller's own paper. */
   isSelf: boolean;
+  /** The grade of the current submission (G4). */
+  evaluationStatus?: EvaluationStatus | null;
+  score?: number | null;
+  verdict?: Verdict | null;
+  /** R&D or a mentor chosen to grade it (G5); null = whoever runs the task. */
+  reviewerUserId?: string | null;
+  reviewerName?: string | null;
+  publishedAt?: string | null;
 }
 
 export interface AnswerFile {
@@ -212,6 +222,48 @@ export interface MyPaper {
   submittedAt?: string | null;
   cancelReason?: string | null;
   sectionKinds: SectionKind[];
+  /** Only once published. */
+  score?: number | null;
+  publishedAt?: string | null;
+}
+
+export interface MyResultScore {
+  title: string;
+  points: number;
+  maxPoints: number;
+  comment?: string | null;
+}
+
+export interface MyResultSection {
+  sectionId: string;
+  kind: SectionKind;
+  title: string;
+  earned: number;
+  maxPoints: number;
+  scores: MyResultScore[];
+}
+
+export interface MyResultCriterion {
+  competencyCode: string;
+  competencyName: string;
+  domainNumber: number;
+  domainName: string;
+  targetLevel: number;
+  achievedLevel?: number | null;
+  comment?: string | null;
+  confirmed: boolean;
+  confirmedLevel?: number | null;
+}
+
+/** EM-19: the published result — never the right answers. */
+export interface MyPaperResult {
+  overallScore: number;
+  passPercent: number;
+  verdict?: Verdict | null;
+  feedback?: string | null;
+  publishedAt: string;
+  sections: MyResultSection[];
+  criteria: MyResultCriterion[];
 }
 
 export interface MyPaperAnswer {
@@ -229,6 +281,7 @@ export interface MyPaperDetail extends MyPaper {
   /** Empty until the employee starts. */
   sections: PaperSection[];
   answers: MyPaperAnswer[];
+  result?: MyPaperResult | null;
 }
 
 export interface AnswerInput {

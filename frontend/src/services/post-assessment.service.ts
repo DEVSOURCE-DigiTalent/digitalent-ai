@@ -80,7 +80,11 @@ export interface TaskSummary {
   /** People with a paper of this task, and how many handed it in. */
   assignedCount: number;
   submittedCount: number;
+  /** Papers with a final grade (published or not). */
+  gradedCount?: number;
   openedAt?: string | null;
+  publishedAt?: string | null;
+  skipReason?: string | null;
   flags: TaskFlag[];
 }
 
@@ -287,6 +291,24 @@ export interface TaskDetail {
   canManage: boolean;
   /** The paper can be written and handed out now (it may still be incomplete). */
   canAssign: boolean;
+  /** "Công bố kết quả" may be pressed (R20). */
+  canPublish?: boolean;
+  /** What still stops the publication; null when nothing was handed out or it is published. */
+  publishBlockers?: PublishBlockers | null;
+  /** The task can be closed without handing out any paper. */
+  canSkip?: boolean;
+  /** The company has R&D in charge, so "Nhờ R&D" can be sent. */
+  researchAvailable?: boolean;
+}
+
+export interface PublishBlockers {
+  /** Handed in, not graded yet. */
+  ungraded: number;
+  /** Graded by R&D or a mentor, waiting for approval. */
+  awaitingApproval: number;
+  /** Still to hand in, their due date not passed. */
+  stillOpen: number;
+  any: boolean;
 }
 
 export interface CampaignListQuery {

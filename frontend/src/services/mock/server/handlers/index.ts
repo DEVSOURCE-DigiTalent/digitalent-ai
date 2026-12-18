@@ -19,3 +19,4 @@ import './mentor';
 import './digital-news';
 import './post-assessments';
 import './assessment-papers';
+import './assessment-grading';

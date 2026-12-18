@@ -199,18 +199,29 @@ export const ASSIGNMENT_STATUS: Record<AssignmentStatus, { label: string; tone: 
   ASSIGNED: { label: 'Chưa làm', tone: 'neutral' },
   IN_PROGRESS: { label: 'Đang làm', tone: 'info' },
   SUBMITTED: { label: 'Đã nộp', tone: 'ok' },
+  GRADED: { label: 'Đã chấm', tone: 'ok' },
+  PASSED: { label: 'Đạt', tone: 'ok' },
+  FAILED: { label: 'Chưa đạt', tone: 'bad' },
+  EXPIRED: { label: 'Không nộp', tone: 'bad' },
   CANCELLED: { label: 'Đã thu hồi', tone: 'neutral' },
 };
 
 export const isPending = (status: AssignmentStatus) => status === 'ASSIGNED' || status === 'IN_PROGRESS';
 
+/** Handed in: graded or published included; a paper that expired unsubmitted is not (server: PostAssessmentAssignments.IsSubmitted). */
+export const isSubmitted = (status: AssignmentStatus) => status === 'SUBMITTED' || status === 'GRADED' || status === 'PASSED' || status === 'FAILED';
+
+/** Graded for good (a final grade), published or not. */
+export const isGraded = (status: AssignmentStatus) => status === 'GRADED' || status === 'PASSED' || status === 'FAILED';
+
 export function assignmentState(a: Pick<Assignment, 'status' | 'overdue'>): { label: string; tone: Tone } {
-  return a.overdue ? { label: 'Quá hạn', tone: 'bad' } : ASSIGNMENT_STATUS[a.status];
+  return a.overdue && isPending(a.status) ? { label: 'Quá hạn', tone: 'bad' } : ASSIGNMENT_STATUS[a.status];
 }
 
-/** Late first, then who is still working, then submitted, then taken back. */
+/** Late first, then who is still working, then handed in (to grade before graded), then the rest. */
 export function orderAssignments(list: Assignment[]): Assignment[] {
-  const rank = (a: Assignment) => (a.overdue ? 0 : isPending(a.status) ? 1 : a.status === 'SUBMITTED' ? 2 : 3);
+  const rank = (a: Assignment) => (a.overdue && isPending(a.status) ? 0 : isPending(a.status) ? 1 : a.status === 'SUBMITTED' ? 2
+    : isSubmitted(a.status) ? 3 : a.status === 'EXPIRED' ? 4 : 5);
   return [...list].sort((a, b) => rank(a) - rank(b) || a.dueAt.localeCompare(b.dueAt) || a.fullName.localeCompare(b.fullName, 'vi'));
 }
 
@@ -218,8 +229,9 @@ export function progressOf(list: Assignment[]) {
   const live = list.filter((a) => a.status !== 'CANCELLED');
   return {
     total: live.length,
-    submitted: live.filter((a) => a.status === 'SUBMITTED').length,
-    overdue: live.filter((a) => a.overdue).length,
+    submitted: live.filter((a) => isSubmitted(a.status)).length,
+    graded: live.filter((a) => isGraded(a.status)).length,
+    overdue: live.filter((a) => a.overdue && isPending(a.status)).length,
   };
 }
 
@@ -235,8 +247,10 @@ export function reopenRange(assignment: Pick<Assignment, 'dueAt'>, reviewDueAt: 
   return { min: next > today ? next : today, max: vietnamDay(reviewDueAt) };
 }
 
-/** Where the task stands: 0 = write the paper, 1 = hand it out, 2 = follow. */
-export function taskStep(detail: Pick<TaskDetail, 'paper' | 'assignments'>): number {
+/** Where the task stands: 0 = write the paper, 1 = hand it out, 2 = follow, 3 = grade and publish, 4 = published. */
+export function taskStep(detail: Pick<TaskDetail, 'paper' | 'assignments'> & { task?: { status: string } }): number {
+  if (detail.task?.status === 'PUBLISHED') return 4;
+  if (detail.assignments.some((a) => isSubmitted(a.status))) return 3;
   if (detail.assignments.some((a) => a.status !== 'CANCELLED')) return 2;
   return detail.paper && detail.paper.problemCount === 0 ? 1 : 0;
 }
@@ -334,7 +348,10 @@ export const campaignOf = (paper: Pick<MyPaper, 'title' | 'campaignName'>): stri
 
 /** The line under a paper's title: what to do and until when. */
 export function paperDue(paper: Pick<MyPaper, 'status' | 'overdue' | 'dueAt'>, now: Date = new Date()): { text: string; tone: Tone } {
-  if (paper.status === 'SUBMITTED') return { text: 'Đã nộp', tone: 'ok' };
+  if (paper.status === 'PASSED') return { text: 'Đạt', tone: 'ok' };
+  if (paper.status === 'FAILED') return { text: 'Chưa đạt', tone: 'bad' };
+  if (paper.status === 'EXPIRED') return { text: 'Không nộp', tone: 'bad' };
+  if (isSubmitted(paper.status)) return { text: 'Đã nộp', tone: 'ok' };
   if (paper.overdue) return { text: 'Đã quá hạn nộp', tone: 'bad' };
   const left = daysUntil(paper.dueAt, now);
   return { text: left <= 0 ? 'Hạn nộp: hôm nay' : left === 1 ? 'Hạn nộp: ngày mai' : `Còn ${left} ngày`, tone: left <= 2 ? 'warn' : 'neutral' };

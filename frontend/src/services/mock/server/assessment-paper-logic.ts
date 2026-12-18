@@ -95,6 +95,32 @@ export interface MockAssignment {
   instructions: string;
   files: MockAnswerFile[];
   answers?: MockAnswer[];
+  /** The grade of the submission (G4). */
+  evaluation?: MockEvaluation | null;
+  publishedAt?: string | null;
+  /** The R&D account or mentor chosen to grade it (G5). */
+  reviewerUserId?: string | null;
+  reviewerName?: string | null;
+}
+
+/** A grade as the backend keeps it (task_evaluations + scores, criterion and domain levels). */
+export interface MockEvaluation {
+  status: 'DRAFT' | 'AWAITING_APPROVAL' | 'FINAL';
+  revision: number;
+  overallScore: number;
+  verdict: 'PASSED' | 'FAILED' | null;
+  countsAsEvidence: boolean;
+  feedback: string | null;
+  returnNote?: string | null;
+  graderName: string | null;
+  gradedByOutside: boolean;
+  approvedByName?: string | null;
+  approvedAt?: string | null;
+  evaluatedAt: string;
+  publishedAt?: string | null;
+  scores: { rubricItemId: string; points: number; comment: string | null }[];
+  criteria: { competencyId: string; achievedLevel: number; comment: string | null }[];
+  domains: { categoryId: string; achievedLevel: number }[];
 }
 
 /** What the mock keeps on a task besides G1. */
@@ -481,6 +507,8 @@ export function copySections(source: MockPaper, target: MockPaper, campaign: Moc
 // ----- Assignments ---------------------------------------------------------------------------------------
 
 export const isPending = (status: AssignmentStatus) => status === 'ASSIGNED' || status === 'IN_PROGRESS';
+export const isSubmitted = (status: AssignmentStatus) => status === 'SUBMITTED' || status === 'GRADED' || status === 'PASSED' || status === 'FAILED';
+export const isGraded = (status: AssignmentStatus) => status === 'GRADED' || status === 'PASSED' || status === 'FAILED';
 export const dueOf = (a: MockAssignment) => a.reopenedUntil ?? a.dueAt;
 export const overdue = (a: MockAssignment, now: Date) => isPending(a.status) && now.getTime() > new Date(dueOf(a)).getTime();
 
@@ -502,6 +530,12 @@ export function assignmentDto(data: OrgData, a: MockAssignment, callerEmployeeId
     submittedAt: a.submittedAt ?? null,
     cancelReason: a.cancelReason ?? null,
     isSelf: a.employeeId === callerEmployeeId,
+    evaluationStatus: a.evaluation?.status ?? null,
+    score: a.evaluation && a.evaluation.status !== 'DRAFT' ? a.evaluation.overallScore : null,
+    verdict: a.evaluation && a.evaluation.status !== 'DRAFT' ? a.evaluation.verdict : null,
+    reviewerUserId: a.reviewerUserId ?? null,
+    reviewerName: a.reviewerName ?? null,
+    publishedAt: a.publishedAt ?? null,
   };
 }
 
@@ -516,7 +550,11 @@ export function assignmentList(data: OrgData, task: MockTaskPaperData, callerEmp
 
 export const countsOf = (task: MockTaskPaperData) => {
   const live = (task.assignments ?? []).filter((a) => a.status !== 'CANCELLED');
-  return { assignedCount: live.length, submittedCount: live.filter((a) => !isPending(a.status)).length };
+  return {
+    assignedCount: live.length,
+    submittedCount: live.filter((a) => isSubmitted(a.status)).length,
+    gradedCount: live.filter((a) => isGraded(a.status)).length,
+  };
 };
 
 export const day = (instant: string) => new Date(new Date(instant).getTime() + 7 * 3600_000).toISOString().slice(0, 10).split('-').reverse().join('/');

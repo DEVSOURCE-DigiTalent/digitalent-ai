@@ -3,6 +3,7 @@ import type { CampaignForm, CampaignListItem, CampaignStatus, CampaignStatusCoun
 import { CATEGORIES, COMPETENCIES } from '../catalog';
 import { forbidden, HttpError, notFound, pageRequest, paginate } from '../http';
 import { assignmentList, paperSummary } from '../assessment-paper-logic';
+import { publishFields } from '../assessment-grading-logic';
 import {
   applyOpened,
   campaignCourses,
@@ -356,9 +357,11 @@ route('GET', `${BASE}/tasks/mine`, (context) => {
   }).sort((a, b) => (a.task.status === 'OPEN' ? 0 : 1) - (b.task.status === 'OPEN' ? 0 : 1) || a.assignDueAt.localeCompare(b.assignDueAt));
 }, { permission: P.POST_ASSESSMENT_TASK_MANAGE });
 
-route('GET', `${BASE}/tasks/:taskId`, (context) => {
+route('GET', `${BASE}/tasks/:taskId`, (context) => taskDetailOf(context, context.org()), { permission: P.POST_ASSESSMENT_TASK_MANAGE });
+
+/** The task page (backend GetPostAssessmentTaskUseCase); also the answer of "skip". */
+export function taskDetailOf(context: RequestContext, data: OrgData) {
   const { owner, employeeId } = guard(context);
-  const data = context.org();
   const visible = visibleTaskIds(data, owner, employeeId);
   const campaign = campaignsOf(data).find((c) => c.tasks.some((t) => t.id === context.params.taskId));
   const task = campaign?.tasks.find((t) => t.id === context.params.taskId);
@@ -395,5 +398,6 @@ route('GET', `${BASE}/tasks/:taskId`, (context) => {
     assignments: assignmentList(data, task, employeeId, now),
     canAssign: Boolean(handles) && campaign.status === 'OPEN' && now.getTime() <= new Date(endOf(campaign.assignDueDate)).getTime()
       && (task.status === 'OPEN' || task.status === 'ASSIGNED'),
+    ...publishFields(campaign, task, Boolean(handles), now),
   };
-}, { permission: P.POST_ASSESSMENT_TASK_MANAGE });
+}

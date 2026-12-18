@@ -31,6 +31,9 @@ export interface MockPostAssessmentTask {
   /** The paper being written or handed out (G2). */
   paper?: MockPaper | null;
   assignments?: MockAssignment[];
+  /** Results published (G4), or the task skipped with its reason. */
+  publishedAt?: string | null;
+  skipReason?: string | null;
 }
 
 export interface MockPostAssessmentCampaign {
@@ -47,6 +50,8 @@ export interface MockPostAssessmentCampaign {
   courseCodes: string[];
   departmentIds: string[];
   criteria: { id: string; competencyId: string; targetLevel: number; rubric: Rubric }[];
+  /** Requests to R&D or a DigiTalent mentor (G5). */
+  supportRequests?: import('./assessment-grading-logic').MockSupportRequest[];
   tasks: MockPostAssessmentTask[];
   openedAt?: string;
   cancelledAt?: string;
@@ -391,7 +396,10 @@ export function taskSummary(data: OrgData, campaign: MockPostAssessmentCampaign,
     openedAt: task.openedAt ?? null,
     flags: flagsOf(data, campaign, task, now),
     assignedCount: (task.assignments ?? []).filter((a) => a.status !== 'CANCELLED').length,
-    submittedCount: (task.assignments ?? []).filter((a) => a.status === 'SUBMITTED').length,
+    submittedCount: (task.assignments ?? []).filter((a) => ['SUBMITTED', 'GRADED', 'PASSED', 'FAILED'].includes(a.status)).length,
+    gradedCount: (task.assignments ?? []).filter((a) => ['GRADED', 'PASSED', 'FAILED'].includes(a.status)).length,
+    publishedAt: task.publishedAt ?? null,
+    skipReason: task.skipReason ?? null,
   };
 }
 
