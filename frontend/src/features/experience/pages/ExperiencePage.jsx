@@ -73,7 +73,7 @@ export default function App() {
     try {
       const saved = localStorage.getItem('digcomp_course_progress');
       if (saved) return JSON.parse(saved);
-    } catch (e) {}
+    } catch {}
     return {};
   });
 
@@ -81,7 +81,7 @@ export default function App() {
     try {
       const saved = localStorage.getItem('digcomp_completed_courses');
       if (saved) return JSON.parse(saved);
-    } catch (e) {}
+    } catch {}
     return {};
   });
 
@@ -249,7 +249,7 @@ export default function App() {
           completedAt: completionTime
         }
       };
-      try { localStorage.setItem(scopedKey(currentUser, 'digcomp_completed_courses'), JSON.stringify(updated)); } catch (e) {}
+      try { localStorage.setItem(scopedKey(currentUser, 'digcomp_completed_courses'), JSON.stringify(updated)); } catch {}
       return updated;
     });
 
@@ -271,7 +271,7 @@ export default function App() {
           completedModules: allMods
         }
       };
-      try { localStorage.setItem(scopedKey(currentUser, 'digcomp_course_progress'), JSON.stringify(updated)); } catch (e) {}
+      try { localStorage.setItem(scopedKey(currentUser, 'digcomp_course_progress'), JSON.stringify(updated)); } catch {}
       return updated;
     });
 

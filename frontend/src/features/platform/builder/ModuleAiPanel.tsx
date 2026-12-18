@@ -10,6 +10,7 @@ import { SuggestionBoard } from './suggestion-build/SuggestionBoard';
 import { CircularTextDialog } from './CircularTextDialog';
 import { pageTitle } from './suggestion-build/page-title';
 import './module-ai-panel.css';
+import { sanitizeHtml } from '@/lib/sanitize-html';
 
 export { moduleAiInput, textPages, useModuleAi } from './use-module-ai';
 
@@ -268,7 +269,7 @@ export function BlockAiNote({ ai, block, editable }: { ai: ModuleAi; block: Cata
         <div className="ai-rewrite">
           <p className="ai-rewrite__label"><Wand2 size={14} aria-hidden="true" />Bản AI viết lại{rewrite.page.title ? `: ${pageTitle(rewrite.page.title)}` : ''}</p>
           {rewrite.page.note && <p className="ai-note">{rewrite.page.note}</p>}
-          <div className="ai-html" dangerouslySetInnerHTML={{ __html: rewrite.page.html }} />
+          <div className="ai-html" dangerouslySetInnerHTML={{ __html: sanitizeHtml(rewrite.page.html) }} />
           <div className="ai-rewrite__actions">
             <button type="button" className="btn btn-primary btn-small" onClick={() => void ai.replacePage(block.blockId)}>Thay trang này bằng bản AI</button>
             <button type="button" className="btn btn-ghost btn-small" onClick={() => ai.discardRewrite(block.blockId)}>Giữ bản cũ</button>

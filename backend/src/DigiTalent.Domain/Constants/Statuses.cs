@@ -109,6 +109,24 @@ public static class Statuses
         public const string Archived = "ARCHIVED";
     }
 
+    /// <summary>course_payments.status (schema v3.16)</summary>
+    public static class CoursePayment
+    {
+        public const string Pending = "PENDING";
+        public const string Paid = "PAID";
+        public const string Cancelled = "CANCELLED";
+        public const string Expired = "EXPIRED";
+        public const string Failed = "FAILED";
+    }
+
+    /// <summary>course_payments.provider (schema v3.16)</summary>
+    public static class CoursePaymentProvider
+    {
+        public const string PayOS = "PAYOS";
+        /// <summary>No gateway (demo / development only): the courses open at once.</summary>
+        public const string None = "NONE";
+    }
+
     /// <summary>course_competencies.coverage_type</summary>
     public static class CourseCoverageType
     {

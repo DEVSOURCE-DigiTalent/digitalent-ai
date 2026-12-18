@@ -27,7 +27,10 @@ import { Footer, Loading, LoadError, Pager } from '@/features/platform/component
 import { formatDate, formatDateTime, formatRelativeTime, formatTime } from '@/features/platform/components/pulse-format';
 import { PlatformDrawer } from '@/features/platform/components/PlatformDrawer';
 import { openScreenshot } from '../lib/open-screenshot';
+import { feedbackCsvTable } from '../lib/feedback-csv';
+import { csvFileName, downloadCsv } from '@/features/platform/components/csv';
 import { DEFAULT_PAGE_SIZE } from '@/features/platform/components/paging';
+import { safeHref } from '@/lib/safe-url';
 
 const FEEDBACK_STATUS: Record<
   string,
@@ -461,56 +464,14 @@ function FeedbacksTable({ type }: { type: 'FEEDBACK' | 'BUG' }) {
 
   const handleExportCsv = () => {
     if (displayedItems.length === 0) return;
-    const headers = isBug
-      ? ['Mã sự cố', 'Thời gian', 'Người gửi', 'Email', 'Tiêu đề', 'Khu vực', 'Mô tả', 'Đường dẫn lỗi', 'Tổ chức', 'Trạng thái', 'Phản hồi admin']
-      : ['Mã phản hồi', 'Thời gian', 'Người gửi', 'Email', 'Tiêu đề', 'Mô tả', 'Đánh giá (sao)',
-        ...FEEDBACK_CRITERIA.map(({ label }) => label), 'Tổ chức', 'Trạng thái', 'Phản hồi admin'];
-
-    const rows = displayedItems.map((item) => {
-      const ticketCode = getTicketCode(item, isBug);
-      if (isBug) {
-        const mod = inferModule(item);
-        return [
-          `"${ticketCode}"`,
-          `"${formatDateTime(item.createdAt)}"`,
-          `"${(item.userName ?? '').replace(/"/g, '""')}"`,
-          `"${(item.userEmail ?? '').replace(/"/g, '""')}"`,
-          `"${(item.title ?? '').replace(/"/g, '""')}"`,
-          `"${mod.label}"`,
-          `"${(item.description ?? '').replace(/"/g, '""')}"`,
-          `"${(item.pageUrl ?? '').replace(/"/g, '""')}"`,
-          `"${(item.organizationName ?? 'Tài khoản cá nhân').replace(/"/g, '""')}"`,
-          `"${FEEDBACK_STATUS[item.status]?.label ?? item.status}"`,
-          `"${(item.adminNote ?? '').replace(/"/g, '""')}"`,
-        ];
-      }
-      return [
-        `"${ticketCode}"`,
-        `"${formatDateTime(item.createdAt)}"`,
-        `"${(item.userName ?? '').replace(/"/g, '""')}"`,
-        `"${(item.userEmail ?? '').replace(/"/g, '""')}"`,
-        `"${(item.title ?? '').replace(/"/g, '""')}"`,
-        `"${(item.description ?? '').replace(/"/g, '""')}"`,
-        `"${item.rating ?? ''}"`,
-        ...FEEDBACK_CRITERIA.map(({ key }) => `"${item[key] ?? ''}"`),
-        `"${(item.organizationName ?? 'Tài khoản cá nhân').replace(/"/g, '""')}"`,
-        `"${FEEDBACK_STATUS[item.status]?.label ?? item.status}"`,
-        `"${(item.adminNote ?? '').replace(/"/g, '""')}"`,
-      ];
+    const { header, rows } = feedbackCsvTable(displayedItems, {
+      isBug,
+      ticketCode: (item) => getTicketCode(item, isBug),
+      moduleLabel: (item) => inferModule(item).label,
+      statusLabel: (status) => FEEDBACK_STATUS[status]?.label ?? status,
+      formatDateTime,
     });
-
-    const csvContent = '\uFEFF' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\r\n');
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.setAttribute('href', url);
-    link.setAttribute(
-      'download',
-      `${isBug ? 'bao-cao-su-co-ky-thuat' : 'y-kien-phan-hoi-nguoi-dung'}-${new Date().toISOString().slice(0, 10)}.csv`,
-    );
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    downloadCsv(csvFileName(isBug ? 'bao-cao-su-co-ky-thuat' : 'y-kien-phan-hoi-nguoi-dung'), header, rows);
   };
 
   const currentSt = viewingItem ? FEEDBACK_STATUS[viewingItem.status] : null;
@@ -1316,17 +1277,19 @@ function FeedbacksTable({ type }: { type: 'FEEDBACK' | 'BUG' }) {
                     <span>{copiedUrl ? translateUi('Đã chép') : translateUi('Sao chép')}</span>
                   </button>
 
-                  <a
-                    href={viewingItem.pageUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="btn btn-ghost btn-small"
-                    style={{ padding: '3px 8px', fontSize: 12, color: '#0369a1' }}
-                    title={translateUi('Mở trang này trong tab mới')}
-                  >
-                    <ArrowUpRight size={13} />
-                    <span>{translateUi('Mở trang')}</span>
-                  </a>
+                  {safeHref(viewingItem.pageUrl) && (
+                    <a
+                      href={safeHref(viewingItem.pageUrl)}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="btn btn-ghost btn-small"
+                      style={{ padding: '3px 8px', fontSize: 12, color: '#0369a1' }}
+                      title={translateUi('Mở trang này trong tab mới')}
+                    >
+                      <ArrowUpRight size={13} />
+                      <span>{translateUi('Mở trang')}</span>
+                    </a>
+                  )}
                 </div>
               </div>
             )}

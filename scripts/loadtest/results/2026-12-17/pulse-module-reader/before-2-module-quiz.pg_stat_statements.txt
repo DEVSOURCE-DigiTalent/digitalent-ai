@@ -1,0 +1,15 @@
+# calls|mean_ms|total_ms|query (pg_stat_statements, digitalent_pmr_load, top 12 theo tổng thời gian)
+5260|24.281|127718|SELECT a.id AS "Id", a.module_id AS "ModuleId", a.version_no AS "VersionNo", ( SELECT count(*)::int FROM asses
+238188|0.075|17866|DISCARD ALL
+5260|3.114|16381|SELECT l.id AS "Id", l.module_id AS "ModuleId", l.title AS "Title", l.lesson_type AS "LessonType", $2 AS "Cont
+6498|2.488|16168|INSERT INTO assessment_answers (id, answer_text, attempt_id, created_at, is_correct, points_awarded, question_
+5260|1.461|7687|SELECT c.organization_id AS "OrganizationId", c.id AS "Id", c.code AS "Code", c.title AS "Title", c.descriptio
+5260|1.149|6042|SELECT c.id AS "Id", c.course_id AS "CourseId", c.title AS "Title", c.description AS "Description", c.estimate
+993|5.822|5781|INSERT INTO assessment_attempts (id, assessment_id, attempt_no, created_at, enrollment_id, passed, score, scor
+10520|0.503|5293|SELECT p.requirement_set_id AS "RequirementSetId", p.required_level AS "RequiredLevel", p.note AS "Note", c.ca
+5170|0.785|4058|SELECT DISTINCT p.code FROM role_permissions AS r INNER JOIN roles AS r0 ON r.role_id = r0.id INNER JOIN permi
+5260|0.737|3876|SELECT e.id, e.completed_at, e.course_assignment_id, e.course_id, e.created_at, e.due_date, e.employee_id, e.p
+2524|1.356|3422|UPDATE lesson_progress SET last_accessed_at = $1, updated_at = $2 WHERE id = $3
+4842|0.703|3403|SELECT q.id AS "Id", q.content AS "Content", q.explanation AS "Explanation", q.is_final_quiz AS "IsFinalQuiz",
+# tổng: số câu|tổng ms|tổng lần gọi
+87|265004|506527

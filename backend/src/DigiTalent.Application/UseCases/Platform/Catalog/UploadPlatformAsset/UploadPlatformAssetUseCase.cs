@@ -28,6 +28,7 @@ public class UploadPlatformAssetUseCase : IUseCase<UploadPlatformAssetUseCaseInp
     public async Task<PlatformAssetDto> ExecuteAsync(UploadPlatformAssetUseCaseInput input)
     {
         var (kind, fileName, contentType) = PlatformCatalogAssetRules.Validate(input.FileName, input.ContentType, input.Length);
+        await EnsureContentMatchesAsync(input.Content, kind);
         var key = await _storage.UploadAsync(input.Content, fileName, contentType, "platform-assets");
         var asset = new PlatformAsset
         {
@@ -41,5 +42,24 @@ public class UploadPlatformAssetUseCase : IUseCase<UploadPlatformAssetUseCaseInp
         _context.PlatformAssets.Add(asset);
         await _context.SaveChangesAsync();
         return _reader.Asset(asset);
+    }
+
+    /// <summary>Reads the first bytes and puts the stream back at the start; the upload then sees the whole file.</summary>
+    private static async Task EnsureContentMatchesAsync(Stream content, string kind)
+    {
+        if (!content.CanSeek)
+        {
+            throw new InvalidOperationException("The upload stream must be seekable so its first bytes can be checked.");
+        }
+
+        var head = new byte[FileSignature.HeadLength];
+        content.Position = 0;
+        var read = await content.ReadAtLeastAsync(head, head.Length, throwOnEndOfStream: false);
+        content.Position = 0;
+
+        if (!FileSignature.Matches(kind, head.AsSpan(0, read)))
+        {
+            throw new BadRequestException("Nội dung tệp không khớp loại đã chọn.", "file", "FILE_CONTENT_MISMATCH");
+        }
     }
 }

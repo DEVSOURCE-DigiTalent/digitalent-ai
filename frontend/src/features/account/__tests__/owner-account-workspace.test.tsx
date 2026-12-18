@@ -22,24 +22,40 @@ describe('owner account workspace',()=>{
     await waitFor(()=>expect(state.profileSave).toHaveBeenCalledWith({fullName:'Nguyễn Minh Anh',phone:'',jobTitle:'Giám đốc'}));
     expect(await screen.findByRole('status')).toHaveTextContent('Đã lưu thông tin cá nhân.');
   });
-  it('rejects a mismatched password confirmation without calling the API',async()=>{
+  it('shows a mismatched password confirmation under the confirm field without calling the API',async()=>{
     mount(<SecuritySettingsPage/>,'/enterprise/account/security');
     fireEvent.change(screen.getByLabelText('Mật khẩu hiện tại'),{target:{value:'Current123!'}});
     fireEvent.change(screen.getByLabelText('Mật khẩu mới',{exact:true}),{target:{value:'NextPassword123!'}});
-    fireEvent.change(screen.getByLabelText('Xác nhận mật khẩu mới'),{target:{value:'Mismatch123!'}});
-    fireEvent.click(screen.getByRole('button',{name:'Cập nhật mật khẩu'}));
-    expect(await screen.findByRole('alert')).toHaveTextContent('Mật khẩu xác nhận không khớp.');
+    const confirm=screen.getByLabelText('Nhập lại mật khẩu mới');
+    fireEvent.change(confirm,{target:{value:'Mismatch123!'}});
+    fireEvent.blur(confirm);
+    const message=screen.getByText('Mật khẩu xác nhận không khớp.');
+    expect(confirm.getAttribute('aria-describedby')).toContain(message.closest('[id]')!.id);
+    expect(screen.getByRole('button',{name:'Đổi mật khẩu'})).toBeDisabled();
+    fireEvent.submit(confirm.closest('form')!);
     expect(state.passwordSave).not.toHaveBeenCalled();
-    expect(screen.queryByRole('button',{name:'Đăng xuất các thiết bị khác'})).not.toBeInTheDocument();
+  });
+  it('rejects a new password equal to the login email, listing the rules above the field',()=>{
+    mount(<SecuritySettingsPage/>,'/enterprise/account/security');
+    fireEvent.change(screen.getByLabelText('Mật khẩu mới',{exact:true}),{target:{value:'owner@example.test'}});
+    expect(screen.getByRole('list',{name:'Yêu cầu mật khẩu'})).toBeInTheDocument();
+    expect(screen.getByText('Không trùng email đăng nhập').textContent).toContain('Chưa đạt');
   });
   it('submits a matching password and clears sensitive fields after success',async()=>{
     mount(<SecuritySettingsPage/>,'/enterprise/account/security');
     fireEvent.change(screen.getByLabelText('Mật khẩu hiện tại'),{target:{value:'Current123!'}});
     fireEvent.change(screen.getByLabelText('Mật khẩu mới',{exact:true}),{target:{value:'NextPassword123!'}});
-    fireEvent.change(screen.getByLabelText('Xác nhận mật khẩu mới'),{target:{value:'NextPassword123!'}});
-    fireEvent.click(screen.getByRole('button',{name:'Cập nhật mật khẩu'}));
+    fireEvent.change(screen.getByLabelText('Nhập lại mật khẩu mới'),{target:{value:'NextPassword123!'}});
+    fireEvent.click(screen.getByRole('button',{name:'Đổi mật khẩu'}));
     await waitFor(()=>expect(state.passwordSave).toHaveBeenCalledWith({currentPassword:'Current123!',newPassword:'NextPassword123!'}));
     await waitFor(()=>expect(screen.getByLabelText('Mật khẩu mới',{exact:true})).toHaveValue(''));
+    expect(screen.getByText('Đã đổi mật khẩu. Các thiết bị khác đã đăng xuất.')).toBeInTheDocument();
+  });
+  it('has one change password card and no leftover strength meter',()=>{
+    mount(<SecuritySettingsPage/>,'/enterprise/account/security');
+    expect(screen.getAllByRole('heading',{name:'Đổi mật khẩu'})).toHaveLength(1);
+    expect(screen.queryByText('Độ mạnh mật khẩu')).not.toBeInTheDocument();
+    expect(screen.queryByText('Không có thiết bị khác')).not.toBeInTheDocument();
   });
   it('saves the organization settings without a course deadline field and supports reverting a draft',async()=>{
     mount(<OrganizationSettingsPage/>,'/enterprise/settings');

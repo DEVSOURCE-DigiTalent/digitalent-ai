@@ -145,18 +145,15 @@ public class ChangePasswordUseCase : IUseCase<ChangePasswordInput, bool>
     public async Task<bool> ExecuteAsync(ChangePasswordInput input)
     {
         var userId = _currentUser.UserId ?? throw new UnauthorizedException("Chưa đăng nhập.");
-        if (!PasswordPolicy.HasValidLength(input.NewPassword))
-            throw new BadRequestException("Mật khẩu mới phải từ 8 đến 128 ký tự.", "newPassword", "PASSWORD_LENGTH");
-        if (PasswordPolicy.IsCommon(input.NewPassword))
-            throw new BadRequestException(PasswordPolicy.CommonMessage, "newPassword", "PASSWORD_TOO_COMMON");
+        PasswordPolicy.EnsureValid(input.NewPassword, null, "newPassword");
 
         var user = await _context.Users.FirstOrDefaultAsync(u => u.Id == userId)
             ?? throw new NotFoundException("Không tìm thấy tài khoản.");
         if (!_hasher.Verify(input.CurrentPassword ?? string.Empty, user.PasswordHash))
             throw new BadRequestException("Mật khẩu hiện tại không đúng.", "currentPassword", "WRONG_CURRENT_PASSWORD");
-        if (string.Equals(input.NewPassword, user.Email, StringComparison.OrdinalIgnoreCase)
-            || _hasher.Verify(input.NewPassword, user.PasswordHash))
-            throw new BadRequestException("Mật khẩu mới phải khác mật khẩu hiện tại và email.", "newPassword", "PASSWORD_REUSED");
+        PasswordPolicy.EnsureValid(input.NewPassword, user.Email, "newPassword");
+        if (_hasher.Verify(input.NewPassword, user.PasswordHash))
+            throw new BadRequestException("Mật khẩu mới phải khác mật khẩu hiện tại.", "newPassword", "PASSWORD_REUSED");
 
         var now = DateTimeOffset.UtcNow;
         user.PasswordHash = _hasher.Hash(input.NewPassword);

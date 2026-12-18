@@ -29,9 +29,10 @@ public class MyTrialAssessmentController : ControllerBase
     [HttpPost("proctoring")]
     [HasPermission(Permissions.Assessment.AttemptSubmit)]
     public async Task<ActionResult<ApiResponse<StartMyTrialAssessmentUseCaseOutput>>> Start(
+        [FromBody] StartMyTrialAssessmentUseCaseInput input,
         [FromServices] IUseCase<StartMyTrialAssessmentUseCaseInput, StartMyTrialAssessmentUseCaseOutput> useCase)
     {
-        var result = await useCase.ExecuteAsync(new StartMyTrialAssessmentUseCaseInput());
+        var result = await useCase.ExecuteAsync(input);
         return Ok(ApiResponse<StartMyTrialAssessmentUseCaseOutput>.Ok(result));
     }
 

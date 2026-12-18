@@ -65,6 +65,9 @@ public sealed class AccountRecoveryRulesTests
     [Theory]
     [InlineData("12345678", "PASSWORD_TOO_COMMON")]
     [InlineData("Ngan@1", "PASSWORD_TOO_SHORT")]
+    [InlineData("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "PASSWORD_TOO_LONG")] // 73 bytes
+    [InlineData("ếếếếếếếếếếếếếếếếếếếếếếếếếếếếếế", "PASSWORD_TOO_LONG")] // 30 accented letters = 90 bytes
+    [InlineData("NV@example.test", "PASSWORD_SAME_AS_EMAIL")]
     public async Task Reset_applies_the_password_policy(string password, string code)
     {
         await using var db = Database();
@@ -111,6 +114,22 @@ public sealed class AccountRecoveryRulesTests
         await ChangePassword(db, user).ExecuteAsync(new() { CurrentPassword = "BanDau@2026", NewPassword = "MoiMoi@2026" });
 
         token.RevokedAt.Should().NotBeNull();
+    }
+
+    [Theory]
+    [InlineData("ếếếếếếếếếếếếếếếếếếếếếếếếếếếếếế", "PASSWORD_TOO_LONG")]
+    [InlineData("nv@example.test", "PASSWORD_SAME_AS_EMAIL")]
+    public async Task Change_password_applies_the_byte_and_email_rules(string password, string code)
+    {
+        await using var db = Database();
+        var user = new User { Email = "nv@example.test", DisplayName = "NV", PasswordHash = "old-hash", Status = Statuses.User.Active };
+        db.Users.Add(user);
+        await db.SaveChangesAsync();
+
+        var act = () => ChangePassword(db, user).ExecuteAsync(new() { CurrentPassword = "BanDau@2026", NewPassword = password });
+
+        (await act.Should().ThrowAsync<BadRequestException>()).Which.Errors.Should().ContainSingle(e => e.Code == code);
+        user.PasswordHash.Should().Be("old-hash");
     }
 
     [Fact]

@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, Clock, ArrowRight, Sparkles, TrendingUp, AlertCircle, HelpCircle } from 'lucide-react';
+import { CheckCircle2, Clock, ArrowRight, Sparkles, TrendingUp, AlertCircle } from 'lucide-react';
 import { POSITION_REQUIREMENTS } from '../data/mockMarketingFlow';
 
 export default function HeroOverviewCard({

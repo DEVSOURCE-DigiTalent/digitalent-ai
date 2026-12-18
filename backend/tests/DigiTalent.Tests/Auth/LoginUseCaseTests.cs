@@ -99,6 +99,54 @@ public class LoginUseCaseTests
     }
 
     [Fact]
+    public async Task UnknownEmail_StillVerifiesAHash()
+    {
+        using var context = new DigiTalent.Infrastructure.Persistence.AppDbContext(GetInMemoryOptions(Guid.NewGuid().ToString()));
+        var hasher = new Mock<IPasswordHasher>();
+        var useCase = new LoginUseCase(context, hasher.Object, new Mock<IJwtTokenService>().Object);
+
+        var action = async () => await useCase.ExecuteAsync(new LoginUseCaseInput { Email = "nobody@test.com", Password = "whatever1" });
+
+        await action.Should().ThrowAsync<UnauthorizedException>();
+        hasher.Verify(h => h.Verify("whatever1", LoginUseCase.DummyPasswordHash), Times.Once);
+    }
+
+    [Fact]
+    [Trait("Category", "Integration")]
+    public async Task UnknownEmail_And_WrongPassword_ReturnSameMessage()
+    {
+        using var context = PostgresTestDatabase.CreateContext();
+        await PostgresTestDatabase.MigrateAsync(context);
+        var known = $"known_{Guid.NewGuid():N}@test.com";
+        context.Users.Add(new User
+        {
+            Id = Guid.NewGuid(), Email = known, PasswordHash = "real_hash",
+            Status = Statuses.User.Active, DisplayName = "Known",
+        });
+        await context.SaveChangesAsync();
+        var hasher = new Mock<IPasswordHasher>();
+        hasher.Setup(h => h.Verify(It.IsAny<string>(), It.IsAny<string>())).Returns(false);
+        var useCase = new LoginUseCase(context, hasher.Object, new Mock<IJwtTokenService>().Object);
+
+        var unknown = await Record.ExceptionAsync(() => useCase.ExecuteAsync(new LoginUseCaseInput { Email = $"nobody_{Guid.NewGuid():N}@test.com", Password = "x" }));
+        var wrong = await Record.ExceptionAsync(() => useCase.ExecuteAsync(new LoginUseCaseInput { Email = known, Password = "x" }));
+
+        unknown.Should().BeOfType<UnauthorizedException>();
+        wrong.Should().BeOfType<UnauthorizedException>();
+        unknown!.Message.Should().Be(wrong!.Message);
+    }
+
+    [Fact]
+    public void DummyPasswordHash_HasTheCostOfARealHash()
+    {
+        // Same BCrypt prefix ($2a$ + cost) as what PasswordHasher produces, otherwise the timing would differ.
+        var real = new DigiTalent.Infrastructure.Auth.PasswordHasher().Hash("x");
+
+        LoginUseCase.DummyPasswordHash[..7].Should().Be(real[..7]);
+        LoginUseCase.DummyPasswordHash.Length.Should().Be(real.Length);
+    }
+
+    [Fact]
     public async Task LoginReturnsTokenForValidCredentials()
     {
         var dbName = Guid.NewGuid().ToString();

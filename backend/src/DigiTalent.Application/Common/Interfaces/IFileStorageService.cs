@@ -41,6 +41,12 @@ public interface IDirectFileStorageService
     Task<StoredObjectMetadata?> GetMetadataAsync(
         string storageKey,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Reads only the first <paramref name="count"/> bytes of an object (a ranged read, never the whole file); null when it does not exist.</summary>
+    Task<byte[]?> ReadHeadAsync(
+        string storageKey,
+        int count,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>

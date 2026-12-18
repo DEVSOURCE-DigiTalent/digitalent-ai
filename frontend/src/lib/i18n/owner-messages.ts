@@ -1229,4 +1229,22 @@ Lọc phòng ban|Filter departments
 Đang tải phòng ban|Loading departments
 Chưa đặt được trưởng phòng. Thử lại.|Could not set the manager. Try again.
 Số người mỗi trang|People per page
+Nhập lại mật khẩu mới|Re-enter new password
+Các thiết bị khác sẽ bị đăng xuất. Thiết bị này giữ phiên.|Your other devices will be signed out. This device stays signed in.
+Hiện mật khẩu|Show password
+Ẩn mật khẩu|Hide password
+Yêu cầu mật khẩu|Password requirements
+Từ 8 ký tự, không quá 72 byte|At least 8 characters, no more than 72 bytes
+Không phải mật khẩu phổ biến|Not a common password
+Không trùng email đăng nhập|Different from your sign-in email
+Khác mật khẩu hiện tại|Different from your current password
+Đạt|Met
+Lỗi|Error
+Nhập mật khẩu hiện tại.|Enter your current password.
+Nhập lại mật khẩu mới.|Re-enter the new password.
+Mật khẩu hiện tại không đúng.|Your current password is incorrect.
+Đã đổi mật khẩu. Các thiết bị khác đã đăng xuất.|Password changed. Your other devices were signed out.
+Mật khẩu phải từ 8 ký tự và không quá 72 byte (chữ có dấu chiếm nhiều byte hơn).|The password must be at least 8 characters and no more than 72 bytes (accented letters take more bytes).
+Mật khẩu quá phổ biến, hãy chọn mật khẩu khác.|This password is too common. Choose another one.
+Mật khẩu không được trùng email đăng nhập.|The password cannot be the same as your sign-in email.
 `.trim().split('\n').map(line => { const index=line.indexOf('|'); return [line.slice(0,index),line.slice(index+1)]; }));

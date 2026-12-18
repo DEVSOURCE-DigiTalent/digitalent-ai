@@ -54,7 +54,7 @@ export function WorkforceCompetencyMatrix({
   const positions = positionsData?.items ?? [];
 
   const categories = matrixData?.categories ?? [];
-  const allCompetencies = matrixData?.competencies ?? [];
+  const allCompetencies = useMemo(() => matrixData?.competencies ?? [], [matrixData]);
   const employees = matrixData?.employees ?? [];
 
   // Filter competencies by selected category

@@ -807,7 +807,7 @@ function DeviceCheck(props: ProctoredExamProps & {
           <div className="pu-check-decide">
             <label id={commitmentCheck.id} className="pu-commit">
               <input type="checkbox" checked={props.agree} onChange={(event) => props.onAgree(event.target.checked)} />
-              <span>Tôi tự làm bài và tuân thủ quy chế.</span>
+              <span>Tôi đồng ý để hệ thống ghi màn hình, camera và micro khi làm bài, tôi tự làm bài và tuân thủ quy chế.</span>
             </label>
 
             <section ref={noticeRef}

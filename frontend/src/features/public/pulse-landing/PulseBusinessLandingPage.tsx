@@ -1172,7 +1172,7 @@ export function PulseBusinessLandingPage() {
         });
       });
     },
-    [syncScrollState]
+    []
   );
 
   const isPastHero = currentScene > 1 || animProgress >= 0.08;
@@ -1504,7 +1504,7 @@ export function PulseBusinessLandingPage() {
           setZoomedProductIdx(null);
         } else if (e.key === 'ArrowRight') {
           e.preventDefault();
-          const nextIdx = Math.min(PRODUCT_SCREENS.length - 1, zoomedProductIdxRef.current + 1);
+          const nextIdx = Math.min(SCENE5_DEFAULT_MODULES.length - 1, zoomedProductIdxRef.current + 1);
           setZoomedProductIdx(nextIdx);
           setActiveProductIdx(nextIdx);
         } else if (e.key === 'ArrowLeft') {

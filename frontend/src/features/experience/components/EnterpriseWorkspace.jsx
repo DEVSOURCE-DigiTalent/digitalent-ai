@@ -4,7 +4,7 @@ import {
   CircleHelp, ClipboardCheck, GraduationCap, LayoutDashboard, Plus,
   Settings2, Sparkles, Target, TrendingUp, Users,
 } from 'lucide-react';
-import { AREA_NAMES, BASE_ROLES, DEMO_ORGANIZATIONS, LEVELS, makeRequirements } from '../data/enterpriseDemo';
+import { AREA_NAMES, BASE_ROLES, LEVELS, makeRequirements } from '../data/enterpriseDemo';
 import { ALL_DIGCOMP_COURSES } from '../data/courseCatalog';
 import { ORGANIZATIONS_KEY, provisionEmployee, readAccounts, readOrganizations } from '../utils/demoAccess';
 import {
@@ -28,7 +28,7 @@ const actions = [
   'Chọn một quy trình lặp lại để đo thời gian trước và sau số hóa.',
 ];
 const readSession = (key, fallback) => {
-  try { return sessionStorage.getItem(key) || fallback; } catch (_) { return fallback; }
+  try { return sessionStorage.getItem(key) || fallback; } catch { return fallback; }
 };
 const scoreLabel = value => value === null ? '—' : `${value}%`;
 const courseLevel = course => LEVELS.find(item => course.id.endsWith(`-${item.code}`));
@@ -59,8 +59,8 @@ export default function EnterpriseWorkspace({ onOpenCourse, organizationId: sign
   const [answer, setAnswer] = useState('');
   const [notice, setNotice] = useState('');
 
-  useEffect(() => { try { localStorage.setItem(ORGANIZATIONS_KEY, JSON.stringify(organizations)); } catch (_) {} }, [organizations]);
-  useEffect(() => { try { sessionStorage.setItem('dt organization', organizationId); sessionStorage.setItem('dt employee', employeeId); sessionStorage.setItem('dt step', step); } catch (_) {} }, [organizationId, employeeId, step]);
+  useEffect(() => { try { localStorage.setItem(ORGANIZATIONS_KEY, JSON.stringify(organizations)); } catch {} }, [organizations]);
+  useEffect(() => { try { sessionStorage.setItem('dt organization', organizationId); sessionStorage.setItem('dt employee', employeeId); sessionStorage.setItem('dt step', step); } catch {} }, [organizationId, employeeId, step]);
   const organization = organizations.find(item => item.id === organizationId) || organizations[0];
   const employee = organization.employees.find(item => item.id === employeeId) || organization.employees[0];
   const role = organization.roles.find(item => item.id === employee?.roleId);

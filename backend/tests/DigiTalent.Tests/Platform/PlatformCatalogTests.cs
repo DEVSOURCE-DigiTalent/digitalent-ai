@@ -520,7 +520,7 @@ public class PlatformCatalogTests
         storage.Setup(s => s.DownloadAsync("platform-assets/2026/10/a.png", default)).ReturnsAsync(() => new MemoryStream(Encoding.UTF8.GetBytes("png")));
         var upload = new UploadPlatformAssetUseCase(world.Context, storage.Object, Admin(), world.Reader);
 
-        var asset = await upload.ExecuteAsync(new UploadPlatformAssetUseCaseInput { Content = new MemoryStream(new byte[10]), FileName = "C:\\fakepath\\so-do.png", ContentType = "image/png", Length = 10 });
+        var asset = await upload.ExecuteAsync(new UploadPlatformAssetUseCaseInput { Content = new MemoryStream(FileSignatureTests.Png), FileName = "C:\\fakepath\\so-do.png", ContentType = "image/png", Length = FileSignatureTests.Png.Length });
         asset.Kind.Should().Be(PlatformCatalog.AssetKind.Image);
         asset.FileName.Should().Be("so-do.png");
         asset.Url.Should().StartWith($"platform/assets/{asset.AssetId}/content?exp=");
@@ -529,7 +529,7 @@ public class PlatformCatalogTests
         (await zip.Should().ThrowAsync<BadRequestException>()).Which.Errors.Single().Code.Should().Be("UNSUPPORTED_FILE_TYPE");
         var bigPdf = () => upload.ExecuteAsync(new UploadPlatformAssetUseCaseInput { Content = Stream.Null, FileName = "a.pdf", ContentType = "application/pdf", Length = PlatformCatalog.AssetKind.MaxPdfBytes + 1 });
         (await bigPdf.Should().ThrowAsync<BadRequestException>()).Which.Errors.Single().Code.Should().Be("FILE_TOO_LARGE");
-        (await upload.ExecuteAsync(new UploadPlatformAssetUseCaseInput { Content = new MemoryStream(new byte[10]), FileName = "a.pdf", ContentType = "application/pdf", Length = 10 }))
+        (await upload.ExecuteAsync(new UploadPlatformAssetUseCaseInput { Content = new MemoryStream(FileSignatureTests.Pdf), FileName = "a.pdf", ContentType = "application/pdf", Length = FileSignatureTests.Pdf.Length }))
             .Kind.Should().Be(PlatformCatalog.AssetKind.Pdf);
         var big = () => upload.ExecuteAsync(new UploadPlatformAssetUseCaseInput { Content = Stream.Null, FileName = "a.jpg", ContentType = "image/jpeg", Length = PlatformCatalog.AssetKind.MaxImageBytes + 1 });
         (await big.Should().ThrowAsync<BadRequestException>()).Which.Errors.Single().Code.Should().Be("FILE_TOO_LARGE");

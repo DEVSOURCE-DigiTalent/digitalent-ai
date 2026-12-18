@@ -168,6 +168,7 @@ public class AppDbContext : DbContext, IApplicationDbContext
     public DbSet<PlatformSignLanguageSegment> PlatformSignLanguageSegments => Set<PlatformSignLanguageSegment>();
     public DbSet<PlatformCircular> PlatformCirculars => Set<PlatformCircular>();
     public DbSet<CourseOrder> CourseOrders => Set<CourseOrder>();
+    public DbSet<CoursePayment> CoursePayments => Set<CoursePayment>();
     public DbSet<NewsSource> NewsSources => Set<NewsSource>();
     public DbSet<NewsArticle> NewsArticles => Set<NewsArticle>();
 
@@ -191,6 +192,12 @@ public class AppDbContext : DbContext, IApplicationDbContext
     }
 
     public void AddDomainEvent(IDomainEvent domainEvent) => _pendingEvents.Add(domainEvent);
+
+    public void DiscardChanges()
+    {
+        ChangeTracker.Clear();
+        _pendingEvents.Clear();
+    }
 
     public Task ExecuteInTransactionAsync(Func<Task> work, CancellationToken cancellationToken = default)
         => ExecuteTransactionAsync(work, serializable: false, cancellationToken);

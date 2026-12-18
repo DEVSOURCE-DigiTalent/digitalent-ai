@@ -69,3 +69,6 @@ frontend/vitest.config.ts.timestamp-*
 # Demo credentials export (never commit passwords)
 demo-accounts.csv
 **/demo-accounts.csv
+
+# Sao luu cuc bo (scripts/backup-daily.sh)
+/backups/

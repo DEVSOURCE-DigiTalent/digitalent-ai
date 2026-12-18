@@ -23,9 +23,11 @@ describe('passwordSchema (P13, §4.10, T21)', () => {
     expect(result.success).toBe(true);
   });
 
-  it('rejects passwords longer than 128 characters', () => {
-    const tooLong = 'a'.repeat(129);
-    expect(passwordSchema.safeParse(tooLong).success).toBe(false);
+  it('rejects passwords longer than 72 bytes, counting accented letters by their bytes', () => {
+    expect(passwordSchema.safeParse('a'.repeat(72)).success).toBe(true);
+    expect(passwordSchema.safeParse('a'.repeat(73)).success).toBe(false);
+    expect(passwordSchema.safeParse('ệ'.repeat(24)).success).toBe(true);
+    expect(passwordSchema.safeParse('ệ'.repeat(25)).success).toBe(false);
   });
 });
 

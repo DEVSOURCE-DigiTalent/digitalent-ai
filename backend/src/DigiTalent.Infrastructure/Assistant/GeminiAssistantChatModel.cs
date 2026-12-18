@@ -1,9 +1,11 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using DigiTalent.Application.Common.Exceptions;
 using DigiTalent.Application.Common.Interfaces;
+using DigiTalent.Infrastructure.AI;
 using Microsoft.Extensions.Logging;
 
 namespace DigiTalent.Infrastructure.Assistant;
@@ -56,7 +58,9 @@ public sealed class GeminiAssistantChatModel : IAssistantChatModel
             {
                 try
                 {
+                    var started = Stopwatch.StartNew();
                     response = await GenerateAsync(models[modelIndex], request.SystemPrompt, contents, tools, allowTools, cancellationToken);
+                    GeminiUsage.Log(_logger, "AssistantChat", models[modelIndex], GeminiUsage.Read(response), started.Elapsed);
                     break;
                 }
                 catch (BadRequestException ex) when (round == 0 && modelIndex < models.Count - 1 && IsTransient(ex))

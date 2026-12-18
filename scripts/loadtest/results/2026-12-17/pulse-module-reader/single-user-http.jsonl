@@ -1,0 +1,5 @@
+{"label":"1-before","course":"M1-F","overview":{"n":300,"median":138.4,"p90":195,"p95":220,"mean":146.4},"module":{"n":300,"median":184.3,"p90":281.4,"p95":317.1,"mean":200.5}}
+{"label":"2-after","course":"M1-F","overview":{"n":300,"median":195.6,"p90":306.2,"p95":381.4,"mean":214.7},"module":{"n":300,"median":196.1,"p90":325.2,"p95":401.5,"mean":217.4}}
+{"label":"3-after","course":"M1-F","overview":{"n":300,"median":118.8,"p90":158.9,"p95":173.5,"mean":124.2},"module":{"n":300,"median":220.8,"p90":347.7,"p95":455.4,"mean":229.7}}
+{"label":"4-before","course":"M1-F","overview":{"n":300,"median":434.5,"p90":2137,"p95":2866.5,"mean":919.3},"module":{"n":300,"median":520.8,"p90":1918.2,"p95":2642.2,"mean":924.9}}
+{"label":"5-before","course":"M1-F","overview":{"n":300,"median":439.9,"p90":1363.4,"p95":1780.6,"mean":687.9},"module":{"n":300,"median":515.4,"p90":2929.9,"p95":3834.3,"mean":1025.5}}

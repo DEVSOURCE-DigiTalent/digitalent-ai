@@ -23,7 +23,7 @@ export function InternalCourseListPage() {
     pageSize: 15,
   });
 
-  const allItems = data?.items ?? [];
+  const allItems = useMemo(() => data?.items ?? [], [data]);
 
   // Filter category on client-side
   const filteredItems = useMemo(() => {

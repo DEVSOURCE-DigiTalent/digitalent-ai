@@ -34,6 +34,9 @@ public class PurchaseCourseOutput
 }
 
 /// <summary>
+/// Direct purchase without payment (demo / tests only: refused with PAYMENT_REQUIRED when payOS is configured, and
+/// with PAYMENT_NOT_CONFIGURED unless CoursePayments:AllowWithoutGateway). The checkout uses
+/// <see cref="CoursePayments.CreateCoursePayment.CreateCoursePaymentUseCase"/>.
 /// The organization buys a paid course once: every employee may then learn it. Basic courses are free;
 /// buying a course the organization already unlocked is refused (COURSE_ALREADY_PURCHASED). An Advanced course is
 /// bought with the Intermediate course of its domain: when the organization does not have that one yet, both orders
@@ -45,26 +48,38 @@ public class PurchaseCourseUseCase : IUseCase<PurchaseCourseInput, PurchaseCours
     private readonly ICurrentUser _currentUser;
     private readonly IPayOSService? _payOSService;
     private readonly ILogger<PurchaseCourseUseCase>? _logger;
-    private readonly string _appUrl;
+    private readonly CoursePayments.CoursePaymentOptions? _paymentOptions;
 
     public PurchaseCourseUseCase(
         IApplicationDbContext context,
         ICurrentUser currentUser,
         IPayOSService? payOSService = null,
         ILogger<PurchaseCourseUseCase>? logger = null,
-        IOptions<IndividualCommerceOptions>? options = null)
+        IOptions<IndividualCommerceOptions>? options = null,
+        IOptions<CoursePayments.CoursePaymentOptions>? paymentOptions = null)
     {
         _context = context;
         _currentUser = currentUser;
         _payOSService = payOSService;
         _logger = logger;
-        _appUrl = (options?.Value.Security.PublicAppUrl ?? "http://localhost:5173").TrimEnd('/');
+        _paymentOptions = paymentOptions?.Value;
     }
 
     public async Task<PurchaseCourseOutput> ExecuteAsync(PurchaseCourseInput input)
     {
         var organizationId = _currentUser.GetRequiredOrganizationId();
         var userId = _currentUser.UserId;
+
+        // With payOS the courses open only once the money arrives: POST /course-payments (CreateCoursePaymentUseCase).
+        // This direct purchase stays for demos and tests without a gateway, and only when the settings allow it.
+        if (_payOSService?.IsConfigured == true)
+        {
+            throw new BadRequestException("Khóa học được mua qua cổng thanh toán payOS: mở trang thanh toán.", "courseId", "PAYMENT_REQUIRED");
+        }
+        if (_paymentOptions != null && !_paymentOptions.AllowWithoutGateway)
+        {
+            throw new BadRequestException("Chưa cấu hình cổng thanh toán payOS, chưa mua được khóa học.", "courseId", "PAYMENT_NOT_CONFIGURED");
+        }
 
         var course = await _context.Courses.AsNoTracking()
             .FirstOrDefaultAsync(c => c.Id == input.CourseId && c.OrganizationId == organizationId)
@@ -166,29 +181,9 @@ public class PurchaseCourseUseCase : IUseCase<PurchaseCourseInput, PurchaseCours
             _logger?.LogWarning(ex, "Failed to auto-elevate capability ceiling on course purchase.");
         }
 
-        // 2. Tạo liên kết thanh toán PayOS VietQR
+        // No payment link here: a real payOS payment goes through CreateCoursePaymentUseCase.
         string? checkoutUrl = null;
         string? qrCode = null;
-        if (_payOSService != null)
-        {
-            try
-            {
-                long orderCode = (DateTimeOffset.UtcNow.ToUnixTimeSeconds() % 100000000) * 1000 + System.Security.Cryptography.RandomNumberGenerator.GetInt32(100, 999);
-                var payResult = await _payOSService.CreatePaymentLinkAsync(
-                    orderCode: orderCode,
-                    amount: amount,
-                    description: $"DT {string.Join(' ', lines.Select(line => line.Code))}",
-                    returnUrl: _appUrl + "/enterprise/courses",
-                    cancelUrl: _appUrl + "/enterprise/courses"
-                );
-                checkoutUrl = payResult.CheckoutUrl;
-                qrCode = payResult.QrCode;
-            }
-            catch (Exception ex)
-            {
-                _logger?.LogWarning(ex, "Failed to create PayOS link for enterprise course order.");
-            }
-        }
 
         return new PurchaseCourseOutput
         {

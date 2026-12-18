@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { X, Play, Pause, CheckCircle2, Award, Sparkles, BookOpen, Clock, ArrowRight, RotateCcw, AlertCircle, RefreshCw, FileCheck } from 'lucide-react';
+import { X, Play, Pause, CheckCircle2, Award, Sparkles, Clock, ArrowRight, RotateCcw, FileCheck } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
 export default function CoursePlayerModal({
@@ -99,7 +99,7 @@ export default function CoursePlayerModal({
       }
       try {
         confetti({ particleCount: 50, spread: 60, origin: { y: 0.6 } });
-      } catch (e) {}
+      } catch {}
     }
   };
 
@@ -142,7 +142,7 @@ export default function CoursePlayerModal({
 
       try {
         confetti({ particleCount: 100, spread: 90, origin: { y: 0.5 } });
-      } catch (e) {}
+      } catch {}
 
       if (onCourseCompleted) {
         onCourseCompleted(course.id, pct);
@@ -172,7 +172,7 @@ export default function CoursePlayerModal({
 
     try {
       confetti({ particleCount: 80, spread: 70, origin: { y: 0.5 } });
-    } catch (e) {}
+    } catch {}
 
     if (onCourseCompleted) {
       onCourseCompleted(course.id, 95);

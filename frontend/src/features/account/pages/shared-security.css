@@ -1,0 +1,186 @@
+/*
+ * SHR-02 for Platform Admin and Mentor (ss-*). Colours come from the host console's tokens (ent-*, pulse mock
+ * --ink / --muted / --line / --paper); the hex values are only the last fallback.
+ */
+.ss-grid,
+.ss-history {
+  --ss-fg: var(--ent-fg, var(--ink, #172442));
+  --ss-muted: var(--ent-fg-3, var(--muted, #62718d));
+  --ss-line: var(--ent-line, var(--line, #dfe6f3));
+  --ss-card: var(--ent-card, var(--paper, #ffffff));
+  --ss-soft: var(--ent-raised, var(--canvas, #f7f9fc));
+  --ss-ok: var(--ent-ok, #2d7a3c);
+  --ss-ok-soft: var(--ent-ok-soft, #eaf4ec);
+  --ss-bad: var(--ent-bad, #b13a2c);
+  --ss-bad-soft: var(--ent-bad-soft, #fbeae7);
+}
+
+.ss-grid {
+  display: grid;
+  grid-template-columns: var(--mw-security-columns, minmax(0, 1.25fr) minmax(320px, 0.75fr));
+  gap: 24px;
+  align-items: start;
+  margin-bottom: 24px;
+}
+
+.ss-side {
+  display: grid;
+  gap: 20px;
+  min-width: 0;
+}
+
+.ss-panel {
+  padding: 22px;
+  border: 1px solid var(--ss-line);
+  border-radius: 16px;
+  background: var(--ss-card);
+  color: var(--ss-fg);
+  min-width: 0;
+}
+
+.ss-panel--soft {
+  background: var(--ss-soft);
+}
+
+.ss-panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+}
+
+.ss-panel-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0;
+  color: var(--ss-fg);
+}
+
+.ss-panel--soft .ss-panel-title {
+  margin-bottom: 8px;
+}
+
+.ss-muted,
+.ss-note,
+.ss-device dt {
+  color: var(--ss-muted);
+  font-size: 12px;
+}
+
+.ss-note {
+  margin: 0;
+  line-height: 1.55;
+}
+
+.ss-online,
+.ss-result {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ss-online,
+.ss-result.is-ok {
+  background: var(--ss-ok-soft);
+  border-color: var(--ss-ok);
+  color: var(--ss-ok);
+}
+
+.ss-online::before {
+  content: '';
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.ss-result.is-bad {
+  background: var(--ss-bad-soft);
+  border-color: var(--ss-bad);
+  color: var(--ss-bad);
+}
+
+.ss-device {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin: 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--ss-soft);
+  font-size: 12px;
+}
+
+.ss-device dd {
+  margin: 0;
+  font-weight: 700;
+  color: var(--ss-fg);
+}
+
+.ss-history .ss-panel-title svg {
+  color: var(--ss-ok);
+}
+
+.ss-col-time { width: 220px; }
+.ss-col-result { width: 140px; }
+
+.ss-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  color: var(--ss-fg);
+}
+
+.ss-ip {
+  display: inline-block;
+  padding: 2px 8px;
+  white-space: nowrap;
+  border-radius: 4px;
+  background: var(--ss-soft);
+}
+
+.ss-browser {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ss-fg);
+}
+
+.ss-browser svg {
+  color: var(--ss-muted);
+}
+
+.ss-empty {
+  padding: 24px;
+  text-align: center;
+  color: var(--ss-muted);
+}
+
+@media (max-width: 900px) {
+  .ss-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .ss-panel {
+    padding: 16px;
+  }
+
+  .ss-col-time,
+  .ss-col-result {
+    width: auto;
+  }
+}

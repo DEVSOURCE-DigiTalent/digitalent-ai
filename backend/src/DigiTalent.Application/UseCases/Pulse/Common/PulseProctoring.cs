@@ -17,6 +17,7 @@ public class PulseProctoring
     public const string SessionClosed = "PROCTORING_SESSION_CLOSED";
     public const string SessionMismatch = "PROCTORING_SESSION_MISMATCH";
     public const string RecordingMissing = "PROCTORING_RECORDING_MISSING";
+    public const string ConsentRequired = "CONSENT_REQUIRED";
 
     private readonly IApplicationDbContext _context;
     private readonly MyEmployeeContext _me;
@@ -32,6 +33,21 @@ public class PulseProctoring
     }
 
     public DateTimeOffset Now => _clock.GetUtcNow();
+
+    /// <summary>
+    /// Nhân viên phải đồng ý ghi toàn bộ màn hình, camera và micro trước khi phiên mở (canonical v3.17): chỉ nhận đúng phiên bản
+    /// nội dung hiện hành (<see cref="ProctoringConsent.CurrentVersion"/>), thiếu hay cũ → 400 CONSENT_REQUIRED.
+    /// </summary>
+    public static void RequireConsent(string? consentVersion)
+    {
+        if (consentVersion != ProctoringConsent.CurrentVersion)
+        {
+            throw new BadRequestException(
+                "Bạn cần đồng ý để hệ thống ghi màn hình, camera và micro trong lúc làm bài. Hãy tích vào ô cam kết rồi bắt đầu lại.",
+                "consentVersion",
+                ConsentRequired);
+        }
+    }
 
     /// <summary>
     /// Phiên (được theo dõi) của chính nhân viên và còn đang ghi; của người khác → 404, đã đóng → 400 PROCTORING_SESSION_CLOSED

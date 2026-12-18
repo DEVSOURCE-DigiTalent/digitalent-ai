@@ -1,3 +1,4 @@
+import { PROCTORING_CONSENT_VERSION } from '@/features/pulse-employee/exam/consent';
 import type { TrialParticipantStatus, TrialProgram, TrialParticipantRow } from '../../../trial-program.service';
 import { dispatch, route } from '../router';
 import { CATEGORIES, COURSES } from '../catalog';
@@ -150,7 +151,8 @@ route('GET','/me/trial-assessment',({session,update}) => update((data) => {
   return {organizationName:data.settings.name,testDeadline:state.program.testDeadline,status:result?'REVIEWED':'NOT_STARTED',canStart:!closed,closedMessage:closed,choiceCount:18,domains:CATEGORIES.map((category)=>({categoryId:category.id,number:category.sortOrder,code:category.code,name:category.name})),essays:[],submittedAt:result?.submittedAt,reportPublished:state.program.stage==='REPORTED',levels:result?.levels,domainDetails:result?.domainDetails};
 }),{roles:['OWNER','EMPLOYEE']});
 
-route('POST','/me/trial-assessment/proctoring',({session,update}) => update((data) => {
+route('POST','/me/trial-assessment/proctoring',({session,body,update}) => update((data) => {
+  if((body as {consentVersion?:string}|undefined)?.consentVersion!==PROCTORING_CONSENT_VERSION)throw badRequest('Bạn cần đồng ý để hệ thống ghi màn hình, camera và micro trong lúc làm bài.','CONSENT_REQUIRED','consentVersion');
   const state=survey(data);const participant=state.program.participants.find((entry)=>entry.email.toLowerCase()===session.email.toLowerCase());
   if(!participant?.employeeId)throw forbidden();
   if(state.results[participant.employeeId])throw conflict('Bạn đã nộp bài.');

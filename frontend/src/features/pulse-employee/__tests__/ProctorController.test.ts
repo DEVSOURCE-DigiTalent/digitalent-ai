@@ -1,3 +1,4 @@
+import { PROCTORING_CONSENT_VERSION } from '../exam/consent';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AxiosError, AxiosHeaders } from 'axios';
 import { createElement } from 'react';
@@ -243,7 +244,7 @@ describe('ProctorController', () => {
     const controller = await readyController();
     await controller.start();
 
-    expect(pulseService.startProctoring).toHaveBeenCalledWith('course-1', 'FINAL');
+    expect(pulseService.startProctoring).toHaveBeenCalledWith('course-1', 'FINAL', PROCTORING_CONSENT_VERSION);
     expect(pulseService.startRecording).toHaveBeenCalledWith('ps-1', expect.objectContaining({ track: 'SCREEN', displaySurface: 'monitor' }));
     expect(pulseService.startRecording).toHaveBeenCalledWith('ps-1', expect.objectContaining({ track: 'CAMERA' }));
     expect(controller.getSnapshot().phase).toBe('recording');

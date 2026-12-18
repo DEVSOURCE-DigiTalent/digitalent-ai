@@ -16,6 +16,7 @@ import type { TrialParticipantRow } from '@/services/trial-program.service';
 import { useDepartments } from '@/hooks/use-departments';
 import { useJobPositions } from '@/hooks/use-job-positions';
 import { standardPositionChoices } from '@/lib/standard-positions';
+import { IMPORT_FILE_TOO_LARGE } from '@/features/members/utils/employee-import-helper';
 import { readParticipantFile, rowsFromCells } from '../lib/participant-file';
 import { EMPTY_ROW as EMPTY, isRowEmpty, rowError } from '../lib/participant-rows';
 
@@ -152,8 +153,10 @@ export function ParticipantsEditor({
       onChange(combined);
       setImportOpen(false);
       toast.success(`Đã nhập ${imported.length} người từ file`);
-    } catch {
-      setFileError('Không thể đọc file. Vui lòng sử dụng định dạng .xlsx hoặc .csv theo mẫu.');
+    } catch (error) {
+      setFileError(error instanceof Error && error.message === IMPORT_FILE_TOO_LARGE
+        ? IMPORT_FILE_TOO_LARGE
+        : 'Không thể đọc file. Vui lòng sử dụng định dạng .xlsx hoặc .csv theo mẫu.');
     }
   };
 

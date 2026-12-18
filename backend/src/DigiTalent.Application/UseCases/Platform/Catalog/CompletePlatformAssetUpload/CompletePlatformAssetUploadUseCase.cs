@@ -16,14 +16,17 @@ public class CompletePlatformAssetUploadUseCase : IUseCase<CompletePlatformAsset
     private readonly PlatformCourseContentReader _reader;
     private readonly IPlatformAssetUploadSigner? _uploadSigner;
     private readonly IDirectFileStorageService? _directStorage;
+    private readonly IFileStorageService? _storage;
 
     public CompletePlatformAssetUploadUseCase(
         IApplicationDbContext context,
         ICurrentUser currentUser,
         PlatformCourseContentReader reader,
         IPlatformAssetUploadSigner? uploadSigner = null,
-        IDirectFileStorageService? directStorage = null)
+        IDirectFileStorageService? directStorage = null,
+        IFileStorageService? storage = null)
     {
+        _storage = storage;
         _context = context;
         _currentUser = currentUser;
         _reader = reader;
@@ -50,6 +53,18 @@ public class CompletePlatformAssetUploadUseCase : IUseCase<CompletePlatformAsset
             || metadata.SizeBytes > PlatformCatalog.AssetKind.MaxBytes(ticket.Kind))
         {
             throw new BadRequestException("Tệp tải lên chưa hoàn tất hoặc không khớp kích thước.", "uploadToken", "UPLOAD_INCOMPLETE");
+        }
+
+        // The browser chose the type; check the bytes it really stored, and drop the object when they do not match.
+        var head = await _directStorage.ReadHeadAsync(ticket.StorageKey, FileSignature.HeadLength);
+        if (head == null || !FileSignature.Matches(ticket.Kind, head))
+        {
+            if (_storage != null)
+            {
+                await _storage.DeleteAsync(ticket.StorageKey);
+            }
+
+            throw new BadRequestException("Nội dung tệp không khớp loại đã chọn.", "file", "FILE_CONTENT_MISMATCH");
         }
 
         var asset = new PlatformAsset

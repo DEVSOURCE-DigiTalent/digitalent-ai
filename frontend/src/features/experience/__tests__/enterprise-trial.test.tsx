@@ -65,7 +65,7 @@ describe('guided enterprise trial', () => {
 
     fireEvent.change(screen.getByLabelText('Mật khẩu'), { target: { value: 'abc' } });
     expect(screen.getByText('Yếu')).toBeInTheDocument();
-    fireEvent.change(screen.getByLabelText('Mật khẩu'), { target: { value: 'Admin@123456' } });
+    fireEvent.change(screen.getByLabelText('Mật khẩu'), { target: { value: 'Kh0a-Hoc#Nang-Luc' } });
     expect(screen.getByText('Mạnh')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Mật khẩu'), { target: { value: 'long-password-123' } });
     expect(screen.getByText('Khá')).toBeInTheDocument();

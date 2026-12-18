@@ -148,7 +148,7 @@ public class OwnerSurveyFlowTests
         var asEmployee = await TrialAsAsync(world, PulseTestWorld.EmployeeEmail, Roles.Employee);
         (await asEmployee.Mine.ExecuteAsync(new GetMyTrialAssessmentUseCaseInput())).CanStart.Should().BeFalse();
         await asOwner.Request.ExecuteAsync(new SubmitTrialRequestUseCaseInput { TestDeadline = world.Clock.Now.AddDays(2) });
-        var session = await asEmployee.Start.ExecuteAsync(new StartMyTrialAssessmentUseCaseInput());
+        var session = await asEmployee.Start.ExecuteAsync(new StartMyTrialAssessmentUseCaseInput { ConsentVersion = ProctoringConsent.CurrentVersion });
         session.Kind.Should().Be(Statuses.ProctoringKind.TrialAssessment);
         session.Questions.Should().HaveCount(90);
         session.Questions.Select(q => q.Tier).Should().BeInAscendingOrder();

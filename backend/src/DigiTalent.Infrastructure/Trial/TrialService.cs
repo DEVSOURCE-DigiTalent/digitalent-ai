@@ -2,6 +2,7 @@ using System.Net.Mail;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using DigiTalent.Application.Common;
 using DigiTalent.Application.Common.Exceptions;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.Trial;
@@ -57,7 +58,7 @@ public sealed partial class TrialService
     {
         if (!Readiness().CanRegister) throw new ForbiddenException("Đăng ký dùng thử đang tạm đóng. Vui lòng thử lại sau hoặc liên hệ DigiTalent.");
         var email = NormalizeEmail(request.Email);
-        Password(request.Password);
+        PasswordPolicy.EnsureValid(request.Password, email, "password");
         if (!request.AcceptedTerms) throw new BadRequestException("Vui lòng đồng ý điều khoản dùng thử và chính sách dữ liệu trước khi đăng ký.");
         var orgName = Text(request.OrganizationName, 200, "tên doanh nghiệp");
         var ownerName = Text(request.OwnerName, 200, "tên người liên hệ");
@@ -251,7 +252,7 @@ public sealed partial class TrialService
 
     public async Task<TrialAccountDto> AcceptAsync(TrialAcceptRequest request)
     {
-        Password(request.Password);
+        PasswordPolicy.EnsureValid(request.Password, null, "password");
         var hash = TokenHash(request.Token);
         var invitation = await db.TrialInvitations.SingleOrDefaultAsync(x => x.TokenHash == hash);
         if (invitation == null || invitation.AcceptedAt != null || invitation.SendFailed || Now >= invitation.ExpiresAt)
@@ -259,6 +260,7 @@ public sealed partial class TrialService
         var trial = await db.TrialWorkspaces.SingleOrDefaultAsync(x => x.OrganizationId == invitation.OrganizationId);
         TrialPolicy.EnsureWritable(trial, Now);
         if (trial!.DepartmentId != invitation.DepartmentId || trial.PositionId != invitation.PositionId) throw new ForbiddenException("Invitation scope no longer matches the trial.");
+        PasswordPolicy.EnsureValid(request.Password, invitation.Email, "password");
         if (await db.Users.AnyAsync(x => x.Email == invitation.Email)) throw new ConflictException("Email này đã có tài khoản. Hãy đăng nhập.");
         var user = new User { OrganizationId = invitation.OrganizationId, Email = invitation.Email, DisplayName = invitation.Name,
             PasswordHash = passwords.Hash(request.Password), EmailVerifiedAt = Now };
@@ -296,11 +298,6 @@ public sealed partial class TrialService
         if (normalized.Length > 255 || !MailAddress.TryCreate(normalized, out var address) || address.Address != normalized)
             throw new BadRequestException("Email chưa đúng định dạng.");
         return normalized;
-    }
-    private static void Password(string password)
-    {
-        if (string.IsNullOrWhiteSpace(password) || password.Length < 8 || password.Length > 72)
-            throw new BadRequestException("Mật khẩu phải từ 8 đến 72 ký tự.");
     }
     private static string Text(string value, int max, string name)
     {

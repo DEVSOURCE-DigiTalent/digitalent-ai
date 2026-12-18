@@ -113,6 +113,66 @@ public class CourseOrderConfiguration : IEntityTypeConfiguration<CourseOrder>
         builder.HasOne<Organization>().WithMany().HasForeignKey(o => o.OrganizationId);
         builder.HasOne<PlatformCourse>().WithMany().HasForeignKey(o => o.CourseId);
         builder.HasOne<User>().WithMany().HasForeignKey(o => o.CreatedByUserId);
+        builder.HasIndex(o => o.PaymentId).HasDatabaseName("ix_course_orders_payment_id");
+        builder.HasOne<CoursePayment>().WithMany().HasForeignKey(o => o.PaymentId);
+    }
+}
+
+/// <summary>
+/// Table "course_payments" — SQL v3.16: an organization's payment for a cart of paid courses (payOS).
+/// </summary>
+public class CoursePaymentConfiguration : IEntityTypeConfiguration<CoursePayment>
+{
+    private static readonly System.Text.Json.JsonSerializerOptions LinesJson = new(System.Text.Json.JsonSerializerDefaults.Web);
+
+    public void Configure(EntityTypeBuilder<CoursePayment> builder)
+    {
+        builder.ToTable("course_payments", table =>
+        {
+            table.HasCheckConstraint("ck_course_payments_provider", "provider IN ('PAYOS','NONE')");
+            table.HasCheckConstraint("ck_course_payments_status", "status IN ('PENDING','PAID','CANCELLED','EXPIRED','FAILED')");
+            table.HasCheckConstraint("ck_course_payments_amount", "amount > 0");
+            table.HasCheckConstraint("ck_course_payments_order_code", "order_code > 0 AND order_code <= 9007199254740991");
+            table.HasCheckConstraint("ck_course_payments_paid", "status <> 'PAID' OR paid_at IS NOT NULL");
+        });
+        builder.HasKey(p => p.Id);
+
+        builder.Property(p => p.Provider).IsRequired().HasMaxLength(20);
+        builder.Property(p => p.Status).IsRequired().HasMaxLength(20);
+        builder.Property(p => p.Currency).IsRequired().HasMaxLength(3).HasDefaultValue("VND");
+        builder.Property(p => p.Description).IsRequired().HasMaxLength(25);
+        builder.Property(p => p.Lines)
+            .HasColumnType("jsonb")
+            .IsRequired()
+            .HasConversion(
+                lines => System.Text.Json.JsonSerializer.Serialize(lines, LinesJson),
+                json => System.Text.Json.JsonSerializer.Deserialize<List<CoursePaymentLine>>(json, LinesJson) ?? new List<CoursePaymentLine>(),
+                new Microsoft.EntityFrameworkCore.ChangeTracking.ValueComparer<List<CoursePaymentLine>>(
+                    (a, b) => System.Text.Json.JsonSerializer.Serialize(a, LinesJson) == System.Text.Json.JsonSerializer.Serialize(b, LinesJson),
+                    lines => System.Text.Json.JsonSerializer.Serialize(lines, LinesJson).GetHashCode(),
+                    lines => System.Text.Json.JsonSerializer.Deserialize<List<CoursePaymentLine>>(
+                        System.Text.Json.JsonSerializer.Serialize(lines, LinesJson), LinesJson)!));
+        builder.Property(p => p.Note).HasMaxLength(1000);
+        builder.Property(p => p.BuyerName).HasMaxLength(200);
+        builder.Property(p => p.BuyerEmail).HasMaxLength(254);
+        builder.Property(p => p.BuyerPhone).HasMaxLength(30);
+        builder.Property(p => p.PaymentLinkId).HasMaxLength(100);
+        builder.Property(p => p.CheckoutUrl).HasMaxLength(500);
+        builder.Property(p => p.AccountBin).HasMaxLength(20);
+        builder.Property(p => p.AccountNumber).HasMaxLength(50);
+        builder.Property(p => p.AccountName).HasMaxLength(200);
+        builder.Property(p => p.ProviderReference).HasMaxLength(100);
+        builder.Property(p => p.CancelReason).HasMaxLength(500);
+        builder.Property(p => p.FailureCode).HasMaxLength(50);
+        builder.Property(p => p.RowVersion).HasDefaultValue(0).IsConcurrencyToken();
+
+        builder.HasIndex(p => p.OrderCode).IsUnique().HasDatabaseName("ux_course_payments_order_code");
+        builder.HasIndex(p => new { p.OrganizationId, p.CreatedAt }).IsDescending(false, true)
+            .HasDatabaseName("ix_course_payments_org_created");
+        builder.HasIndex(p => new { p.Status, p.CreatedAt }).HasDatabaseName("ix_course_payments_status_created");
+        builder.HasIndex(p => p.CreatedByUserId).HasDatabaseName("ix_course_payments_created_by_user_id");
+        builder.HasOne<Organization>().WithMany().HasForeignKey(p => p.OrganizationId);
+        builder.HasOne<User>().WithMany().HasForeignKey(p => p.CreatedByUserId);
     }
 }
 

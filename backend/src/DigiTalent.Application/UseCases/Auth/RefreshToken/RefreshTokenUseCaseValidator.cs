@@ -7,6 +7,7 @@ public class RefreshTokenUseCaseValidator : AbstractValidator<RefreshTokenUseCas
     public RefreshTokenUseCaseValidator()
     {
         RuleFor(x => x.RefreshToken)
-            .NotEmpty().WithMessage("Refresh token is required.");
+            .NotEmpty().WithMessage("Refresh token is required.")
+            .MaximumLength(512).WithMessage("Refresh token is too long.");
     }
 }

@@ -344,30 +344,15 @@ describe('PulseProfilePage', () => {
     });
   });
 
-  it('enforces backend password rules, extracts Axios error messages, and renders login history fallbacks', async () => {
+  it('renders the login history rows with fallbacks for missing details', async () => {
     vi.spyOn(pulseService, 'getOverview').mockResolvedValue(ok(makeOverview()));
     vi.spyOn(pulseService, 'getOutcomes').mockResolvedValue(ok({ items: [] }));
     vi.spyOn(platformService, 'getLoginHistory').mockResolvedValue(
       ok<LoginHistoryEntry[]>([
-        {
-          id: 'lh-1',
-          timestamp: '2026-10-08T10:30:00Z',
-          ip: '10.0.1.5',
-          browser: 'Chrome',
-          os: 'Windows 11',
-          status: 'SUCCESS',
-        },
-        {
-          id: 'lh-2',
-          timestamp: '2026-10-07T09:15:00Z',
-          ip: '',
-          browser: '',
-          os: '',
-          status: 'FAILED',
-        },
+        { id: 'lh-1', timestamp: '2026-10-08T10:30:00Z', ip: '10.0.1.5', browser: 'Chrome', os: 'Windows 11', status: 'SUCCESS' },
+        { id: 'lh-2', timestamp: '2026-10-07T09:15:00Z', ip: '', browser: '', os: '', status: 'FAILED' },
       ]),
     );
-    const changePasswordSpy = vi.spyOn(platformService, 'changePassword');
 
     renderProfile();
     fireEvent.click(await screen.findByRole('tab', { name: /Bảo mật & đổi mật khẩu/i }));
@@ -378,67 +363,79 @@ describe('PulseProfilePage', () => {
     expect(screen.getByText('Thành công')).toBeInTheDocument();
     expect(screen.getByText('Thất bại')).toBeInTheDocument();
     expect(screen.getAllByText('Không rõ')).toHaveLength(2);
+  });
 
-    const curInput = screen.getByLabelText(/^Mật khẩu hiện tại/i, { selector: 'input' });
-    const newInput = screen.getByLabelText(/^Mật khẩu mới \*/i, { selector: 'input' });
-    const confirmInput = screen.getByLabelText(/^Xác nhận mật khẩu mới/i, { selector: 'input' });
-    const submitBtn = screen.getByRole('button', { name: /Lưu mật khẩu mới/i });
+  describe('security tab password card', () => {
+    const openSecurityTab = async () => {
+      vi.spyOn(pulseService, 'getOverview').mockResolvedValue(ok(makeOverview()));
+      vi.spyOn(pulseService, 'getOutcomes').mockResolvedValue(ok({ items: [] }));
+      renderProfile();
+      fireEvent.click(await screen.findByRole('tab', { name: /Bảo mật & đổi mật khẩu/i }));
+    };
+    const fill = (current: string, next: string, confirm = next) => {
+      fireEvent.change(screen.getByLabelText('Mật khẩu hiện tại'), { target: { value: current } });
+      fireEvent.change(screen.getByLabelText('Mật khẩu mới', { exact: true }), { target: { value: next } });
+      fireEvent.change(screen.getByLabelText('Nhập lại mật khẩu mới'), { target: { value: confirm } });
+    };
 
-    // Rejects short password (< 8 chars)
-    fireEvent.change(curInput, { target: { value: 'OldPass12345!' } });
-    fireEvent.change(newInput, { target: { value: 'Sh0rt!' } });
-    fireEvent.change(confirmInput, { target: { value: 'Sh0rt!' } });
-    expect(screen.getByText('Độ mạnh: Yếu')).toBeInTheDocument();
-    fireEvent.submit(submitBtn.closest('form')!);
-    expect(toast.error).toHaveBeenCalledWith('Mật khẩu mới phải từ 8 đến 128 ký tự.');
-    expect(changePasswordSpy).not.toHaveBeenCalled();
+    it('shows the shared card and none of the old 12-character form or strength meter', async () => {
+      await openSecurityTab();
 
-    // Rejects reusing current password
-    fireEvent.change(newInput, { target: { value: 'OldPass12345!' } });
-    fireEvent.change(confirmInput, { target: { value: 'OldPass12345!' } });
-    fireEvent.submit(submitBtn.closest('form')!);
-    expect(toast.error).toHaveBeenCalledWith('Mật khẩu mới phải khác mật khẩu hiện tại.');
-    expect(changePasswordSpy).not.toHaveBeenCalled();
-
-    // Rejects mismatched confirmation
-    fireEvent.change(newInput, { target: { value: 'StrongNewPass#2026' } });
-    fireEvent.change(confirmInput, { target: { value: 'DifferentNewPass#2026' } });
-    expect(screen.getByText('Độ mạnh: Mạnh')).toBeInTheDocument();
-    fireEvent.submit(submitBtn.closest('form')!);
-    expect(toast.error).toHaveBeenCalledWith('Mật khẩu xác nhận không khớp với mật khẩu mới.');
-    expect(changePasswordSpy).not.toHaveBeenCalled();
-
-    // Propagates backend validation message from AxiosError
-    changePasswordSpy.mockRejectedValueOnce(
-      new AxiosError('Request failed with status code 400', '400', undefined, undefined, {
-        status: 400,
-        statusText: 'Bad Request',
-        headers: {},
-        config: {} as never,
-        data: { success: false, message: 'Mật khẩu hiện tại không đúng.' },
-      }),
-    );
-    fireEvent.change(confirmInput, { target: { value: 'StrongNewPass#2026' } });
-    fireEvent.submit(submitBtn.closest('form')!);
-
-    await waitFor(() => {
-      expect(changePasswordSpy).toHaveBeenCalledWith({
-        currentPassword: 'OldPass12345!',
-        newPassword: 'StrongNewPass#2026',
-      });
-      expect(toast.error).toHaveBeenCalledWith('Mật khẩu hiện tại không đúng.');
+      expect(screen.getAllByRole('heading', { name: 'Đổi mật khẩu' })).toHaveLength(1);
+      expect(screen.queryByText(/Độ mạnh/)).not.toBeInTheDocument();
+      expect(screen.queryByText(/từ 12 đến 128/)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Lưu mật khẩu mới/ })).not.toBeInTheDocument();
     });
 
-    // Clears fields on success
-    changePasswordSpy.mockResolvedValueOnce(ok(null));
-    fireEvent.submit(submitBtn.closest('form')!);
+    it('accepts a 9-character password, which the old 12-character rule refused', async () => {
+      const changePasswordSpy = vi.spyOn(platformService, 'changePassword').mockResolvedValue(ok(null));
+      await openSecurityTab();
 
-    await waitFor(() => {
-      expect(toast.success).toHaveBeenCalledWith('Đã đổi mật khẩu thành công.');
+      fill('OldPass12345!', 'Kx7!mQ2zr');
+      fireEvent.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+
+      await waitFor(() => expect(changePasswordSpy).toHaveBeenCalledWith(
+        expect.objectContaining({ currentPassword: 'OldPass12345!', newPassword: 'Kx7!mQ2zr' }),
+      ));
+      expect(await screen.findByRole('status')).toHaveTextContent('Đã đổi mật khẩu. Các thiết bị khác đã đăng xuất.');
     });
-    expect(curInput).toHaveValue('');
-    expect(newInput).toHaveValue('');
-    expect(confirmInput).toHaveValue('');
+
+    it('refuses a short, reused or mismatched password before any request', async () => {
+      const changePasswordSpy = vi.spyOn(platformService, 'changePassword');
+      await openSecurityTab();
+      const submit = screen.getByRole('button', { name: 'Đổi mật khẩu' });
+
+      fill('OldPass12345!', 'Short1!');
+      expect(submit).toBeDisabled();
+      fill('OldPass12345!', 'OldPass12345!');
+      expect(submit).toBeDisabled();
+      fill('OldPass12345!', 'StrongNewPass#2026', 'Different#2026');
+      fireEvent.blur(screen.getByLabelText('Nhập lại mật khẩu mới'));
+      expect(screen.getByText('Mật khẩu xác nhận không khớp.')).toBeInTheDocument();
+      expect(submit).toBeDisabled();
+      expect(changePasswordSpy).not.toHaveBeenCalled();
+    });
+
+    it('shows the API code WRONG_CURRENT_PASSWORD under the current password field', async () => {
+      vi.spyOn(platformService, 'changePassword').mockRejectedValueOnce(
+        new AxiosError('Request failed with status code 400', '400', undefined, undefined, {
+          status: 400,
+          statusText: 'Bad Request',
+          headers: {},
+          config: {} as never,
+          data: { success: false, message: 'Validation', errors: [{ field: 'currentPassword', message: 'WRONG_CURRENT_PASSWORD' }] },
+        }),
+      );
+      await openSecurityTab();
+
+      fill('OldPass12345!', 'StrongNewPass#2026');
+      fireEvent.click(screen.getByRole('button', { name: 'Đổi mật khẩu' }));
+
+      const current = screen.getByLabelText('Mật khẩu hiện tại');
+      expect(await screen.findByText('Mật khẩu hiện tại không đúng.')).toBeInTheDocument();
+      expect(current).toHaveAttribute('aria-invalid', 'true');
+      expect(toast.error).not.toHaveBeenCalled();
+    });
   });
 
   it('loads and saves preferences in localStorage and shows error toast when storage fails', async () => {

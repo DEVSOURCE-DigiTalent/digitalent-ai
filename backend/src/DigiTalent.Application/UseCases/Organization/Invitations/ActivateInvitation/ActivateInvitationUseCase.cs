@@ -1,3 +1,4 @@
+using DigiTalent.Application.Common;
 using DigiTalent.Application.Common.Exceptions;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.Common.UseCases;
@@ -55,9 +56,9 @@ public class ActivateInvitationUseCase : IUseCase<ActivateInvitationUseCaseInput
         }
 
         // 2. Rules that need the invitation
-        if (string.Equals(input.Password.Trim(), invitation.Email, StringComparison.OrdinalIgnoreCase))
+        if (PasswordPolicy.IsSameAsEmail(input.Password, invitation.Email))
         {
-            throw new BadRequestException("Mật khẩu không được trùng với email.", "password", "PASSWORD_SAME_AS_EMAIL");
+            throw new BadRequestException(PasswordPolicy.EmailMessage, "password", "PASSWORD_SAME_AS_EMAIL");
         }
 
         if (await _context.Users.AnyAsync(u => u.Email == invitation.Email))
