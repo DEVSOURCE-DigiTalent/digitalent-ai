@@ -41,9 +41,7 @@ public sealed class PostAssessmentTaskCampaignDto
     public DateTimeOffset AssignDueAt { get; init; }
     public DateTimeOffset SubmitDueAt { get; init; }
     public DateTimeOffset ReviewDueAt { get; init; }
-    public int PassPercent { get; init; }
     public List<PostAssessmentCourseDto> Courses { get; init; } = new();
-    public List<PostAssessmentCriterionDto> Criteria { get; init; } = new();
 }
 
 public sealed class GetPostAssessmentTaskUseCaseOutput
@@ -111,7 +109,6 @@ public class GetPostAssessmentTaskUseCase : IUseCase<GetPostAssessmentTaskUseCas
         var campaign = await _context.PostAssessmentCampaigns.AsNoTracking()
                            .Include(c => c.Courses)
                            .Include(c => c.Departments)
-                           .Include(c => c.Criteria)
                            .AsSplitQuery()
                            .FirstOrDefaultAsync(c => c.Id == task.CampaignId)
                        ?? throw new NotFoundException(PostAssessmentAccess.TaskNotFoundMessage);
@@ -120,7 +117,7 @@ public class GetPostAssessmentTaskUseCase : IUseCase<GetPostAssessmentTaskUseCas
             throw new NotFoundException(PostAssessmentAccess.TaskNotFoundMessage);
         }
 
-        var detail = await _reader.DetailCriteriaAndCoursesAsync(organizationId, campaign);
+        var courses = await _reader.CoursesAsync(organizationId, campaign);
         var departmentIds = task.DepartmentId is { } departmentId
             ? new[] { departmentId }
             : campaign.Departments.Select(d => d.DepartmentId).ToArray();
@@ -135,7 +132,7 @@ public class GetPostAssessmentTaskUseCase : IUseCase<GetPostAssessmentTaskUseCas
             .Where(a => a.CampaignId == campaign.Id && a.Status != Statuses.TaskAssignment.Cancelled)
             .Select(a => a.EmployeeId)
             .ToListAsync()).ToHashSet();
-        var titles = detail.Courses.ToDictionary(c => c.Code, c => c.Title, StringComparer.OrdinalIgnoreCase);
+        var titles = courses.ToDictionary(c => c.Code, c => c.Title, StringComparer.OrdinalIgnoreCase);
         var live = await _context.TaskAssignments.AsNoTracking()
             .Where(a => a.ManagerTaskId == task.Id && a.Status != Statuses.TaskAssignment.Cancelled)
             .ToListAsync();
@@ -159,9 +156,7 @@ public class GetPostAssessmentTaskUseCase : IUseCase<GetPostAssessmentTaskUseCas
                 AssignDueAt = campaign.AssignDueAt,
                 SubmitDueAt = campaign.SubmitDueAt,
                 ReviewDueAt = campaign.ReviewDueAt,
-                PassPercent = campaign.PassPercent,
-                Courses = detail.Courses,
-                Criteria = detail.Criteria,
+                Courses = courses,
             },
             Eligible = people.Select(p => new PostAssessmentPersonDto
             {

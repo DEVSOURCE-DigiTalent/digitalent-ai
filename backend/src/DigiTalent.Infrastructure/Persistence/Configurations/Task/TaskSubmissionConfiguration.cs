@@ -22,6 +22,9 @@ public class TaskSubmissionConfiguration : IEntityTypeConfiguration<TaskSubmissi
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Status).IsRequired().HasMaxLength(30);
+        builder.Property(x => x.AiReview).HasColumnType("jsonb");
+        builder.Property(x => x.AiModel).HasMaxLength(100);
+        builder.Property(x => x.AiInputHash).HasMaxLength(64);
 
         builder.HasOne<TaskAssignment>().WithMany().HasForeignKey(x => x.TaskAssignmentId);
         builder.HasOne<TaskSubmission>().WithMany().HasForeignKey(x => x.SupersedesSubmissionId);

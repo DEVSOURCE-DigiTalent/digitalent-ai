@@ -1,4 +1,3 @@
-using System.Text.RegularExpressions;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Domain.Constants;
 using DigiTalent.Domain.Entities;
@@ -6,50 +5,28 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DigiTalent.Application.UseCases.PostAssessment;
 
-public sealed class MyResultScoreDto
-{
-    public string Title { get; init; } = string.Empty;
-    public decimal Points { get; init; }
-    public decimal MaxPoints { get; init; }
-    public string? Comment { get; init; }
-}
-
-/// <summary>One block of the paper in the result: the points it earned, and the grader's lines for blocks graded by a person.</summary>
-public sealed class MyResultSectionDto
+/// <summary>A multiple-choice block of the paper in the result: how many questions were right (never which ones).</summary>
+public sealed class MyResultChoiceDto
 {
     public Guid SectionId { get; init; }
-    public string Kind { get; init; } = string.Empty;
     public string Title { get; init; } = string.Empty;
-    public decimal Earned { get; init; }
-    public decimal MaxPoints { get; init; }
-    public List<MyResultScoreDto> Scores { get; init; } = new();
+    public int Correct { get; init; }
+    public int Total { get; init; }
 }
 
-public sealed class MyResultCriterionDto
-{
-    public string CompetencyCode { get; init; } = string.Empty;
-    public string CompetencyName { get; init; } = string.Empty;
-    public int DomainNumber { get; init; }
-    public string DomainName { get; init; } = string.Empty;
-    public int TargetLevel { get; init; }
-    public int? AchievedLevel { get; init; }
-    public string? Comment { get; init; }
-    /// <summary>Written into the person's competency profile.</summary>
-    public bool Confirmed { get; init; }
-    public int? ConfirmedLevel { get; init; }
-}
-
-/// <summary>EM-19: what the employee sees once the results are published (Q24) — never the right answers of the questions.</summary>
+/// <summary>
+/// EM-18: what the employee sees once the results are published (Q24) — the conclusion and the comment (spec §22), the
+/// number of questions right per multiple-choice block, never the right answers.
+/// </summary>
 public sealed class MyPaperResultDto
 {
-    public decimal OverallScore { get; init; }
-    public int PassPercent { get; init; }
     /// <summary>PASSED | FAILED.</summary>
     public string? Verdict { get; init; }
     public string? Feedback { get; init; }
+    /// <summary>The person who stands by the result (whoever runs the task).</summary>
+    public string? ReviewerName { get; init; }
     public DateTimeOffset PublishedAt { get; init; }
-    public List<MyResultSectionDto> Sections { get; init; } = new();
-    public List<MyResultCriterionDto> Criteria { get; init; } = new();
+    public List<MyResultChoiceDto> Choices { get; init; } = new();
 }
 
 /// <summary>Reads the published result of one paper for its employee.</summary>
@@ -65,7 +42,7 @@ public static class MyPaperResult
             : assignment.Status;
 
     public static async Task<MyPaperResultDto?> LoadAsync(IApplicationDbContext context, TaskAssignment assignment,
-        PostAssessmentCampaign campaign, IReadOnlyList<PaperSection> sections)
+        IReadOnlyList<PaperSection> sections)
     {
         if (assignment.PublishedAt is not { } publishedAt
             || assignment.Status is not (Statuses.TaskAssignment.Passed or Statuses.TaskAssignment.Failed))
@@ -85,67 +62,30 @@ public static class MyPaperResult
             return null;
         }
         var responses = await context.TaskSectionResponses.AsNoTracking().Where(r => r.SubmissionId == submission.Id).ToListAsync();
-        var scores = await context.TaskRubricScores.AsNoTracking().Where(s => s.EvaluationId == evaluation.Id)
-            .ToDictionaryAsync(s => s.RubricItemId);
-        var results = await context.CompetencyEvaluationResults.AsNoTracking()
-            .Where(r => r.TaskEvaluationId == evaluation.Id)
-            .ToDictionaryAsync(r => r.CompetencyId);
-        var criteria = await context.PostAssessmentCriteria.AsNoTracking()
-            .Where(c => c.CampaignId == campaign.Id)
-            .OrderBy(c => c.SortOrder)
-            .ToListAsync();
-        var criterionIds = criteria.Select(c => c.CompetencyId).ToList();
-        var competencies = await (
-                from competency in context.Competencies.AsNoTracking()
-                join category in context.CompetencyCategories.AsNoTracking() on competency.CategoryId equals category.Id
-                where criterionIds.Contains(competency.Id)
-                select new { competency.Id, competency.Code, competency.Name, category.SortOrder, CategoryName = category.Name })
-            .ToDictionaryAsync(c => c.Id);
+        var reviewerId = evaluation.ApprovedByUserId ?? evaluation.ReviewerUserId;
+        var reviewer = await context.Employees.AsNoTracking().Where(e => e.UserId == reviewerId).Select(e => e.FullName).FirstOrDefaultAsync()
+                       ?? await context.Users.AsNoTracking().Where(u => u.Id == reviewerId).Select(u => u.DisplayName).FirstOrDefaultAsync();
 
         return new MyPaperResultDto
         {
-            OverallScore = evaluation.OverallScore ?? 0,
-            PassPercent = campaign.PassPercent,
             Verdict = evaluation.Verdict,
             Feedback = evaluation.Feedback,
+            ReviewerName = reviewer,
             PublishedAt = publishedAt,
-            Sections = sections.Select(section =>
-            {
-                var response = responses.FirstOrDefault(r => r.SectionId == section.Id);
-                var lines = section.RubricItems.OrderBy(i => i.SortOrder).Select(item => new MyResultScoreDto
+            Choices = sections
+                .Where(s => s.Kind == PostAssessments.SectionKind.MultipleChoice)
+                .Select(section =>
                 {
-                    Title = item.Title,
-                    Points = scores.GetValueOrDefault(item.Id)?.Points ?? 0,
-                    MaxPoints = item.MaxPoints,
-                    Comment = scores.GetValueOrDefault(item.Id)?.Comment,
-                }).ToList();
-                return new MyResultSectionDto
-                {
-                    SectionId = section.Id,
-                    Kind = section.Kind,
-                    Title = section.Title,
-                    Earned = PaperBlocks.IsGradedByPeople(section.Kind) ? lines.Sum(l => l.Points) : response?.AutoPoints ?? 0,
-                    MaxPoints = PaperBlocks.PointsOf(section),
-                    Scores = PaperBlocks.IsGradedByPeople(section.Kind) ? lines : new List<MyResultScoreDto>(),
-                };
-            }).ToList(),
-            Criteria = criteria.Select(criterion =>
-            {
-                var competency = competencies.GetValueOrDefault(criterion.CompetencyId);
-                var result = results.GetValueOrDefault(criterion.CompetencyId);
-                return new MyResultCriterionDto
-                {
-                    CompetencyCode = competency?.Code ?? string.Empty,
-                    CompetencyName = competency?.Name ?? string.Empty,
-                    DomainNumber = competency?.SortOrder ?? 0,
-                    DomainName = Regex.Replace(competency?.CategoryName ?? string.Empty, @"^\s*\d+\s*[.)]\s*", string.Empty),
-                    TargetLevel = criterion.TargetLevel,
-                    AchievedLevel = result?.AchievedLevel,
-                    Comment = result?.Feedback,
-                    Confirmed = result?.LevelConfirming == true,
-                    ConfirmedLevel = result?.ConfirmedLevel,
-                };
-            }).ToList(),
+                    var response = responses.FirstOrDefault(r => r.SectionId == section.Id);
+                    return new MyResultChoiceDto
+                    {
+                        SectionId = section.Id,
+                        Title = section.Title,
+                        Correct = (int)(response?.AutoPoints ?? 0),
+                        Total = (int)(response?.MaxPoints ?? section.Questions.Count),
+                    };
+                })
+                .ToList(),
         };
     }
 }

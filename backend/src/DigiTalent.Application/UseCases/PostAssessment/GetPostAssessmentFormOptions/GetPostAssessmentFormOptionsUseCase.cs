@@ -17,19 +17,11 @@ public sealed class PostAssessmentDepartmentOptionDto
     public bool HasActiveHead { get; init; }
 }
 
-public sealed class PostAssessmentCompetencyOptionDto
-{
-    public Guid Id { get; init; }
-    public string Code { get; init; } = string.Empty;
-    public string Name { get; init; } = string.Empty;
-}
-
 public sealed class PostAssessmentDomainOptionDto
 {
     public Guid CategoryId { get; init; }
     public int Number { get; init; }
     public string Name { get; init; } = string.Empty;
-    public List<PostAssessmentCompetencyOptionDto> Competencies { get; init; } = new();
 }
 
 public sealed class GetPostAssessmentFormOptionsUseCaseOutput
@@ -39,7 +31,7 @@ public sealed class GetPostAssessmentFormOptionsUseCaseOutput
     public List<PostAssessmentDomainOptionDto> Domains { get; init; } = new();
 }
 
-/// <summary>What the campaign form picks from: the standard courses (owned or not), active departments, the framework.</summary>
+/// <summary>What the campaign form picks from: the standard courses (owned or not) by domain, active departments.</summary>
 public class GetPostAssessmentFormOptionsUseCase : IUseCase<GetPostAssessmentFormOptionsUseCaseInput, GetPostAssessmentFormOptionsUseCaseOutput>
 {
     private readonly IApplicationDbContext _context;
@@ -62,7 +54,6 @@ public class GetPostAssessmentFormOptionsUseCase : IUseCase<GetPostAssessmentFor
         var domains = await _catalog.DomainsAsync(organizationId);
         var domainById = domains.ToDictionary(d => d.CategoryId);
         var courses = (await _catalog.CoursesAsync(organizationId)).ToDictionary(c => c.Code, StringComparer.OrdinalIgnoreCase);
-        var competencies = await _catalog.CompetenciesAsync(organizationId);
         var departmentIds = await _context.Departments.AsNoTracking()
             .Where(d => d.OrganizationId == organizationId && d.Status != Statuses.MasterData.Archived)
             .Select(d => d.Id)
@@ -91,11 +82,7 @@ public class GetPostAssessmentFormOptionsUseCase : IUseCase<GetPostAssessmentFor
                     CategoryId = d.CategoryId,
                     Number = d.Number,
                     Name = d.Name,
-                    Competencies = competencies.Where(c => c.CategoryId == d.CategoryId)
-                        .Select(c => new PostAssessmentCompetencyOptionDto { Id = c.Id, Code = c.Code, Name = c.Name })
-                        .ToList(),
                 })
-                .Where(d => d.Competencies.Count > 0)
                 .ToList(),
         };
     }

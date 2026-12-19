@@ -38,19 +38,8 @@ public sealed class PaperOptionDto
 public sealed class PaperQuestionDto
 {
     public Guid Id { get; init; }
-    public Guid? CompetencyId { get; init; }
     public string Text { get; init; } = string.Empty;
-    public decimal Points { get; init; }
     public List<PaperOptionDto> Options { get; init; } = new();
-}
-
-public sealed class PaperRubricItemDto
-{
-    public Guid Id { get; init; }
-    public Guid? CompetencyId { get; init; }
-    public string Title { get; init; } = string.Empty;
-    public string Description { get; init; } = string.Empty;
-    public decimal MaxPoints { get; init; }
 }
 
 public sealed class PaperSectionDto
@@ -63,8 +52,6 @@ public sealed class PaperSectionDto
     public PaperSettingsDto Settings { get; init; } = new();
     public AssessmentFileDto? Material { get; init; }
     public List<PaperQuestionDto> Questions { get; init; } = new();
-    public List<PaperRubricItemDto> Rubric { get; init; } = new();
-    public decimal Points { get; init; }
 }
 
 /// <summary>Something that keeps the paper from being handed out; <see cref="SectionId"/> null = the whole paper.</summary>
@@ -80,7 +67,6 @@ public sealed class PaperDto
     public bool Locked { get; init; }
     /// <summary>The caller may change it now.</summary>
     public bool CanEdit { get; init; }
-    public decimal TotalPoints { get; init; }
     public List<PaperSectionDto> Sections { get; init; } = new();
     public List<PaperProblemDto> Problems { get; init; } = new();
     public DateTimeOffset UpdatedAt { get; init; }
@@ -92,7 +78,6 @@ public sealed class PaperSummaryDto
     public Guid Id { get; init; }
     public string Title { get; init; } = string.Empty;
     public bool Locked { get; init; }
-    public decimal TotalPoints { get; init; }
     public List<string> SectionKinds { get; init; } = new();
     public int ProblemCount { get; init; }
 }
@@ -120,8 +105,7 @@ public sealed class AssignmentDto
     public bool IsSelf { get; init; }
     /// <summary>DRAFT | AWAITING_APPROVAL | FINAL; null = nobody started grading.</summary>
     public string? EvaluationStatus { get; init; }
-    /// <summary>The total of a grade completed (not of a draft).</summary>
-    public decimal? Score { get; init; }
+    /// <summary>PASSED | FAILED of a grade completed (not of a draft).</summary>
     public string? Verdict { get; init; }
     /// <summary>R&amp;D or a mentor grading this paper for the person who runs the task; null = that person grades.</summary>
     public Guid? ReviewerUserId { get; init; }

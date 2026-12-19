@@ -19,7 +19,7 @@ public class GetGradingSheetUseCaseInput
     public Guid AssignmentId { get; set; }
 }
 
-/// <summary>SHR-09 / MT-09: a submitted paper with its answers, the criteria, the grade so far and the AI suggestions saved.</summary>
+/// <summary>SHR-09 / MT-09: a submitted paper with its answers, the grade so far and the AI suggestion saved.</summary>
 public class GetGradingSheetUseCase : IUseCase<GetGradingSheetUseCaseInput, GradingSheetDto>
 {
     private readonly GradingDesk _desk;
@@ -44,40 +44,14 @@ public class GetGradingSheetUseCase : IUseCase<GetGradingSheetUseCaseInput, Grad
     }
 }
 
-public class EvaluationScoreInput
-{
-    public Guid RubricItemId { get; set; }
-    /// <summary>Null = not scored yet.</summary>
-    public decimal? Points { get; set; }
-    public string? Comment { get; set; }
-}
-
-public class EvaluationCriterionInput
-{
-    public Guid CompetencyId { get; set; }
-    /// <summary>0 (below Cơ bản) .. the criterion's expected level; null = not decided yet.</summary>
-    public int? AchievedLevel { get; set; }
-    public string? Comment { get; set; }
-}
-
-public class EvaluationDomainInput
-{
-    public Guid CategoryId { get; set; }
-    public int? AchievedLevel { get; set; }
-}
-
 public class SaveEvaluationUseCaseInput
 {
     [JsonIgnore]
     public Guid AssignmentId { get; set; }
     /// <summary>The revision the page was filled from (0 = none yet); another save since → EVALUATION_CHANGED.</summary>
     public long? Revision { get; set; }
-    public List<EvaluationScoreInput>? Scores { get; set; }
-    public List<EvaluationCriterionInput>? Criteria { get; set; }
-    public List<EvaluationDomainInput>? Domains { get; set; }
     /// <summary>PASSED | FAILED | null.</summary>
     public string? Verdict { get; set; }
-    public bool CountsAsEvidence { get; set; }
     public string? Feedback { get; set; }
 }
 
@@ -85,41 +59,30 @@ public class SaveEvaluationUseCaseValidator : AbstractValidator<SaveEvaluationUs
 {
     public SaveEvaluationUseCaseValidator()
     {
-        RuleFor(x => x.Scores).Must(l => l == null || l.All(i => i != null)).WithMessage("Danh sách điểm không hợp lệ.");
-        RuleFor(x => x.Criteria).Must(l => l == null || l.All(i => i != null)).WithMessage("Danh sách tiêu chí không hợp lệ.");
-        RuleFor(x => x.Domains).Must(l => l == null || l.All(i => i != null)).WithMessage("Danh sách lĩnh vực không hợp lệ.");
-        RuleForEach(x => x.Scores).ChildRules(score => score.RuleFor(s => s.Comment)
-            .MaximumLength(PostAssessments.CommentMaxLength).WithMessage($"Nhận xét tối đa {PostAssessments.CommentMaxLength} ký tự.")
-            .Must(PostAssessmentText.IsStorable).WithMessage(PostAssessmentText.InvalidCharacterMessage));
-        RuleForEach(x => x.Criteria).ChildRules(criterion => criterion.RuleFor(c => c.Comment)
-            .MaximumLength(PostAssessments.CommentMaxLength).WithMessage($"Nhận xét tối đa {PostAssessments.CommentMaxLength} ký tự.")
-            .Must(PostAssessmentText.IsStorable).WithMessage(PostAssessmentText.InvalidCharacterMessage));
         RuleFor(x => x.Feedback)
-            .MaximumLength(PostAssessments.FeedbackMaxLength).WithMessage($"Nhận xét chung tối đa {PostAssessments.FeedbackMaxLength} ký tự.")
+            .MaximumLength(PostAssessments.FeedbackMaxLength).WithMessage($"Nhận xét tối đa {PostAssessments.FeedbackMaxLength} ký tự.")
             .Must(PostAssessmentText.IsStorable).WithMessage(PostAssessmentText.InvalidCharacterMessage);
         RuleFor(x => x.Revision).GreaterThanOrEqualTo(0).When(x => x.Revision != null).WithMessage("Phiên bản phiếu chấm không hợp lệ.");
     }
 }
 
 /// <summary>
-/// Writes a grade (spec §6.4, R18): the points of every score line, the level reached for each criterion and for each
-/// domain, the conclusion and whether it counts as evidence. A draft may be partial; completing needs everything. The
-/// person who runs the task completes straight to FINAL; R&amp;D or a mentor completes to AWAITING_APPROVAL.
+/// Writes a grade (spec §22): Đạt / Chưa đạt and a comment for the employee. A draft may be partial; completing needs
+/// both. The person who runs the task completes straight to FINAL; R&amp;D or a mentor completes to AWAITING_APPROVAL.
+/// No score, no criteria, no level: a pass never raises a competency level (the course final does).
 /// </summary>
 public class EvaluationWriter
 {
     private readonly IApplicationDbContext _context;
     private readonly PostAssessmentAccess _access;
-    private readonly PaperReader _papers;
     private readonly PostAssessmentAssignments _assignments;
     private readonly TimeProvider _clock;
 
-    public EvaluationWriter(IApplicationDbContext context, PostAssessmentAccess access, PaperReader papers,
-        PostAssessmentAssignments assignments, TimeProvider clock)
+    public EvaluationWriter(IApplicationDbContext context, PostAssessmentAccess access, PostAssessmentAssignments assignments,
+        TimeProvider clock)
     {
         _context = context;
         _access = access;
-        _papers = papers;
         _assignments = assignments;
         _clock = clock;
     }
@@ -133,34 +96,11 @@ public class EvaluationWriter
             throw new ConflictException("Phiếu chấm vừa được lưu ở nơi khác. Tải lại để xem bản mới.", "revision", "EVALUATION_CHANGED");
         }
 
-        var sections = await _papers.SectionsAsync(work.Assignment.TaskTemplateId!.Value);
-        var responses = await _context.TaskSectionResponses.Where(r => r.SubmissionId == work.Submission!.Id).ToListAsync();
-        var responseIds = responses.Select(r => r.Id).ToList();
-        var choices = await _context.TaskChoiceAnswers.AsNoTracking().Where(c => responseIds.Contains(c.ResponseId)).ToListAsync();
-        var items = sections.Where(s => PaperBlocks.IsGradedByPeople(s.Kind)).SelectMany(s => s.RubricItems).ToDictionary(i => i.Id);
-        var criteria = work.Criteria.ToDictionary(c => c.CompetencyId);
-        var categoryOf = await _context.Competencies.AsNoTracking()
-            .Where(c => criteria.Keys.Contains(c.Id))
-            .ToDictionaryAsync(c => c.Id, c => c.CategoryId);
-        var domainMax = criteria.Values
-            .Where(c => categoryOf.ContainsKey(c.CompetencyId))
-            .GroupBy(c => categoryOf[c.CompetencyId])
-            .ToDictionary(g => g.Key, g => (short)g.Max(c => c.TargetLevel));
-
-        var scores = Scores(input.Scores ?? new(), items);
-        var levels = CriterionLevels(input.Criteria ?? new(), criteria);
-        var domains = DomainLevels(input.Domains ?? new(), domainMax);
-        var points = scores.Where(s => s.Value.Points != null).ToDictionary(s => s.Key, s => s.Value.Points!.Value);
-        var overall = GradingMath.OverallOf(sections, responses, points);
-        var verdict = Verdict(input.Verdict, overall, work.Campaign.PassPercent);
-        if (input.CountsAsEvidence && verdict != PostAssessments.Verdict.Passed)
-        {
-            throw new BadRequestException("Chỉ bài kết luận Đạt mới được tính là minh chứng năng lực.", "countsAsEvidence",
-                "EVIDENCE_REQUIRES_PASS");
-        }
+        var verdict = Verdict(input.Verdict);
+        var feedback = string.IsNullOrWhiteSpace(input.Feedback) ? null : input.Feedback.Trim();
         if (complete)
         {
-            EnsureComplete(items, points, criteria, levels, domainMax, domains, verdict);
+            EnsureComplete(verdict, feedback);
         }
 
         var now = _clock.GetUtcNow();
@@ -175,10 +115,10 @@ public class EvaluationWriter
             evaluation.RowVersion += 1;
         }
         evaluation.ReviewerUserId = caller;
-        evaluation.OverallScore = overall;
+        evaluation.OverallScore = null;
         evaluation.Verdict = verdict;
-        evaluation.CountsAsEvidence = input.CountsAsEvidence;
-        evaluation.Feedback = string.IsNullOrWhiteSpace(input.Feedback) ? null : input.Feedback.Trim();
+        evaluation.CountsAsEvidence = false;
+        evaluation.Feedback = feedback;
         evaluation.EvaluatedAt = now;
         evaluation.ApprovedByUserId = null;
         evaluation.ApprovedAt = null;
@@ -201,9 +141,6 @@ public class EvaluationWriter
             work.Assignment.Status = Statuses.TaskAssignment.Graded;
         }
 
-        await WriteScoresAsync(evaluation.Id, scores, responses);
-        await WriteCriteriaAsync(evaluation.Id, levels, criteria, GradingMath.ByCompetency(sections, choices, points));
-        await WriteDomainsAsync(evaluation.Id, domains);
         if (complete && work.IsExternalGrader)
         {
             var name = await _context.Employees.AsNoTracking().Where(e => e.Id == work.Assignment.EmployeeId).Select(e => e.FullName)
@@ -217,66 +154,7 @@ public class EvaluationWriter
         return evaluation;
     }
 
-    private static Dictionary<Guid, EvaluationScoreInput> Scores(List<EvaluationScoreInput> input, IReadOnlyDictionary<Guid, PaperRubricItem> items)
-    {
-        var result = new Dictionary<Guid, EvaluationScoreInput>();
-        foreach (var score in input)
-        {
-            if (!items.TryGetValue(score.RubricItemId, out var item) || !result.TryAdd(score.RubricItemId, score))
-            {
-                throw new BadRequestException("Có mục chấm không thuộc bài này.", "scores", "EVALUATION_ITEM_INVALID");
-            }
-            if (score.Points is { } points && !GradingMath.IsValidPoints(points, item.MaxPoints))
-            {
-                throw new BadRequestException(
-                    $"Điểm của “{item.Title}” phải từ 0 đến {item.MaxPoints:0.##}, tối đa hai chữ số thập phân.", "scores", "SCORE_OUT_OF_RANGE");
-            }
-        }
-        return result;
-    }
-
-    private static Dictionary<Guid, EvaluationCriterionInput> CriterionLevels(List<EvaluationCriterionInput> input,
-        IReadOnlyDictionary<Guid, PostAssessmentCriterion> criteria)
-    {
-        var result = new Dictionary<Guid, EvaluationCriterionInput>();
-        foreach (var level in input)
-        {
-            if (!criteria.TryGetValue(level.CompetencyId, out var criterion) || !result.TryAdd(level.CompetencyId, level))
-            {
-                throw new BadRequestException("Có tiêu chí không thuộc đợt này.", "criteria", "EVALUATION_ITEM_INVALID");
-            }
-            if (level.AchievedLevel is { } value && (value < 0 || value > criterion.TargetLevel))
-            {
-                throw new BadRequestException($"Mức đạt của tiêu chí phải từ 0 đến {criterion.TargetLevel} (mức cần đạt).", "criteria",
-                    "LEVEL_OUT_OF_RANGE");
-            }
-        }
-        return result;
-    }
-
-    private static Dictionary<Guid, short> DomainLevels(List<EvaluationDomainInput> input, IReadOnlyDictionary<Guid, short> domainMax)
-    {
-        var result = new Dictionary<Guid, short>();
-        foreach (var domain in input)
-        {
-            if (!domainMax.TryGetValue(domain.CategoryId, out var max) || result.ContainsKey(domain.CategoryId))
-            {
-                throw new BadRequestException("Có lĩnh vực không thuộc tiêu chí của đợt.", "domains", "EVALUATION_ITEM_INVALID");
-            }
-            if (domain.AchievedLevel is not { } value)
-            {
-                continue;
-            }
-            if (value < 0 || value > max)
-            {
-                throw new BadRequestException($"Mức của lĩnh vực phải từ 0 đến {max}.", "domains", "LEVEL_OUT_OF_RANGE");
-            }
-            result[domain.CategoryId] = (short)value;
-        }
-        return result;
-    }
-
-    private static string? Verdict(string? verdict, decimal overall, int passPercent)
+    private static string? Verdict(string? verdict)
     {
         if (string.IsNullOrWhiteSpace(verdict))
         {
@@ -287,123 +165,23 @@ public class EvaluationWriter
         {
             throw new BadRequestException("Kết luận phải là Đạt hoặc Chưa đạt.", "verdict", "VERDICT_INVALID");
         }
-        if (value == PostAssessments.Verdict.Passed && overall < passPercent)
-        {
-            throw new BadRequestException($"Điểm tổng {overall:0.##}% chưa tới ngưỡng đạt {passPercent}% của đợt.", "verdict",
-                "VERDICT_BELOW_PASS");
-        }
         return value;
     }
 
-    private static void EnsureComplete(IReadOnlyDictionary<Guid, PaperRubricItem> items, IReadOnlyDictionary<Guid, decimal> points,
-        IReadOnlyDictionary<Guid, PostAssessmentCriterion> criteria, IReadOnlyDictionary<Guid, EvaluationCriterionInput> levels,
-        IReadOnlyDictionary<Guid, short> domainMax, IReadOnlyDictionary<Guid, short> domains, string? verdict)
+    private static void EnsureComplete(string? verdict, string? feedback)
     {
         var missing = new List<string>();
-        var unscored = items.Keys.Count(id => !points.ContainsKey(id));
-        if (unscored > 0)
-        {
-            missing.Add($"{unscored} mục chưa có điểm");
-        }
-        var undecided = criteria.Keys.Count(id => levels.GetValueOrDefault(id)?.AchievedLevel == null);
-        if (undecided > 0)
-        {
-            missing.Add($"{undecided} tiêu chí chưa chọn mức đạt");
-        }
-        var domainsLeft = domainMax.Keys.Count(id => !domains.ContainsKey(id));
-        if (domainsLeft > 0)
-        {
-            missing.Add($"{domainsLeft} lĩnh vực chưa chốt mức");
-        }
         if (verdict == null)
         {
-            missing.Add("chưa có kết luận");
+            missing.Add("chưa chọn Đạt hay Chưa đạt");
+        }
+        if (feedback == null || feedback.Length < PostAssessments.FeedbackMinLength || !PostAssessmentText.HasWords(feedback))
+        {
+            missing.Add($"nhận xét cần ít nhất {PostAssessments.FeedbackMinLength} ký tự");
         }
         if (missing.Count > 0)
         {
             throw new BadRequestException($"Chưa hoàn tất được: {string.Join(", ", missing)}.", "evaluation", "EVALUATION_INCOMPLETE");
-        }
-    }
-
-    private async Task WriteScoresAsync(Guid evaluationId, IReadOnlyDictionary<Guid, EvaluationScoreInput> scores,
-        IReadOnlyList<TaskSectionResponse> responses)
-    {
-        var suggested = responses
-            .SelectMany(r => StoredAiReview.Parse(r.AiReview)?.Items ?? new List<GradingAiItemDto>())
-            .GroupBy(i => i.RubricItemId)
-            .ToDictionary(g => g.Key, g => g.First().Points);
-        var existing = await _context.TaskRubricScores.Where(s => s.EvaluationId == evaluationId).ToListAsync();
-        foreach (var row in existing.Where(r => scores.GetValueOrDefault(r.RubricItemId)?.Points == null))
-        {
-            _context.TaskRubricScores.Remove(row);
-        }
-        foreach (var (itemId, score) in scores)
-        {
-            if (score.Points is not { } points)
-            {
-                continue;
-            }
-            var row = existing.FirstOrDefault(r => r.RubricItemId == itemId);
-            if (row == null)
-            {
-                row = new TaskRubricScore { EvaluationId = evaluationId, RubricItemId = itemId };
-                _context.TaskRubricScores.Add(row);
-            }
-            row.Points = points;
-            row.AiPoints = suggested.TryGetValue(itemId, out var ai) ? ai : null;
-            row.Comment = string.IsNullOrWhiteSpace(score.Comment) ? null : score.Comment.Trim();
-        }
-    }
-
-    private async Task WriteCriteriaAsync(Guid evaluationId, IReadOnlyDictionary<Guid, EvaluationCriterionInput> levels,
-        IReadOnlyDictionary<Guid, PostAssessmentCriterion> criteria, IReadOnlyDictionary<Guid, CriterionPoints> points)
-    {
-        var existing = await _context.CompetencyEvaluationResults.Where(r => r.TaskEvaluationId == evaluationId).ToListAsync();
-        foreach (var row in existing.Where(r => levels.GetValueOrDefault(r.CompetencyId)?.AchievedLevel == null))
-        {
-            _context.CompetencyEvaluationResults.Remove(row);
-        }
-        foreach (var (competencyId, level) in levels)
-        {
-            if (level.AchievedLevel is not { } achieved)
-            {
-                continue;
-            }
-            var criterion = criteria[competencyId];
-            var row = existing.FirstOrDefault(r => r.CompetencyId == competencyId);
-            if (row == null)
-            {
-                row = new CompetencyEvaluationResult { TaskEvaluationId = evaluationId, CompetencyId = competencyId };
-                _context.CompetencyEvaluationResults.Add(row);
-            }
-            row.TargetLevel = criterion.TargetLevel;
-            row.AchievedLevel = (short)achieved;
-            row.Score = points.GetValueOrDefault(competencyId)?.Percent;
-            row.Verdict = achieved >= criterion.TargetLevel ? Statuses.TaskVerdict.Passed : Statuses.TaskVerdict.Failed;
-            row.LevelConfirming = false;
-            row.ConfirmedLevel = null;
-            row.Feedback = string.IsNullOrWhiteSpace(level.Comment) ? null : level.Comment.Trim();
-        }
-    }
-
-    private async Task WriteDomainsAsync(Guid evaluationId, IReadOnlyDictionary<Guid, short> domains)
-    {
-        var existing = await _context.TaskEvaluationDomains.Where(d => d.EvaluationId == evaluationId).ToListAsync();
-        foreach (var row in existing.Where(r => !domains.ContainsKey(r.CategoryId)))
-        {
-            _context.TaskEvaluationDomains.Remove(row);
-        }
-        foreach (var (categoryId, level) in domains)
-        {
-            var row = existing.FirstOrDefault(r => r.CategoryId == categoryId);
-            if (row == null)
-            {
-                _context.TaskEvaluationDomains.Add(new TaskEvaluationDomain { EvaluationId = evaluationId, CategoryId = categoryId, AchievedLevel = level });
-            }
-            else
-            {
-                row.AchievedLevel = level;
-            }
         }
     }
 }
@@ -476,7 +254,7 @@ public class CompleteEvaluationUseCase : IUseCase<CompleteEvaluationUseCaseInput
             var work = await _desk.LoadAsync(input.AssignmentId, tracking: true);
             var written = await _writer.WriteAsync(work, input, complete: true);
             await _context.SaveChangesAsync();
-            return (work.Assignment.TitleSnapshot, new { written.Status, written.OverallScore, written.Verdict, written.CountsAsEvidence });
+            return (work.Assignment.TitleSnapshot, new { written.Status, written.Verdict });
         });
         await _audit.LogAsync(PostAssessments.AuditAction.EvaluationCompleted, PostAssessments.AssignmentEntity, input.AssignmentId,
             newValues: evaluation, entityLabel: title);
@@ -488,8 +266,6 @@ public class ApproveEvaluationUseCaseInput
 {
     [JsonIgnore]
     public Guid AssignmentId { get; set; }
-    /// <summary>Q19: the approver confirms the evidence box again.</summary>
-    public bool CountsAsEvidence { get; set; }
     public long? Revision { get; set; }
 }
 
@@ -520,13 +296,7 @@ public class ApproveEvaluationUseCase : IUseCase<ApproveEvaluationUseCaseInput, 
         {
             var work = await ApprovalWorkAsync(_desk, input.AssignmentId, input.Revision);
             var evaluation = work.Evaluation!;
-            if (input.CountsAsEvidence && evaluation.Verdict != PostAssessments.Verdict.Passed)
-            {
-                throw new BadRequestException("Chỉ bài kết luận Đạt mới được tính là minh chứng năng lực.", "countsAsEvidence",
-                    "EVIDENCE_REQUIRES_PASS");
-            }
             evaluation.Status = Statuses.TaskEvaluation.Final;
-            evaluation.CountsAsEvidence = input.CountsAsEvidence;
             evaluation.ApprovedByUserId = _access.CallerUserId;
             evaluation.ApprovedAt = _clock.GetUtcNow();
             evaluation.ReturnNote = null;
@@ -536,7 +306,7 @@ public class ApproveEvaluationUseCase : IUseCase<ApproveEvaluationUseCaseInput, 
             return work.Assignment.TitleSnapshot;
         });
         await _audit.LogAsync(PostAssessments.AuditAction.EvaluationApproved, PostAssessments.AssignmentEntity, input.AssignmentId,
-            newValues: new { input.CountsAsEvidence }, entityLabel: title);
+            newValues: new { Status = Statuses.TaskEvaluation.Final }, entityLabel: title);
         return await _get.ExecuteAsync(new GetGradingSheetUseCaseInput { AssignmentId = input.AssignmentId });
     }
 
@@ -633,29 +403,33 @@ public class RequestAiReviewUseCaseInput
 {
     [JsonIgnore]
     public Guid AssignmentId { get; set; }
-    public Guid SectionId { get; set; }
 }
 
 /// <summary>
-/// "AI gợi ý điểm" for one block answered in writing (spec §10): the answer goes out anonymised; only the lines sent come
-/// back, within their points; kept on the answer and reused while the block and the answer stay the same. Never fills a
-/// score box. No AI for recordings (Q22).
+/// "AI gợi ý kết quả" for a whole paper (spec §22): the AI reads the campaign's objective, the blocks and the answers
+/// written in words (anonymised, Q23; files and recordings are only named, Q22) and suggests Đạt / Chưa đạt with a draft
+/// comment. Kept on the submission and reused while the paper and the answers stay the same. Never fills the grade.
 /// </summary>
 public class RequestAiReviewUseCase : IUseCase<RequestAiReviewUseCaseInput, GradingAiReviewDto>
 {
     public const string AnonymousName = "[Người làm bài]";
+    private const int MaxReasons = 4;
+    private const int MaxReasonLength = 300;
 
     private readonly IApplicationDbContext _context;
     private readonly GradingDesk _desk;
     private readonly PaperReader _papers;
+    private readonly PostAssessmentCampaignReader _campaigns;
     private readonly IGeminiService _gemini;
     private readonly TimeProvider _clock;
 
-    public RequestAiReviewUseCase(IApplicationDbContext context, GradingDesk desk, PaperReader papers, IGeminiService gemini, TimeProvider clock)
+    public RequestAiReviewUseCase(IApplicationDbContext context, GradingDesk desk, PaperReader papers,
+        PostAssessmentCampaignReader campaigns, IGeminiService gemini, TimeProvider clock)
     {
         _context = context;
         _desk = desk;
         _papers = papers;
+        _campaigns = campaigns;
         _gemini = gemini;
         _clock = clock;
     }
@@ -667,67 +441,90 @@ public class RequestAiReviewUseCase : IUseCase<RequestAiReviewUseCaseInput, Grad
         {
             GradingDesk.EnsureCanGrade(work);
         }
-        var section = (await _papers.SectionsAsync(work.Assignment.TaskTemplateId!.Value)).FirstOrDefault(s => s.Id == input.SectionId)
-                      ?? throw new NotFoundException("Không tìm thấy khối này trong bài.");
-        var response = await _context.TaskSectionResponses.AsNoTracking()
-            .FirstOrDefaultAsync(r => r.SubmissionId == work.Submission!.Id && r.SectionId == section.Id);
-        if (!GradingSheetReader.AiReviewable(section, response))
+        var sections = await _papers.SectionsAsync(work.Assignment.TaskTemplateId!.Value);
+        var responses = await _context.TaskSectionResponses.AsNoTracking()
+            .Where(r => r.SubmissionId == work.Submission!.Id)
+            .ToListAsync();
+        if (!GradingSheetReader.AiReviewable(responses))
         {
-            throw new BadRequestException("AI chỉ gợi ý điểm cho câu trả lời bằng chữ có bảng điểm.", "sectionId", "AI_NOT_APPLICABLE");
+            throw new BadRequestException("AI chỉ gợi ý khi bài có câu trả lời viết bằng chữ.", "assignmentId", "AI_NOT_APPLICABLE");
         }
         if (!_gemini.IsConfigured)
         {
             throw new BadRequestException("Chưa cấu hình khóa AI (Gemini).", "ai", "AI_NOT_CONFIGURED");
         }
 
-        var criteria = work.Criteria.ToDictionary(c => c.CompetencyId);
-        var names = await _context.Competencies.AsNoTracking()
-            .Where(c => criteria.Keys.Contains(c.Id))
-            .ToDictionaryAsync(c => c.Id, c => $"{c.Code.Replace("TT02-", string.Empty)} {c.Name}");
-        var lines = section.RubricItems.OrderBy(i => i.SortOrder).ToList();
-        var rubric = lines.Select((item, index) => new AssessmentRubricAiItem(index + 1, item.Title, item.Description, item.MaxPoints,
-            item.CompetencyId is { } id ? names.GetValueOrDefault(id) : null,
-            item.CompetencyId is { } cid && criteria.TryGetValue(cid, out var c) ? c.TargetLevel : null)).ToList();
-        var answer = await AnonymiseAsync(work.Assignment.EmployeeId, response!.AnswerText!);
-        var request = new AssessmentAnswerAiInput(PaperBlocks.LabelOf(section.Kind), section.Prompt, rubric, answer);
+        var request = await RequestAsync(work, sections, responses);
         var hash = Hash(request);
-
-        var stored = await _context.TaskSectionResponses.FirstAsync(r => r.Id == response.Id);
-        if (stored.AiInputHash == hash && StoredAiReview.Parse(stored.AiReview) is { } cached)
+        var submission = await _context.TaskSubmissions.FirstAsync(s => s.Id == work.Submission!.Id);
+        if (submission.AiInputHash == hash && StoredAiReview.Parse(submission.AiReview) is { } cached)
         {
-            return Dto(stored, cached);
+            return cached.Dto(submission);
         }
-        var result = await _gemini.EvaluateAssessmentAnswerAsync(request)
-                     ?? throw new BadRequestException("AI chưa trả lời được, thử lại sau.", "ai", "AI_UNAVAILABLE");
-        var kept = result.Items
-            .Where(i => i.Number >= 1 && i.Number <= lines.Count)
-            .GroupBy(i => i.Number)
-            .Select(g => g.First())
-            .Select(i => new GradingAiItemDto
-            {
-                RubricItemId = lines[i.Number - 1].Id,
-                Points = Math.Round(Math.Clamp(i.Points, 0, lines[i.Number - 1].MaxPoints), 2, MidpointRounding.AwayFromZero),
-                Reason = (i.Reason ?? string.Empty).Trim(),
-            })
-            .ToList();
-        if (kept.Count == 0)
+        var result = await _gemini.ReviewAssessmentPaperAsync(request);
+        var verdict = result?.Verdict?.Trim().ToUpperInvariant();
+        var comment = result?.Comment?.Trim();
+        if (result == null || verdict == null || !PostAssessments.Verdict.All.Contains(verdict) || string.IsNullOrWhiteSpace(comment))
         {
             throw new BadRequestException("AI chưa trả lời được, thử lại sau.", "ai", "AI_UNAVAILABLE");
         }
-        var review = new StoredAiReview { Items = kept, Summary = result.Summary.Trim() };
-        stored.AiReview = review.ToJson();
-        stored.AiModel = result.Model.Length > 100 ? result.Model[..100] : result.Model;
-        stored.AiReviewedAt = _clock.GetUtcNow();
-        stored.AiInputHash = hash;
+        var review = new StoredAiReview
+        {
+            Verdict = verdict,
+            Comment = comment.Length > PostAssessments.FeedbackMaxLength ? comment[..PostAssessments.FeedbackMaxLength] : comment,
+            Reasons = (result.Reasons ?? Array.Empty<string>())
+                .Select(r => (r ?? string.Empty).Trim())
+                .Where(r => r.Length > 0)
+                .Select(r => r.Length > MaxReasonLength ? r[..MaxReasonLength] : r)
+                .Take(MaxReasons)
+                .ToList(),
+        };
+        submission.AiReview = review.ToJson();
+        submission.AiModel = result.Model.Length > 100 ? result.Model[..100] : result.Model;
+        submission.AiReviewedAt = _clock.GetUtcNow();
+        submission.AiInputHash = hash;
         await _context.SaveChangesAsync();
-        return Dto(stored, review);
+        return review.Dto(submission);
     }
+
+    private async Task<AssessmentPaperAiInput> RequestAsync(GradingWork work, IReadOnlyList<PaperSection> sections,
+        IReadOnlyList<TaskSectionResponse> responses)
+    {
+        var person = await PersonAsync(work.Assignment.EmployeeId);
+        var files = await _context.TaskAnswerFiles.AsNoTracking()
+            .Where(f => f.AssignmentId == work.Assignment.Id && f.Status == Statuses.AnswerFile.Ready)
+            .GroupBy(f => f.SectionId)
+            .Select(g => new { SectionId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(g => g.SectionId, g => g.Count);
+        var paper = await _context.PracticalTaskTemplates.AsNoTracking()
+            .Where(t => t.Id == work.Assignment.TaskTemplateId)
+            .Select(t => new { t.Title, Instructions = t.Description })
+            .FirstOrDefaultAsync();
+        var courses = await _campaigns.CoursesAsync(work.OrganizationId, work.Campaign);
+
+        var blocks = sections.Select((section, index) =>
+        {
+            var response = responses.FirstOrDefault(r => r.SectionId == section.Id);
+            var answer = string.IsNullOrWhiteSpace(response?.AnswerText) ? null : Anonymise(response!.AnswerText!, person.Email, person.Names);
+            var isChoice = section.Kind == PostAssessments.SectionKind.MultipleChoice;
+            var fileCount = files.GetValueOrDefault(section.Id);
+            var note = isChoice ? null : fileCount > 0 ? $"Có {fileCount} tệp hoặc bản ghi kèm theo (AI không xem được)." : null;
+            return new AssessmentPaperAiBlock(index + 1, PaperBlocks.LabelOf(section.Kind), section.Title, section.Prompt, answer,
+                isChoice && response?.AutoPoints is { } right ? (int)right : null,
+                isChoice ? (int)(response?.MaxPoints ?? section.Questions.Count) : null,
+                note);
+        }).ToList();
+        return new AssessmentPaperAiInput(work.Campaign.Objective, courses.Select(c => c.Title).ToList(),
+            paper?.Title ?? work.Assignment.TitleSnapshot, paper?.Instructions ?? string.Empty, blocks);
+    }
+
+    private sealed record Person(string? Email, IReadOnlyList<string?> Names);
 
     /// <summary>
     /// Q23: the person's name, email and employee code never leave the server. Names and codes are matched as written
     /// (a short name such as "An" must not swallow "an toàn"); the email whatever its case.
     /// </summary>
-    private async Task<string> AnonymiseAsync(Guid employeeId, string answer)
+    private async Task<Person> PersonAsync(Guid employeeId)
     {
         var person = await (
                 from employee in _context.Employees.AsNoTracking()
@@ -736,7 +533,7 @@ public class RequestAiReviewUseCase : IUseCase<RequestAiReviewUseCaseInput, Grad
                 where employee.Id == employeeId
                 select new { employee.FullName, employee.EmployeeCode, Email = user == null ? null : user.Email, Display = user == null ? null : user.DisplayName })
             .FirstOrDefaultAsync();
-        return Anonymise(answer, person?.Email, new[] { person?.FullName, person?.Display, person?.EmployeeCode });
+        return new Person(person?.Email, new[] { person?.FullName, person?.Display, person?.EmployeeCode });
     }
 
     public static string Anonymise(string answer, string? email, IEnumerable<string?> exact)
@@ -757,20 +554,11 @@ public class RequestAiReviewUseCase : IUseCase<RequestAiReviewUseCaseInput, Grad
         return text;
     }
 
-    private static string Hash(AssessmentAnswerAiInput request)
+    private static string Hash(AssessmentPaperAiInput request)
     {
         var json = JsonSerializer.Serialize(request);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json))).ToLowerInvariant();
     }
-
-    private static GradingAiReviewDto Dto(TaskSectionResponse response, StoredAiReview review) => new()
-    {
-        SectionId = response.SectionId,
-        Items = review.Items,
-        Summary = review.Summary,
-        Model = response.AiModel,
-        ReviewedAt = response.AiReviewedAt,
-    };
 }
 
 public class GetGradingQueueUseCaseInput
@@ -939,7 +727,6 @@ public class GetGradingQueueUseCase : IUseCase<GetGradingQueueUseCaseInput, Grad
         PaperTitle = assignment.TitleSnapshot,
         Bucket = bucket,
         EvaluationStatus = evaluation?.Status,
-        Score = evaluation?.Status == Statuses.TaskEvaluation.Draft ? null : evaluation?.OverallScore,
         Verdict = evaluation?.Status == Statuses.TaskEvaluation.Draft ? null : evaluation?.Verdict,
         ReviewerName = external is { } id ? reviewerNames.GetValueOrDefault(id) : null,
         SubmittedAt = submitted.TryGetValue(assignment.Id, out var at) ? at : null,

@@ -96,46 +96,17 @@ public static class PaperBlocks
     public static bool IsGradedByPeople(string kind) => kind != PostAssessments.SectionKind.MultipleChoice;
 
     /// <summary>
-    /// The score sheet a new block starts with: one line for each criterion nothing measures yet, else the first
-    /// criterion, with the text the owner wrote for the expected level.
+    /// A line of a ready-made prompt the author must replace, such as "(Viết yêu cầu của bài thực hành)": a prompt that
+    /// still holds one is not written yet.
     /// </summary>
-    public static List<PaperRubricItem> StartingRubric(IReadOnlyList<PostAssessmentCriterion> criteria,
-        IReadOnlyDictionary<Guid, string> competencyNames, IEnumerable<PaperSection> sections)
-    {
-        var measured = MeasuredBy(sections);
-        var open = criteria.Where(c => !measured.Contains(c.CompetencyId)).ToList();
-        if (open.Count == 0)
-        {
-            open = criteria.Take(1).ToList();
-        }
-        return open.Select((criterion, index) => new PaperRubricItem
-        {
-            CompetencyId = criterion.CompetencyId,
-            Title = Shorten(competencyNames.GetValueOrDefault(criterion.CompetencyId) ?? "Mục chấm"),
-            Description = PostAssessmentRubric.Parse(criterion.Rubric).Levels
-                .FirstOrDefault(l => l.Level == criterion.TargetLevel)?.Description ?? string.Empty,
-            MaxPoints = 10,
-            SortOrder = index,
-        }).ToList();
-    }
-
-    /// <summary>The competencies a question or a score line measures.</summary>
-    public static HashSet<Guid> MeasuredBy(IEnumerable<PaperSection> sections) => sections
-        .SelectMany(s => s.Kind == PostAssessments.SectionKind.MultipleChoice
-            ? s.Questions.Select(q => q.CompetencyId)
-            : s.RubricItems.Select(r => r.CompetencyId))
-        .OfType<Guid>()
-        .ToHashSet();
-
-    public static decimal PointsOf(PaperSection section) => section.Kind == PostAssessments.SectionKind.MultipleChoice
-        ? section.Questions.Sum(q => q.Points)
-        : section.RubricItems.Sum(r => r.MaxPoints);
-
-    private static string Shorten(string text) =>
-        text.Length <= PostAssessments.NameMaxLength ? text : text[..PostAssessments.NameMaxLength];
+    public static bool HasPlaceholder(string? prompt) =>
+        prompt != null && System.Text.RegularExpressions.Regex.IsMatch(prompt, @"\(\s*Viết\s[^)]*\)");
 }
 
-/// <summary>Why a paper cannot be handed out yet (R12), in the order its author meets the blocks.</summary>
+/// <summary>
+/// Why a paper cannot be handed out yet (R12), in the order its author meets the blocks. Since v3.20 (spec §22) a paper
+/// carries no score sheet nor criteria: the grader concludes Đạt / Chưa đạt with a comment.
+/// </summary>
 public static class PaperChecker
 {
     public const string NoSection = "NO_SECTION";
@@ -143,35 +114,17 @@ public static class PaperChecker
     public const string MaterialMissing = "MATERIAL_MISSING";
     public const string QuestionMissing = "QUESTION_MISSING";
     public const string QuestionInvalid = "QUESTION_INVALID";
-    public const string RubricMissing = "RUBRIC_MISSING";
-    public const string RubricInvalid = "RUBRIC_INVALID";
-    public const string CriterionNotCovered = "CRITERION_NOT_COVERED";
 
-    public static List<PaperProblemDto> Problems(IReadOnlyList<PaperSection> sections, IReadOnlyList<PostAssessmentCriterion> criteria,
-        IReadOnlyDictionary<Guid, string> competencyNames)
+    public static List<PaperProblemDto> Problems(IReadOnlyList<PaperSection> sections)
     {
         if (sections.Count == 0)
         {
             return new List<PaperProblemDto> { new(null, NoSection, "Bài chưa có khối nào.") };
         }
-
-        var allowed = criteria.Select(c => c.CompetencyId).ToHashSet();
-        var problems = sections.SelectMany(s => SectionProblems(s, allowed)).ToList();
-        var measured = MeasuredCriteria(sections, allowed);
-        problems.AddRange(criteria.Where(c => !measured.Contains(c.CompetencyId))
-            .Select(c => new PaperProblemDto(null, CriterionNotCovered,
-                $"Chưa có câu hỏi hay mục chấm nào đo tiêu chí “{competencyNames.GetValueOrDefault(c.CompetencyId)}”.")));
-        return problems;
+        return sections.SelectMany(SectionProblems).ToList();
     }
 
-    private static HashSet<Guid> MeasuredCriteria(IEnumerable<PaperSection> sections, HashSet<Guid> allowed)
-    {
-        var measured = PaperBlocks.MeasuredBy(sections);
-        measured.IntersectWith(allowed);
-        return measured;
-    }
-
-    private static IEnumerable<PaperProblemDto> SectionProblems(PaperSection section, HashSet<Guid> allowed)
+    private static IEnumerable<PaperProblemDto> SectionProblems(PaperSection section)
     {
         PaperProblemDto Problem(string code, string message) => new(section.Id, code, message);
 
@@ -183,7 +136,7 @@ public static class PaperChecker
             }
             foreach (var (question, index) in section.Questions.OrderBy(q => q.SortOrder).Select((q, i) => (q, i + 1)))
             {
-                if (QuestionProblem(question, allowed) is { } problem)
+                if (QuestionProblem(question) is { } problem)
                 {
                     yield return Problem(QuestionInvalid, $"Câu {index}: {problem}");
                 }
@@ -195,30 +148,19 @@ public static class PaperChecker
         {
             yield return Problem(PromptMissing, "Chưa có đề bài.");
         }
+        else if (PaperBlocks.HasPlaceholder(section.Prompt))
+        {
+            yield return Problem(PromptMissing, "Đề bài còn dòng mẫu trong ngoặc “(Viết …)”: thay bằng yêu cầu thật.");
+        }
         if (PaperBlocks.NeedsMaterial(section.Kind) && section.MaterialFileId == null)
         {
             yield return Problem(MaterialMissing, section.Kind == PostAssessments.SectionKind.AudioScenario
                 ? "Chưa có file audio tình huống."
                 : "Chưa có video tình huống.");
         }
-        if (section.RubricItems.Count == 0)
-        {
-            yield return Problem(RubricMissing, "Chưa có mục chấm điểm.");
-        }
-        foreach (var (item, index) in section.RubricItems.OrderBy(r => r.SortOrder).Select((r, i) => (r, i + 1)))
-        {
-            if (!PostAssessmentText.HasWords(item.Title))
-            {
-                yield return Problem(RubricInvalid, $"Mục chấm {index}: chưa có tên.");
-            }
-            else if (item.CompetencyId is not { } id || !allowed.Contains(id))
-            {
-                yield return Problem(RubricInvalid, $"Mục chấm {index}: chưa chọn tiêu chí của đợt.");
-            }
-        }
     }
 
-    private static string? QuestionProblem(PaperQuestion question, HashSet<Guid> allowed)
+    private static string? QuestionProblem(PaperQuestion question)
     {
         if (!PostAssessmentText.HasWords(question.QuestionText))
         {
@@ -237,10 +179,6 @@ public static class PaperChecker
         {
             return "có hai phương án giống nhau.";
         }
-        if (options.Count(o => o.IsCorrect == true) != 1)
-        {
-            return "chọn đúng một đáp án.";
-        }
-        return question.CompetencyId is not { } id || !allowed.Contains(id) ? "chưa chọn tiêu chí của đợt." : null;
+        return options.Count(o => o.IsCorrect == true) != 1 ? "chọn đúng một đáp án." : null;
     }
 }

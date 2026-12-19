@@ -5,7 +5,7 @@ namespace DigiTalent.Domain.Entities;
 
 /// <summary>
 /// Table post_assessment_campaigns (schema v3.17): a "đợt đánh giá sau học" of one organization. The owner names it,
-/// picks the courses (canonical codes), the departments taking part, four dates and the criteria; opening it gives every
+/// picks the courses (canonical codes), the departments taking part and four dates; opening it gives every
 /// department head a task (<see cref="PostAssessmentManagerTask"/>). Dates are stored as instants: the start at 00:00 and
 /// every due date at 23:59:59 Vietnam time of the chosen day.
 /// </summary>
@@ -30,9 +30,6 @@ public class PostAssessmentCampaign : BaseEntity
     /// <summary>Last moment the grading should be done.</summary>
     public DateTimeOffset ReviewDueAt { get; set; }
 
-    /// <summary>Pass mark, percent of the total score (1–100).</summary>
-    public short PassPercent { get; set; }
-
     public Guid CreatedByUserId { get; set; }
     /// <summary>When the owner pressed "Mở đợt" (SCHEDULED, OPEN and CLOSED always have it).</summary>
     public DateTimeOffset? OpenedAt { get; set; }
@@ -42,7 +39,6 @@ public class PostAssessmentCampaign : BaseEntity
 
     public List<PostAssessmentCampaignCourse> Courses { get; set; } = new();
     public List<PostAssessmentCampaignDepartment> Departments { get; set; } = new();
-    public List<PostAssessmentCriterion> Criteria { get; set; } = new();
     public List<PostAssessmentManagerTask> Tasks { get; set; } = new();
 }
 
@@ -66,22 +62,6 @@ public class PostAssessmentCampaignDepartment
 {
     public Guid CampaignId { get; set; }
     public Guid DepartmentId { get; set; }
-}
-
-/// <summary>
-/// Table post_assessment_criteria (schema v3.17): one competency of the framework the campaign measures, the level the
-/// company expects (1–3) and the rubric text per level. Level and content are the company's call: no link to the tier
-/// or domain of the courses.
-/// </summary>
-public class PostAssessmentCriterion : BaseEntity
-{
-    public Guid CampaignId { get; set; }
-    public Guid CompetencyId { get; set; }
-    /// <summary>1 Cơ bản, 2 Trung cấp, 3 Nâng cao.</summary>
-    public short TargetLevel { get; set; }
-    /// <summary>jsonb <c>{"levels":[{"level":1,"description":"…"}],"guidance":"…"}</c>.</summary>
-    public string Rubric { get; set; } = "{}";
-    public int SortOrder { get; set; }
 }
 
 /// <summary>

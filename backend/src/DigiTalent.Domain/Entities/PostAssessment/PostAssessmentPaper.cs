@@ -24,7 +24,6 @@ public class PaperSection : BaseEntity
     public string Status { get; set; } = Statuses.PaperSection.Active;
 
     public List<PaperQuestion> Questions { get; set; } = new();
-    public List<PaperRubricItem> RubricItems { get; set; } = new();
 }
 
 /// <summary>
@@ -34,24 +33,9 @@ public class PaperSection : BaseEntity
 public class PaperQuestion : BaseEntity
 {
     public Guid SectionId { get; set; }
-    /// <summary>The criterion's competency the question measures; null while being written.</summary>
-    public Guid? CompetencyId { get; set; }
     public string QuestionText { get; set; } = string.Empty;
     /// <summary>jsonb <c>[{"id":"…","text":"…","isCorrect":true}]</c>.</summary>
     public string Options { get; set; } = "[]";
-    public decimal Points { get; set; }
-    public int SortOrder { get; set; }
-}
-
-/// <summary>Table practical_task_rubric_items (schema v3.18): one line of the score sheet of a block a person grades.</summary>
-public class PaperRubricItem : BaseEntity
-{
-    public Guid SectionId { get; set; }
-    public Guid? CompetencyId { get; set; }
-    public string Title { get; set; } = string.Empty;
-    /// <summary>What earns the full points.</summary>
-    public string Description { get; set; } = string.Empty;
-    public decimal MaxPoints { get; set; }
     public int SortOrder { get; set; }
 }
 
@@ -81,15 +65,13 @@ public class TaskSectionResponse : BaseEntity
     public Guid SubmissionId { get; set; }
     public Guid SectionId { get; set; }
     public string? AnswerText { get; set; }
-    /// <summary>Points of the multiple-choice block, counted by the server; null for the blocks a person grades.</summary>
+    /// <summary>
+    /// Multiple choice: the questions answered right, counted by the server (v3.20: one per question, shown to the grader
+    /// for reference only). Null for the other blocks.
+    /// </summary>
     public decimal? AutoPoints { get; set; }
+    /// <summary>Multiple choice: the number of questions; 0 for the other blocks.</summary>
     public decimal MaxPoints { get; set; }
-    /// <summary>The AI's suggested points for the score lines (v3.19), JSON; shown beside the grader's boxes, never copied in.</summary>
-    public string? AiReview { get; set; }
-    public string? AiModel { get; set; }
-    public DateTimeOffset? AiReviewedAt { get; set; }
-    /// <summary>SHA-256 of what was sent: the suggestion is reused while the prompt, score sheet and answer stay the same.</summary>
-    public string? AiInputHash { get; set; }
 }
 
 /// <summary>Table task_choice_answers (schema v3.18): the option picked for a question.</summary>
@@ -100,5 +82,6 @@ public class TaskChoiceAnswer
     /// <summary>Null = left blank.</summary>
     public Guid? OptionId { get; set; }
     public bool IsCorrect { get; set; }
+    /// <summary>1 when right, 0 otherwise (v3.20: questions carry no points of their own).</summary>
     public decimal Points { get; set; }
 }

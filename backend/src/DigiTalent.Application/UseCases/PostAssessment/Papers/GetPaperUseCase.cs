@@ -19,14 +19,15 @@ public sealed class GetPaperUseCaseOutput
     public PaperDto? Paper { get; init; }
     public Guid CampaignId { get; init; }
     public string CampaignName { get; init; } = string.Empty;
+    /// <summary>What the company wants to see after the courses: the paper is written for it.</summary>
+    public string CampaignObjective { get; init; } = string.Empty;
     public string TaskTitle { get; init; } = string.Empty;
-    public List<PostAssessmentCriterionDto> Criteria { get; init; } = new();
     public List<PostAssessmentCourseDto> Courses { get; init; } = new();
     /// <summary>The caller runs the task and the campaign is running.</summary>
     public bool CanEdit { get; init; }
 }
 
-/// <summary>SHR-08: the paper of a task with the criteria it must measure. Whoever sees the task may read it.</summary>
+/// <summary>SHR-08: the paper of a task with the campaign's objective and courses. Whoever sees the task may read it.</summary>
 public class GetPaperUseCase : IUseCase<GetPaperUseCaseInput, GetPaperUseCaseOutput>
 {
     private readonly IApplicationDbContext _context;
@@ -54,10 +55,8 @@ public class GetPaperUseCase : IUseCase<GetPaperUseCaseInput, GetPaperUseCaseOut
         await _editor.EnsureNotOwnPaperAsync(task.Id);
         var campaign = await _context.PostAssessmentCampaigns.AsNoTracking()
             .Include(c => c.Courses)
-            .Include(c => c.Criteria)
-            .AsSplitQuery()
             .FirstAsync(c => c.Id == task.CampaignId);
-        var detail = await _campaigns.DetailCriteriaAndCoursesAsync(organizationId, campaign);
+        var courses = await _campaigns.CoursesAsync(organizationId, campaign);
         var canEdit = campaign.Status == Statuses.PostAssessmentCampaign.Open
                       && task.Status is Statuses.PostAssessmentTask.Open or Statuses.PostAssessmentTask.Assigned
                       && await _editor.HandlesAsync(organizationId, task);
@@ -69,9 +68,9 @@ public class GetPaperUseCase : IUseCase<GetPaperUseCaseInput, GetPaperUseCaseOut
             Paper = await _reader.PaperAsync(task.Id, canEdit),
             CampaignId = campaign.Id,
             CampaignName = campaign.Name,
+            CampaignObjective = campaign.Objective,
             TaskTitle = department ?? PostAssessmentCampaignReader.ManagersTaskTitle,
-            Criteria = detail.Criteria,
-            Courses = detail.Courses,
+            Courses = courses,
             CanEdit = canEdit,
         };
     }

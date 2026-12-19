@@ -19,8 +19,6 @@ public class CompetencyEvaluationResultConfiguration : IEntityTypeConfiguration<
             table.HasCheckConstraint(
                 "ck_competency_evaluation_results_confirm_rule",
                 "NOT level_confirming OR (verdict = 'PASSED' AND confirmed_level IS NOT NULL)");
-            table.HasCheckConstraint("ck_competency_evaluation_results_achieved_level",
-                "achieved_level IS NULL OR achieved_level BETWEEN 0 AND 3");
         });
         builder.HasKey(x => x.Id);
 

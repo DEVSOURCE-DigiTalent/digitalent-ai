@@ -18,8 +18,6 @@ public sealed class PaperWork
     /// <summary>The blocks in order.</summary>
     public List<PaperSection> Sections { get; init; } = new();
 
-    public IReadOnlyList<PostAssessmentCriterion> Criteria => Campaign.Criteria.OrderBy(c => c.SortOrder).ToList();
-
     public PaperSection Section(Guid id) => Sections.FirstOrDefault(s => s.Id == id)
                                             ?? throw new NotFoundException("Không tìm thấy khối này trong bài.");
 }
@@ -99,7 +97,6 @@ public class PaperEditor
             throw new NotFoundException(PostAssessmentAccess.TaskNotFoundMessage);
         }
         var campaign = await _context.PostAssessmentCampaigns.AsTracking(mode)
-            .Include(c => c.Criteria)
             .FirstAsync(c => c.Id == task.CampaignId);
         await EnsureHandlesAsync(organizationId, task);
         await EnsureNotOwnPaperAsync(task.Id);
@@ -115,8 +112,6 @@ public class PaperEditor
             ? new List<PaperSection>()
             : PaperReader.Sorted(await _context.PaperSections.AsTracking(mode)
                 .Include(s => s.Questions)
-                .Include(s => s.RubricItems)
-                .AsSplitQuery()
                 .Where(s => s.TemplateId == paper.Id && s.Status == Statuses.PaperSection.Active)
                 .ToListAsync());
         return new PaperWork { OrganizationId = organizationId, Task = task, Campaign = campaign, Paper = paper, Sections = sections };
@@ -185,13 +180,13 @@ public class PaperEditor
     public async Task<PaperDto> ReadAsync(Guid taskId) =>
         await _reader.PaperAsync(taskId, canEdit: true) ?? throw new NotFoundException("Nhiệm vụ này chưa có bài đánh giá.");
 
-    /// <summary>Adds a block with the settings of its kind and a score sheet to start from.</summary>
-    public async Task<PaperSection> AddSectionAsync(PaperWork work, PracticalTaskTemplate paper, string kind, int? index,
+    /// <summary>Adds a block with the settings of its kind.</summary>
+    public Task<PaperSection> AddSectionAsync(PaperWork work, PracticalTaskTemplate paper, string kind, int? index,
         string? title = null, string? prompt = null, PaperSettingsDto? settings = null)
     {
         if (work.Sections.Count >= PostAssessments.MaxSections)
         {
-            throw TooManySections();
+            return Task.FromException<PaperSection>(TooManySections());
         }
         var section = new PaperSection
         {
@@ -202,19 +197,9 @@ public class PaperEditor
             Settings = PaperSettings.Serialize(PaperSettings.Normalize(kind, settings)),
         };
         _context.PaperSections.Add(section);
-        if (PaperBlocks.IsGradedByPeople(kind))
-        {
-            var names = await _reader.CompetencyNamesAsync(work.Campaign.Criteria);
-            foreach (var item in PaperBlocks.StartingRubric(work.Criteria, names, work.Sections))
-            {
-                item.SectionId = section.Id;
-                section.RubricItems.Add(item);
-                _context.PaperRubricItems.Add(item);
-            }
-        }
         work.Sections.Insert(Math.Clamp(index ?? work.Sections.Count, 0, work.Sections.Count), section);
         Renumber(work.Sections);
-        return section;
+        return Task.FromResult(section);
     }
 
     /// <summary>Puts a block taken out by mistake back at the place it had.</summary>

@@ -23,22 +23,11 @@ public class PaperReader
 
     public async Task<List<PaperSection>> SectionsAsync(Guid paperId) => Sorted(await _context.PaperSections.AsNoTracking()
         .Include(s => s.Questions)
-        .Include(s => s.RubricItems)
-        .AsSplitQuery()
         .Where(s => s.TemplateId == paperId && s.Status == Statuses.PaperSection.Active)
         .ToListAsync());
 
     public static List<PaperSection> Sorted(IEnumerable<PaperSection> sections) =>
         sections.OrderBy(s => s.SortOrder).ThenBy(s => s.CreatedAt).ThenBy(s => s.Id).ToList();
-
-    /// <summary>Names the criteria of a campaign for messages: "1.1 Tìm kiếm".</summary>
-    public async Task<Dictionary<Guid, string>> CompetencyNamesAsync(IEnumerable<PostAssessmentCriterion> criteria)
-    {
-        var ids = criteria.Select(c => c.CompetencyId).ToList();
-        return await _context.Competencies.AsNoTracking()
-            .Where(c => ids.Contains(c.Id))
-            .ToDictionaryAsync(c => c.Id, c => c.Name);
-    }
 
     public async Task<PaperDto?> PaperAsync(Guid taskId, bool canEdit)
     {
@@ -47,7 +36,6 @@ public class PaperReader
         {
             return null;
         }
-        var criteria = await CriteriaOfTaskAsync(taskId);
         var sections = await SectionsAsync(paper.Id);
         var files = await FilesAsync(sections.Select(s => s.MaterialFileId));
         return new PaperDto
@@ -58,9 +46,8 @@ public class PaperReader
             Instructions = paper.Description,
             Locked = paper.LockedAt != null,
             CanEdit = canEdit && paper.LockedAt == null,
-            TotalPoints = sections.Sum(PaperBlocks.PointsOf),
             Sections = sections.Select(s => SectionDto(s, files, withAnswers: true)).ToList(),
-            Problems = PaperChecker.Problems(sections, criteria, await CompetencyNamesAsync(criteria)),
+            Problems = PaperChecker.Problems(sections),
             UpdatedAt = paper.UpdatedAt,
         };
     }
@@ -72,26 +59,16 @@ public class PaperReader
         {
             return null;
         }
-        var criteria = await CriteriaOfTaskAsync(taskId);
         var sections = await SectionsAsync(paper.Id);
         return new PaperSummaryDto
         {
             Id = paper.Id,
             Title = paper.Title,
             Locked = paper.LockedAt != null,
-            TotalPoints = sections.Sum(PaperBlocks.PointsOf),
             SectionKinds = sections.Select(s => s.Kind).ToList(),
-            ProblemCount = PaperChecker.Problems(sections, criteria, await CompetencyNamesAsync(criteria)).Count,
+            ProblemCount = PaperChecker.Problems(sections).Count,
         };
     }
-
-    private async Task<List<PostAssessmentCriterion>> CriteriaOfTaskAsync(Guid taskId) => await (
-            from task in _context.PostAssessmentManagerTasks.AsNoTracking()
-            join criterion in _context.PostAssessmentCriteria.AsNoTracking() on task.CampaignId equals criterion.CampaignId
-            where task.Id == taskId
-            orderby criterion.SortOrder
-            select criterion)
-        .ToListAsync();
 
     public async Task<Dictionary<Guid, AssessmentFileDto>> FilesAsync(IEnumerable<Guid?> fileIds)
     {
@@ -109,7 +86,7 @@ public class PaperReader
         Url = _signer.ContentPath(file.Id),
     };
 
-    /// <param name="withAnswers">False for the employee: no right answers, no text of what earns the points.</param>
+    /// <param name="withAnswers">False for the employee: no right answers.</param>
     public static PaperSectionDto SectionDto(PaperSection section, IReadOnlyDictionary<Guid, AssessmentFileDto> files, bool withAnswers) => new()
     {
         Id = section.Id,
@@ -121,21 +98,10 @@ public class PaperReader
         Questions = section.Questions.OrderBy(q => q.SortOrder).Select(q => new PaperQuestionDto
         {
             Id = q.Id,
-            CompetencyId = q.CompetencyId,
             Text = q.QuestionText,
-            Points = q.Points,
             Options = PaperOptions.Parse(q.Options)
                 .Select(o => new PaperOptionDto { Id = o.Id, Text = o.Text, IsCorrect = withAnswers ? o.IsCorrect : null })
                 .ToList(),
         }).ToList(),
-        Rubric = section.RubricItems.OrderBy(r => r.SortOrder).Select(r => new PaperRubricItemDto
-        {
-            Id = r.Id,
-            CompetencyId = r.CompetencyId,
-            Title = r.Title,
-            Description = withAnswers ? r.Description : string.Empty,
-            MaxPoints = r.MaxPoints,
-        }).ToList(),
-        Points = PaperBlocks.PointsOf(section),
     };
 }

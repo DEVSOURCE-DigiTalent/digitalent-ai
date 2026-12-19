@@ -55,8 +55,7 @@ public class UpdatePostAssessmentCampaignUseCase : IUseCase<UpdatePostAssessment
             throw new ConflictException(ChangedMessage, "updatedAt", "CAMPAIGN_CHANGED");
         }
 
-        var values = await _form.CheckAsync(organizationId, input, campaign.Departments.Select(d => d.DepartmentId).ToList(),
-            campaign.Criteria.Select(c => c.CompetencyId).ToList());
+        var values = await _form.CheckAsync(organizationId, input, campaign.Departments.Select(d => d.DepartmentId).ToList());
         if (!PostAssessmentCampaignForm.SameName(campaign.Name, values.Name))
         {
             await _form.EnsureNameIsFreeAsync(organizationId, values.Name, campaign.Id);
@@ -77,7 +76,7 @@ public class UpdatePostAssessmentCampaignUseCase : IUseCase<UpdatePostAssessment
             await _tasks.NotifyOpenedAsync(campaign, opened);
             await _tasks.NotifyWithdrawnAsync(campaign, withdrawn, takenOver: false, _access.CallerUserId);
         }
-        // Courses, departments and criteria are rows of their own: the campaign itself is marked changed too (ExpectedUpdatedAt).
+        // Courses and departments are rows of their own: the campaign itself is marked changed too (ExpectedUpdatedAt).
         campaign.UpdatedAt = now;
         await _context.SaveChangesAsync();
         return true;

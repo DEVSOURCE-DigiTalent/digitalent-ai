@@ -16,7 +16,6 @@ public class PostAssessmentCampaignConfiguration : IEntityTypeConfiguration<Post
             table.HasCheckConstraint("ck_post_assessment_campaigns_status", $"status IN ({statuses})");
             table.HasCheckConstraint("ck_post_assessment_campaigns_dates",
                 "starts_at < assign_due_at AND assign_due_at < submit_due_at AND submit_due_at < review_due_at");
-            table.HasCheckConstraint("ck_post_assessment_campaigns_pass_percent", "pass_percent BETWEEN 1 AND 100");
             table.HasCheckConstraint("ck_post_assessment_campaigns_opened",
                 "status NOT IN ('SCHEDULED','OPEN','CLOSED') OR opened_at IS NOT NULL");
             table.HasCheckConstraint("ck_post_assessment_campaigns_cancelled",
@@ -34,7 +33,6 @@ public class PostAssessmentCampaignConfiguration : IEntityTypeConfiguration<Post
 
         builder.HasMany(x => x.Courses).WithOne().HasForeignKey(x => x.CampaignId);
         builder.HasMany(x => x.Departments).WithOne().HasForeignKey(x => x.CampaignId);
-        builder.HasMany(x => x.Criteria).WithOne().HasForeignKey(x => x.CampaignId);
         builder.HasMany(x => x.Tasks).WithOne().HasForeignKey(x => x.CampaignId);
 
         builder.HasIndex(x => new { x.OrganizationId, x.Status })
@@ -68,25 +66,6 @@ public class PostAssessmentCampaignDepartmentConfiguration : IEntityTypeConfigur
         builder.ToTable("post_assessment_campaign_departments");
         builder.HasKey(x => new { x.CampaignId, x.DepartmentId });
         builder.HasOne<Department>().WithMany().HasForeignKey(x => x.DepartmentId);
-    }
-}
-
-/// <summary>post_assessment_criteria — canonical v3.17.</summary>
-public class PostAssessmentCriterionConfiguration : IEntityTypeConfiguration<PostAssessmentCriterion>
-{
-    public void Configure(EntityTypeBuilder<PostAssessmentCriterion> builder)
-    {
-        builder.ToTable("post_assessment_criteria", table =>
-        {
-            table.HasCheckConstraint("ck_post_assessment_criteria_target_level", "target_level BETWEEN 1 AND 3");
-        });
-        builder.HasKey(x => x.Id);
-
-        builder.Property(x => x.Rubric).IsRequired().HasColumnType("jsonb");
-        builder.HasOne<Competency>().WithMany().HasForeignKey(x => x.CompetencyId);
-
-        builder.HasIndex(x => new { x.CampaignId, x.CompetencyId }).IsUnique()
-            .HasDatabaseName("ux_post_assessment_criteria_campaign_competency");
     }
 }
 

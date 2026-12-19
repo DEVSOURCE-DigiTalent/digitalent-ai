@@ -182,19 +182,14 @@ public static class PostAssessments
     public const int ReasonMinLength = 10;
     public const int ReasonMaxLength = 500;
     public const int MaxCourses = 18;
-    public const int MaxCriteria = 24;
-    public const int RubricTextMaxLength = 2000;
-    public const short DefaultPassPercent = 70;
 
     public const int MaxSections = 20;
     public const int MaxQuestions = 100;
     public const int MinOptions = 2;
     public const int MaxOptions = 6;
-    public const int MaxRubricItems = 20;
     public const int PromptMaxLength = 8000;
     public const int QuestionMaxLength = 2000;
     public const int OptionMaxLength = 500;
-    public const decimal MaxPoints = 100;
     public const int AnswerMaxLength = 20000;
 
     public const int DefaultMaxFiles = 3;
@@ -213,12 +208,10 @@ public static class PostAssessments
     /// <summary>Days before a due date the people who have not done their part are reminded (Q15).</summary>
     public const int ReminderDays = 2;
 
-    /// <summary>A grader's comment on one score line, the overall feedback, a note sent back with a grade.</summary>
-    public const int CommentMaxLength = 2000;
+    /// <summary>The grader's comment (required to complete, v3.20), a note sent back with a grade.</summary>
+    public const int FeedbackMinLength = 10;
     public const int FeedbackMaxLength = 4000;
     public const int NoteMaxLength = 1000;
-    /// <summary>The highest level a criterion or a domain can reach: Cơ bản 1, Trung cấp 2, Nâng cao 3.</summary>
-    public const short MaxLevel = 3;
     public const int SupportMessageMinLength = 10;
     public const int SupportMessageMaxLength = 2000;
 }

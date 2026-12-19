@@ -27,7 +27,6 @@ public class PaperSectionConfiguration : IEntityTypeConfiguration<PaperSection>
         builder.HasOne<PracticalTaskTemplate>().WithMany().HasForeignKey(x => x.TemplateId);
         builder.HasOne<FileObject>().WithMany().HasForeignKey(x => x.MaterialFileId);
         builder.HasMany(x => x.Questions).WithOne().HasForeignKey(x => x.SectionId);
-        builder.HasMany(x => x.RubricItems).WithOne().HasForeignKey(x => x.SectionId);
 
         builder.HasIndex(x => new { x.TemplateId, x.SortOrder })
             .HasDatabaseName("ix_practical_task_sections_template_sort");
@@ -39,40 +38,14 @@ public class PaperQuestionConfiguration : IEntityTypeConfiguration<PaperQuestion
 {
     public void Configure(EntityTypeBuilder<PaperQuestion> builder)
     {
-        builder.ToTable("practical_task_questions", table =>
-        {
-            table.HasCheckConstraint("ck_practical_task_questions_points", "points > 0");
-        });
+        builder.ToTable("practical_task_questions");
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.QuestionText).IsRequired();
         builder.Property(x => x.Options).IsRequired().HasColumnType("jsonb");
-        builder.Property(x => x.Points).HasPrecision(5, 2);
-        builder.HasOne<Competency>().WithMany().HasForeignKey(x => x.CompetencyId);
 
         builder.HasIndex(x => new { x.SectionId, x.SortOrder })
             .HasDatabaseName("ix_practical_task_questions_section_sort");
-    }
-}
-
-/// <summary>practical_task_rubric_items — canonical v3.18.</summary>
-public class PaperRubricItemConfiguration : IEntityTypeConfiguration<PaperRubricItem>
-{
-    public void Configure(EntityTypeBuilder<PaperRubricItem> builder)
-    {
-        builder.ToTable("practical_task_rubric_items", table =>
-        {
-            table.HasCheckConstraint("ck_practical_task_rubric_items_points", "max_points > 0");
-        });
-        builder.HasKey(x => x.Id);
-
-        builder.Property(x => x.Title).IsRequired().HasMaxLength(PostAssessments.NameMaxLength);
-        builder.Property(x => x.Description).IsRequired();
-        builder.Property(x => x.MaxPoints).HasPrecision(5, 2);
-        builder.HasOne<Competency>().WithMany().HasForeignKey(x => x.CompetencyId);
-
-        builder.HasIndex(x => new { x.SectionId, x.SortOrder })
-            .HasDatabaseName("ix_practical_task_rubric_items_section_sort");
     }
 }
 
@@ -119,9 +92,6 @@ public class TaskSectionResponseConfiguration : IEntityTypeConfiguration<TaskSec
 
         builder.Property(x => x.AutoPoints).HasPrecision(6, 2);
         builder.Property(x => x.MaxPoints).HasPrecision(6, 2);
-        builder.Property(x => x.AiReview).HasColumnType("jsonb");
-        builder.Property(x => x.AiModel).HasMaxLength(100);
-        builder.Property(x => x.AiInputHash).HasMaxLength(64);
         builder.HasOne<TaskSubmission>().WithMany().HasForeignKey(x => x.SubmissionId);
         builder.HasOne<PaperSection>().WithMany().HasForeignKey(x => x.SectionId);
 

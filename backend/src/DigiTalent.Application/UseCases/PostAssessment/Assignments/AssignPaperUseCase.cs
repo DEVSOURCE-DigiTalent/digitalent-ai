@@ -85,7 +85,7 @@ public class AssignPaperUseCase : IUseCase<AssignPaperUseCaseInput, AssignPaperU
                 "dueDate", "ASSIGN_WINDOW_CLOSED");
         }
         var paper = work.Paper ?? throw new BadRequestException("Soạn bài trước khi giao.", "paper", "PAPER_INCOMPLETE");
-        var problems = PaperChecker.Problems(work.Sections, work.Criteria, await _reader.CompetencyNamesAsync(work.Campaign.Criteria));
+        var problems = PaperChecker.Problems(work.Sections);
         if (problems.Count > 0)
         {
             throw new BadRequestException($"Bài còn {problems.Count} mục chưa xong: {problems[0].Message}", "paper", "PAPER_INCOMPLETE");

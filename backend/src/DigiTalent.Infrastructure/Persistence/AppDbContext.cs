@@ -175,16 +175,12 @@ public class AppDbContext : DbContext, IApplicationDbContext
     public DbSet<PostAssessmentCampaign> PostAssessmentCampaigns => Set<PostAssessmentCampaign>();
     public DbSet<PostAssessmentCampaignCourse> PostAssessmentCampaignCourses => Set<PostAssessmentCampaignCourse>();
     public DbSet<PostAssessmentCampaignDepartment> PostAssessmentCampaignDepartments => Set<PostAssessmentCampaignDepartment>();
-    public DbSet<PostAssessmentCriterion> PostAssessmentCriteria => Set<PostAssessmentCriterion>();
     public DbSet<PostAssessmentManagerTask> PostAssessmentManagerTasks => Set<PostAssessmentManagerTask>();
     public DbSet<PaperSection> PaperSections => Set<PaperSection>();
     public DbSet<PaperQuestion> PaperQuestions => Set<PaperQuestion>();
-    public DbSet<PaperRubricItem> PaperRubricItems => Set<PaperRubricItem>();
     public DbSet<TaskAnswerFile> TaskAnswerFiles => Set<TaskAnswerFile>();
     public DbSet<TaskSectionResponse> TaskSectionResponses => Set<TaskSectionResponse>();
     public DbSet<TaskChoiceAnswer> TaskChoiceAnswers => Set<TaskChoiceAnswer>();
-    public DbSet<TaskRubricScore> TaskRubricScores => Set<TaskRubricScore>();
-    public DbSet<TaskEvaluationDomain> TaskEvaluationDomains => Set<TaskEvaluationDomain>();
     public DbSet<PostAssessmentSupportRequest> PostAssessmentSupportRequests => Set<PostAssessmentSupportRequest>();
 
     // Shared

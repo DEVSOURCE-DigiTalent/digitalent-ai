@@ -29,19 +29,14 @@ public class PostAssessmentGradingController : ControllerBase
         Guid assignmentId, [FromServices] IUseCase<GetGradingSheetUseCaseInput, GradingSheetDto> useCase) =>
         Ok(ApiResponse<GradingSheetDto>.Ok(await useCase.ExecuteAsync(new GetGradingSheetUseCaseInput { AssignmentId = assignmentId })));
 
-    // body { sectionId }
+    // The AI reads the whole paper and suggests Đạt / Chưa đạt with a draft comment (spec §22).
     [HttpPost("{assignmentId:guid}/ai-review")]
     [HasPermission(Permissions.PostAssessment.Grade)]
     public async Task<ActionResult<ApiResponse<GradingAiReviewDto>>> AiReview(
-        Guid assignmentId, [FromBody] RequestAiReviewUseCaseInput input,
-        [FromServices] IUseCase<RequestAiReviewUseCaseInput, GradingAiReviewDto> useCase)
-    {
-        input.AssignmentId = assignmentId;
-        return Ok(ApiResponse<GradingAiReviewDto>.Ok(await useCase.ExecuteAsync(input)));
-    }
+        Guid assignmentId, [FromServices] IUseCase<RequestAiReviewUseCaseInput, GradingAiReviewDto> useCase) =>
+        Ok(ApiResponse<GradingAiReviewDto>.Ok(await useCase.ExecuteAsync(new RequestAiReviewUseCaseInput { AssignmentId = assignmentId })));
 
-    // body { revision, scores[{rubricItemId, points, comment}], criteria[{competencyId, achievedLevel, comment}],
-    //        domains[{categoryId, achievedLevel}], verdict, countsAsEvidence, feedback }
+    // body { revision, verdict, feedback }
     [HttpPut("{assignmentId:guid}/evaluation")]
     [HasPermission(Permissions.PostAssessment.Grade)]
     public async Task<ActionResult<ApiResponse<GradingSheetDto>>> Save(
@@ -62,7 +57,7 @@ public class PostAssessmentGradingController : ControllerBase
         return Ok(ApiResponse<GradingSheetDto>.Ok(await useCase.ExecuteAsync(input)));
     }
 
-    // body { countsAsEvidence, revision }
+    // body { revision }
     [HttpPost("{assignmentId:guid}/evaluation/approve")]
     [HasPermission(Permissions.PostAssessment.Grade)]
     public async Task<ActionResult<ApiResponse<GradingSheetDto>>> Approve(

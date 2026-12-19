@@ -13,19 +13,8 @@ public class PaperQuestionInput
 {
     /// <summary>Made by the page, kept by the server.</summary>
     public Guid Id { get; set; }
-    public Guid? CompetencyId { get; set; }
     public string? Text { get; set; }
-    public decimal Points { get; set; }
     public List<PaperOptionDto>? Options { get; set; }
-}
-
-public class PaperRubricItemInput
-{
-    public Guid Id { get; set; }
-    public Guid? CompetencyId { get; set; }
-    public string? Title { get; set; }
-    public string? Description { get; set; }
-    public decimal MaxPoints { get; set; }
 }
 
 public class UpdatePaperSectionUseCaseInput
@@ -38,7 +27,6 @@ public class UpdatePaperSectionUseCaseInput
     public string? Prompt { get; set; }
     public PaperSettingsDto? Settings { get; set; }
     public List<PaperQuestionInput>? Questions { get; set; }
-    public List<PaperRubricItemInput>? Rubric { get; set; }
 }
 
 /// <summary>
@@ -47,8 +35,6 @@ public class UpdatePaperSectionUseCaseInput
 /// </summary>
 public class UpdatePaperSectionUseCaseValidator : AbstractValidator<UpdatePaperSectionUseCaseInput>
 {
-    private static readonly string PointsMessage = $"Điểm từ 0,25 đến {PostAssessments.MaxPoints:0}, theo bước 0,25.";
-
     public UpdatePaperSectionUseCaseValidator()
     {
         RuleFor(x => x.Title)
@@ -66,7 +52,6 @@ public class UpdatePaperSectionUseCaseValidator : AbstractValidator<UpdatePaperS
             question.RuleFor(q => q.Text)
                 .MaximumLength(PostAssessments.QuestionMaxLength).WithMessage($"Câu hỏi tối đa {PostAssessments.QuestionMaxLength} ký tự.")
                 .Must(PostAssessmentText.IsStorable).WithMessage(PostAssessmentText.InvalidCharacterMessage);
-            question.RuleFor(q => q.Points).Must(IsPoints).WithMessage(PointsMessage);
             question.RuleFor(q => q.Options)
                 .Must(o => o == null || o.Count <= PostAssessments.MaxOptions)
                 .WithMessage($"Mỗi câu có tối đa {PostAssessments.MaxOptions} phương án.");
@@ -78,27 +63,10 @@ public class UpdatePaperSectionUseCaseValidator : AbstractValidator<UpdatePaperS
                     .Must(PostAssessmentText.IsStorable).WithMessage(PostAssessmentText.InvalidCharacterMessage);
             });
         });
-
-        RuleFor(x => x.Rubric)
-            .Must(r => r == null || r.Count <= PostAssessments.MaxRubricItems)
-            .WithMessage($"Một khối có tối đa {PostAssessments.MaxRubricItems} mục chấm.");
-        RuleForEach(x => x.Rubric).NotNull().WithMessage("Mục chấm không hợp lệ.").ChildRules(item =>
-        {
-            item.RuleFor(i => i.Title)
-                .MaximumLength(PostAssessments.NameMaxLength).WithMessage($"Tên mục chấm tối đa {PostAssessments.NameMaxLength} ký tự.")
-                .Must(PostAssessmentText.IsOneLine).WithMessage("Tên mục chấm chỉ gồm một dòng chữ.");
-            item.RuleFor(i => i.Description)
-                .MaximumLength(PostAssessments.RubricTextMaxLength)
-                .WithMessage($"Mô tả tối đa {PostAssessments.RubricTextMaxLength} ký tự.")
-                .Must(PostAssessmentText.IsStorable).WithMessage(PostAssessmentText.InvalidCharacterMessage);
-            item.RuleFor(i => i.MaxPoints).Must(IsPoints).WithMessage(PointsMessage);
-        });
     }
-
-    private static bool IsPoints(decimal points) => points > 0 && points <= PostAssessments.MaxPoints && points * 4 % 1 == 0;
 }
 
-/// <summary>Saves one block whole: its text, how it is answered, its questions or its score sheet.</summary>
+/// <summary>Saves one block whole: its text, how it is answered, its questions.</summary>
 public class UpdatePaperSectionUseCase : IUseCase<UpdatePaperSectionUseCaseInput, PaperDto>
 {
     private readonly IApplicationDbContext _context;
@@ -113,36 +81,15 @@ public class UpdatePaperSectionUseCase : IUseCase<UpdatePaperSectionUseCaseInput
     public Task<PaperDto> ExecuteAsync(UpdatePaperSectionUseCaseInput input) => _editor.EditAsync(input.TaskId, async (work, _) =>
     {
         var section = work.Section(input.SectionId);
-        EnsureCriteria(work, input);
         section.Title = PostAssessmentText.HasWords(input.Title) ? input.Title!.Trim() : PaperBlocks.LabelOf(section.Kind);
         section.Prompt = (input.Prompt ?? string.Empty).Trim();
         section.Settings = PaperSettings.Serialize(PaperSettings.Normalize(section.Kind, input.Settings));
 
-        if (PaperBlocks.IsGradedByPeople(section.Kind))
-        {
-            if (input.Rubric != null)
-            {
-                await SaveRubricAsync(section, input.Rubric);
-            }
-        }
-        else if (input.Questions != null)
+        if (!PaperBlocks.IsGradedByPeople(section.Kind) && input.Questions != null)
         {
             await SaveQuestionsAsync(section, input.Questions);
         }
     });
-
-    /// <summary>A block only measures what the campaign assesses.</summary>
-    private static void EnsureCriteria(PaperWork work, UpdatePaperSectionUseCaseInput input)
-    {
-        var allowed = work.Criteria.Select(c => c.CompetencyId).ToHashSet();
-        var used = (input.Questions ?? new()).Select(q => q.CompetencyId)
-            .Concat((input.Rubric ?? new()).Select(r => r.CompetencyId))
-            .OfType<Guid>();
-        if (used.Any(id => !allowed.Contains(id)))
-        {
-            throw new BadRequestException("Chỉ chọn được tiêu chí của đợt này.", "competencyId", "CRITERION_NOT_IN_CAMPAIGN");
-        }
-    }
 
     private async Task SaveQuestionsAsync(PaperSection section, IReadOnlyList<PaperQuestionInput> inputs)
     {
@@ -159,9 +106,7 @@ public class UpdatePaperSectionUseCase : IUseCase<UpdatePaperSectionUseCaseInput
                 _context.PaperQuestions.Add(row);
             }
             kept.Add(row.Id);
-            row.CompetencyId = inputs[i].CompetencyId;
             row.QuestionText = (inputs[i].Text ?? string.Empty).Trim();
-            row.Points = inputs[i].Points;
             row.Options = PaperOptions.Serialize(Options(inputs[i].Options ?? new()));
             row.SortOrder = i;
         }
@@ -169,34 +114,6 @@ public class UpdatePaperSectionUseCase : IUseCase<UpdatePaperSectionUseCaseInput
         {
             section.Questions.Remove(gone);
             _context.PaperQuestions.Remove(gone);
-        }
-    }
-
-    private async Task SaveRubricAsync(PaperSection section, IReadOnlyList<PaperRubricItemInput> inputs)
-    {
-        var existing = section.RubricItems.ToDictionary(r => r.Id);
-        var ids = await UsableIdsAsync(inputs.Select(r => r.Id).ToList(), existing.Keys,
-            ids => _context.PaperRubricItems.AsNoTracking().Where(r => ids.Contains(r.Id)).Select(r => r.Id));
-        var kept = new HashSet<Guid>();
-        for (var i = 0; i < inputs.Count; i++)
-        {
-            if (!existing.TryGetValue(ids[i], out var row))
-            {
-                row = new PaperRubricItem { Id = ids[i], SectionId = section.Id };
-                section.RubricItems.Add(row);
-                _context.PaperRubricItems.Add(row);
-            }
-            kept.Add(row.Id);
-            row.CompetencyId = inputs[i].CompetencyId;
-            row.Title = (inputs[i].Title ?? string.Empty).Trim();
-            row.Description = (inputs[i].Description ?? string.Empty).Trim();
-            row.MaxPoints = inputs[i].MaxPoints;
-            row.SortOrder = i;
-        }
-        foreach (var gone in existing.Values.Where(r => !kept.Contains(r.Id)))
-        {
-            section.RubricItems.Remove(gone);
-            _context.PaperRubricItems.Remove(gone);
         }
     }
 

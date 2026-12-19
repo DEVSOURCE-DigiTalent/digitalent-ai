@@ -37,8 +37,6 @@ public sealed class GradingWork
 
     public bool CanApprove => IsHandler && !Published && Campaign.Status == Statuses.PostAssessmentCampaign.Open
                               && Evaluation?.Status == Statuses.TaskEvaluation.AwaitingApproval;
-
-    public IReadOnlyList<PostAssessmentCriterion> Criteria => Campaign.Criteria.OrderBy(c => c.SortOrder).ToList();
 }
 
 /// <summary>
@@ -82,7 +80,6 @@ public class GradingDesk
             throw new ForbiddenException(PostAssessmentAccess.TrialLockedMessage);
         }
         var campaign = await _context.PostAssessmentCampaigns.AsTracking(mode)
-            .Include(c => c.Criteria)
             .FirstAsync(c => c.Id == task.CampaignId);
         if (campaign.Status == Statuses.PostAssessmentCampaign.Draft)
         {

@@ -3,7 +3,6 @@ using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Domain.Constants;
 using DigiTalent.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
-using CompetencyEntity = DigiTalent.Domain.Entities.Competency;
 
 namespace DigiTalent.Application.UseCases.PostAssessment;
 
@@ -37,7 +36,6 @@ public class PostAssessmentCampaignReader
         var campaign = await _context.PostAssessmentCampaigns.AsNoTracking()
                            .Include(c => c.Courses)
                            .Include(c => c.Departments)
-                           .Include(c => c.Criteria)
                            .Include(c => c.Tasks)
                            .AsSplitQuery()
                            .FirstOrDefaultAsync(c => c.Id == campaignId && c.OrganizationId == organizationId)
@@ -55,10 +53,6 @@ public class PostAssessmentCampaignReader
 
         var courses = (await _catalog.CoursesAsync(organizationId)).ToDictionary(c => c.Code, StringComparer.OrdinalIgnoreCase);
         var domains = (await _catalog.DomainsAsync(organizationId)).ToDictionary(d => d.CategoryId);
-        var criterionIds = campaign.Criteria.Select(c => c.CompetencyId).ToList();
-        var competencies = await _context.Competencies.AsNoTracking()
-            .Where(c => criterionIds.Contains(c.Id))
-            .ToDictionaryAsync(c => c.Id);
 
         var departmentIds = campaign.Departments.Select(d => d.DepartmentId)
             .Concat(campaign.Tasks.Where(t => t.DepartmentId != null).Select(t => t.DepartmentId!.Value))
@@ -95,7 +89,6 @@ public class PostAssessmentCampaignReader
             AssignDueAt = campaign.AssignDueAt,
             SubmitDueAt = campaign.SubmitDueAt,
             ReviewDueAt = campaign.ReviewDueAt,
-            PassPercent = campaign.PassPercent,
             OpenedAt = campaign.OpenedAt,
             ClosedAt = campaign.ClosedAt,
             CancelledAt = campaign.CancelledAt,
@@ -114,10 +107,6 @@ public class PostAssessmentCampaignReader
                     .OrderBy(d => d.Name, StringComparer.CurrentCulture)
                     .ToList()
                 : new List<PostAssessmentDepartmentDto>(),
-            Criteria = campaign.Criteria
-                .OrderBy(c => c.SortOrder)
-                .Select(c => CriterionDto(c, competencies.GetValueOrDefault(c.CompetencyId), domains))
-                .ToList(),
             Tasks = tasks,
             ManagersEligibleCount = owner ? pools.Managers.Count : 0,
             ManagersNotCompletedCount = owner ? pools.ManagersNotCompletedCount : 0,
@@ -131,25 +120,15 @@ public class PostAssessmentCampaignReader
         };
     }
 
-    /// <summary>The campaign's courses and criteria as the pages show them.</summary>
-    public async Task<(List<PostAssessmentCourseDto> Courses, List<PostAssessmentCriterionDto> Criteria)> DetailCriteriaAndCoursesAsync(
-        Guid organizationId, PostAssessmentCampaign campaign)
+    /// <summary>The campaign's courses as the pages show them.</summary>
+    public async Task<List<PostAssessmentCourseDto>> CoursesAsync(Guid organizationId, PostAssessmentCampaign campaign)
     {
         var courses = (await _catalog.CoursesAsync(organizationId)).ToDictionary(c => c.Code, StringComparer.OrdinalIgnoreCase);
         var domains = (await _catalog.DomainsAsync(organizationId)).ToDictionary(d => d.CategoryId);
-        var criterionIds = campaign.Criteria.Select(c => c.CompetencyId).ToList();
-        var competencies = await _context.Competencies.AsNoTracking()
-            .Where(c => criterionIds.Contains(c.Id))
-            .ToDictionaryAsync(c => c.Id);
-        return (
-            campaign.Courses
-                .Select(c => CourseDto(c.CourseCode, c.CategoryId, c.Tier, courses, domains))
-                .OrderBy(c => c.DomainNumber).ThenBy(c => c.Tier)
-                .ToList(),
-            campaign.Criteria
-                .OrderBy(c => c.SortOrder)
-                .Select(c => CriterionDto(c, competencies.GetValueOrDefault(c.CompetencyId), domains))
-                .ToList());
+        return campaign.Courses
+            .Select(c => CourseDto(c.CourseCode, c.CategoryId, c.Tier, courses, domains))
+            .OrderBy(c => c.DomainNumber).ThenBy(c => c.Tier)
+            .ToList();
     }
 
     public static PostAssessmentTaskSummaryDto TaskSummary(PostAssessmentCampaign campaign, PostAssessmentManagerTask task,
@@ -253,22 +232,4 @@ public class PostAssessmentCampaignReader
         NotCompletedCount = pool.NotCompletedCount,
         HeadsElsewhereCount = pool.HeadsElsewhereCount,
     };
-
-    private static PostAssessmentCriterionDto CriterionDto(PostAssessmentCriterion criterion, CompetencyEntity? competency,
-        IReadOnlyDictionary<Guid, PostAssessmentDomainRef> domains)
-    {
-        var domain = competency != null ? domains.GetValueOrDefault(competency.CategoryId) : null;
-        return new PostAssessmentCriterionDto
-        {
-            Id = criterion.Id,
-            CompetencyId = criterion.CompetencyId,
-            CompetencyCode = competency?.Code ?? string.Empty,
-            CompetencyName = competency?.Name ?? string.Empty,
-            CategoryId = competency?.CategoryId ?? Guid.Empty,
-            DomainNumber = domain?.Number ?? 0,
-            DomainName = domain?.Name ?? string.Empty,
-            TargetLevel = criterion.TargetLevel,
-            Rubric = PostAssessmentRubric.Parse(criterion.Rubric),
-        };
-    }
 }

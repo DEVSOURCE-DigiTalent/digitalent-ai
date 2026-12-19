@@ -65,10 +65,6 @@ public class OpenPostAssessmentCampaignUseCase : IUseCase<OpenPostAssessmentCamp
         {
             throw new BadRequestException("Chọn ít nhất một bộ phận tham gia.", "departmentIds", "CAMPAIGN_INCOMPLETE");
         }
-        if (campaign.Criteria.Count == 0)
-        {
-            throw new BadRequestException("Thêm ít nhất một tiêu chí.", "criteria", "CAMPAIGN_INCOMPLETE");
-        }
         await _form.CheckReferencesAsync(organizationId, campaign);
         await _form.EnsureNameIsFreeAsync(organizationId, campaign.Name, campaign.Id);
 

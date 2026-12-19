@@ -164,26 +164,27 @@ public class SubmitMyPaperUseCase : IUseCase<SubmitMyPaperUseCaseInput, MyPaperD
             SubmissionId = submission.Id,
             SectionId = section.Id,
             AnswerText = settings.AnswerMode == PostAssessments.AnswerMode.Text ? answer!.Text!.Trim() : null,
-            MaxPoints = PaperBlocks.PointsOf(section),
+            MaxPoints = section.Kind == PostAssessments.SectionKind.MultipleChoice ? section.Questions.Count : 0,
         };
         _context.TaskSectionResponses.Add(response);
         if (settings.AnswerMode != PostAssessments.AnswerMode.Choice)
         {
             return;
         }
+        // v3.20: one per question right, for the grader's reference — the conclusion is theirs.
         decimal points = 0;
         foreach (var question in section.Questions)
         {
             var picked = answer!.Choices![question.Id];
             var correct = PaperOptions.Parse(question.Options).Any(o => o.Id == picked && o.IsCorrect == true);
-            points += correct ? question.Points : 0;
+            points += correct ? 1 : 0;
             _context.TaskChoiceAnswers.Add(new TaskChoiceAnswer
             {
                 ResponseId = response.Id,
                 QuestionId = question.Id,
                 OptionId = picked,
                 IsCorrect = correct,
-                Points = correct ? question.Points : 0,
+                Points = correct ? 1 : 0,
             });
         }
         response.AutoPoints = points;

@@ -18,15 +18,15 @@ public sealed class SubmissionChoiceDto
     public Guid QuestionId { get; init; }
     public Guid? OptionId { get; init; }
     public bool IsCorrect { get; init; }
-    public decimal Points { get; init; }
 }
 
 public sealed class SubmissionAnswerDto
 {
     public Guid SectionId { get; init; }
     public string? Text { get; init; }
-    public decimal? AutoPoints { get; init; }
-    public decimal MaxPoints { get; init; }
+    /// <summary>Multiple choice: questions answered right, for the grader's reference; null for the other blocks.</summary>
+    public int? CorrectCount { get; init; }
+    public int QuestionCount { get; init; }
     public List<SubmissionChoiceDto> Choices { get; init; } = new();
     public List<AnswerFileDto> Files { get; init; } = new();
 }
@@ -61,11 +61,11 @@ public static class SubmissionAnswers
             {
                 SectionId = r.SectionId,
                 Text = r.AnswerText,
-                AutoPoints = r.AutoPoints,
-                MaxPoints = r.MaxPoints,
+                CorrectCount = r.AutoPoints is { } correct ? (int)correct : null,
+                QuestionCount = (int)r.MaxPoints,
                 Choices = choices[r.Id].Select(c => new SubmissionChoiceDto
                 {
-                    QuestionId = c.QuestionId, OptionId = c.OptionId, IsCorrect = c.IsCorrect, Points = c.Points,
+                    QuestionId = c.QuestionId, OptionId = c.OptionId, IsCorrect = c.IsCorrect,
                 }).ToList(),
                 Files = files.GetValueOrDefault(r.SectionId) ?? new List<AnswerFileDto>(),
             })

@@ -976,10 +976,6 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<short?>("AchievedLevel")
-                        .HasColumnType("smallint")
-                        .HasColumnName("achieved_level");
-
                     b.Property<Guid>("CompetencyId")
                         .HasColumnType("uuid")
                         .HasColumnName("competency_id");
@@ -1037,8 +1033,6 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
 
                     b.ToTable("competency_evaluation_results", null, t =>
                         {
-                            t.HasCheckConstraint("ck_competency_evaluation_results_achieved_level", "achieved_level IS NULL OR achieved_level BETWEEN 0 AND 3");
-
                             t.HasCheckConstraint("ck_competency_evaluation_results_confirm_rule", "NOT level_confirming OR (verdict = 'PASSED' AND confirmed_level IS NOT NULL)");
 
                             t.HasCheckConstraint("ck_competency_evaluation_results_confirmed_level", "confirmed_level IS NULL OR confirmed_level BETWEEN 1 AND 3");
@@ -3981,10 +3975,6 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
-                    b.Property<Guid?>("CompetencyId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("competency_id");
-
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -3993,11 +3983,6 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("jsonb")
                         .HasColumnName("options");
-
-                    b.Property<decimal>("Points")
-                        .HasPrecision(5, 2)
-                        .HasColumnType("numeric(5,2)")
-                        .HasColumnName("points");
 
                     b.Property<string>("QuestionText")
                         .IsRequired()
@@ -4019,74 +4004,10 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_practical_task_questions");
 
-                    b.HasIndex("CompetencyId")
-                        .HasDatabaseName("ix_practical_task_questions_competency_id");
-
                     b.HasIndex("SectionId", "SortOrder")
                         .HasDatabaseName("ix_practical_task_questions_section_sort");
 
-                    b.ToTable("practical_task_questions", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_practical_task_questions_points", "points > 0");
-                        });
-                });
-
-            modelBuilder.Entity("DigiTalent.Domain.Entities.PaperRubricItem", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<Guid?>("CompetencyId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("competency_id");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("Description")
-                        .IsRequired()
-                        .HasColumnType("text")
-                        .HasColumnName("description");
-
-                    b.Property<decimal>("MaxPoints")
-                        .HasPrecision(5, 2)
-                        .HasColumnType("numeric(5,2)")
-                        .HasColumnName("max_points");
-
-                    b.Property<Guid>("SectionId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("section_id");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("integer")
-                        .HasColumnName("sort_order");
-
-                    b.Property<string>("Title")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)")
-                        .HasColumnName("title");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.HasKey("Id")
-                        .HasName("pk_practical_task_rubric_items");
-
-                    b.HasIndex("CompetencyId")
-                        .HasDatabaseName("ix_practical_task_rubric_items_competency_id");
-
-                    b.HasIndex("SectionId", "SortOrder")
-                        .HasDatabaseName("ix_practical_task_rubric_items_section_sort");
-
-                    b.ToTable("practical_task_rubric_items", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_practical_task_rubric_items_points", "max_points > 0");
-                        });
+                    b.ToTable("practical_task_questions", (string)null);
                 });
 
             modelBuilder.Entity("DigiTalent.Domain.Entities.PaperSection", b =>
@@ -5978,10 +5899,6 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("organization_id");
 
-                    b.Property<short>("PassPercent")
-                        .HasColumnType("smallint")
-                        .HasColumnName("pass_percent");
-
                     b.Property<DateTimeOffset>("ReviewDueAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("review_due_at");
@@ -6023,8 +5940,6 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_post_assessment_campaigns_dates", "starts_at < assign_due_at AND assign_due_at < submit_due_at AND submit_due_at < review_due_at");
 
                             t.HasCheckConstraint("ck_post_assessment_campaigns_opened", "status NOT IN ('SCHEDULED','OPEN','CLOSED') OR opened_at IS NOT NULL");
-
-                            t.HasCheckConstraint("ck_post_assessment_campaigns_pass_percent", "pass_percent BETWEEN 1 AND 100");
 
                             t.HasCheckConstraint("ck_post_assessment_campaigns_status", "status IN ('DRAFT','SCHEDULED','OPEN','CLOSED','CANCELLED','ARCHIVED')");
                         });
@@ -6078,58 +5993,6 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_post_assessment_campaign_departments_department_id");
 
                     b.ToTable("post_assessment_campaign_departments", (string)null);
-                });
-
-            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCriterion", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<Guid>("CampaignId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("campaign_id");
-
-                    b.Property<Guid>("CompetencyId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("competency_id");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("created_at");
-
-                    b.Property<string>("Rubric")
-                        .IsRequired()
-                        .HasColumnType("jsonb")
-                        .HasColumnName("rubric");
-
-                    b.Property<int>("SortOrder")
-                        .HasColumnType("integer")
-                        .HasColumnName("sort_order");
-
-                    b.Property<short>("TargetLevel")
-                        .HasColumnType("smallint")
-                        .HasColumnName("target_level");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("updated_at");
-
-                    b.HasKey("Id")
-                        .HasName("pk_post_assessment_criteria");
-
-                    b.HasIndex("CompetencyId")
-                        .HasDatabaseName("ix_post_assessment_criteria_competency_id");
-
-                    b.HasIndex("CampaignId", "CompetencyId")
-                        .IsUnique()
-                        .HasDatabaseName("ux_post_assessment_criteria_campaign_competency");
-
-                    b.ToTable("post_assessment_criteria", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_post_assessment_criteria_target_level", "target_level BETWEEN 1 AND 3");
-                        });
                 });
 
             modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentManagerTask", b =>
@@ -8541,93 +8404,12 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         });
                 });
 
-            modelBuilder.Entity("DigiTalent.Domain.Entities.TaskEvaluationDomain", b =>
-                {
-                    b.Property<Guid>("EvaluationId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("evaluation_id");
-
-                    b.Property<Guid>("CategoryId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("category_id");
-
-                    b.Property<short>("AchievedLevel")
-                        .HasColumnType("smallint")
-                        .HasColumnName("achieved_level");
-
-                    b.HasKey("EvaluationId", "CategoryId")
-                        .HasName("pk_task_evaluation_domains");
-
-                    b.HasIndex("CategoryId")
-                        .HasDatabaseName("ix_task_evaluation_domains_category_id");
-
-                    b.ToTable("task_evaluation_domains", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_task_evaluation_domains_level", "achieved_level BETWEEN 0 AND 3");
-                        });
-                });
-
-            modelBuilder.Entity("DigiTalent.Domain.Entities.TaskRubricScore", b =>
-                {
-                    b.Property<Guid>("EvaluationId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("evaluation_id");
-
-                    b.Property<Guid>("RubricItemId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("rubric_item_id");
-
-                    b.Property<decimal?>("AiPoints")
-                        .HasPrecision(5, 2)
-                        .HasColumnType("numeric(5,2)")
-                        .HasColumnName("ai_points");
-
-                    b.Property<string>("Comment")
-                        .HasMaxLength(2000)
-                        .HasColumnType("character varying(2000)")
-                        .HasColumnName("comment");
-
-                    b.Property<decimal>("Points")
-                        .HasPrecision(5, 2)
-                        .HasColumnType("numeric(5,2)")
-                        .HasColumnName("points");
-
-                    b.HasKey("EvaluationId", "RubricItemId")
-                        .HasName("pk_task_rubric_scores");
-
-                    b.HasIndex("RubricItemId")
-                        .HasDatabaseName("ix_task_rubric_scores_rubric_item_id");
-
-                    b.ToTable("task_rubric_scores", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_task_rubric_scores_points", "points >= 0 AND (ai_points IS NULL OR ai_points >= 0)");
-                        });
-                });
-
             modelBuilder.Entity("DigiTalent.Domain.Entities.TaskSectionResponse", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
-
-                    b.Property<string>("AiInputHash")
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("ai_input_hash");
-
-                    b.Property<string>("AiModel")
-                        .HasMaxLength(100)
-                        .HasColumnType("character varying(100)")
-                        .HasColumnName("ai_model");
-
-                    b.Property<string>("AiReview")
-                        .HasColumnType("jsonb")
-                        .HasColumnName("ai_review");
-
-                    b.Property<DateTimeOffset?>("AiReviewedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("ai_reviewed_at");
 
                     b.Property<string>("AnswerText")
                         .HasColumnType("text")
@@ -8681,6 +8463,24 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<string>("AiInputHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("ai_input_hash");
+
+                    b.Property<string>("AiModel")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("ai_model");
+
+                    b.Property<string>("AiReview")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("ai_review");
+
+                    b.Property<DateTimeOffset?>("AiReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ai_reviewed_at");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -10796,34 +10596,12 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("DigiTalent.Domain.Entities.PaperQuestion", b =>
                 {
-                    b.HasOne("DigiTalent.Domain.Entities.Competency", null)
-                        .WithMany()
-                        .HasForeignKey("CompetencyId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_practical_task_questions_competencies_competency_id");
-
                     b.HasOne("DigiTalent.Domain.Entities.PaperSection", null)
                         .WithMany("Questions")
                         .HasForeignKey("SectionId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_practical_task_questions_practical_task_sections_section_id");
-                });
-
-            modelBuilder.Entity("DigiTalent.Domain.Entities.PaperRubricItem", b =>
-                {
-                    b.HasOne("DigiTalent.Domain.Entities.Competency", null)
-                        .WithMany()
-                        .HasForeignKey("CompetencyId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_practical_task_rubric_items_competencies_competency_id");
-
-                    b.HasOne("DigiTalent.Domain.Entities.PaperSection", null)
-                        .WithMany("RubricItems")
-                        .HasForeignKey("SectionId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_practical_task_rubric_items_practical_task_sections_section");
                 });
 
             modelBuilder.Entity("DigiTalent.Domain.Entities.PaperSection", b =>
@@ -11248,23 +11026,6 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_post_assessment_campaign_departments_departments_department");
-                });
-
-            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCriterion", b =>
-                {
-                    b.HasOne("DigiTalent.Domain.Entities.PostAssessmentCampaign", null)
-                        .WithMany("Criteria")
-                        .HasForeignKey("CampaignId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_post_assessment_criteria_post_assessment_campaigns_campaign");
-
-                    b.HasOne("DigiTalent.Domain.Entities.Competency", null)
-                        .WithMany()
-                        .HasForeignKey("CompetencyId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_post_assessment_criteria_competencies_competency_id");
                 });
 
             modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentManagerTask", b =>
@@ -11847,40 +11608,6 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_task_evaluations_task_submissions_task_submission_id");
                 });
 
-            modelBuilder.Entity("DigiTalent.Domain.Entities.TaskEvaluationDomain", b =>
-                {
-                    b.HasOne("DigiTalent.Domain.Entities.CompetencyCategory", null)
-                        .WithMany()
-                        .HasForeignKey("CategoryId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_task_evaluation_domains_competency_categories_category_id");
-
-                    b.HasOne("DigiTalent.Domain.Entities.TaskEvaluation", null)
-                        .WithMany()
-                        .HasForeignKey("EvaluationId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_task_evaluation_domains_task_evaluations_evaluation_id");
-                });
-
-            modelBuilder.Entity("DigiTalent.Domain.Entities.TaskRubricScore", b =>
-                {
-                    b.HasOne("DigiTalent.Domain.Entities.TaskEvaluation", null)
-                        .WithMany()
-                        .HasForeignKey("EvaluationId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_task_rubric_scores_task_evaluations_evaluation_id");
-
-                    b.HasOne("DigiTalent.Domain.Entities.PaperRubricItem", null)
-                        .WithMany()
-                        .HasForeignKey("RubricItemId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_task_rubric_scores_practical_task_rubric_items_rubric_item_");
-                });
-
             modelBuilder.Entity("DigiTalent.Domain.Entities.TaskSectionResponse", b =>
                 {
                     b.HasOne("DigiTalent.Domain.Entities.PaperSection", null)
@@ -12194,8 +11921,6 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("DigiTalent.Domain.Entities.PaperSection", b =>
                 {
                     b.Navigation("Questions");
-
-                    b.Navigation("RubricItems");
                 });
 
             modelBuilder.Entity("DigiTalent.Domain.Entities.PositionRequirementSet", b =>
@@ -12206,8 +11931,6 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCampaign", b =>
                 {
                     b.Navigation("Courses");
-
-                    b.Navigation("Criteria");
 
                     b.Navigation("Departments");
 

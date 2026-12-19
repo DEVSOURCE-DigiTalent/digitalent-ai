@@ -103,13 +103,12 @@ public class PostAssessmentAccess
         return headUserId != null && headUserId == _currentUser.UserId;
     }
 
-    /// <summary>A campaign of the organization with its courses, departments, criteria and tasks (owner side) → 404.</summary>
+    /// <summary>A campaign of the organization with its courses, departments and tasks (owner side) → 404.</summary>
     public async Task<PostAssessmentCampaign> CampaignForUpdateAsync(Guid organizationId, Guid campaignId)
     {
         return await _context.PostAssessmentCampaigns
                    .Include(c => c.Courses)
                    .Include(c => c.Departments)
-                   .Include(c => c.Criteria)
                    .Include(c => c.Tasks)
                    .AsSplitQuery()
                    .FirstOrDefaultAsync(c => c.Id == campaignId && c.OrganizationId == organizationId)
@@ -121,9 +120,7 @@ public sealed record PostAssessmentCourseRef(string Code, string Title, Guid Cat
 
 public sealed record PostAssessmentDomainRef(Guid CategoryId, int Number, string Name);
 
-public sealed record PostAssessmentCompetencyRef(Guid Id, string Code, string Name, Guid CategoryId);
-
-/// <summary>The organization's standard courses (canonical codes), domains and competencies, as the campaign shows them.</summary>
+/// <summary>The organization's standard courses (canonical codes) and domains, as the campaign shows them.</summary>
 public class PostAssessmentCatalog
 {
     private static readonly Regex NumberPrefix = new(@"^\s*\d+\s*[.)]\s*", RegexOptions.Compiled);
@@ -163,18 +160,5 @@ public class PostAssessmentCatalog
             .ToListAsync();
         return categories.Select(c => new PostAssessmentDomainRef(c.Id, c.SortOrder, NumberPrefix.Replace(c.Name, string.Empty)))
             .ToList();
-    }
-
-    /// <summary>Active competencies of the organization's domains.</summary>
-    public async Task<List<PostAssessmentCompetencyRef>> CompetenciesAsync(Guid organizationId)
-    {
-        return await (
-                from competency in _context.Competencies.AsNoTracking()
-                join category in _context.CompetencyCategories.AsNoTracking() on competency.CategoryId equals category.Id
-                where category.OrganizationId == organizationId && category.Status != Statuses.MasterData.Archived
-                      && competency.Status == Statuses.Competency.Active
-                orderby category.SortOrder, competency.Code
-                select new PostAssessmentCompetencyRef(competency.Id, competency.Code, competency.Name, competency.CategoryId))
-            .ToListAsync();
     }
 }

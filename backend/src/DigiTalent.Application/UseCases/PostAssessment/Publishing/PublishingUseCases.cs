@@ -5,7 +5,6 @@ using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.Common.UseCases;
 using DigiTalent.Domain.Constants;
 using DigiTalent.Domain.Entities;
-using DigiTalent.Domain.Events;
 using FluentValidation;
 using Microsoft.EntityFrameworkCore;
 
@@ -71,16 +70,14 @@ public sealed class PublishPostAssessmentTaskUseCaseOutput
     public int Passed { get; init; }
     public int Failed { get; init; }
     public int Expired { get; init; }
-    /// <summary>Competency levels written into the profiles.</summary>
-    public int Evidences { get; init; }
     /// <summary>The campaign closed with this publication (every task done).</summary>
     public bool CampaignClosed { get; init; }
 }
 
 /// <summary>
 /// "Công bố kết quả" of one task, once (Q20): graded papers → PASSED / FAILED, papers never handed in → EXPIRED, every
-/// grade frozen (R21), and each criterion passed on a paper marked as evidence raises the person's competency level
-/// (never lowers it). The employees are told; the campaign closes when its last task is done.
+/// grade frozen (R21). A result says whether the work improved after the course and never changes a competency level
+/// (spec §22: the course final confirms levels). The employees are told; the campaign closes when its last task is done.
 /// </summary>
 public class PublishPostAssessmentTaskUseCase : IUseCase<PublishPostAssessmentTaskUseCaseInput, PublishPostAssessmentTaskUseCaseOutput>
 {
@@ -107,27 +104,13 @@ public class PublishPostAssessmentTaskUseCase : IUseCase<PublishPostAssessmentTa
     public async Task<PublishPostAssessmentTaskUseCaseOutput> ExecuteAsync(PublishPostAssessmentTaskUseCaseInput input)
     {
         var organizationId = await _access.OrganizationAsync();
-        var (output, label, changes) = await _context.InSerializableTransactionAsync(() => PublishAsync(organizationId, input.TaskId));
+        var (output, label) = await _context.InSerializableTransactionAsync(() => PublishAsync(organizationId, input.TaskId));
         await _audit.LogAsync(PostAssessments.AuditAction.Published, PostAssessments.TaskEntity, input.TaskId,
-            newValues: new { output.Passed, output.Failed, output.Expired, output.Evidences, output.CampaignClosed }, entityLabel: label);
-        foreach (var change in changes)
-        {
-            await _audit.LogAsync("COMPETENCY_LEVEL_CONFIRMED", "employee_competency_profiles", change.ProfileId,
-                oldValues: change.PreviousLevel.HasValue ? new { confirmedLevel = change.PreviousLevel.Value } : null,
-                newValues: new
-                {
-                    confirmedLevel = change.NewLevel,
-                    competencyId = change.CompetencyId,
-                    evidenceId = change.EvidenceId,
-                    source = "POST_ASSESSMENT",
-                    assignmentId = change.AssignmentId,
-                },
-                entityLabel: label);
-        }
+            newValues: new { output.Passed, output.Failed, output.Expired, output.CampaignClosed }, entityLabel: label);
         return output;
     }
 
-    private async Task<(PublishPostAssessmentTaskUseCaseOutput, string, List<EvidenceChange>)> PublishAsync(Guid organizationId, Guid taskId)
+    private async Task<(PublishPostAssessmentTaskUseCaseOutput, string)> PublishAsync(Guid organizationId, Guid taskId)
     {
         var task = await (await _access.VisibleTasksAsync(organizationId)).AsTracking().FirstOrDefaultAsync(t => t.Id == taskId)
                    ?? throw new NotFoundException(PostAssessmentAccess.TaskNotFoundMessage);
@@ -162,7 +145,6 @@ public class PublishPostAssessmentTaskUseCase : IUseCase<PublishPostAssessmentTa
 
         var users = await _assignments.UsersOfAsync(live);
         var caller = _access.CallerUserId!.Value;
-        var changes = new List<EvidenceChange>();
         int passed = 0, failed = 0, expired = 0;
         foreach (var assignment in live)
         {
@@ -177,12 +159,8 @@ public class PublishPostAssessmentTaskUseCase : IUseCase<PublishPostAssessmentTa
             grade.PublishedAt = now;
             assignment.Status = grade.Verdict == PostAssessments.Verdict.Passed ? Statuses.TaskAssignment.Passed : Statuses.TaskAssignment.Failed;
             if (assignment.Status == Statuses.TaskAssignment.Passed) passed++; else failed++;
-            if (grade.CountsAsEvidence && grade.Verdict == PostAssessments.Verdict.Passed)
-            {
-                changes.AddRange(await ConfirmAsync(assignment, grade, campaign, caller, now));
-            }
             _assignments.Notify(users.GetValueOrDefault(assignment.EmployeeId), PostAssessments.NotificationType.Published,
-                "Đã có kết quả bài đánh giá", $"“{assignment.TitleSnapshot}”: xem điểm và nhận xét của bạn.", assignment);
+                "Đã có kết quả bài đánh giá", $"“{assignment.TitleSnapshot}”: xem kết quả và nhận xét của bạn.", assignment);
         }
         task.Status = Statuses.PostAssessmentTask.Published;
         task.PublishedAt = now;
@@ -196,8 +174,8 @@ public class PublishPostAssessmentTaskUseCase : IUseCase<PublishPostAssessmentTa
             : await _context.Departments.AsNoTracking().Where(d => d.Id == task.DepartmentId).Select(d => d.Name).FirstOrDefaultAsync())}";
         return (new PublishPostAssessmentTaskUseCaseOutput
         {
-            Passed = passed, Failed = failed, Expired = expired, Evidences = changes.Count, CampaignClosed = closed,
-        }, label, changes);
+            Passed = passed, Failed = failed, Expired = expired, CampaignClosed = closed,
+        }, label);
     }
 
     private async Task<Dictionary<Guid, TaskEvaluation>> GradesAsync(IReadOnlyCollection<Guid> assignmentIds) =>
@@ -209,99 +187,6 @@ public class PublishPostAssessmentTaskUseCase : IUseCase<PublishPostAssessmentTa
             .ToListAsync())
         .GroupBy(r => r.TaskAssignmentId)
         .ToDictionary(g => g.Key, g => g.OrderByDescending(r => r.VersionNo).First().Evaluation);
-
-    public sealed record EvidenceChange(Guid ProfileId, Guid CompetencyId, short? PreviousLevel, short NewLevel, Guid EvidenceId, Guid AssignmentId);
-
-    /// <summary>
-    /// Every criterion passed becomes evidence at the level the grader saw — never above the level they settled for its
-    /// domain — and raises the profile when it is above the confirmed level (spec §9: never lowers it).
-    /// </summary>
-    private async Task<List<EvidenceChange>> ConfirmAsync(TaskAssignment assignment, TaskEvaluation grade, PostAssessmentCampaign campaign,
-        Guid caller, DateTimeOffset now)
-    {
-        var results = await _context.CompetencyEvaluationResults.Where(r => r.TaskEvaluationId == grade.Id).ToListAsync();
-        var domains = await _context.TaskEvaluationDomains.AsNoTracking().Where(d => d.EvaluationId == grade.Id)
-            .ToDictionaryAsync(d => d.CategoryId, d => d.AchievedLevel);
-        var competencyIds = results.Select(r => r.CompetencyId).ToList();
-        var categories = await _context.Competencies.AsNoTracking().Where(c => competencyIds.Contains(c.Id))
-            .ToDictionaryAsync(c => c.Id, c => c.CategoryId);
-        var profiles = await _context.EmployeeCompetencyProfiles
-            .Where(p => p.EmployeeId == assignment.EmployeeId && competencyIds.Contains(p.CompetencyId))
-            .ToDictionaryAsync(p => p.CompetencyId);
-        var confirming = await _context.CompetencyEvidences
-            .Where(e => e.EmployeeId == assignment.EmployeeId && competencyIds.Contains(e.CompetencyId)
-                        && e.Status == Statuses.EvidenceStatus.Confirmed && e.IsLevelConfirming)
-            .ToListAsync();
-
-        var changes = new List<EvidenceChange>();
-        foreach (var result in results)
-        {
-            if (result.AchievedLevel is not { } achieved || result.Verdict != Statuses.TaskVerdict.Passed)
-            {
-                continue;
-            }
-            var level = GradingMath.EvidenceLevel(achieved,
-                categories.TryGetValue(result.CompetencyId, out var categoryId) && domains.TryGetValue(categoryId, out var domain) ? domain : null);
-            if (level < 1)
-            {
-                continue;
-            }
-            profiles.TryGetValue(result.CompetencyId, out var profile);
-            if (profile != null && profile.ConfirmedLevel >= level)
-            {
-                continue;
-            }
-            var previous = confirming.Where(e => e.CompetencyId == result.CompetencyId).OrderByDescending(e => e.ConfirmedAt).ToList();
-            foreach (var evidence in previous)
-            {
-                evidence.Status = Statuses.EvidenceStatus.Superseded;
-                evidence.IsLevelConfirming = false;
-            }
-            result.LevelConfirming = true;
-            result.ConfirmedLevel = level;
-            var added = new CompetencyEvidence
-            {
-                EmployeeId = assignment.EmployeeId,
-                CompetencyId = result.CompetencyId,
-                CompetencyEvaluationResultId = result.Id,
-                SourceType = Statuses.EvidenceSourceType.PracticalTask,
-                Status = Statuses.EvidenceStatus.Confirmed,
-                IsLevelConfirming = true,
-                ConfirmedLevel = level,
-                Score = result.Score,
-                ConfirmedByUserId = caller,
-                ConfirmedAt = now,
-                ReviewNote = $"Đánh giá sau học “{campaign.Name}”: {assignment.TitleSnapshot}",
-                SupersedesEvidenceId = previous.FirstOrDefault()?.Id,
-            };
-            _context.CompetencyEvidences.Add(added);
-            short? before = profile?.ConfirmedLevel;
-            if (profile == null)
-            {
-                profile = new EmployeeCompetencyProfile
-                {
-                    EmployeeId = assignment.EmployeeId,
-                    CompetencyId = result.CompetencyId,
-                    ConfirmedLevel = level,
-                    LatestConfirmingEvidenceId = added.Id,
-                    ConfirmedAt = now,
-                    RowVersion = 1,
-                };
-                _context.EmployeeCompetencyProfiles.Add(profile);
-                profiles[result.CompetencyId] = profile;
-            }
-            else
-            {
-                profile.ConfirmedLevel = level;
-                profile.LatestConfirmingEvidenceId = added.Id;
-                profile.ConfirmedAt = now;
-                profile.RowVersion += 1;
-            }
-            _context.AddDomainEvent(new EmployeeCompetencyLevelConfirmed(assignment.EmployeeId, result.CompetencyId, level, added.Id));
-            changes.Add(new EvidenceChange(profile.Id, result.CompetencyId, before, level, added.Id, assignment.Id));
-        }
-        return changes;
-    }
 }
 
 public class SkipPostAssessmentTaskUseCaseInput

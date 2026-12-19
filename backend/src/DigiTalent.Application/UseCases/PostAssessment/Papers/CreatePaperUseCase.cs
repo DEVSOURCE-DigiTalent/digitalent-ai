@@ -113,8 +113,6 @@ public class CreatePaperUseCase : IUseCase<CreatePaperUseCaseInput, PaperDto>
         paper.Title = source.Title;
         paper.Description = source.Description;
         paper.CopiedFromTemplateId = source.Id;
-        var criteria = target.Campaign.Criteria.Select(c => c.CompetencyId).ToHashSet();
-        Guid? Keep(Guid? id) => id is { } value && criteria.Contains(value) ? value : null;
 
         foreach (var from in await _reader.SectionsAsync(source.Id))
         {
@@ -127,13 +125,7 @@ public class CreatePaperUseCase : IUseCase<CreatePaperUseCaseInput, PaperDto>
             target.Sections.Add(section);
             _context.PaperQuestions.AddRange(from.Questions.Select(q => new PaperQuestion
             {
-                SectionId = section.Id, CompetencyId = Keep(q.CompetencyId), QuestionText = q.QuestionText, Options = q.Options,
-                Points = q.Points, SortOrder = q.SortOrder,
-            }));
-            _context.PaperRubricItems.AddRange(from.RubricItems.Select(r => new PaperRubricItem
-            {
-                SectionId = section.Id, CompetencyId = Keep(r.CompetencyId), Title = r.Title, Description = r.Description,
-                MaxPoints = r.MaxPoints, SortOrder = r.SortOrder,
+                SectionId = section.Id, QuestionText = q.QuestionText, Options = q.Options, SortOrder = q.SortOrder,
             }));
         }
     }

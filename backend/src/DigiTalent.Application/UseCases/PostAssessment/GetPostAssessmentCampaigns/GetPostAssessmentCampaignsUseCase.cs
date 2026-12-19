@@ -88,7 +88,6 @@ public class GetPostAssessmentCampaignsUseCase : IUseCase<GetPostAssessmentCampa
         var campaigns = await query
             .Include(c => c.Courses)
             .Include(c => c.Departments)
-            .Include(c => c.Criteria)
             .Include(c => c.Tasks)
             .AsSplitQuery()
             .OrderByDescending(c => c.Status == Statuses.PostAssessmentCampaign.Open)
@@ -140,7 +139,6 @@ public class GetPostAssessmentCampaignsUseCase : IUseCase<GetPostAssessmentCampa
                 ReviewDueAt = c.ReviewDueAt,
                 CourseCount = c.Courses.Count,
                 DepartmentCount = c.Departments.Count,
-                CriteriaCount = c.Criteria.Count,
                 DomainNames = c.Courses.Select(course => domains.GetValueOrDefault(course.CategoryId))
                     .OfType<PostAssessmentDomainRef>()
                     .DistinctBy(d => d.CategoryId)

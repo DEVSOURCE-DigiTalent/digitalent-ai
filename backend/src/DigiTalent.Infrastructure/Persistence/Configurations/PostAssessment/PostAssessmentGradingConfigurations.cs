@@ -5,40 +5,6 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace DigiTalent.Infrastructure.Persistence.Configurations;
 
-/// <summary>task_rubric_scores — canonical v3.19.</summary>
-public class TaskRubricScoreConfiguration : IEntityTypeConfiguration<TaskRubricScore>
-{
-    public void Configure(EntityTypeBuilder<TaskRubricScore> builder)
-    {
-        builder.ToTable("task_rubric_scores", table =>
-        {
-            table.HasCheckConstraint("ck_task_rubric_scores_points", "points >= 0 AND (ai_points IS NULL OR ai_points >= 0)");
-        });
-        builder.HasKey(x => new { x.EvaluationId, x.RubricItemId });
-
-        builder.Property(x => x.Points).HasPrecision(5, 2);
-        builder.Property(x => x.AiPoints).HasPrecision(5, 2);
-        builder.Property(x => x.Comment).HasMaxLength(PostAssessments.CommentMaxLength);
-        builder.HasOne<TaskEvaluation>().WithMany().HasForeignKey(x => x.EvaluationId);
-        builder.HasOne<PaperRubricItem>().WithMany().HasForeignKey(x => x.RubricItemId);
-    }
-}
-
-/// <summary>task_evaluation_domains — canonical v3.19.</summary>
-public class TaskEvaluationDomainConfiguration : IEntityTypeConfiguration<TaskEvaluationDomain>
-{
-    public void Configure(EntityTypeBuilder<TaskEvaluationDomain> builder)
-    {
-        builder.ToTable("task_evaluation_domains", table =>
-        {
-            table.HasCheckConstraint("ck_task_evaluation_domains_level", "achieved_level BETWEEN 0 AND 3");
-        });
-        builder.HasKey(x => new { x.EvaluationId, x.CategoryId });
-        builder.HasOne<TaskEvaluation>().WithMany().HasForeignKey(x => x.EvaluationId);
-        builder.HasOne<CompetencyCategory>().WithMany().HasForeignKey(x => x.CategoryId);
-    }
-}
-
 /// <summary>post_assessment_support_requests — canonical v3.19.</summary>
 public class PostAssessmentSupportRequestConfiguration : IEntityTypeConfiguration<PostAssessmentSupportRequest>
 {

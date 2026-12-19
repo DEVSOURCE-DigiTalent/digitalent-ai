@@ -108,7 +108,6 @@ public class PostAssessmentAssignments
                     CancelReason = a.CancelReason,
                     IsSelf = a.EmployeeId == callerEmployeeId,
                     EvaluationStatus = grades.GetValueOrDefault(a.Id)?.Status,
-                    Score = grades.GetValueOrDefault(a.Id) is { Status: not Statuses.TaskEvaluation.Draft } grade ? grade.OverallScore : null,
                     Verdict = grades.GetValueOrDefault(a.Id) is { Status: not Statuses.TaskEvaluation.Draft } final ? final.Verdict : null,
                     ReviewerUserId = PostAssessmentSupportScope.ExternalReviewerOf(a, graders),
                     ReviewerName = PostAssessmentSupportScope.ExternalReviewerOf(a, graders) is { } reviewer
