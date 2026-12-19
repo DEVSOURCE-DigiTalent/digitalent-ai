@@ -134,8 +134,7 @@ public class PostAssessmentConcurrencyTests
             Name = name, Objective = "Dùng được trong việc thật.", CourseCodes = new() { "M1-F" },
             DepartmentIds = (departments.Length == 0 ? new[] { SalesId } : departments).ToList(),
             StartDate = Today.AddDays(startInDays), AssignDueDate = Today.AddDays(7), SubmitDueDate = Today.AddDays(21),
-            ReviewDueDate = Today.AddDays(31), PassPercent = 70,
-            Criteria = new() { new PostAssessmentCriterionInput { CompetencyId = CompetencyId, TargetLevel = 1 } },
+            ReviewDueDate = Today.AddDays(31),
         };
 
         public UpdatePostAssessmentCampaignUseCaseInput Edit(PostAssessmentCampaignDetailDto from, string objective, params Guid[] departments)
@@ -145,8 +144,7 @@ public class PostAssessmentConcurrencyTests
             {
                 CampaignId = from.Id, Name = form.Name, Objective = objective, CourseCodes = form.CourseCodes,
                 DepartmentIds = form.DepartmentIds, StartDate = from.StartDate, AssignDueDate = from.AssignDueDate,
-                SubmitDueDate = from.SubmitDueDate, ReviewDueDate = from.ReviewDueDate, PassPercent = form.PassPercent,
-                Criteria = form.Criteria, ExpectedUpdatedAt = from.UpdatedAt,
+                SubmitDueDate = from.SubmitDueDate, ReviewDueDate = from.ReviewDueDate, ExpectedUpdatedAt = from.UpdatedAt,
             };
         }
 

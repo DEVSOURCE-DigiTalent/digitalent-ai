@@ -123,7 +123,7 @@ public class PostAssessmentSupportTests
             TaskId = taskId, AssignmentIds = new() { assignmentId }, ReviewerUserId = mentor.Id,
         });
         papers.Single().ReviewerUserId.Should().Be(mentor.Id);
-        (await CodeOf(() => world.CompleteGrade().ExecuteAsync(Grade(world, assignmentId, blocks)))).Should().Be("NOT_THE_GRADER",
+        (await CodeOf(() => world.CompleteGrade().ExecuteAsync(Grade(assignmentId)))).Should().Be("NOT_THE_GRADER",
             "the head approves what the mentor writes");
 
         world.SignInAccount(mentor, Roles.Mentor);
@@ -131,11 +131,11 @@ public class PostAssessmentSupportTests
             .Should().Be("SUPPORT_WORK_PENDING");
         var sheet = await world.Sheet().ExecuteAsync(new GetGradingSheetUseCaseInput { AssignmentId = assignmentId });
         sheet.CanGrade.Should().BeTrue();
-        var graded = await world.CompleteGrade().ExecuteAsync(Grade(world, assignmentId, blocks));
+        var graded = await world.CompleteGrade().ExecuteAsync(Grade(assignmentId));
         graded.Evaluation!.Status.Should().Be(Statuses.TaskEvaluation.AwaitingApproval);
         (await CodeOf(() => world.ApproveGrade().ExecuteAsync(new ApproveEvaluationUseCaseInput
         {
-            AssignmentId = assignmentId, CountsAsEvidence = true, Revision = graded.Evaluation.Revision,
+            AssignmentId = assignmentId, Revision = graded.Evaluation.Revision,
         }))).Should().Be("404", "approving shares the grading permission, so the use case lets only the person who runs the task approve");
         (await world.CompleteSupport().ExecuteAsync(new CompleteSupportRequestUseCaseInput { RequestId = request.Id })).Status
             .Should().Be(Statuses.SupportRequest.Done);
@@ -145,7 +145,7 @@ public class PostAssessmentSupportTests
         world.SignIn(world.Minh);
         var approved = await world.ApproveGrade().ExecuteAsync(new ApproveEvaluationUseCaseInput
         {
-            AssignmentId = assignmentId, CountsAsEvidence = true, Revision = graded.Evaluation.Revision,
+            AssignmentId = assignmentId, Revision = graded.Evaluation.Revision,
         });
         approved.Evaluation!.Status.Should().Be(Statuses.TaskEvaluation.Final);
         (await world.Publish().ExecuteAsync(new PublishPostAssessmentTaskUseCaseInput { TaskId = taskId })).Passed.Should().Be(1);
@@ -164,7 +164,7 @@ public class PostAssessmentSupportTests
         world.SignIn(world.Minh);
         await world.SetReviewer().ExecuteAsync(new SetAssignmentReviewerUseCaseInput { TaskId = taskId, ReviewerUserId = mentor.Id });
         world.SignInAccount(mentor, Roles.Mentor);
-        var graded = await world.CompleteGrade().ExecuteAsync(Grade(world, assignmentId, blocks));
+        var graded = await world.CompleteGrade().ExecuteAsync(Grade(assignmentId));
 
         world.SignIn(world.Minh);
         var back = await world.ReturnGrade().ExecuteAsync(new ReturnEvaluationUseCaseInput

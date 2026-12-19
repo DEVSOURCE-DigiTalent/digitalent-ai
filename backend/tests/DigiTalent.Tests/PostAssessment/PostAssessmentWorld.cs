@@ -239,15 +239,14 @@ internal sealed class World
 
     public PostAssessmentSupportScope Support() => new(Db);
     public GradingDesk Desk() => new(Db, Access(), Tasks(), Support());
-    public GradingSheetReader SheetReader() =>
-        new(Db, Reader(), Catalog(), new PulseCatalogReader(Db), Papers(), Workspace(), Gemini.Object);
+    public GradingSheetReader SheetReader() => new(Db, Papers(), Workspace(), Gemini.Object);
     public GetGradingSheetUseCase Sheet() => new(Desk(), SheetReader(), Access());
-    public EvaluationWriter EvaluationWriter() => new(Db, Access(), Papers(), Assignments(), Clock);
+    public EvaluationWriter EvaluationWriter() => new(Db, Access(), Assignments(), Clock);
     public SaveEvaluationUseCase SaveGrade() => new(Db, Desk(), EvaluationWriter(), Sheet());
     public CompleteEvaluationUseCase CompleteGrade() => new(Db, Desk(), EvaluationWriter(), Audit.Object, Sheet());
     public ApproveEvaluationUseCase ApproveGrade() => new(Db, Desk(), Access(), Audit.Object, Clock, Sheet());
     public ReturnEvaluationUseCase ReturnGrade() => new(Db, Desk(), Assignments(), Audit.Object, Sheet());
-    public RequestAiReviewUseCase AiReview() => new(Db, Desk(), Papers(), Gemini.Object, Clock);
+    public RequestAiReviewUseCase AiReview() => new(Db, Desk(), Papers(), Reader(), Gemini.Object, Clock);
     public GetGradingQueueUseCase Queue() => new(Db, Access(), Tasks(), Support(), Clock);
     public PublishPostAssessmentTaskUseCase Publish() => new(Db, Access(), Desk(), Assignments(), Tasks(), Audit.Object, Clock);
     public SkipPostAssessmentTaskUseCase Skip() => new(Db, Access(), Desk(), Tasks(), Audit.Object, Clock, Task());
@@ -277,7 +276,7 @@ internal sealed class World
     // ----- Report (G6) -----
 
     public PostAssessmentReportBuilder ReportBuilder() =>
-        new(Db, Access(), Reader(), Eligibility(), Assignments(), Catalog(), new PulseCatalogReader(Db), Clock);
+        new(Db, Access(), Reader(), Eligibility(), Assignments(), Clock);
     public GetPostAssessmentReportUseCase Report() => new(ReportBuilder());
     public ExportPostAssessmentReportUseCase ExportReport() =>
         new(ReportBuilder(), Access(), Assignments(), new DigiTalent.Infrastructure.Documents.AssessmentReportWorkbookWriter());
@@ -295,18 +294,6 @@ internal sealed class World
         AssignDueDate = Today.AddDays(7),
         SubmitDueDate = Today.AddDays(21),
         ReviewDueDate = Today.AddDays(31),
-        PassPercent = 70,
-        Criteria = new()
-        {
-            new PostAssessmentCriterionInput
-            {
-                CompetencyId = Search.Id, TargetLevel = 2, // above the course's tier: the company's call (Q4)
-                Rubric = new PostAssessmentRubricDto
-                {
-                    Levels = new() { new() { Level = 2, Description = "  Tự tìm đúng nguồn số liệu  " } },
-                },
-            },
-        },
     };
 
     /// <summary>The form of <see cref="Form"/> sent again for a campaign, with one change.</summary>
@@ -319,8 +306,7 @@ internal sealed class World
             CampaignId = campaignId, Name = Db.PostAssessmentCampaigns.AsNoTracking().Single(c => c.Id == campaignId).Name,
             Objective = form.Objective, CourseCodes = form.CourseCodes,
             DepartmentIds = form.DepartmentIds, StartDate = form.StartDate, AssignDueDate = form.AssignDueDate,
-            SubmitDueDate = form.SubmitDueDate, ReviewDueDate = form.ReviewDueDate, PassPercent = form.PassPercent,
-            Criteria = form.Criteria,
+            SubmitDueDate = form.SubmitDueDate, ReviewDueDate = form.ReviewDueDate,
         };
         change?.Invoke(input);
         return input;

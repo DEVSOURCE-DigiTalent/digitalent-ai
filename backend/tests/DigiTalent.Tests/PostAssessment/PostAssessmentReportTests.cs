@@ -12,16 +12,16 @@ using static DigiTalent.Tests.PostAssessment.PostAssessmentPaperTests;
 namespace DigiTalent.Tests.PostAssessment;
 
 /// <summary>
-/// Đánh giá sau học, G6: the campaign report (C1–C6) counts what the papers say, in the reader's scope, and its Excel
-/// export opens and says how it was made.
+/// Đánh giá sau học, G6 as reworked by §22: the campaign report counts progress, results and who needs help, in the
+/// reader's scope, and its Excel export opens and says how it was made.
 /// </summary>
 public class PostAssessmentReportTests
 {
-    /// <summary>An's paper graded Passed at level 2 by Minh (not published yet); signed in as the owner.</summary>
+    /// <summary>An's paper graded Passed by Minh (not published yet); signed in as the owner.</summary>
     private static async Task<(World World, Guid CampaignId, Guid TaskId, Guid AssignmentId)> GradedAsync()
     {
-        var (world, taskId, assignmentId, blocks) = await SubmittedAsync();
-        await world.CompleteGrade().ExecuteAsync(Grade(world, assignmentId, blocks));
+        var (world, taskId, assignmentId, _) = await SubmittedAsync();
+        await world.CompleteGrade().ExecuteAsync(Grade(assignmentId));
         world.SignInAsOwner();
         var campaignId = world.Db.PostAssessmentManagerTasks.Single(t => t.Id == taskId).CampaignId;
         return (world, campaignId, taskId, assignmentId);
@@ -43,22 +43,12 @@ public class PostAssessmentReportTests
         sales.Passed.Should().Be(0, "a result counts once published");
         report.Progress.Single(p => p.Kind == PostAssessments.TaskKind.Managers).Eligible.Should().Be(1, "Minh, for the owner");
         report.WithResult.Should().Be(0);
-        report.Scores.Sum(b => b.Passed + b.Failed).Should().Be(0, "no made-up figure");
         report.People.Single().Stage.Should().Be(ReportStage.Graded);
 
         var all = await world.Report().ExecuteAsync(new GetPostAssessmentReportUseCaseInput { CampaignId = campaignId, IncludeUnpublished = true });
         all.WithResult.Should().Be(1);
         all.Passed.Should().Be(1);
-        all.Scores.Single(b => b.From == 90).Passed.Should().Be(1, "90.63 %");
-        var criterion = all.Criteria.Single();
-        criterion.Graded.Should().Be(1);
-        criterion.Met.Should().Be(1);
-        var domain = all.DomainLevels.Single();
-        domain.AfterCourseAverage.Should().Be(1, "An completed the Basic course");
-        domain.AfterAssessmentAverage.Should().Be(2);
-        domain.Higher.Should().Be(1);
-        domain.Surveyed.Should().Be(0, "An never took the survey");
-        domain.SurveyAverage.Should().BeNull();
+        all.People.Single().Feedback.Should().Be(GradeComment);
         all.NeedsHelp.Should().BeEmpty();
 
         world.SignIn(world.Minh);
@@ -70,11 +60,10 @@ public class PostAssessmentReportTests
     }
 
     [Fact]
-    public async Task AFailedPaper_AndCriteriaBelowTheirLevel_NeedHelp()
+    public async Task AFailedPaper_NeedsHelp_WithItsComment()
     {
-        var (world, taskId, assignmentId, blocks) = await SubmittedAsync();
-        await world.CompleteGrade().ExecuteAsync(Grade(world, assignmentId, blocks, points: 2, level: 1,
-            verdict: PostAssessments.Verdict.Failed, evidence: false));
+        var (world, taskId, assignmentId, _) = await SubmittedAsync();
+        await world.CompleteGrade().ExecuteAsync(Grade(assignmentId, PostAssessments.Verdict.Failed, "Bạn cần ghi rõ nguồn của từng số liệu."));
         world.SignInAsOwner();
         var campaignId = world.Db.PostAssessmentManagerTasks.Single(t => t.Id == taskId).CampaignId;
 
@@ -82,9 +71,9 @@ public class PostAssessmentReportTests
 
         report.NeedsHelp.Should().Equal(assignmentId);
         var person = report.People.Single();
-        person.NeedsHelp.Should().BeEquivalentTo(new[] { ReportReason.Failed, ReportReason.BelowLevel });
-        person.MissingCriteria.Should().Be(1);
-        report.Scores.Single(b => b.From == 20).Failed.Should().Be(1, "(2 + 3 × 2) / 32 = 25 %");
+        person.NeedsHelp.Should().Equal(ReportReason.Failed);
+        person.Feedback.Should().Be("Bạn cần ghi rõ nguồn của từng số liệu.");
+        report.Failed.Should().Be(1);
     }
 
     [Fact]
@@ -125,7 +114,7 @@ public class PostAssessmentReportTests
         using var document = SpreadsheetDocument.Open(stream, false);
         var workbook = document.WorkbookPart!;
         workbook.Workbook.Sheets!.Elements<Sheet>().Select(s => s.Name!.Value).Should().Equal(
-            ReportWorkbook.InfoSheet, ReportWorkbook.ProgressSheet, ReportWorkbook.PeopleSheet, ReportWorkbook.DomainsSheet, ReportWorkbook.CriteriaSheet);
+            ReportWorkbook.InfoSheet, ReportWorkbook.ProgressSheet, ReportWorkbook.PeopleSheet, ReportWorkbook.NeedsHelpSheet);
 
         var info = Rows(workbook, ReportWorkbook.InfoSheet);
         info.Should().Contain(r => r[0] == "Bộ lọc đang dùng" && r[1] == "Bộ phận: Kinh doanh");
@@ -134,9 +123,11 @@ public class PostAssessmentReportTests
         info.Should().Contain(r => r[0] == "Người xuất" && r[1] == "Oanh");
 
         var people = Rows(workbook, ReportWorkbook.PeopleSheet);
-        people[0].Should().Contain(new[] { "Mã NV", "Kết luận", "TT02-1.1 Điểm (%)", "TT02-1.1 Mức cần đạt", "TT02-1.1 Mức đạt" });
+        people[0].Should().Contain(new[] { "Mã NV", "Kết quả", "Nhận xét" });
+        people[0].Should().NotContain(c => c.Contains("Điểm") || c.Contains("Mức"), "§22: no score, no level");
         people.Should().HaveCount(2);
-        people[1].Should().Contain(new[] { "AN", "An", "Đạt", "Trung cấp" });
+        people[1].Should().Contain(new[] { "AN", "An", "Đạt", GradeComment });
+        Rows(workbook, ReportWorkbook.NeedsHelpSheet).Should().ContainSingle("only the header: An passed");
         people[1].Should().NotContain(c => c.Contains('@'), "no email in the file");
 
         var sheet = Worksheet(workbook, ReportWorkbook.PeopleSheet);
@@ -153,8 +144,6 @@ public class PostAssessmentReportTests
         AssessmentReportWorkbookWriter.Safe("@SUM(A1)").Should().Be("'@SUM(A1)");
         AssessmentReportWorkbookWriter.Safe("Đạt").Should().Be("Đạt");
         ReportWorkbook.Slug("Đánh giá: Dữ liệu / Quý 4!").Should().Be("danh-gia-du-lieu-quy-4");
-        ReportWorkbook.Level(null).Should().BeEmpty();
-        ReportWorkbook.Level(0).Should().Be("Chưa đạt Cơ bản");
 
         var bytes = new AssessmentReportWorkbookWriter().Write(new[]
         {

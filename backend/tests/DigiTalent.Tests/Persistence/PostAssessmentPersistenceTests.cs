@@ -36,7 +36,7 @@ public class PostAssessmentPersistenceTests
         {
             OrganizationId = f.OrganizationId, Name = "Đợt 1", Objective = "Mục tiêu", Status = status, CreatedByUserId = f.UserId,
             StartsAt = start, AssignDueAt = start.AddDays(7), SubmitDueAt = start.AddDays(21), ReviewDueAt = start.AddDays(30),
-            PassPercent = 70, OpenedAt = status == Statuses.PostAssessmentCampaign.Draft ? null : start,
+            OpenedAt = status == Statuses.PostAssessmentCampaign.Draft ? null : start,
         };
     }
 
@@ -53,11 +53,6 @@ public class PostAssessmentPersistenceTests
             campaign = Campaign(f, Statuses.PostAssessmentCampaign.Open);
             campaign.Courses.Add(new PostAssessmentCampaignCourse { CourseCode = "M1-F", CategoryId = f.CategoryId, Tier = 1 });
             campaign.Departments.Add(new PostAssessmentCampaignDepartment { DepartmentId = f.DepartmentId });
-            campaign.Criteria.Add(new PostAssessmentCriterion
-            {
-                CompetencyId = f.CompetencyId, TargetLevel = 2, SortOrder = 1,
-                Rubric = """{"levels":[{"level":2,"description":"Tự tìm đúng nguồn"}]}""",
-            });
             campaign.Tasks.Add(new PostAssessmentManagerTask
             {
                 OrganizationId = f.OrganizationId, Kind = PostAssessments.TaskKind.Department, DepartmentId = f.DepartmentId,
@@ -75,16 +70,15 @@ public class PostAssessmentPersistenceTests
         await using (var verify = PostgresTestDatabase.CreateContext())
         {
             var stored = await verify.PostAssessmentCampaigns.AsNoTracking()
-                .Include(c => c.Criteria).Include(c => c.Tasks)
+                .Include(c => c.Courses).Include(c => c.Tasks)
                 .SingleAsync(c => c.Id == campaign.Id);
             stored.Tasks.Should().HaveCount(2);
-            stored.Criteria.Single().Rubric.Should().Contain("Tự tìm đúng nguồn", "jsonb keeps the text");
+            stored.Courses.Single().CourseCode.Should().Be("M1-F");
         }
 
         var broken = new Action<PostAssessmentCampaign>[]
         {
             c => c.SubmitDueAt = c.AssignDueAt,                        // dates out of order
-            c => c.PassPercent = 0,
             c => c.Status = "RUNNING",
             c => { c.Status = Statuses.PostAssessmentCampaign.Open; c.OpenedAt = null; },
             c => c.CancelReason = "Không có ngày hủy",                  // reason without cancelled_at
@@ -118,14 +112,5 @@ public class PostAssessmentPersistenceTests
             await act.Should().ThrowAsync<DbUpdateException>();
         }
 
-        await using (var duplicate = PostgresTestDatabase.CreateContext())
-        {
-            duplicate.PostAssessmentCriteria.Add(new PostAssessmentCriterion
-            {
-                CampaignId = campaign.Id, CompetencyId = f.CompetencyId, TargetLevel = 1, SortOrder = 2, Rubric = "{}",
-            });
-            var act = () => duplicate.SaveChangesAsync();
-            await act.Should().ThrowAsync<DbUpdateException>("one criterion per competency");
-        }
     }
 }

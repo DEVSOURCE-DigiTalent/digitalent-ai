@@ -56,7 +56,6 @@ public class PostAssessmentCampaignTests
         var campaign = await world.OpenedAsync(world.Sales, world.Ops, world.Kho);
 
         campaign.Status.Should().Be(Statuses.PostAssessmentCampaign.Open);
-        campaign.Criteria.Single().Rubric.Levels.Single().Description.Should().Be("Tự tìm đúng nguồn số liệu");
         campaign.Tasks.Should().HaveCount(4);
         campaign.Tasks.Should().OnlyContain(t => t.Status == Statuses.PostAssessmentTask.Open && t.OpenedAt == Now);
         campaign.Tasks.Single(t => t.DepartmentId == world.Sales.Id).Should().Match<PostAssessmentTaskSummaryDto>(t =>
@@ -127,9 +126,6 @@ public class PostAssessmentCampaignTests
         (await CodeOf(f => f.CourseCodes = new() { "M1-I" })).Should().Be("COURSE_NOT_OWNED");
         (await CodeOf(f => f.CourseCodes = new() { "M9-F" })).Should().Be("COURSE_INVALID");
         (await CodeOf(f => f.DepartmentIds = new() { Guid.NewGuid() })).Should().Be("DEPARTMENT_INVALID");
-        (await CodeOf(f => f.Criteria.Add(new PostAssessmentCriterionInput { CompetencyId = world.Search.Id, TargetLevel = 1 })))
-            .Should().Be("CRITERION_DUPLICATE");
-        (await CodeOf(f => f.Criteria[0].CompetencyId = Guid.NewGuid())).Should().Be("CRITERION_INVALID");
 
         var empty = await world.Create().ExecuteAsync(world.Form());
         var open = () => world.Open().ExecuteAsync(new OpenPostAssessmentCampaignUseCaseInput { CampaignId = empty.Id });
@@ -138,7 +134,7 @@ public class PostAssessmentCampaignTests
     }
 
     [Fact]
-    public async Task AnOpenedCampaign_KeepsItsCoursesCriteriaAndStart_DeadlinesOnlyLater_DepartmentsMayJoin()
+    public async Task AnOpenedCampaign_KeepsItsCoursesAndStart_DeadlinesOnlyLater_DepartmentsMayJoin()
     {
         var world = new World();
         var campaign = await world.OpenedAsync(world.Sales);
@@ -146,7 +142,7 @@ public class PostAssessmentCampaignTests
         UpdatePostAssessmentCampaignUseCaseInput Edit(Action<UpdatePostAssessmentCampaignUseCaseInput> change) =>
             world.Edit(campaign.Id, change, world.Sales);
 
-        var locked = () => world.Update().ExecuteAsync(Edit(f => f.Criteria[0].TargetLevel = 3));
+        var locked = () => world.Update().ExecuteAsync(Edit(f => f.CompletedFrom = Today.AddDays(-5)));
         (await locked.Should().ThrowAsync<ConflictException>()).Which.Code.Should().Be("CAMPAIGN_FIELD_LOCKED");
         var earlier = () => world.Update().ExecuteAsync(Edit(f => f.SubmitDueDate = f.SubmitDueDate.AddDays(-1)));
         (await earlier.Should().ThrowAsync<BadRequestException>()).Which.Errors.Single().Code.Should().Be("CAMPAIGN_DATES_INVALID");
@@ -191,7 +187,7 @@ public class PostAssessmentCampaignTests
     }
 
     [Fact]
-    public async Task Opening_ChecksAgainWhatTheDraftRefersTo_AndAnOpenedCampaignKeepsARetiredCompetency()
+    public async Task Opening_ChecksAgainTheDepartmentsOfTheDraft_AndAnOpenedCampaignKeepsItsDeadlinesOpen()
     {
         var world = new World();
         var withKho = await world.Create().ExecuteAsync(world.Form(world.Sales, world.Kho));
@@ -204,15 +200,8 @@ public class PostAssessmentCampaignTests
         refused.Errors.Single().Should().Be(new BadRequestError("departmentIds", "DEPARTMENT_INVALID"));
         refused.Message.Should().Contain("Kho");
 
-        var draft = await world.Create().ExecuteAsync(world.Form(world.Sales));
-        world.Search.Status = Statuses.Competency.Archived;
-        await world.Db.SaveChangesAsync();
-        var retired = () => world.Open().ExecuteAsync(new OpenPostAssessmentCampaignUseCaseInput { CampaignId = draft.Id });
-        (await retired.Should().ThrowAsync<BadRequestException>()).Which.Errors.Single()
-            .Should().Be(new BadRequestError("criteria", "CRITERION_INVALID"));
-
         var later = await world.Update().ExecuteAsync(world.Edit(running.Id, f => f.ReviewDueDate = f.ReviewDueDate.AddDays(3), world.Sales));
-        later.ReviewDueDate.Should().Be(Today.AddDays(34), "its criteria are locked, its deadlines are not");
+        later.ReviewDueDate.Should().Be(Today.AddDays(34), "its courses are locked, its deadlines are not");
     }
 
     [Fact]
@@ -353,10 +342,6 @@ public class PostAssessmentCampaignTests
         Valid(f => f.CourseCodes.Add(null!)).Should().BeFalse();
         Valid(f => f.CourseCodes.Add(" ")).Should().BeFalse();
         Valid(f => f.DepartmentIds = null!).Should().BeFalse();
-        Valid(f => f.Criteria = null!).Should().BeFalse();
-        Valid(f => f.Criteria.Add(null!)).Should().BeFalse();
-        Valid(f => f.Criteria[0].Rubric = new PostAssessmentRubricDto { Levels = null! }).Should().BeTrue("no text per level is fine");
-        Valid(f => f.Criteria[0].Rubric!.Levels.Add(null!)).Should().BeFalse();
 
         var preview = new PreviewPostAssessmentEligibilityUseCaseValidator();
         preview.Validate(new PreviewPostAssessmentEligibilityUseCaseInput()).IsValid.Should().BeTrue();
@@ -684,13 +669,6 @@ public class PostAssessmentCampaignTests
         Valid(f => f.Objective = null).Should().BeTrue("a draft may wait for its objective");
         Valid(f => f.Objective = "Dòng 1\r\nDòng 2\tcột").Should().BeTrue();
         Valid(f => f.Objective = "Mục tiêu\u0000").Should().BeFalse("PostgreSQL cannot store it");
-        Valid(f => f.Criteria[0].Rubric!.Guidance = "\u0000").Should().BeFalse();
-        Valid(f => f.Criteria[0].Rubric!.Levels[0].Description = "\u0000").Should().BeFalse();
-        Valid(f => f.Criteria[0].TargetLevel = 0).Should().BeFalse();
-        Valid(f => f.Criteria[0].TargetLevel = 4).Should().BeFalse();
-        Valid(f => f.Criteria[0].CompetencyId = Guid.Empty).Should().BeFalse();
-        Valid(f => f.PassPercent = 0).Should().BeFalse();
-        Valid(f => f.PassPercent = 101).Should().BeFalse();
 
         var cancel = new CancelPostAssessmentCampaignUseCaseValidator();
         bool Reason(string? reason) => cancel.Validate(new CancelPostAssessmentCampaignUseCaseInput { Reason = reason! }).IsValid;

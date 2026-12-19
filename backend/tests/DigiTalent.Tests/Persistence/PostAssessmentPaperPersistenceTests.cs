@@ -149,11 +149,10 @@ public class PostAssessmentPaperPersistenceTests
             {
                 OrganizationId = organization.Id, Name = "Đợt 1", Objective = "Mục tiêu", Status = Statuses.PostAssessmentCampaign.Open,
                 CreatedByUserId = owner.Id, StartsAt = start, AssignDueAt = start.AddDays(7), SubmitDueAt = start.AddDays(21),
-                ReviewDueAt = start.AddDays(30), PassPercent = 70, OpenedAt = start,
+                ReviewDueAt = start.AddDays(30), OpenedAt = start,
             };
             campaign.Courses.Add(new PostAssessmentCampaignCourse { CourseCode = "M1-F", CategoryId = domain.Id, Tier = 1 });
             campaign.Departments.Add(new PostAssessmentCampaignDepartment { DepartmentId = sales.Id });
-            campaign.Criteria.Add(new PostAssessmentCriterion { CompetencyId = search.Id, TargetLevel = 1, SortOrder = 1, Rubric = "{}" });
             var task = new PostAssessmentManagerTask
             {
                 OrganizationId = organization.Id, Kind = PostAssessments.TaskKind.Department, DepartmentId = sales.Id, HandledByOwner = true,
@@ -181,7 +180,6 @@ public class PostAssessmentPaperPersistenceTests
         public UpdatePaperSectionUseCaseInput Content(Guid sectionId, string prompt) => new()
         {
             TaskId = TaskId, SectionId = sectionId, Prompt = prompt,
-            Rubric = new() { new() { Id = Guid.NewGuid(), CompetencyId = CompetencyId, Title = "Tìm đúng nguồn", Description = "Có nguồn", MaxPoints = 10 } },
         };
 
         /// <returns>The one block of a complete paper.</returns>
@@ -270,7 +268,7 @@ public class PostAssessmentPaperPersistenceTests
 
         (await company.Read(db => db.TaskSubmissions.CountAsync(s => s.TaskAssignmentId == id))).Should().Be(1);
         (await company.Read(db => db.TaskAssignments.Where(a => a.Id == id).Select(a => a.Status).SingleAsync()))
-            .Should().Be(Statuses.TaskAssignment.Submitted, "a paper handed in stays, even when the campaign is cancelled");
+            .Should().Be(Statuses.TaskAssignment.Cancelled, "§21.4: cancelling the campaign cancels every paper not published; the submission row stays");
     }
 
     [Fact]
@@ -342,7 +340,6 @@ public class PostAssessmentPaperPersistenceTests
             ("ck_practical_task_templates_manager_task", () => Paper(p => p.ManagerTaskId = null)),
             ("ck_practical_task_templates_manager_task", () => Paper(p => p.Kind = PostAssessments.PaperKind.CourseFinal)),
             ("ck_practical_task_sections_kind", () => new PaperSection { TemplateId = template.Id, Kind = "POEM", Title = "x", Settings = "{}", SortOrder = 9 }),
-            ("ck_practical_task_questions_points", () => new PaperQuestion { SectionId = section, QuestionText = "?", Options = "[]", Points = 0, SortOrder = 1 }),
             ("ck_task_answer_files_ready", () => new TaskAnswerFile { AssignmentId = id, SectionId = section, Kind = "FILE", Status = "READY", ContentType = "x" }),
             ("ck_task_section_responses_points", () => new TaskSectionResponse
             {

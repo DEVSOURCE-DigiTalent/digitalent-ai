@@ -9,8 +9,9 @@ using static DigiTalent.Tests.PostAssessment.PostAssessmentPaperTests;
 namespace DigiTalent.Tests.PostAssessment;
 
 /// <summary>
-/// Đánh giá sau học, G4: the grading desk (draft, complete, the rules of a grade), the AI suggestion for a written answer,
-/// publishing a task's results (R20, R21) and what it writes into the competency profile.
+/// Đánh giá sau học, G4 as reworked by §22: the grading desk (draft, complete — Đạt / Chưa đạt and a comment, no score,
+/// no criterion), the AI suggestion for a whole paper, and publishing a task's results (R20, R21) without touching any
+/// competency level.
 /// </summary>
 public class PostAssessmentGradingTests
 {
@@ -28,29 +29,23 @@ public class PostAssessmentGradingTests
         return (world, taskId, assignmentId, blocks);
     }
 
-    /// <summary>Every score line at <paramref name="points"/>, the criterion and its domain at <paramref name="level"/>.</summary>
-    internal static CompleteEvaluationUseCaseInput Grade(World world, Guid assignmentId, Dictionary<string, PaperSectionDto> blocks,
-        decimal points = 9, int level = 2, string? verdict = PostAssessments.Verdict.Passed, bool evidence = true) => new()
+    internal const string GradeComment = "Bạn đã dùng số liệu chính thức và trình bày rõ cách kiểm tra.";
+
+    internal static CompleteEvaluationUseCaseInput Grade(Guid assignmentId, string? verdict = PostAssessments.Verdict.Passed,
+        string? feedback = GradeComment) => new()
     {
         AssignmentId = assignmentId,
-        Scores = new[] { "ESSAY", "FILE_UPLOAD", "VIDEO_PRESENTATION" }
-            .Select(kind => new EvaluationScoreInput { RubricItemId = blocks[kind].Rubric.Single().Id, Points = points, Comment = "Đúng hướng" })
-            .ToList(),
-        Criteria = new() { new EvaluationCriterionInput { CompetencyId = world.Search.Id, AchievedLevel = level, Comment = "Tìm đúng nguồn" } },
-        Domains = new() { new EvaluationDomainInput { CategoryId = world.Search.CategoryId, AchievedLevel = level } },
         Verdict = verdict,
-        CountsAsEvidence = evidence,
-        Feedback = "Bài làm chắc chắn.",
+        Feedback = feedback,
     };
 
     private static SaveEvaluationUseCaseInput Draft(CompleteEvaluationUseCaseInput grade) => new()
     {
-        AssignmentId = grade.AssignmentId, Revision = grade.Revision, Scores = grade.Scores, Criteria = grade.Criteria,
-        Domains = grade.Domains, Verdict = grade.Verdict, CountsAsEvidence = grade.CountsAsEvidence, Feedback = grade.Feedback,
+        AssignmentId = grade.AssignmentId, Revision = grade.Revision, Verdict = grade.Verdict, Feedback = grade.Feedback,
     };
 
     [Fact]
-    public async Task Sheet_ShowsTheAnswers_TheMachinePoints_AndAStartingLevel()
+    public async Task Sheet_ShowsTheAnswers_AndHowManyChoicesWereRight()
     {
         var (world, _, assignmentId, blocks) = await SubmittedAsync();
 
@@ -58,49 +53,32 @@ public class PostAssessmentGradingTests
 
         sheet.CanGrade.Should().BeTrue();
         sheet.IsHandler.Should().BeTrue();
-        sheet.TotalPoints.Should().Be(32);
-        sheet.AutoPoints.Should().Be(2, "the multiple-choice answer was right");
         sheet.Evaluation.Should().BeNull();
+        sheet.CampaignObjective.Should().Be("Xem nhân viên dùng được kỹ năng tìm kiếm trong việc thật.");
+        var choice = sheet.Answers.Single(a => a.SectionId == blocks["MULTIPLE_CHOICE"].Id);
+        (choice.CorrectCount, choice.QuestionCount).Should().Be((1, 1));
         sheet.Answers.Single(a => a.SectionId == blocks["ESSAY"].Id).Text.Should().StartWith("Tôi đối chiếu");
-        sheet.Criteria.Single().TargetLevel.Should().Be(2);
-        sheet.Domains.Single().MaxLevel.Should().Be(2);
-        sheet.Domains.Single().AfterCourse.Should().Be(1, "An completed the Basic course of the domain");
-        sheet.AiSectionIds.Should().Equal(blocks["ESSAY"].Id);
+        sheet.AiAvailable.Should().BeTrue("the essay is written in words");
+        sheet.AiReview.Should().BeNull();
     }
 
     [Fact]
-    public async Task Grade_RefusesWhatContradictsTheSheet()
+    public async Task Grade_NeedsAConclusionAndAComment()
     {
-        var (world, _, assignmentId, blocks) = await SubmittedAsync();
+        var (world, _, assignmentId, _) = await SubmittedAsync();
 
-        var tooMany = Grade(world, assignmentId, blocks, points: 11);
-        (await CodeOf(() => world.CompleteGrade().ExecuteAsync(tooMany))).Should().Be("SCORE_OUT_OF_RANGE");
-        var halves = Grade(world, assignmentId, blocks, points: 9.125m);
-        (await CodeOf(() => world.CompleteGrade().ExecuteAsync(halves))).Should().Be("SCORE_OUT_OF_RANGE");
-        (await CodeOf(() => world.CompleteGrade().ExecuteAsync(Grade(world, assignmentId, blocks, level: 3)))).Should().Be("LEVEL_OUT_OF_RANGE");
-        (await CodeOf(() => world.CompleteGrade().ExecuteAsync(Grade(world, assignmentId, blocks, points: 2)))).Should().Be("VERDICT_BELOW_PASS");
-        (await CodeOf(() => world.CompleteGrade().ExecuteAsync(Grade(world, assignmentId, blocks, verdict: PostAssessments.Verdict.Failed))))
-            .Should().Be("EVIDENCE_REQUIRES_PASS");
-        (await CodeOf(() => world.CompleteGrade().ExecuteAsync(Grade(world, assignmentId, blocks, verdict: "NEEDS_REVISION", evidence: false))))
-            .Should().Be("VERDICT_INVALID");
-        var stranger = Grade(world, assignmentId, blocks);
-        stranger.Scores.Add(new EvaluationScoreInput { RubricItemId = Guid.NewGuid(), Points = 1 });
-        (await CodeOf(() => world.CompleteGrade().ExecuteAsync(stranger))).Should().Be("EVALUATION_ITEM_INVALID");
-        var twice = Grade(world, assignmentId, blocks);
-        twice.Scores.Add(twice.Scores[0]);
-        (await CodeOf(() => world.CompleteGrade().ExecuteAsync(twice))).Should().Be("EVALUATION_ITEM_INVALID");
+        (await CodeOf(() => world.CompleteGrade().ExecuteAsync(Grade(assignmentId, verdict: "NEEDS_REVISION")))).Should().Be("VERDICT_INVALID");
+        (await CodeOf(() => world.CompleteGrade().ExecuteAsync(Grade(assignmentId, verdict: null)))).Should().Be("EVALUATION_INCOMPLETE");
+        (await CodeOf(() => world.CompleteGrade().ExecuteAsync(Grade(assignmentId, feedback: "Tốt")))).Should().Be("EVALUATION_INCOMPLETE");
+        (await CodeOf(() => world.CompleteGrade().ExecuteAsync(Grade(assignmentId, feedback: "..........")))).Should().Be("EVALUATION_INCOMPLETE");
 
-        var partial = Grade(world, assignmentId, blocks);
-        partial.Scores.RemoveAt(0);
-        partial.Verdict = null;
-        partial.CountsAsEvidence = false;
-        (await CodeOf(() => world.CompleteGrade().ExecuteAsync(partial))).Should().Be("EVALUATION_INCOMPLETE");
-        var saved = await world.SaveGrade().ExecuteAsync(Draft(partial));
+        var saved = await world.SaveGrade().ExecuteAsync(Draft(Grade(assignmentId, verdict: null, feedback: "Đang đọc")));
         saved.Evaluation!.Status.Should().Be(Statuses.TaskEvaluation.Draft);
-        saved.Evaluation.Scores.Should().HaveCount(2);
+        saved.Evaluation.Feedback.Should().Be("Đang đọc");
+        saved.Evaluation.Verdict.Should().BeNull();
         world.Db.TaskAssignments.AsNoTracking().Single(a => a.Id == assignmentId).Status.Should().Be(Statuses.TaskAssignment.Submitted);
 
-        var stale = Grade(world, assignmentId, blocks);
+        var stale = Grade(assignmentId);
         stale.Revision = 0;
         (await CodeOf(() => world.CompleteGrade().ExecuteAsync(stale))).Should().Be("EVALUATION_CHANGED");
     }
@@ -108,7 +86,7 @@ public class PostAssessmentGradingTests
     [Fact]
     public async Task OnlyWhoeverRunsTheTask_Grades_TheOwnerReads()
     {
-        var (world, _, assignmentId, blocks) = await SubmittedAsync();
+        var (world, _, assignmentId, _) = await SubmittedAsync();
 
         world.SignIn(world.Lan);
         (await CodeOf(() => world.Sheet().ExecuteAsync(new GetGradingSheetUseCaseInput { AssignmentId = assignmentId }))).Should().Be("404");
@@ -117,19 +95,22 @@ public class PostAssessmentGradingTests
         world.SignInAsOwner();
         var read = await world.Sheet().ExecuteAsync(new GetGradingSheetUseCaseInput { AssignmentId = assignmentId });
         read.CanGrade.Should().BeFalse("Minh runs the Sales task");
-        (await CodeOf(() => world.CompleteGrade().ExecuteAsync(Grade(world, assignmentId, blocks)))).Should().Be("NOT_THE_GRADER");
+        (await CodeOf(() => world.CompleteGrade().ExecuteAsync(Grade(assignmentId)))).Should().Be("NOT_THE_GRADER");
     }
 
     [Fact]
     public async Task Completing_GradesThePaper_TheEmployeeSeesNothingUntilPublished()
     {
-        var (world, taskId, assignmentId, blocks) = await SubmittedAsync();
+        var (world, taskId, assignmentId, _) = await SubmittedAsync();
 
-        var sheet = await world.CompleteGrade().ExecuteAsync(Grade(world, assignmentId, blocks));
+        var sheet = await world.CompleteGrade().ExecuteAsync(Grade(assignmentId));
 
         sheet.Evaluation!.Status.Should().Be(Statuses.TaskEvaluation.Final);
-        sheet.Evaluation.OverallScore.Should().Be(90.63m, "(2 + 27) / 32");
-        sheet.Evaluation.Criteria.Single().AchievedLevel.Should().Be(2);
+        sheet.Evaluation.Verdict.Should().Be(PostAssessments.Verdict.Passed);
+        sheet.Evaluation.Feedback.Should().Be(GradeComment);
+        var stored = world.Db.TaskEvaluations.AsNoTracking().Single();
+        stored.OverallScore.Should().BeNull("a post-learning grade has no score");
+        stored.CountsAsEvidence.Should().BeFalse();
         world.Db.TaskAssignments.AsNoTracking().Single(a => a.Id == assignmentId).Status.Should().Be(Statuses.TaskAssignment.Graded);
         (await world.Queue().ExecuteAsync(new GetGradingQueueUseCaseInput())).Graded.Should().Be(1);
         var task = await world.Task().ExecuteAsync(new GetPostAssessmentTaskUseCaseInput { TaskId = taskId });
@@ -140,28 +121,24 @@ public class PostAssessmentGradingTests
         var mine = await world.MyPaper().ExecuteAsync(new GetMyPaperUseCaseInput { AssignmentId = assignmentId });
         mine.Status.Should().Be(Statuses.TaskAssignment.Submitted, "a grade is the company's until it is published");
         mine.Result.Should().BeNull();
-        mine.Score.Should().BeNull();
     }
 
     [Fact]
-    public async Task Publishing_FreezesTheGrades_AndRaisesTheProfile()
+    public async Task Publishing_FreezesTheGrades_AndNeverTouchesACompetencyLevel()
     {
         var (world, taskId, assignmentId, blocks) = await SubmittedAsync();
-        await world.CompleteGrade().ExecuteAsync(Grade(world, assignmentId, blocks));
+        await world.CompleteGrade().ExecuteAsync(Grade(assignmentId));
 
         var published = await world.Publish().ExecuteAsync(new PublishPostAssessmentTaskUseCaseInput { TaskId = taskId });
 
         published.Passed.Should().Be(1);
-        published.Evidences.Should().Be(1);
         published.CampaignClosed.Should().BeFalse("Ops and the heads' task are still running");
-        var profile = world.Db.EmployeeCompetencyProfiles.AsNoTracking().Single(p => p.EmployeeId == world.An.Id && p.CompetencyId == world.Search.Id);
-        profile.ConfirmedLevel.Should().Be(2);
-        var evidence = world.Db.CompetencyEvidences.AsNoTracking().Single(e => e.EmployeeId == world.An.Id);
-        evidence.SourceType.Should().Be(Statuses.EvidenceSourceType.PracticalTask);
-        evidence.CompetencyEvaluationResultId.Should().NotBeNull();
+        world.Db.EmployeeCompetencyProfiles.AsNoTracking().Should().NotContain(p => p.EmployeeId == world.An.Id && p.CompetencyId == world.Search.Id,
+            "spec §22: only the course final confirms a level");
+        world.Db.CompetencyEvidences.AsNoTracking().Should().NotContain(e => e.SourceType == Statuses.EvidenceSourceType.PracticalTask);
         world.Db.PostAssessmentManagerTasks.AsNoTracking().Single(t => t.Id == taskId).Status.Should().Be(Statuses.PostAssessmentTask.Published);
 
-        (await CodeOf(() => world.SaveGrade().ExecuteAsync(Draft(Grade(world, assignmentId, blocks))))).Should().Be("RESULTS_PUBLISHED");
+        (await CodeOf(() => world.SaveGrade().ExecuteAsync(Draft(Grade(assignmentId))))).Should().Be("RESULTS_PUBLISHED");
         (await CodeOf(() => world.Publish().ExecuteAsync(new PublishPostAssessmentTaskUseCaseInput { TaskId = taskId })))
             .Should().Be("RESULTS_PUBLISHED");
 
@@ -169,27 +146,11 @@ public class PostAssessmentGradingTests
         var mine = await world.MyPaper().ExecuteAsync(new GetMyPaperUseCaseInput { AssignmentId = assignmentId });
         mine.Status.Should().Be(Statuses.TaskAssignment.Passed);
         mine.Result!.Verdict.Should().Be(PostAssessments.Verdict.Passed);
-        mine.Result.Criteria.Single().Confirmed.Should().BeTrue();
-        mine.Result.Sections.Single(s => s.Kind == "ESSAY").Scores.Single().Comment.Should().Be("Đúng hướng");
+        mine.Result.Feedback.Should().Be(GradeComment);
+        mine.Result.ReviewerName.Should().Be("Minh");
+        mine.Result.Choices.Single().Should().Match<MyResultChoiceDto>(c => c.SectionId == blocks["MULTIPLE_CHOICE"].Id && c.Correct == 1 && c.Total == 1);
         mine.Sections.SelectMany(s => s.Questions).SelectMany(q => q.Options).Should().OnlyContain(o => o.IsCorrect == null,
             "Q24: the right answers stay hidden so the paper can be used again");
-    }
-
-    [Fact]
-    public async Task Publishing_NeverLowersALevel_AndSkipsAGradeNotMarkedAsEvidence()
-    {
-        var (world, taskId, assignmentId, blocks) = await SubmittedAsync();
-        world.Db.EmployeeCompetencyProfiles.Add(new Domain.Entities.EmployeeCompetencyProfile
-        {
-            EmployeeId = world.An.Id, CompetencyId = world.Search.Id, ConfirmedLevel = 3, ConfirmedAt = World.Now.AddDays(-30), RowVersion = 1,
-        });
-        await world.Db.SaveChangesAsync();
-        await world.CompleteGrade().ExecuteAsync(Grade(world, assignmentId, blocks));
-
-        var published = await world.Publish().ExecuteAsync(new PublishPostAssessmentTaskUseCaseInput { TaskId = taskId });
-
-        published.Evidences.Should().Be(0);
-        world.Db.EmployeeCompetencyProfiles.AsNoTracking().Single(p => p.EmployeeId == world.An.Id).ConfirmedLevel.Should().Be(3);
     }
 
     [Fact]
@@ -217,14 +178,7 @@ public class PostAssessmentGradingTests
         page.PublishBlockers!.Ungraded.Should().Be(1);
         page.PublishBlockers.StillOpen.Should().Be(1);
 
-        await world.CompleteGrade().ExecuteAsync(new CompleteEvaluationUseCaseInput
-        {
-            AssignmentId = paper.Id,
-            Scores = new() { new() { RubricItemId = essay.Rubric.Single().Id, Points = 4 } },
-            Criteria = new() { new() { CompetencyId = world.Search.Id, AchievedLevel = 1 } },
-            Domains = new() { new() { CategoryId = world.Search.CategoryId, AchievedLevel = 1 } },
-            Verdict = PostAssessments.Verdict.Failed,
-        });
+        await world.CompleteGrade().ExecuteAsync(Grade(paper.Id, PostAssessments.Verdict.Failed, "Bạn cần ghi rõ nguồn của từng số liệu."));
         (await CodeOf(() => world.Publish().ExecuteAsync(new PublishPostAssessmentTaskUseCaseInput { TaskId = taskId })))
             .Should().Be("RESULTS_NOT_READY", "Chi may still submit until her due date");
 
@@ -233,7 +187,6 @@ public class PostAssessmentGradingTests
 
         published.Failed.Should().Be(1);
         published.Expired.Should().Be(1);
-        published.Evidences.Should().Be(0);
         var task = await world.Task().ExecuteAsync(new GetPostAssessmentTaskUseCaseInput { TaskId = taskId });
         task.Task.SubmittedCount.Should().Be(1, "a paper never handed in does not count as submitted");
         task.Assignments.Single(a => a.EmployeeId == world.Chi.Id).Status.Should().Be(Statuses.TaskAssignment.Expired);
@@ -265,36 +218,62 @@ public class PostAssessmentGradingTests
     }
 
     [Fact]
-    public async Task AiReview_SendsTheAnswerWithoutTheName_KeepsOnlyTheLinesItWasSent()
+    public async Task AiReview_ReadsTheWholePaperWithoutTheName_AndOnlySuggests()
     {
-        var (world, _, assignmentId, blocks) = await SubmittedAsync("Tôi là An, làm việc an toàn với số liệu của Tổng cục Thống kê.");
-        var request = new RequestAiReviewUseCaseInput { AssignmentId = assignmentId, SectionId = blocks["ESSAY"].Id };
+        var (world, _, assignmentId, _) = await SubmittedAsync("Tôi là An, làm việc an toàn với số liệu của Tổng cục Thống kê.");
+        var request = new RequestAiReviewUseCaseInput { AssignmentId = assignmentId };
         (await CodeOf(() => world.AiReview().ExecuteAsync(request))).Should().Be("AI_NOT_CONFIGURED");
-        (await CodeOf(() => world.AiReview().ExecuteAsync(new RequestAiReviewUseCaseInput { AssignmentId = assignmentId, SectionId = blocks["MULTIPLE_CHOICE"].Id })))
-            .Should().Be("AI_NOT_APPLICABLE");
 
-        AssessmentAnswerAiInput? sent = null;
+        AssessmentPaperAiInput? sent = null;
         world.Gemini.SetupGet(g => g.IsConfigured).Returns(true);
-        world.Gemini.Setup(g => g.EvaluateAssessmentAnswerAsync(It.IsAny<AssessmentAnswerAiInput>(), It.IsAny<CancellationToken>()))
-            .Callback<AssessmentAnswerAiInput, CancellationToken>((input, _) => sent = input)
-            .ReturnsAsync(new AssessmentAnswerAiResult(new[]
-            {
-                new AssessmentRubricAiScore(1, 14, "Nêu được nguồn chính thức"),
-                new AssessmentRubricAiScore(7, 5, "Không có mục này"),
-            }, "Bài đúng hướng.", "gemini-test"));
+        world.Gemini.Setup(g => g.ReviewAssessmentPaperAsync(It.IsAny<AssessmentPaperAiInput>(), It.IsAny<CancellationToken>()))
+            .Callback<AssessmentPaperAiInput, CancellationToken>((input, _) => sent = input)
+            .ReturnsAsync(new AssessmentPaperAiResult("passed", "Bạn đã dùng nguồn chính thức.", new[] { "Nêu được nguồn", " ", "Có số liệu" }, "gemini-test"));
 
         var review = await world.AiReview().ExecuteAsync(request);
 
-        sent!.Answer.Should().Be("Tôi là [Người làm bài], làm việc an toàn với số liệu của Tổng cục Thống kê.");
-        review.Items.Should().ContainSingle().Which.Points.Should().Be(10, "points are kept within the line's maximum");
+        sent!.Objective.Should().Be("Xem nhân viên dùng được kỹ năng tìm kiếm trong việc thật.");
+        sent.Blocks.Should().HaveCount(4);
+        sent.Blocks.Single(b => b.Answer != null).Answer.Should().Be("Tôi là [Người làm bài], làm việc an toàn với số liệu của Tổng cục Thống kê.");
+        sent.Blocks[0].Should().Match<AssessmentPaperAiBlock>(b => b.Correct == 1 && b.Total == 1, "the multiple choice is told as a count");
+        sent.Blocks.Single(b => b.Kind == PaperBlocks.LabelOf("FILE_UPLOAD")).Note.Should().Contain("1 tệp");
+        review.Verdict.Should().Be(PostAssessments.Verdict.Passed);
+        review.Reasons.Should().Equal("Nêu được nguồn", "Có số liệu");
         await world.AiReview().ExecuteAsync(request);
-        world.Gemini.Verify(g => g.EvaluateAssessmentAnswerAsync(It.IsAny<AssessmentAnswerAiInput>(), It.IsAny<CancellationToken>()), Times.Once,
-            "an unchanged answer reuses the suggestion kept");
+        world.Gemini.Verify(g => g.ReviewAssessmentPaperAsync(It.IsAny<AssessmentPaperAiInput>(), It.IsAny<CancellationToken>()), Times.Once,
+            "an unchanged paper reuses the suggestion kept");
 
-        var grade = Grade(world, assignmentId, blocks);
-        var sheet = await world.CompleteGrade().ExecuteAsync(grade);
-        sheet.Evaluation!.Scores.Single(s => s.RubricItemId == blocks["ESSAY"].Rubric.Single().Id).AiPoints.Should().Be(10);
-        sheet.Evaluation.Scores.Single(s => s.RubricItemId == blocks["ESSAY"].Rubric.Single().Id).Points.Should().Be(9, "the grader decides");
+        var sheet = await world.Sheet().ExecuteAsync(new GetGradingSheetUseCaseInput { AssignmentId = assignmentId });
+        sheet.AiReview!.Comment.Should().Be("Bạn đã dùng nguồn chính thức.");
+        sheet.Evaluation.Should().BeNull("the AI never fills the grade");
+    }
+
+    [Fact]
+    public async Task AiReview_RefusesAPaperWithoutWords_AndAnAnswerItCannotUse()
+    {
+        var (world, taskId) = await OpenAsync();
+        await world.CreatePaper().ExecuteAsync(new CreatePaperUseCaseInput { TaskId = taskId, Source = PaperSource.Blank });
+        var block = await BlockAsync(world, taskId, "MULTIPLE_CHOICE");
+        await world.Assign().ExecuteAsync(new AssignPaperUseCaseInput { TaskId = taskId, EmployeeIds = new() { world.An.Id }, DueDate = World.Today.AddDays(5) });
+        world.SignIn(world.An);
+        var id = (await world.MyPapers().ExecuteAsync(new GetMyPapersUseCaseInput())).Single().Id;
+        await world.Start().ExecuteAsync(new StartMyPaperUseCaseInput { AssignmentId = id });
+        var question = block.Questions.Single();
+        await world.Submit().ExecuteAsync(new SubmitMyPaperUseCaseInput
+        {
+            AssignmentId = id, Answers = new() { new() { SectionId = block.Id, Choices = new() { [question.Id] = question.Options[0].Id } } },
+        });
+        world.SignIn(world.Minh);
+        world.Gemini.SetupGet(g => g.IsConfigured).Returns(true);
+
+        (await CodeOf(() => world.AiReview().ExecuteAsync(new RequestAiReviewUseCaseInput { AssignmentId = id }))).Should().Be("AI_NOT_APPLICABLE");
+        (await world.Sheet().ExecuteAsync(new GetGradingSheetUseCaseInput { AssignmentId = id })).AiAvailable.Should().BeFalse();
+
+        var (other, _, assignmentId, _) = await SubmittedAsync();
+        other.Gemini.SetupGet(g => g.IsConfigured).Returns(true);
+        other.Gemini.Setup(g => g.ReviewAssessmentPaperAsync(It.IsAny<AssessmentPaperAiInput>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new AssessmentPaperAiResult("MAYBE", "Không rõ.", Array.Empty<string>(), "gemini-test"));
+        (await CodeOf(() => other.AiReview().ExecuteAsync(new RequestAiReviewUseCaseInput { AssignmentId = assignmentId }))).Should().Be("AI_UNAVAILABLE");
     }
 
     [Fact]

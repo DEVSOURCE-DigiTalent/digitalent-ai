@@ -54,15 +54,10 @@ public class PostAssessmentPaperTests
         return "OK";
     }
 
-    internal static PaperQuestionInput Question(World world, decimal points = 2) => new()
+    internal static PaperQuestionInput Question(World world) => new()
     {
-        Id = Guid.NewGuid(), CompetencyId = world.Search.Id, Text = "Nguồn nào đáng tin nhất?", Points = points,
+        Id = Guid.NewGuid(), Text = "Nguồn nào đáng tin nhất?",
         Options = new() { new() { Id = Guid.NewGuid(), Text = "Trang chính phủ", IsCorrect = true }, new() { Id = Guid.NewGuid(), Text = "Diễn đàn" } },
-    };
-
-    internal static PaperRubricItemInput Rubric(World world, decimal points = 10) => new()
-    {
-        Id = Guid.NewGuid(), CompetencyId = world.Search.Id, Title = "Tìm đúng nguồn", Description = "Nêu được nguồn và lý do chọn", MaxPoints = points,
     };
 
     internal static async Task<PaperSectionDto> BlockAsync(World world, Guid taskId, string kind, Action<UpdatePaperSectionUseCaseInput>? change = null)
@@ -72,7 +67,7 @@ public class PostAssessmentPaperTests
         var input = new UpdatePaperSectionUseCaseInput
         {
             TaskId = taskId, SectionId = section.Id, Prompt = "Làm theo yêu cầu dưới đây", Settings = section.Settings,
-            Rubric = new() { Rubric(world) }, Questions = new() { Question(world) },
+            Questions = new() { Question(world) },
         };
         change?.Invoke(input);
         var saved = await world.SaveSection().ExecuteAsync(input);
@@ -146,7 +141,7 @@ public class PostAssessmentPaperTests
                 TaskId = taskId, Source = PaperSource.Preset, PresetCode = preset.Code, Replace = true,
             });
             paper.Sections.Select(s => s.Kind).Should().Equal(preset.SectionKinds);
-            paper.Sections.Where(s => s.Kind != "MULTIPLE_CHOICE").Should().OnlyContain(s => s.Rubric.Count > 0, "a score sheet to start from");
+            paper.Sections.Where(s => s.Kind != "MULTIPLE_CHOICE").Should().OnlyContain(s => s.Prompt.Length > 0, "a prompt to start from");
         }
         world.Db.PracticalTaskTemplates.Count(p => p.ManagerTaskId == taskId && p.Status != Statuses.TaskTemplate.Archived)
             .Should().Be(1, "the papers replaced are archived");
@@ -167,12 +162,13 @@ public class PostAssessmentPaperTests
         {
             s.Questions![0].Options![1].IsCorrect = true; // two right answers
         });
-        var audio = await BlockAsync(world, taskId, "AUDIO_SCENARIO", s => { s.Prompt = " "; s.Rubric![0].CompetencyId = null; });
+        var audio = await BlockAsync(world, taskId, "AUDIO_SCENARIO", s => s.Prompt = " ");
+        var essay = await BlockAsync(world, taskId, "ESSAY", s => s.Prompt = "Mô tả tình huống.\n(Viết yêu cầu của bài thực hành)");
         var paper = (await world.GetPaper().ExecuteAsync(new GetPaperUseCaseInput { TaskId = taskId })).Paper!;
         paper.Problems.Select(p => (p.SectionId, p.Code)).Should().BeEquivalentTo(new (Guid?, string)[]
         {
             (question.Id, PaperChecker.QuestionInvalid), (audio.Id, PaperChecker.PromptMissing),
-            (audio.Id, PaperChecker.MaterialMissing), (audio.Id, PaperChecker.RubricInvalid),
+            (audio.Id, PaperChecker.MaterialMissing), (essay.Id, PaperChecker.PromptMissing),
         });
         (await CodeOf(() => world.Assign().ExecuteAsync(new AssignPaperUseCaseInput
         {
@@ -182,14 +178,17 @@ public class PostAssessmentPaperTests
         await world.UploadMaterial().ExecuteAsync(Material(taskId, audio.Id, Mp3, "cuoc-goi.mp3"));
         await world.SaveSection().ExecuteAsync(new UpdatePaperSectionUseCaseInput
         {
-            TaskId = taskId, SectionId = audio.Id, Prompt = "Bạn trả lời khách thế nào?", Settings = new() { AnswerMode = "AUDIO", MaxMinutes = 2 }, Rubric = new() { Rubric(world) },
+            TaskId = taskId, SectionId = audio.Id, Prompt = "Bạn trả lời khách thế nào?", Settings = new() { AnswerMode = "AUDIO", MaxMinutes = 2 },
+        });
+        await world.SaveSection().ExecuteAsync(new UpdatePaperSectionUseCaseInput
+        {
+            TaskId = taskId, SectionId = essay.Id, Prompt = "Viết quy trình bạn dùng để kiểm tra một số liệu trước khi gửi.",
         });
         var done = await world.SaveSection().ExecuteAsync(new UpdatePaperSectionUseCaseInput
         {
-            TaskId = taskId, SectionId = question.Id, Questions = new() { Question(world, 2.5m) },
+            TaskId = taskId, SectionId = question.Id, Questions = new() { Question(world) },
         });
         done.Problems.Should().BeEmpty();
-        done.TotalPoints.Should().Be(12.5m);
         done.Sections.Single(s => s.Id == audio.Id).Material!.Url.Should().Contain("sig=");
     }
 
@@ -210,8 +209,6 @@ public class PostAssessmentPaperTests
         }
         (await CodeOf(() => Save(essay.Id, s => s.Settings = new() { AnswerMode = "VIDEO" }))).Should().Be("SECTION_SETTINGS_INVALID");
         (await CodeOf(() => Save(video.Id, s => s.Settings = new() { AnswerMode = "VIDEO", MaxMinutes = 31 }))).Should().Be("SECTION_SETTINGS_INVALID");
-        (await CodeOf(() => Save(essay.Id, s => s.Rubric = new() { new() { Id = Guid.NewGuid(), CompetencyId = world.Evaluate.Id, Title = "Khác", MaxPoints = 5 } })))
-            .Should().Be("CRITERION_NOT_IN_CAMPAIGN");
         (await CodeOf(() => world.AddSection().ExecuteAsync(new AddPaperSectionUseCaseInput { TaskId = taskId, Kind = "POEM" }))).Should().Be("SECTION_KIND_INVALID");
         (await CodeOf(() => world.UploadMaterial().ExecuteAsync(Material(taskId, video.Id, Mp3, "a.mp3")))).Should().Be(AssessmentFileRules.TypeCode);
         (await CodeOf(() => world.UploadMaterial().ExecuteAsync(Material(taskId, video.Id, Mp3, "a.mp4")))).Should().Be(AssessmentFileRules.ContentCode, "a renamed file");
@@ -220,8 +217,8 @@ public class PostAssessmentPaperTests
 
         new UpdatePaperSectionUseCaseValidator().Validate(new UpdatePaperSectionUseCaseInput
         {
-            Rubric = new() { new() { Title = "A", MaxPoints = 0 }, new() { Title = "B", MaxPoints = 0.1m }, new() { Title = "C", MaxPoints = 101 } },
-        }).Errors.Should().HaveCount(3);
+            Prompt = "Đề\u0000", Questions = new() { new() { Text = new string('a', PostAssessments.QuestionMaxLength + 1) } },
+        }).Errors.Should().HaveCount(2);
     }
 
     [Fact]
@@ -239,7 +236,7 @@ public class PostAssessmentPaperTests
         removed.Sections.Select(s => s.Id).Should().Equal(c.Id, b.Id);
         var back = await world.RemoveSection().ExecuteAsync(new RemovePaperSectionUseCaseInput { TaskId = taskId, SectionId = a.Id, Restore = true });
         back.Sections.Select(s => s.Id).Should().Equal(c.Id, a.Id, b.Id);
-        back.Sections[1].Rubric.Should().HaveCount(1, "with what was in it");
+        back.Sections[1].Prompt.Should().Be("Làm theo yêu cầu dưới đây", "with what was in it");
     }
 
     [Fact]
@@ -262,7 +259,7 @@ public class PostAssessmentPaperTests
     }
 
     [Fact]
-    public async Task ACopiedPaper_KeepsTheContent_ButNotCriteriaOfAnotherCampaign()
+    public async Task ACopiedPaper_KeepsTheContent()
     {
         var (world, taskId) = await OpenAsync();
         await world.CreatePaper().ExecuteAsync(new CreatePaperUseCaseInput { TaskId = taskId, Source = PaperSource.Blank });
@@ -272,9 +269,7 @@ public class PostAssessmentPaperTests
         var source = world.Db.PracticalTaskTemplates.Single(p => p.ManagerTaskId == taskId);
 
         world.SignInAsOwner();
-        var form = world.Form(world.Sales);
-        form.Criteria[0].CompetencyId = world.Evaluate.Id;
-        var draft = await world.Create().ExecuteAsync(form);
+        var draft = await world.Create().ExecuteAsync(world.Form(world.Sales));
         var next = await world.Open().ExecuteAsync(new OpenPostAssessmentCampaignUseCaseInput { CampaignId = draft.Id });
         var nextTask = next.Tasks.Single(t => t.Kind == PostAssessments.TaskKind.Department).Id;
         world.SignIn(world.Minh);
@@ -284,9 +279,7 @@ public class PostAssessmentPaperTests
 
         copy.Sections.Should().HaveCount(2);
         copy.Sections[0].Questions.Single().Text.Should().Be("Nguồn nào đáng tin nhất?");
-        copy.Sections[0].Questions.Single().CompetencyId.Should().BeNull("the next campaign does not assess it");
         copy.Sections[1].Material!.FileName.Should().Be("mau.docx");
-        copy.Problems.Should().Contain(p => p.Code == PaperChecker.CriterionNotCovered);
         world.SignIn(world.Lan);
         (await CodeOf(() => world.CreatePaper().ExecuteAsync(new CreatePaperUseCaseInput { TaskId = nextTask, Source = PaperSource.Copy, CopyFromId = source.Id })))
             .Should().Be("404");
@@ -368,7 +361,6 @@ public class PostAssessmentPaperTests
         var paper = await world.MyPaper().ExecuteAsync(new GetMyPaperUseCaseInput { AssignmentId = assignmentId });
         paper.Sections.Should().HaveCount(4);
         paper.Sections.SelectMany(s => s.Questions).SelectMany(q => q.Options).Should().OnlyContain(o => o.IsCorrect == null);
-        paper.Sections.SelectMany(s => s.Rubric).Should().OnlyContain(r => r.Description == string.Empty);
 
         world.SignIn(world.Binh);
         (await CodeOf(() => world.MyPaper().ExecuteAsync(new GetMyPaperUseCaseInput { AssignmentId = assignmentId }))).Should().Be("404");
@@ -483,7 +475,8 @@ public class PostAssessmentPaperTests
         world.SignIn(world.Minh);
         var submission = await world.Submission().ExecuteAsync(new GetSubmissionUseCaseInput { TaskId = taskId, AssignmentId = assignmentId });
         var choice = submission.Answers.Single(a => a.SectionId == blocks["MULTIPLE_CHOICE"].Id);
-        choice.AutoPoints.Should().Be(2);
+        choice.CorrectCount.Should().Be(1);
+        choice.QuestionCount.Should().Be(1);
         choice.Choices.Single().IsCorrect.Should().BeTrue();
         submission.Answers.Single(a => a.SectionId == blocks["FILE_UPLOAD"].Id).Files.Single().File!.FileName.Should().Be("bao-cao.docx");
         submission.Answers.Single(a => a.SectionId == blocks["VIDEO_PRESENTATION"].Id).Files.Single().DurationMs.Should().Be(60_000);
@@ -494,11 +487,11 @@ public class PostAssessmentPaperTests
     }
 
     [Fact]
-    public async Task AWrongChoice_ScoresNothing()
+    public async Task AWrongChoice_CountsNothing()
     {
         var (world, taskId) = await OpenAsync();
         await world.CreatePaper().ExecuteAsync(new CreatePaperUseCaseInput { TaskId = taskId, Source = PaperSource.Blank });
-        var block = await BlockAsync(world, taskId, "MULTIPLE_CHOICE", s => s.Questions = new() { Question(world, 1), Question(world, 3) });
+        var block = await BlockAsync(world, taskId, "MULTIPLE_CHOICE", s => s.Questions = new() { Question(world), Question(world) });
         await world.Assign().ExecuteAsync(new AssignPaperUseCaseInput { TaskId = taskId, EmployeeIds = new() { world.An.Id }, DueDate = World.Today.AddDays(5) });
         world.SignIn(world.An);
         var id = (await world.MyPapers().ExecuteAsync(new GetMyPapersUseCaseInput())).Single().Id;
@@ -518,8 +511,8 @@ public class PostAssessmentPaperTests
         });
 
         var response = world.Db.TaskSectionResponses.Single();
-        response.AutoPoints.Should().Be(3);
-        response.MaxPoints.Should().Be(4);
+        response.AutoPoints.Should().Be(1, "one right answer of two");
+        response.MaxPoints.Should().Be(2);
     }
 
     [Fact]
