@@ -1084,13 +1084,13 @@ Người gọi phải đang phụ trách nhiệm vụ (trưởng phòng của b�
 
 | Method | Route | Body | Trả về |
 |---|---|---|---|
-| GET | `/paper` | — | `{ paper (null khi chưa có), campaignId, campaignName, taskTitle, criteria, courses, canEdit }` |
+| GET | `/paper` | — | `{ paper (null khi chưa có), campaignId, campaignName, campaignObjective, taskTitle, courses, canEdit }` |
 | GET | `/paper/sources` | — | `{ presets[{code, title, description, sectionKinds}], copies[{id, title, campaignName, departmentName, sectionKinds, updatedAt}] }` (30 bài gần nhất) |
 | GET | `/paper/course-questions` | — | câu ôn tập của các khóa trong đợt, theo khóa: `{ courseCode, courseTitle, locked, questions[] }` (`locked` = người gọi chưa học xong khóa, không có đáp án) |
 | POST | `/paper` | `{ source: BLANK\|PRESET\|COPY, presetCode?, copyFromId?, replace }` | `PaperDto` |
 | PUT | `/paper` | `{ title, instructions }` | `PaperDto` |
 | POST | `/paper/sections` | `{ kind, index? }` | `PaperDto` |
-| PUT | `/paper/sections/{sectionId}` | `{ title, prompt, settings, questions?, rubric? }` | `PaperDto` |
+| PUT | `/paper/sections/{sectionId}` | `{ title, prompt, settings, questions? }` | `PaperDto` |
 | PUT | `/paper/sections/{sectionId}/position` | `{ toIndex }` | `PaperDto` |
 | POST | `/paper/sections/{sectionId}/remove` · `/restore` | — | `PaperDto` |
 | POST | `/paper/sections/{sectionId}/material` | multipart, trường `file` (audio / video của tình huống, file mẫu) | `PaperDto` |
@@ -1098,13 +1098,13 @@ Người gọi phải đang phụ trách nhiệm vụ (trưởng phòng của b�
 | POST | `/assignments` | `{ employeeIds, dueDate: "yyyy-MM-dd" }` | `{ assignedCount }` |
 | POST | `/assignments/{assignmentId}/reopen` | `{ until: "yyyy-MM-dd", reason }` | danh sách bài đã giao |
 | POST | `/assignments/{assignmentId}/cancel` | `{ reason }` | danh sách bài đã giao |
-| GET | `/assignments/{assignmentId}/submission` | — | `{ assignment, campaignName, paperTitle, sections, answers[{sectionId, text, autoPoints, maxPoints, choices[{questionId, optionId, isCorrect, points}], files[]}], previousId, nextId }` |
+| GET | `/assignments/{assignmentId}/submission` | — | `{ assignment, campaignName, paperTitle, sections, answers[{sectionId, text, correctCount, questionCount, choices[{questionId, optionId, isCorrect}], files[]}], previousId, nextId }` |
 
-- `PaperDto` = `{ id, taskId, title, instructions, locked, canEdit, totalPoints, sections[], problems[], updatedAt }`.
-- Một section = `{ id, kind, title, prompt, settings, material, questions[{id, competencyId, text, points, options[{id, text, isCorrect}]}], rubric[{id, competencyId, title, description, maxPoints}], points }`.
+- `PaperDto` = `{ id, taskId, title, instructions, locked, canEdit, sections[], problems[], updatedAt }`.
+- Một section = `{ id, kind, title, prompt, settings, material, questions[{id, text, options[{id, text, isCorrect}]}] }`. Từ v3.20 không còn bảng điểm, điểm câu hỏi hay năng lực của câu hỏi; trắc nghiệm chỉ đếm số câu đúng (`correctCount` / `questionCount`), để tham khảo.
 - `kind` ∈ `MULTIPLE_CHOICE`, `ESSAY`, `FILE_UPLOAD`, `VIDEO_PRESENTATION`, `AUDIO_SCENARIO`, `VIDEO_SCENARIO`.
 - `settings` = `{ answerMode: CHOICE|TEXT|FILE|VIDEO|AUDIO, documentTypes[WORD|PDF|EXCEL|POWERPOINT|IMAGE], maxFiles 1–5, source: CAMERA|SCREEN|BOTH, maxMinutes 1–30, allowUpload }`; server chỉ giữ trường hợp với khối.
-- `GET /post-assessments/tasks/{taskId}` (G1) thêm `paper` (`PaperSummaryDto`: `{id, title, locked, totalPoints, sectionKinds, problemCount}`) và `assignments[]` (`{id, employeeId, fullName, employeeCode, departmentName, positionName, status, assignedAt, dueAt, reopened, overdue, startedAt, submittedAt, cancelReason, isSelf}`); danh sách nhiệm vụ thêm `assignedCount`, `submittedCount`.
+- `GET /post-assessments/tasks/{taskId}` (G1) thêm `paper` (`PaperSummaryDto`: `{id, title, locked, sectionKinds, problemCount}`) và `assignments[]` (`{id, employeeId, fullName, employeeCode, departmentName, positionName, status, assignedAt, dueAt, reopened, overdue, startedAt, submittedAt, cancelReason, isSelf}`); danh sách nhiệm vụ thêm `assignedCount`, `submittedCount`.
 
 ### 6.2 Nhân viên làm bài — `me/post-assessments` (`task.read` để xem, `task.submit` để làm)
 
@@ -1118,7 +1118,7 @@ Người gọi phải đang phụ trách nhiệm vụ (trưởng phòng của b�
 | POST | `/{assignmentId}/sections/{sectionId}/recordings` | `{ tracks: [{ kind: CAMERA\|SCREEN\|AUDIO, contentType }] }` | mở một lần quay; trả `[{id, kind, takeNo}]` |
 | PUT | `/{assignmentId}/files/{fileId}/chunks/{seq}` | thân nhị phân, ≤ 16 MB | mẩu thứ `seq`, từ 0, đúng thứ tự |
 | POST | `/{assignmentId}/files/{fileId}/end` | `{ chunkCount, durationMs }` | đóng bản ghi |
-| POST | `/{assignmentId}/submit` | `{ answers: [{ sectionId, text?, choices?: { questionId: optionId } }] }` | nộp một lần; chấm trắc nghiệm ngay |
+| POST | `/{assignmentId}/submit` | `{ answers: [{ sectionId, text?, choices?: { questionId: optionId } }] }` | nộp một lần; đếm câu trắc nghiệm đúng ngay |
 
 ### 6.3 Mở file — `GET post-assessments/files/{fileId}/content?exp=&sig=`
 
@@ -1128,8 +1128,8 @@ Không cần token. Link có chữ ký HMAC và hạn dùng, chỉ có trong cá
 
 | Nhóm | Mã |
 |---|---|
-| Soạn bài | `PAPER_EXISTS`, `PAPER_LOCKED`, `PRESET_INVALID`, `SOURCE_INVALID`, `TOO_MANY_SECTIONS`, `SECTION_KIND_INVALID`, `SECTION_SETTINGS_INVALID`, `CRITERION_NOT_IN_CAMPAIGN`, `QUESTION_INVALID`, `RUBRIC_INVALID` |
-| Bài chưa đủ (`problems[].code`, và `PAPER_INCOMPLETE` khi giao) | `NO_SECTION`, `PROMPT_MISSING`, `QUESTION_MISSING`, `MATERIAL_MISSING`, `RUBRIC_MISSING`, `CRITERION_NOT_COVERED` |
+| Soạn bài | `PAPER_EXISTS`, `PAPER_LOCKED`, `PRESET_INVALID`, `SOURCE_INVALID`, `TOO_MANY_SECTIONS`, `SECTION_KIND_INVALID`, `SECTION_SETTINGS_INVALID`, `QUESTION_INVALID` |
+| Bài chưa đủ (`problems[].code`, và `PAPER_INCOMPLETE` khi giao) | `NO_SECTION`, `PROMPT_MISSING` (cả khi đề còn dòng mẫu "(Viết …)"), `QUESTION_MISSING`, `QUESTION_INVALID`, `MATERIAL_MISSING` |
 | Giao bài | `ASSIGN_WINDOW_CLOSED`, `TASK_DUE_OUTSIDE_CAMPAIGN`, `SELF_ASSESSMENT`, `DUPLICATE_ASSIGNMENT`, `EMPLOYEE_NOT_IN_DEPARTMENT`, `COURSE_NOT_COMPLETED`, `REOPEN_INVALID`, `ALREADY_SUBMITTED`, `ASSIGNMENT_CANCELLED`, `NOT_SUBMITTED` |
 | File | `FILE_TYPE_NOT_ALLOWED`, `FILE_CONTENT_MISMATCH`, `FILE_TOO_LARGE`, `TOO_MANY_FILES`, `UPLOAD_NOT_ALLOWED` |
 | Ghi hình, ghi âm | `NOT_STARTED`, `RECORDING_NOT_ALLOWED`, `RECORDING_TRACKS_INVALID`, `RECORDING_TYPE_INVALID`, `RECORDING_CLOSED`, `CHUNK_OUT_OF_ORDER`, `CHUNK_TOO_LARGE`, `CHUNK_EMPTY`, `RECORDING_EMPTY`, `RECORDING_NOT_FINISHED`, `RECORDING_TOO_LONG` |
@@ -1148,7 +1148,7 @@ Không cần token. Link có chữ ký HMAC và hạn dùng, chỉ có trong cá
 
 ## 7. ĐÁNH GIÁ SAU HỌC — CHẤM, CÔNG BỐ, HỖ TRỢ, BÁO CÁO (G4–G6)
 
-Spec `docs/specs/2026-12-07-post-learning-assessment.md` §21, schema v3.19 `docs/database/DigiTalent_AI_Canonical_v3_19.sql`, migration `20261218155454_AddPostAssessmentGrading`. Mọi route có tiền tố `api/v1`. Mã lỗi nằm trong `errors[0].message`. Tổ chức dùng thử chưa mua khóa → 403 (`PostAssessmentAccess.TrialLockedMessage`).
+Spec `docs/specs/2026-12-07-post-learning-assessment.md` §21 + §22, schema v3.19 `docs/database/DigiTalent_AI_Canonical_v3_19.sql` (migration `20261218155454_AddPostAssessmentGrading`) rồi v3.20 `docs/database/DigiTalent_AI_Canonical_v3_20.sql` (migration `20261219053520_RemovePostAssessmentCriteria`: bỏ tiêu chí, ngưỡng đạt, bảng điểm; phiếu chấm = Đạt / Chưa đạt + nhận xét). Mọi route có tiền tố `api/v1`. Mã lỗi nằm trong `errors[0].message`. Tổ chức dùng thử chưa mua khóa → 403 (`PostAssessmentAccess.TrialLockedMessage`).
 
 ### 7.1 Quyền
 
@@ -1172,17 +1172,17 @@ Spec `docs/specs/2026-12-07-post-learning-assessment.md` §21, schema v3.19 `doc
 |---|---|---|---|
 | GET | `/queue?bucket=&taskId=` | — | `GradingQueueDto` |
 | GET | `/{assignmentId}` | — | `GradingSheetDto` |
-| POST | `/{assignmentId}/ai-review` | `{ sectionId }` | `GradingAiReviewDto` (gợi ý điểm, không lưu vào phiếu) |
+| POST | `/{assignmentId}/ai-review` | — | `GradingAiReviewDto` (gợi ý kết luận + nhận xét cho cả bài, không lưu vào phiếu) |
 | PUT | `/{assignmentId}/evaluation` | `EvaluationInput` | `GradingSheetDto` (lưu nháp) |
 | POST | `/{assignmentId}/evaluation/complete` | `EvaluationInput` | `GradingSheetDto` |
-| POST | `/{assignmentId}/evaluation/approve` | `{ countsAsEvidence, revision? }` | `GradingSheetDto` |
+| POST | `/{assignmentId}/evaluation/approve` | `{ revision? }` | `GradingSheetDto` |
 | POST | `/{assignmentId}/evaluation/return` | `{ note, revision? }` | `GradingSheetDto` |
 
 **Hàng đợi.**
 
 - `GradingQueueDto` = `{ items[], toGrade, toApprove, withReviewer, awaiting, graded, published }`. Số đếm tính trên toàn bộ hàng đợi, không theo `bucket`.
 - `bucket`: `TO_GRADE`, `TO_APPROVE`, `WITH_REVIEWER`, `AWAITING`, `GRADED`, `PUBLISHED`. Bỏ trống thì trả mọi bài trừ `PUBLISHED`. Giá trị khác → 400 `BUCKET_INVALID`.
-- Một item = `{ assignmentId, taskId, campaignId, campaignName, taskTitle, organizationName, fullName, departmentName, paperTitle, bucket, evaluationStatus, score, verdict, reviewerName, submittedAt, reviewDueAt, reviewOverdue }`. `score` và `verdict` là null khi phiếu còn là nháp.
+- Một item = `{ assignmentId, taskId, campaignId, campaignName, taskTitle, organizationName, fullName, departmentName, paperTitle, bucket, evaluationStatus, verdict, reviewerName, submittedAt, reviewDueAt, reviewOverdue }`. `verdict` là null khi phiếu còn là nháp.
 - Cách xếp bài vào bucket:
 
 | Tình trạng | Bucket |
@@ -1204,37 +1204,20 @@ Spec `docs/specs/2026-12-07-post-learning-assessment.md` §21, schema v3.19 `doc
 **`GradingSheetDto`.**
 
 - `person` = `{ assignmentId, employeeId, fullName, employeeCode, departmentName, positionName, status, dueAt, submittedAt }`.
-- `taskId, taskTitle, campaignId, campaignName, passPercent, reviewDueAt, paperTitle, sections, answers, totalPoints, autoPoints`. `sections` và `answers` giống `submission` ở §6.1.
-- `criteria[]` = `{ competencyId, competencyCode, competencyName, categoryId, domainNumber, domainName, targetLevel, rubric, earned, max, percent, suggestedLevel }`. `earned` / `max` = điểm các câu trắc nghiệm và mục bảng điểm đo tiêu chí đó.
-- `domains[]` = `{ categoryId, number, name, maxLevel, survey, afterCourse, required }`: ba mốc của §9 cho mỗi lĩnh vực có tiêu chí.
-- `evaluation` (null khi chưa chấm) = `{ id, status, revision, overallScore, verdict, countsAsEvidence, feedback, returnNote, graderName, gradedByOutside, approvedByName, approvedAt, evaluatedAt, publishedAt, scores[{rubricItemId, points, aiPoints, comment}], criteria[{competencyId, achievedLevel, score, comment, confirming}], domains[{categoryId, achievedLevel}] }`.
-- `aiReviews[]` = `{ sectionId, items[{rubricItemId, points, reason}], summary, model, reviewedAt }`; `aiSectionIds` = các khối AI gợi ý được; `aiConfigured`.
+- `taskId, taskTitle, campaignId, campaignName, campaignObjective, reviewDueAt, paperTitle, sections, answers`. `sections` và `answers` giống `submission` ở §6.1; một câu trả lời trắc nghiệm có `correctCount` / `questionCount` (chỉ để tham khảo, không có điểm).
+- `evaluation` (null khi chưa chấm) = `{ id, status, revision, verdict, feedback, returnNote, graderName, gradedByOutside, approvedByName, approvedAt, evaluatedAt, publishedAt }`.
+- `aiReview` (null khi chưa hỏi AI) = `{ verdict, comment, reasons[], model, reviewedAt }`; `aiAvailable` = bài có câu trả lời bằng chữ; `aiConfigured`.
 - `canGrade`, `canApprove`, `isHandler`, `externalReviewerName`, `previousId`, `nextId`.
 
 **`EvaluationInput`** (dùng chung cho lưu nháp và hoàn tất):
 
 ```json
-{
-  "revision": 3,
-  "scores":   [{ "rubricItemId": "…", "points": 4, "comment": "…" }],
-  "criteria": [{ "competencyId": "…", "achievedLevel": 2, "comment": "…" }],
-  "domains":  [{ "categoryId": "…", "achievedLevel": 2 }],
-  "verdict": "PASSED",
-  "countsAsEvidence": true,
-  "feedback": "…"
-}
+{ "revision": 3, "verdict": "PASSED", "feedback": "…" }
 ```
 
 - `revision` = số `evaluation.revision` đã đọc. Phiếu đã đổi từ lúc đó → 409 `EVALUATION_CHANGED`. Không gửi thì không kiểm tra.
-- Giới hạn: `comment` ≤ 2000, `feedback` ≤ 4000, `note` ≤ 1000 ký tự.
+- Lưu nháp được để trống cả hai. `complete` cần `verdict` và `feedback` ≥ 10 ký tự có chữ (`EVALUATION_INCOMPLETE`, câu báo lỗi kể phần còn thiếu). `feedback` ≤ 4000 ký tự, `note` ≤ 1000.
 - `verdict` chỉ nhận `PASSED` hoặc `FAILED` (`VERDICT_INVALID`).
-
-**Cách tính (`GradingMath`).**
-
-- Điểm tổng (%) = (điểm máy chấm + điểm người chấm) / tổng điểm bài, làm tròn 2 chữ số (away from zero).
-- Mức gợi ý của tiêu chí = mức cần đạt nếu % của tiêu chí ≥ ngưỡng đạt, ngược lại mức cần đạt − 1.
-- Mức gợi ý của lĩnh vực = mức thấp nhất của các tiêu chí thuộc lĩnh vực đó.
-- Mức ghi thành minh chứng = min(mức đạt của tiêu chí, mức chốt của lĩnh vực).
 
 **Luồng phiếu.**
 
@@ -1243,23 +1226,23 @@ Spec `docs/specs/2026-12-07-post-learning-assessment.md` §21, schema v3.19 `doc
 | Người phụ trách nhiệm vụ | `FINAL` | `GRADED` | — |
 | R&D / mentor (người chấm bên ngoài) | `AWAITING_APPROVAL` | giữ `SUBMITTED` | `POST_ASSESSMENT_APPROVAL_NEEDED` cho người phụ trách |
 
-- `approve` (chỉ người phụ trách nhiệm vụ, phiếu đang AWAITING_APPROVAL): phiếu → FINAL, bài → GRADED. Người duyệt quyết định `countsAsEvidence` và đứng tên kết quả (`approvedByName`).
+- `approve` (chỉ người phụ trách nhiệm vụ, phiếu đang AWAITING_APPROVAL): phiếu → FINAL, bài → GRADED. Người duyệt đứng tên kết quả (`approvedByName`).
 - `return` (chỉ người phụ trách): phiếu về DRAFT với `returnNote`; người chấm nhận `POST_ASSESSMENT_RETURNED`.
-- Phiếu FINAL hay AWAITING_APPROVAL thì không lưu được nữa (`EVALUATION_FINAL`, `EVALUATION_AWAITING_APPROVAL`). Sau khi công bố, mọi thao tác → `RESULTS_PUBLISHED`.
+- Người phụ trách sửa được phiếu FINAL của mình tới khi công bố (lưu nháp đưa bài về SUBMITTED). R&D / mentor không sửa được phiếu đã duyệt (`EVALUATION_FINAL`); phiếu đang chờ duyệt không ai lưu được (`EVALUATION_AWAITING_APPROVAL`). Sau khi công bố, mọi thao tác → `RESULTS_PUBLISHED`.
 
-**AI gợi ý điểm** (`ai-review`).
+**AI gợi ý kết quả** (`ai-review`, cả bài).
 
-- Chỉ cho khối trả lời bằng chữ có bảng điểm; khối khác → 400 `AI_NOT_APPLICABLE`.
-- Gửi Gemini đề, bảng điểm, mức cần đạt và câu trả lời. Tên, email, mã nhân viên trong câu trả lời được thay bằng `[Người làm bài]`. Không gửi tên doanh nghiệp, bộ phận, vị trí.
-- Kết quả lưu ở `task_section_responses.ai_review` và được dùng lại khi `ai_input_hash` không đổi.
-- Không có key → `AI_NOT_CONFIGURED`; AI lỗi hoặc không còn mục nào khớp → `AI_UNAVAILABLE`. Không bao giờ điền điểm thay người chấm.
+- Chỉ khi bài có câu trả lời bằng chữ; không có → 400 `AI_NOT_APPLICABLE`.
+- Gửi Gemini mục tiêu đợt, tên khóa, tên bài, hướng dẫn, từng khối: đề, câu trả lời bằng chữ (tên, email, mã nhân viên thay bằng `[Người làm bài]`), số câu trắc nghiệm đúng, ghi chú cho file và bản ghi AI không đọc. Không gửi tên doanh nghiệp, bộ phận, vị trí.
+- Trả `{ verdict, comment, reasons[], model, reviewedAt }`. Lưu ở `task_submissions.ai_review`, dùng lại khi `ai_input_hash` không đổi.
+- Không có key → `AI_NOT_CONFIGURED`; AI lỗi hoặc trả sai dạng → `AI_UNAVAILABLE`. Không bao giờ điền kết luận hay nhận xét thay người chấm.
 - nginx cho `/api/v1/post-assessments/grading/{id}/ai-review` 150 s.
 
 ### 7.3 Công bố, bỏ qua, chọn người chấm — `post-assessments/tasks/{taskId}` (`post_assessment.task.manage`)
 
 | Method | Route | Body | Trả về |
 |---|---|---|---|
-| POST | `/publish` | — | `{ passed, failed, expired, evidences, campaignClosed }` |
+| POST | `/publish` | — | `{ passed, failed, expired, campaignClosed }` |
 | POST | `/skip` | `{ reason }` (10–500 ký tự, có chữ) | chi tiết nhiệm vụ |
 | PUT | `/reviewer` | `{ reviewerUserId \| null, assignmentIds[] }` | `List<AssignmentDto>` |
 
@@ -1267,7 +1250,7 @@ Spec `docs/specs/2026-12-07-post-learning-assessment.md` §21, schema v3.19 `doc
 
 - Chặn khi còn bài đã nộp chưa có phiếu FINAL, còn phiếu chờ duyệt, hoặc còn người chưa nộp mà vẫn trong hạn (kể cả hạn mở lại) → 409 `RESULTS_NOT_READY`, câu báo lỗi kể các chỗ còn thiếu.
 - Bài chưa nộp → `EXPIRED`. Bài GRADED → `PASSED` / `FAILED` theo kết luận.
-- Bài PASSED và `countsAsEvidence` → mỗi tiêu chí đạt thành minh chứng `PRACTICAL_TASK` đã xác nhận ở mức `GradingMath.EvidenceLevel`. Minh chứng chỉ nâng `employee_competency_profiles`, không bao giờ hạ. Minh chứng xác nhận cũ của năng lực đó thành SUPERSEDED. Audit `COMPETENCY_LEVEL_CONFIRMED`.
+- Kết quả không đổi mức năng lực (§22): không tạo minh chứng, `employee_competency_profiles` giữ nguyên.
 - Nhân viên nhận `POST_ASSESSMENT_PUBLISHED`.
 - Đợt tự đóng (CLOSED) khi mọi nhiệm vụ đã công bố, bỏ qua hoặc hủy. Job `PostAssessmentScheduler.CloseFinishedAsync` cũng đóng các đợt như vậy.
 
@@ -1283,15 +1266,12 @@ Spec `docs/specs/2026-12-07-post-learning-assessment.md` §21, schema v3.19 `doc
 
 - Chi tiết nhiệm vụ (`GET /post-assessments/tasks/{taskId}`): `canPublish`, `publishBlockers { ungraded, awaitingApproval, stillOpen, any }`, `canSkip`, `researchAvailable` (= người gọi phụ trách nhiệm vụ và doanh nghiệp có R&D phụ trách).
 - Nhiệm vụ trong danh sách: `gradedCount`, `publishedAt`, `skipReason`.
-- Bài đã giao (`AssignmentDto`): `evaluationStatus`, `score`, `verdict`, `reviewerUserId`, `reviewerName`, `publishedAt`. Trạng thái thêm `GRADED`, `PASSED`, `FAILED`, `EXPIRED`.
+- Bài đã giao (`AssignmentDto`): `evaluationStatus`, `verdict`, `reviewerUserId`, `reviewerName`, `publishedAt`. Trạng thái thêm `GRADED`, `PASSED`, `FAILED`, `EXPIRED`.
 
 ### 7.4 Kết quả cho nhân viên — `me/post-assessments/{assignmentId}`
 
-- Trước khi công bố, nhân viên thấy bài GRADED là `SUBMITTED` (`MyPaperResult.PublicStatus`); không lộ điểm hay phiếu nháp.
-- `MyPaperDetail.result` (`MyPaperResultDto`) chỉ có khi bài PASSED / FAILED và đã công bố:
-  - `{ overallScore, passPercent, verdict, feedback, publishedAt }`;
-  - `sections[{ sectionId, kind, title, earned, maxPoints, scores[{title, points, maxPoints, comment}] }]`;
-  - `criteria[{ competencyCode, competencyName, domainNumber, domainName, targetLevel, achievedLevel, comment, confirmed, confirmedLevel }]`.
+- Trước khi công bố, nhân viên thấy bài GRADED là `SUBMITTED` (`MyPaperResult.PublicStatus`); không lộ kết luận hay phiếu nháp.
+- `MyPaperDetail.result` (`MyPaperResultDto`) chỉ có khi bài PASSED / FAILED và đã công bố: `{ verdict, feedback, reviewerName, publishedAt, choices[{ sectionId, title, correct, total }] }` (mỗi khối trắc nghiệm một dòng "x/y câu đúng").
 - Không bao giờ trả đáp án đúng của câu trắc nghiệm.
 
 ### 7.5 Nhờ R&D / mentor — `post-assessments/support-requests`
@@ -1337,25 +1317,22 @@ Chỉ có yêu cầu gửi tới MENTOR, không có dữ liệu nhân viên (Q26
 
 | Method | Route | Trả về |
 |---|---|---|
-| GET | `/report?departmentId=&positionId=&categoryId=&includeUnpublished=` | `PostAssessmentReportDto` |
+| GET | `/report?departmentId=&positionId=&includeUnpublished=` | `PostAssessmentReportDto` |
 | GET | `/report.xlsx` (cùng bộ lọc) | file `danh-gia-sau-hoc_{slug}_{yyyyMMdd-HHmm giờ VN}.xlsx` |
 
 - Phạm vi giống `GET campaigns/{id}`: owner xem cả công ty (`scope` = "Toàn công ty"); trưởng phòng xem các nhiệm vụ mình phụ trách (`scope` = "Bộ phận: …"); đợt nháp hay đợt không có nhiệm vụ của mình → 404. Không có mã lỗi riêng.
 - Một bài có kết quả khi phiếu FINAL có kết luận và đã công bố, hoặc `includeUnpublished=true`.
-- `categoryId` chỉ thu hẹp `criteria` và `domainLevels`.
 - `PostAssessmentReportDto`:
-  - bộ lọc đang dùng và lựa chọn: `departments`, `positions`, `domains` (`{id, name, number?}`), `scope`, `includeUnpublished`, `generatedAt`;
-  - tổng: `eligible, assigned, submitted, withResult, passed, failed, notSubmitted, overdue, averageScore`;
+  - đợt: `campaignId, campaignName, campaignStatus, objective`;
+  - bộ lọc đang dùng và lựa chọn: `departments`, `positions` (`{id, name}`), `scope`, `includeUnpublished`, `generatedAt`;
+  - tổng: `eligible, assigned, submitted, withResult, passed, failed, notSubmitted, overdue`;
   - `progress[]` (C1): mỗi nhiệm vụ `{taskId, title, kind, handlerName, status, eligible, assigned, submitted, graded, passed, failed, notSubmitted, overdue, publishedAt}`;
-  - `domainLevels[]` (C2, C6): `{categoryId, number, name, people, surveyed, withRequired, surveyAverage, afterCourseAverage, afterAssessmentAverage, requiredAverage, metAtSurvey, metAfterCourse, metAfterAssessment, higher, same, lower, averageChange}`;
-  - `scores[]` (C3): 10 khoảng `{from, to, passed, failed}`;
-  - `criteria[]` (C4): `{competencyId, code, name, categoryId, domainNumber, domainName, targetLevel, graded, averageScore, met}`;
-  - `needsHelp[]` (C5): các `assignmentId`, xếp theo số tiêu chí thiếu (giảm dần) rồi điểm (tăng dần);
-  - `people[]`: mỗi bài `{assignmentId, employeeId, employeeCode, fullName, departmentId, departmentName, positionId, positionName, taskId, taskTitle, stage, overdue, dueAt, reopenedUntil, submittedAt, hasResult, published, publishedAt, score, verdict, countsAsEvidence, paperTitle, assignedByName, gradedByName, approvedByName, criteria[], domains[], needsHelp[], missingCriteria}`.
-- `stage` ∈ `ASSIGNED`, `SUBMITTED`, `GRADED`, `PASSED`, `FAILED`, `NOT_SUBMITTED`. `needsHelp` ∈ `FAILED`, `BELOW_LEVEL`, `NOT_SUBMITTED`, `OVERDUE`.
+  - `needsHelp[]` (C5): các `assignmentId`, Chưa đạt trước, rồi Không nộp, rồi Quá hạn, cùng nhóm theo tên;
+  - `people[]`: mỗi bài `{assignmentId, employeeId, employeeCode, fullName, departmentId, departmentName, positionId, positionName, taskId, taskTitle, stage, overdue, dueAt, reopenedUntil, submittedAt, hasResult, published, publishedAt, verdict, feedback, paperTitle, assignedByName, gradedByName, approvedByName, needsHelp[]}`.
+- `stage` ∈ `ASSIGNED`, `SUBMITTED`, `GRADED`, `PASSED`, `FAILED`, `NOT_SUBMITTED`. `needsHelp` ∈ `FAILED`, `NOT_SUBMITTED`, `OVERDUE`.
 - Xem người sau một biểu đồ: FE lọc `people` (không có route `report/people`).
 - File Excel:
-  - 5 sheet: Thông tin, Tiến độ bộ phận, Kết quả nhân viên, Theo lĩnh vực, Theo tiêu chí;
+  - 4 sheet: Thông tin, Tiến độ bộ phận, Kết quả nhân viên (kết luận + nhận xét), Cần hỗ trợ;
   - dòng tiêu đề cố định, có AutoFilter;
   - ô bắt đầu bằng `= + - @` được thêm `'`;
   - không có email, số điện thoại.
@@ -1364,7 +1341,7 @@ Chỉ có yêu cầu gửi tới MENTOR, không có dữ liệu nhân viên (Q26
 
 | Nhóm | Mã |
 |---|---|
-| Bàn chấm | `NOT_SUBMITTED`, `NOT_THE_GRADER`, `EVALUATION_CHANGED`, `EVALUATION_ITEM_INVALID`, `SCORE_OUT_OF_RANGE`, `LEVEL_OUT_OF_RANGE`, `VERDICT_INVALID`, `VERDICT_BELOW_PASS`, `EVIDENCE_REQUIRES_PASS`, `EVALUATION_INCOMPLETE` (câu báo lỗi đếm các mục chưa có điểm, mức), `EVALUATION_FINAL`, `EVALUATION_AWAITING_APPROVAL`, `EVALUATION_NOT_AWAITING`, `RESULTS_PUBLISHED`, `CAMPAIGN_NOT_OPEN`, `BUCKET_INVALID` |
+| Bàn chấm | `NOT_SUBMITTED`, `NOT_THE_GRADER`, `EVALUATION_CHANGED`, `VERDICT_INVALID`, `EVALUATION_INCOMPLETE` (chưa có kết luận hay nhận xét đủ 10 ký tự), `EVALUATION_FINAL`, `EVALUATION_AWAITING_APPROVAL`, `EVALUATION_NOT_AWAITING`, `RESULTS_PUBLISHED`, `CAMPAIGN_NOT_OPEN`, `BUCKET_INVALID` |
 | AI | `AI_NOT_APPLICABLE`, `AI_NOT_CONFIGURED`, `AI_UNAVAILABLE` |
 | Công bố, bỏ qua | `RESULTS_NOT_READY`, `NOTHING_TO_PUBLISH`, `RESULTS_PUBLISHED`, `CAMPAIGN_NOT_OPEN`, `TASK_HAS_ASSIGNMENTS`, `TASK_NOT_ACTIVE` |
 | Người chấm | `TASK_NOT_YOURS`, `REVIEWER_NOT_ALLOWED`, `ASSIGNMENT_INVALID`, `SELF_REVIEW`, `REVIEWER_LOCKED`, `RESULTS_PUBLISHED` |
@@ -1375,7 +1352,7 @@ Ngoài phạm vi → 404; bài của chính mình → 403. Không phụ trách n
 ### 7.9 Thông báo và audit
 
 - Thông báo mới: `POST_ASSESSMENT_APPROVAL_NEEDED`, `_RETURNED`, `_PUBLISHED`, `_SUPPORT_REQUESTED`, `_SUPPORT_ASSIGNED`, `_SUPPORT_UPDATED`.
-- Audit (`POST_ASSESSMENT_` + …): `EVALUATION_COMPLETED`, `EVALUATION_APPROVED`, `EVALUATION_RETURNED`, `PUBLISHED`, `TASK_SKIPPED`, `REVIEWER_CHANGED`, `SUPPORT_REQUESTED`, `SUPPORT_CANCELLED`, `SUPPORT_ACCEPTED`, `SUPPORT_COMPLETED`, `SUPPORT_RETURNED`, `SUPPORT_DECLINED`, `MENTOR_ASSIGNED`; và `COMPETENCY_LEVEL_CONFIRMED` khi công bố nâng mức.
+- Audit (`POST_ASSESSMENT_` + …): `EVALUATION_COMPLETED`, `EVALUATION_APPROVED`, `EVALUATION_RETURNED`, `PUBLISHED`, `TASK_SKIPPED`, `REVIEWER_CHANGED`, `SUPPORT_REQUESTED`, `SUPPORT_CANCELLED`, `SUPPORT_ACCEPTED`, `SUPPORT_COMPLETED`, `SUPPORT_RETURNED`, `SUPPORT_DECLINED`, `MENTOR_ASSIGNED`. Công bố không còn ghi `COMPETENCY_LEVEL_CONFIRMED` (v3.20 không nâng mức).
 - Xuất Excel không ghi audit (hằng `POST_ASSESSMENT_REPORT_EXPORTED` có nhưng chưa dùng).
 - Hủy đợt cũng hủy bài đã nộp và các yêu cầu hỗ trợ chưa xong.
 
@@ -1383,7 +1360,7 @@ Ngoài phạm vi → 404; bài của chính mình → 403. Không phụ trách n
 
 - `tests/DigiTalent.Tests/PostAssessment/PostAssessmentGradingTests.cs` (10), `PostAssessmentSupportTests.cs` (6), `PostAssessmentReportTests.cs` (5); `MentorAccessTests`, `ResearchAccessTests` cho các route mới. Bộ PostgreSQL cần `DIGITALENT_TEST_POSTGRES_CONNECTION`.
 - Thủ công:
-  1. `sale.head@` mở bàn chấm từ MG-15, chấm một bài (thử "AI gợi ý" ở khối tự luận), hoàn tất, rồi công bố nhiệm vụ.
+  1. `sale.head@` mở bàn chấm từ MG-15, chấm một bài (thử "AI gợi ý kết quả"), chọn Đạt / Chưa đạt, viết nhận xét, hoàn tất, rồi công bố nhiệm vụ.
   2. Người làm bài mở lại bài đánh giá và thấy kết quả.
   3. Với một doanh nghiệp có R&D: trưởng phòng "Mời R&D chấm", R&D nhận, chấm, hoàn tất; trưởng phòng duyệt.
   4. `owner@` mở tab Báo cáo của đợt và tải file Excel.

@@ -1058,4 +1058,84 @@ Chấm + công bố (G4) và nhờ R&D / mentor (G5) dùng chung schema v3.19 (`
   - cả bộ: 241 file, 1758 test đạt.
 - Giao diện báo cáo đã xem bằng Playwright ở 1280 px và 390 px, sáng và tối, và bản in: không tràn ngang, mọi hàng của một biểu đồ cùng một thang.
 
+## 22. Bỏ tiêu chí chấm (2026-12-19, schema v3.20)
+
+Doanh nghiệp yêu cầu: bài đánh giá sau học là **việc giao sau khi nhân viên học xong**, để xem họ làm việc có tốt lên không. Không bắt doanh nghiệp đặt tiêu chí năng lực, ngưỡng đạt hay bảng điểm. Người chấm chỉ kết luận **Đạt / Chưa đạt** và viết **nhận xét**. Schema v3.20 (`docs/database/DigiTalent_AI_Canonical_v3_20.sql`, migration `RemovePostAssessmentCriteria`) thay các phần tương ứng của §7–§15 và §21.
+
+### 22.1 Quyết định
+
+| Câu hỏi | Quyết định |
+|---|---|
+| Kết quả có nâng mức năng lực? | **Không.** Công bố không tạo minh chứng, hồ sơ năng lực không đổi. Mức xác nhận chỉ đến từ bài cuối khóa |
+| Trắc nghiệm còn không? | Còn, **chỉ để tham khảo**: hệ thống đếm số câu đúng, không có điểm, người chấm vẫn tự kết luận |
+| AI giúp gì? | Gợi ý **Đạt / Chưa đạt + nhận xét nháp** cho cả bài khi có câu trả lời bằng chữ. Người chấm quyết định; AI không tự điền gì |
+
+### 22.2 Schema v3.20
+
+| Bảng | Thay đổi |
+|---|---|
+| `post_assessment_criteria` | Xoá |
+| `post_assessment_campaigns` | Xoá `pass_percent` |
+| `practical_task_rubric_items`, `task_rubric_scores`, `task_evaluation_domains` | Xoá |
+| `practical_task_questions` | Xoá `competency_id`, `points` |
+| `competency_evaluation_results` | Xoá `achieved_level` |
+| `task_section_responses` | `auto_points` = số câu đúng, `max_points` = số câu (khối trắc nghiệm); xoá các cột AI |
+| `task_submissions` | Thêm `ai_review`, `ai_model`, `ai_reviewed_at`, `ai_input_hash` (gợi ý cho cả bài) |
+| `task_evaluations` | Bài đánh giá sau học: `overall_score` luôn NULL, `counts_as_evidence` luôn false; nhận xét bắt buộc khi hoàn tất (kiểm ở ứng dụng vì bài cuối khóa dùng chung bảng) |
+
+Down của migration tạo lại các bảng và cột (rỗng), `pass_percent` = 70, `points` = 1; gợi ý AI theo cả bài mất.
+
+### 22.3 Đợt đánh giá
+
+- Mở đợt cần: mục tiêu, ít nhất một khóa, ít nhất một bộ phận (`CAMPAIGN_INCOMPLETE`). Không còn tiêu chí, không còn ngưỡng đạt.
+- Đợt đã mở: không đổi khóa học, ngày "Học xong từ" hay ngày bắt đầu (`CAMPAIGN_FIELD_LOCKED`).
+- Wizard: Thông tin → Khóa & đối tượng → **Thời gian** → Xem lại. `CriteriaEditor` đã xoá. Thẻ "Phạm vi" (OW-51, OW-52, MG-17) ghi "Cách chấm: Đạt / Chưa đạt kèm nhận xét".
+
+### 22.4 Bài làm
+
+- Bài chỉ gồm các khối (§20). Không có bảng điểm, điểm câu hỏi hay năng lực của câu hỏi.
+- `PaperChecker` còn: `NO_SECTION`, `PROMPT_MISSING`, `MATERIAL_MISSING`, `QUESTION_MISSING`, `QUESTION_INVALID`. Bỏ `RUBRIC_*`, `CRITERION_NOT_COVERED`, `CRITERION_NOT_IN_CAMPAIGN`.
+- Đề còn dòng mẫu trong ngoặc "(Viết …)" của bài có sẵn (ví dụ KNOWLEDGE_PRACTICE) → `PROMPT_MISSING` (`PaperBlocks.HasPlaceholder`, FE `hasPlaceholder`).
+- Mặc định thời lượng ghi: video 5 phút, âm thanh 3 phút (FE `DEFAULT_MINUTES`, trước đây trình soạn để 2 phút cho âm thanh).
+- Trình soạn: bên cạnh danh sách khối là "Mục tiêu của đợt" thay cho thẻ "tiêu chí đã có trong bài".
+
+### 22.5 Chấm, duyệt, công bố
+
+- Phiếu chấm = `verdict` (PASSED / FAILED) + `feedback`. Lưu nháp được để trống. Hoàn tất cần cả hai, nhận xét ≥ 10 ký tự có chữ (`EVALUATION_INCOMPLETE`), tối đa 4000; kết luận khác Đạt / Chưa đạt → `VERDICT_INVALID`.
+- Bỏ `GradingMath`, `SCORE_OUT_OF_RANGE`, `LEVEL_OUT_OF_RANGE`, `EVALUATION_ITEM_INVALID`, `VERDICT_BELOW_PASS`, `EVIDENCE_REQUIRES_PASS`.
+- Duyệt (R&D / mentor chấm): `approve {revision?}`, không còn "Tính là minh chứng".
+- Người phụ trách sửa được phiếu FINAL tới khi công bố. Trang chấm ẩn "Lưu nháp" khi phiếu đã FINAL, vì lưu nháp sẽ đưa bài về "đang chấm".
+- Công bố: bài chưa nộp → EXPIRED, bài GRADED → PASSED / FAILED, thông báo nhân viên. Không tạo minh chứng, không audit `COMPETENCY_LEVEL_CONFIRMED`.
+- Nhân viên thấy sau công bố: kết luận, nhận xét, người chấm, ngày công bố, và mỗi khối trắc nghiệm "x/y câu đúng" (không có đáp án đúng).
+
+### 22.6 AI gợi ý cả bài
+
+- `POST grading/{assignmentId}/ai-review`, cùng quyền và phạm vi như bàn chấm.
+- Gửi Gemini: mục tiêu đợt, tên khóa, tên bài, hướng dẫn, từng khối (đề, câu trả lời bằng chữ đã thay tên / email / mã bằng `[Người làm bài]`, số câu trắc nghiệm đúng, ghi chú cho file và bản ghi mà AI không đọc). Không gửi tên công ty, bộ phận, vị trí.
+- Trả `{verdict, comment, reasons, model, reviewedAt}`, lưu ở `task_submissions`, dùng lại khi đề và câu trả lời không đổi.
+- Không có câu trả lời bằng chữ → `AI_NOT_APPLICABLE`; không có key → `AI_NOT_CONFIGURED`; AI không trả được → `AI_UNAVAILABLE`.
+- Trang chấm: nút "AI gợi ý kết quả", khung gợi ý ghi "Chỉ để tham khảo · bạn quyết định", nút "Dùng nhận xét này" chỉ chép nhận xét vào ô; kết luận người chấm tự chọn.
+
+### 22.7 Báo cáo
+
+- Còn: dòng số liệu (đủ điều kiện, đã giao, đã nộp, có kết quả, đạt, chưa đạt, không nộp, quá hạn), C1 "Tiến độ theo bộ phận", C5 "Người cần hỗ trợ" (Chưa đạt → Không nộp → Quá hạn, rồi theo tên), kèm nhận xét của người chấm.
+- Bỏ: C2, C3, C4, C6, điểm trung bình, bộ lọc lĩnh vực (`categoryId`).
+- Báo cáo trả thêm `objective`; mỗi người có `verdict`, `feedback`.
+- `report.xlsx`: 4 sheet — Thông tin, Tiến độ bộ phận, Kết quả nhân viên, Cần hỗ trợ.
+
+### 22.8 Sửa kèm
+
+| Lỗi | Sửa |
+|---|---|
+| Test PostgreSQL chờ SUBMITTED sau khi hủy đợt | Đúng là CANCELLED (§21.4) |
+| Tab Báo cáo tràn ngang: bảng `sr-only` không nhận độ rộng 1 px | Bọc bảng trong một khối `sr-only` |
+| Dòng mẫu "(Viết …)" của bài có sẵn qua được kiểm tra | `PROMPT_MISSING` (§22.4) |
+| Trình soạn để 2 phút cho khối âm thanh, server 3 phút | `DEFAULT_MINUTES` |
+| "Lưu nháp" sau khi đã hoàn tất làm bài về "đang chấm" | Ẩn khi phiếu FINAL |
+
+### 22.9 Kiểm thử
+
+- Backend: `dotnet test --filter PostAssessment` 83/83, cả phần PostgreSQL.
+- Frontend: test quy tắc (`grading-lib`, `report-lib`, `paper-lib`, `post-assessment-lib`), test trang (`post-assessment-pages`, `paper-pages`, `report-pages`) và test mock API (`post-assessments-api`, `assessment-papers-api`) viết lại theo §22.
+
 Màn hình: xem CLAUDE.md
