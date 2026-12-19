@@ -1,9 +1,9 @@
 # Đánh giá sau học — đo sự thay đổi thật trong công việc sau khi học xong khóa
 
-Ngày: 2026-12-07 · Trạng thái: **bước 1 đã duyệt (2026-12-08); G1 xong (2026-12-08); G1 đã duyệt, Q6, Q9–Q18, Q25 chốt theo ĐX (2026-12-09); G2 + G3 xong (2026-12-18, xem §20) — tiếp theo G4** ·
+Ngày: 2026-12-07 · Trạng thái: **bước 1 đã duyệt (2026-12-08); G1 xong (2026-12-08); G1 đã duyệt, Q6, Q9–Q18, Q25 chốt theo ĐX (2026-12-09); G2 + G3 xong (2026-12-18, xem §20); G4–G6 xong (2026-12-19, xem §21)** ·
 Nhánh G1: `feature/DT-post-learning-assessment-g1` · Nhánh G2 + G3: `feature/DT-post-learning-assessment-g2` ·
 Schema theo từng giai đoạn: G1 = v3.17 (`docs/database/DigiTalent_AI_Canonical_v3_17.sql`, migration
-`AddPostAssessmentCampaigns`); G2 + G3 = v3.18 (migration `AddPostAssessmentPapers`); các giai đoạn sau thêm phiên bản kế tiếp. Số v3.16 để dành cho payOS (nhánh
+`AddPostAssessmentCampaigns`); G2 + G3 = v3.18 (migration `AddPostAssessmentPapers`); G4 + G5 = v3.19 (migration `AddPostAssessmentGrading`); G6 không đổi schema. Số v3.16 để dành cho payOS (nhánh
 `feature/DT-payos-course-checkout`, chưa merge vào `develop`); hai bản chạm vào các bảng khác nhau.
 
 ## 1. Bối cảnh
@@ -753,7 +753,7 @@ Mỗi giai đoạn: chạy được, có test, một commit riêng (conventional
 | **G6** Báo cáo + xuất | API báo cáo, danh sách người, `.xlsx` | Tab Báo cáo OW-51 / MG-17 (C1–C6, bấm để xem người), in PDF; skill dataviz + validator | Số liệu khớp dữ liệu mẫu, phạm vi manager, file Excel mở được (đọc lại bằng OpenXml), có ngày xuất / bộ lọc |
 | **G7** Loại bài đề xuất | Chỉ phần được duyệt (§18), schema v3.18 nếu cần | | |
 
-G2 và G3 đã làm chung theo thiết kế khối ở §20; những chỗ khác với bảng trên ghi ở §20.6.
+G2 và G3 đã làm chung theo thiết kế khối ở §20; những chỗ khác với bảng trên ghi ở §20.6. G4–G6: §21, khác biệt ở §21.7.
 
 **Bước 3 (tài liệu):** một đoạn mô tả trong CLAUDE.md (theo cách các tính năng khác đang viết), `docs/BE1_API_GUIDE.md`, và cập nhật spec này theo những gì đã làm.
 
@@ -916,3 +916,146 @@ Một bài có 1–20 khối, kéo lên / xuống được; bỏ một khối th
   - trưởng phòng soạn từ mẫu video, thêm khối audio, xem thử, giao 2 người;
   - nhân viên quay video, tải PDF, nộp;
   - trưởng phòng xem bài nộp.
+
+## 21. Đã làm ở G4–G6 (2026-12-19)
+
+Chấm + công bố (G4) và nhờ R&D / mentor (G5) dùng chung schema v3.19 (`docs/database/DigiTalent_AI_Canonical_v3_19.sql`, migration `AddPostAssessmentGrading`). Báo cáo (G6) không đổi schema. API: `docs/BE1_API_GUIDE.md` §7.
+
+### 21.1 Schema v3.19
+
+| Bảng | Thay đổi |
+|---|---|
+| `task_evaluations` (phiếu chấm) | `status` DRAFT / AWAITING_APPROVAL / FINAL (dòng cũ là FINAL); `verdict` được trống khi còn nháp; `approved_by_user_id` + `approved_at`, `return_note`, `published_at` |
+| `task_rubric_scores` (mới) | Điểm người chấm cho từng mục của bảng điểm, kèm điểm AI gợi ý để đối chiếu |
+| `task_evaluation_domains` (mới) | Mức người chấm chốt cho từng lĩnh vực của đợt (mốc "sau đánh giá", §9) |
+| `competency_evaluation_results` | `achieved_level` 0..3 (0 = chưa đạt Cơ bản) |
+| `task_section_responses` | `ai_review` (jsonb), `ai_model`, `ai_reviewed_at`, `ai_input_hash` |
+| `task_assignments` | Trạng thái thêm GRADED (đã chấm, chưa công bố) và EXPIRED (không nộp); `published_at` |
+| `post_assessment_manager_tasks` | `published_at` + `published_by_user_id`; SKIPPED phải có lý do |
+| `post_assessment_support_requests` (mới) | Nhờ R&D hoặc mentor soạn bài và / hoặc chấm bài của **một** nhiệm vụ; mỗi nhiệm vụ một yêu cầu chưa xong cho mỗi bên |
+
+### 21.2 Chấm bài
+
+- Hàng đợi chấm (`GET grading/queue`) chia 6 nhóm: Cần chấm, Cần duyệt, Đang nhờ chấm, Chờ duyệt, Đã chấm, Đã công bố. Điểm và kết luận của phiếu còn nháp không hiện trong hàng đợi.
+- Ai mở được một bài:
+  - người phụ trách nhiệm vụ;
+  - owner (xem mọi bài của công ty);
+  - R&D / mentor được chọn chấm bài đó, và vẫn xem lại được tới khi đợt đóng (Q26).
+  - Người khác → 404; bài của chính mình → 403.
+- Người chấm ghi:
+  - điểm từng mục của bảng điểm (trắc nghiệm đã có điểm máy chấm);
+  - mức đạt từng tiêu chí;
+  - mức chốt từng lĩnh vực;
+  - kết luận Đạt / Chưa đạt, "Tính là minh chứng năng lực", nhận xét chung.
+- Gợi ý (`GradingMath`), người chấm sửa được:
+  - điểm tổng (%) = (điểm máy chấm + điểm người chấm) / tổng điểm bài;
+  - mức tiêu chí = mức cần đạt nếu % của tiêu chí ≥ ngưỡng đạt, ngược lại thấp hơn một mức;
+  - mức lĩnh vực = mức thấp nhất của các tiêu chí trong lĩnh vực.
+- Lưu nháp bất cứ lúc nào. Phiếu có `revision`: lưu từ một trang cũ → `EVALUATION_CHANGED`.
+- Hoàn tất bị chặn khi:
+  - còn mục chưa có điểm, tiêu chí hay lĩnh vực chưa có mức (`EVALUATION_INCOMPLETE`, câu báo lỗi đếm từng loại);
+  - điểm vượt điểm tối đa, mức ngoài 0..mức tối đa (`SCORE_OUT_OF_RANGE`, `LEVEL_OUT_OF_RANGE`);
+  - mục, tiêu chí, lĩnh vực không thuộc bài / đợt (`EVALUATION_ITEM_INVALID`);
+  - kết luận Đạt khi điểm tổng dưới ngưỡng (`VERDICT_BELOW_PASS`), hoặc tính minh chứng khi không Đạt (`EVIDENCE_REQUIRES_PASS`).
+- **AI gợi ý điểm** cho khối trả lời bằng chữ có bảng điểm (khối khác → `AI_NOT_APPLICABLE`):
+  - gửi Gemini đề, bảng điểm, mức cần đạt và câu trả lời; tên, email, mã nhân viên trong câu trả lời thay bằng `[Người làm bài]` (Q23);
+  - chỉ giữ điểm của các mục đã gửi, trong khoảng 0..tối đa; không còn mục nào → `AI_UNAVAILABLE`; không có key → `AI_NOT_CONFIGURED`;
+  - lưu trong `task_section_responses`, dùng lại khi đề, bảng điểm và câu trả lời không đổi;
+  - không bao giờ điền điểm thay người chấm. Video, audio không gửi AI (Q22).
+
+### 21.3 Người chấm và duyệt
+
+- Người phụ trách nhiệm vụ chấm mặc định. Họ có thể giao một số bài, hoặc mọi bài còn phải chấm, cho R&D / mentor đang nhận **chấm bài** của nhiệm vụ (`PUT tasks/{taskId}/reviewer`), và lấy lại về mình.
+- Bài đã chấm xong hay đang chờ duyệt thì không đổi người chấm (`REVIEWER_LOCKED`). Không ai chấm bài của chính mình (`SELF_REVIEW`).
+- Người phụ trách hoàn tất → phiếu FINAL, bài GRADED.
+- R&D / mentor hoàn tất → phiếu AWAITING_APPROVAL, người phụ trách nhận `POST_ASSESSMENT_APPROVAL_NEEDED` và:
+  - **duyệt**: phiếu FINAL, bài GRADED; người duyệt xác nhận lại "Tính là minh chứng" (Q19) và đứng tên kết quả;
+  - **trả lại** với ghi chú: phiếu về nháp, người chấm nhận `POST_ASSESSMENT_RETURNED`.
+- Người mở được bài nhưng không phải người chấm thì không lưu được (`NOT_THE_GRADER`).
+
+### 21.4 Công bố và đóng đợt
+
+- Công bố một lần cho cả nhiệm vụ (Q20). Chặn khi còn bài đã nộp chưa chấm xong, còn phiếu chờ duyệt, hoặc còn người chưa nộp mà vẫn trong hạn, kể cả hạn mở lại (`RESULTS_NOT_READY`, câu báo lỗi kể từng chỗ). Không có bài nào → `NOTHING_TO_PUBLISH`.
+- Khi công bố:
+  - bài chưa nộp → EXPIRED ("Không nộp");
+  - bài GRADED → PASSED / FAILED theo kết luận;
+  - bài Đạt có tích minh chứng: mỗi tiêu chí đạt thành minh chứng `PRACTICAL_TASK` ở mức min(mức tiêu chí, mức lĩnh vực). Hồ sơ năng lực chỉ được nâng, không bao giờ hạ. Minh chứng cũ của năng lực đó được thay (SUPERSEDED). Audit `COMPETENCY_LEVEL_CONFIRMED`;
+  - nhân viên nhận `POST_ASSESSMENT_PUBLISHED`.
+- Nhân viên chỉ thấy kết quả sau khi công bố (Q24): điểm tổng, điểm từng khối và từng mục, nhận xét, mức từng tiêu chí, kết luận, mức được xác nhận. Không có đáp án đúng của trắc nghiệm. Trước đó bài GRADED hiện như "Đã nộp".
+- Sau khi công bố không sửa phiếu được (`RESULTS_PUBLISHED`). Chấm lại sau công bố (Q21) chưa làm.
+- **Không giao bài** (`skip`): nhiệm vụ OPEN chưa giao cho ai, lý do 10–500 ký tự → SKIPPED.
+- Đợt tự đóng khi mọi nhiệm vụ đã công bố, bỏ qua hoặc hủy; job theo giờ (`PostAssessmentScheduler.CloseFinishedAsync`) cũng đóng các đợt như vậy.
+- Hủy đợt cũng hủy bài đã nộp chưa công bố và các yêu cầu hỗ trợ chưa xong.
+
+### 21.5 Nhờ R&D / mentor (G5)
+
+- Người phụ trách nhiệm vụ gửi yêu cầu cho **R&D của doanh nghiệp** (chỉ khi R&D đang phụ trách, `RND_NOT_AVAILABLE`) hoặc **mentor DigiTalent**: nhờ soạn bài, nhờ chấm, hoặc cả hai, kèm lời nhắn 10–2000 ký tự.
+- Nhờ soạn khi bài đã giao → `PAPER_LOCKED`. Mỗi nhiệm vụ một yêu cầu chưa xong cho mỗi bên (`SUPPORT_REQUEST_OPEN`).
+- Đường đi:
+
+| Bên | Đường đi |
+|---|---|
+| R&D | OPEN → R&D nhận (IN_PROGRESS) → xong (DONE). R&D có thể từ chối từ OPEN, hoặc trả lại (về OPEN) |
+| Mentor | OPEN → Platform Admin phân công (ASSIGNED, PA-20) → mentor nhận (IN_PROGRESS) → xong. Mentor trả lại được (về OPEN); Platform Admin từ chối được từ OPEN / ASSIGNED |
+
+- "Xong" chỉ khi việc đã xong thật: nhờ soạn → bài có và không còn lỗi (`PAPER_MISSING`, `PAPER_INCOMPLETE`); nhờ chấm → không còn bài phải chấm hay phiếu chờ (`SUPPORT_WORK_PENDING`).
+- Từ chối, trả lại phải có lý do (`REASON_REQUIRED`). Người gửi hủy được khi yêu cầu chưa xong.
+- R&D / mentor chỉ vào được bài và bàn chấm của nhiệm vụ mình đang nhận; việc khác → 404. Một yêu cầu đã có người nhận thì người khác không nhận được (`SUPPORT_REQUEST_TAKEN`).
+- PA-20 chỉ thấy thông tin của yêu cầu và số yêu cầu đang mở của mỗi mentor, không thấy dữ liệu nhân viên (Q26).
+- Thông báo `_SUPPORT_REQUESTED` (R&D / Platform Admin), `_SUPPORT_ASSIGNED` (mentor), `_SUPPORT_UPDATED` (người gửi).
+
+### 21.6 Báo cáo và xuất Excel (G6)
+
+- `GET campaigns/{id}/report` trả một lần đủ dữ liệu cho C1–C6 (§14) và danh sách bài (`people`).
+- Phạm vi: owner xem cả công ty, trưởng phòng xem các nhiệm vụ mình phụ trách. Đợt nháp, hay đợt không có nhiệm vụ của mình → 404.
+- Bộ lọc bộ phận, vị trí, lĩnh vực. Mặc định chỉ tính bài đã công bố; `includeUnpublished` tính cả phiếu FINAL chưa công bố.
+- "Cần hỗ trợ" (C5): Chưa đạt, có tiêu chí dưới mức, không nộp, quá hạn; xếp theo số tiêu chí thiếu rồi điểm.
+- `report.xlsx`, cùng bộ lọc:
+  - 5 sheet như §15;
+  - tên file có giờ Việt Nam;
+  - dòng tiêu đề cố định, có bộ lọc;
+  - ô bắt đầu bằng `= + - @` được thêm `'`;
+  - không có email, số điện thoại.
+- Biểu đồ không có dữ liệu thì để trống, không vẽ số giả.
+
+### 21.7 Khác với thiết kế
+
+| Thiết kế | Đã làm | Lý do |
+|---|---|---|
+| Mỗi giai đoạn một schema | v3.19 chung cho G4 và G5 | Phiếu chấm, người chấm R&D / mentor và yêu cầu hỗ trợ dùng chung các bảng |
+| Yêu cầu hỗ trợ cho đợt hoặc nhiệm vụ | Luôn gắn với **một** nhiệm vụ | Phạm vi của R&D / mentor rõ ràng: đúng một bộ phận, một bài |
+| `PUT tasks/{taskId}/plan {dueAt, reviewDueAt, defaultReviewerUserId}`, người chấm theo từng bài khi giao, `PUT …/assignments/{aid}/reviewer {userId}` (§13) | Không có `plan` (hạn chấm = hạn chấm của đợt, người chấm mặc định = người phụ trách). Chọn người chấm sau khi giao: `PUT tasks/{taskId}/reviewer {reviewerUserId, assignmentIds}`, danh sách rỗng = mọi bài còn phải chấm | Thường giao cả nhiệm vụ cho một người; vẫn chọn được từng bài |
+| `final_approver_user_id` trên bài (§7) | Không thêm cột; người duyệt = người phụ trách nhiệm vụ lúc duyệt, ghi ở `task_evaluations.approved_by_user_id` | Người duyệt luôn là người phụ trách |
+| Hàng đợi `GET queue?status` | `GET grading/queue?bucket=&taskId=`, 6 nhóm kèm số đếm | Một màn cho cả chấm lẫn duyệt |
+| R19: không phải người chấm / người duyệt → 404 | Ngoài phạm vi → 404; mở được bài nhưng không phải người chấm → 409 `NOT_THE_GRADER` | Người phụ trách cần đọc bài đang nhờ người khác chấm |
+| Duyệt, trả lại cần `post_assessment.task.manage` (§13) | Dùng `post_assessment.grade`; server chỉ cho người phụ trách nhiệm vụ, người khác → 404 | Mọi việc trên bàn chấm dùng một quyền |
+| SKIPPED khi không còn ai đủ điều kiện, hoặc trưởng phòng xác nhận "không giao" (§6) | Chỉ khi người phụ trách bấm, từ OPEN, chưa giao bài cho ai (`TASK_HAS_ASSIGNMENTS`); không tự bỏ qua | Người đủ điều kiện tính lúc đọc nên có thể thay đổi; bài đã giao thì thu hồi trước, có lý do từng người |
+| Mentor trả lại yêu cầu từ ASSIGNED (§6) | R&D / mentor trả lại được từ ASSIGNED và IN_PROGRESS | Người nhận bận giữa chừng thì trả để người khác nhận |
+| `complete {templateId?, note}`, `decline {reason}` (§13) | `complete {note}`, `decline {note}`; bài là bài của nhiệm vụ | Mỗi nhiệm vụ một bài đang dùng (§20.6) |
+| Mentor chỉ thấy bài mà họ là người chấm (§3) | Đúng vậy, nhưng trên bàn chấm mentor thấy cả họ tên, mã, bộ phận, vị trí của người làm bài, như người phụ trách | Bàn chấm dùng chung; các thông tin này không gửi cho AI |
+| Thư viện bài SHR-07, `PostAssessmentPapersController` | Chưa làm; bài vẫn nằm dưới nhiệm vụ | Như §20.6 |
+| `GET report/people` để xem người sau một biểu đồ | FE lọc `people` của báo cáo | Một đợt có ít bài; một lần tải đủ cho mọi biểu đồ |
+| Xuất cần `report.read` + `report.export` (§13) | Chỉ cần `post_assessment.report.read`; chưa ghi audit khi xuất (hằng `POST_ASSESSMENT_REPORT_EXPORTED` có, chưa gọi) | Xuất cùng dữ liệu người đó đã xem được |
+| C5, G4: báo cáo hành vi cho video có giám sát | Không có | Bài video không giám sát (§20.6) |
+| Lọc lĩnh vực áp cho mọi biểu đồ | Chỉ thu hẹp tiêu chí (C4) và lĩnh vực (C2, C6) | Tiến độ, điểm tổng là của cả bài, không chia theo lĩnh vực |
+| `_DUE_SOON` cho người chấm trước hạn chấm (§16) | Chỉ nhắc hạn giao và hạn nộp | Hàng đợi chấm đã đánh dấu bài quá hạn chấm (`reviewOverdue`) |
+| Q11 (đổi bộ phận giữa đợt) | Chưa làm; trưởng phòng thu hồi bài với lý do | Để sau |
+| `IAssessmentReportWorkbookWriter` viết riêng báo cáo này | Writer nhận danh sách `WorkbookSheet` (tên, tiêu đề, dòng); nội dung sheet dựng ở Application (`ReportWorkbook`) | Writer không biết nghiệp vụ, test đọc lại file dễ |
+| Mock giống backend | Mock không có R&D, AI trả `AI_NOT_CONFIGURED`, không xuất Excel | Không giả kết quả AI hay file |
+
+### 21.8 Kiểm thử
+
+- Backend (InMemory, `PostAssessmentWorld`):
+  - `PostAssessmentGradingTests` (10): bàn chấm, phiếu sai, ai được chấm, công bố nâng mức không hạ, chờ đủ bài, bỏ qua và đóng đợt, AI không nhận tên, hủy đợt;
+  - `PostAssessmentSupportTests` (6): R&D soạn bài, phạm vi R&D, mentor chấm và người phụ trách duyệt, trả lại, từ chối / hủy, bài đã giao;
+  - `PostAssessmentReportTests` (5): chỉ tính bài đã công bố, cần hỗ trợ, phạm vi trưởng phòng, file Excel đọc lại được;
+  - `MentorAccessTests`, `ResearchAccessTests` cho các route mới;
+  - `dotnet test --filter PostAssessment`: 66/66 phần InMemory đạt. Bộ PostgreSQL cần `DIGITALENT_TEST_POSTGRES_CONNECTION`. Chưa có test PostgreSQL riêng cho CHECK / unique của v3.19.
+- Frontend (Vitest, `features/post-assessment/__tests__/`):
+  - `grading-lib.test.ts` (10): gợi ý điểm và mức như `GradingMath`, điều kiện hoàn tất;
+  - `report-lib.test.ts` (13): bước tiến độ, so sánh mức, nhóm điểm, người cần hỗ trợ, lọc người theo biểu đồ, giờ Việt Nam;
+  - `report-pages.test.tsx` (3): tab Báo cáo của OW-51 (biểu đồ trống, "Gồm kết quả chưa công bố", lỗi Excel của bản demo) và MG-17, bản in không có nút;
+  - cả bộ: 241 file, 1758 test đạt.
+- Giao diện báo cáo đã xem bằng Playwright ở 1280 px và 390 px, sáng và tối, và bản in: không tràn ngang, mọi hàng của một biểu đồ cùng một thang.
+
+Màn hình: xem CLAUDE.md
