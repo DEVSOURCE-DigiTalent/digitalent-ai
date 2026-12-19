@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, UNSAFE_DataRouterContext, useBlocker, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, CircleAlert, Lock } from 'lucide-react';
+import { ArrowLeft, BadgeCheck, Check, CircleAlert, Lock } from 'lucide-react';
 import { Modal } from '@/components/shared';
 import { PageLoading } from '@/components/shared/LoadingState';
 import { useCurrentUser } from '@/hooks/use-current-user';
@@ -10,11 +10,13 @@ import { MY_ASSESSMENT_KEYS, useMyAssessment, useStartAssessment, useStoreAnswer
 import { myAssessmentService, type AnswerFile, type MyPaperDetail, type PaperSection } from '@/services/assessment-paper.service';
 import { AnswerContent, AnswerControl, BlockCard, BlockIcon, BlockKinds, type AnswerMedia } from '../components/blocks';
 import { LoadError, Pill } from '../components/parts';
-import { answersToSend, campaignOf, clearDraft, draftKey, emptyDraft, equipmentFor, missingIn, paperDue, readDraft, writeDraft, type AnswerDraft } from '../lib/paper';
+import { answersToSend, campaignOf, clearDraft, draftKey, emptyDraft, equipmentFor, formatPoints, isSubmitted, missingIn, paperDue, readDraft, writeDraft, type AnswerDraft } from '../lib/paper';
+import { formatPercent, formatScore, levelName } from '../lib/grading';
 import { errorText, formatDay } from '../lib/post-assessment';
 import { POST_ASSESSMENT_PATHS } from '../lib/paths';
 import '../post-assessment.css';
 import '../post-assessment-paper.css';
+import '../post-assessment-grading.css';
 
 /**
  * EM-18: the employee's own paper. What it asks for first; then the blocks, answered in any order and over several visits
@@ -41,14 +43,17 @@ function Paper({ paper }: { paper: MyPaperDetail }) {
           <h1>{paper.title}</h1>
           {paper.status === 'CANCELLED' ? <Pill tone="neutral">Đã thu hồi</Pill> : <Pill tone={due.tone}>{due.text}</Pill>}
         </div>
-        <p>{[campaignOf(paper), paper.assignedByName && `${paper.assignedByName} giao`, paper.status !== 'SUBMITTED' && `Hạn nộp ${formatDay(paper.dueAt)}`].filter(Boolean).join(' · ')}</p>
+        <p>{[campaignOf(paper), paper.assignedByName && `${paper.assignedByName} giao`, !isSubmitted(paper.status) && `Hạn nộp ${formatDay(paper.dueAt)}`].filter(Boolean).join(' · ')}</p>
       </div>
     </header>
   );
   if (paper.status === 'CANCELLED') {
     return <>{head}<p className="pas-lock"><Lock size={15} aria-hidden="true" />Bài này đã được thu hồi{paper.cancelReason ? `: ${paper.cancelReason}` : '.'}</p></>;
   }
-  if (paper.status === 'SUBMITTED') return <>{head}<Submitted paper={paper} /></>;
+  if (paper.status === 'EXPIRED') {
+    return <>{head}<p className="pas-lock"><Lock size={15} aria-hidden="true" />Bạn không nộp bài trước hạn {formatDay(paper.dueAt)}. Kết quả ghi là không nộp.</p></>;
+  }
+  if (isSubmitted(paper.status)) return <>{head}{paper.result && <Result paper={paper} />}<Submitted paper={paper} folded={Boolean(paper.result)} /></>;
   if (paper.status === 'ASSIGNED') return <>{head}<Intro paper={paper} /></>;
   return <>{head}<Workspace paper={paper} /></>;
 }
@@ -277,23 +282,114 @@ function LeaveGuard({ active }: { active: boolean }) {
   return null;
 }
 
-/** After handing in: the employee reads their own answers; results come with the publication. */
-function Submitted({ paper }: { paper: MyPaperDetail }) {
+/** After handing in: the employee reads their own answers; once published they sit under the result, folded. */
+function Submitted({ paper, folded }: { paper: MyPaperDetail; folded: boolean }) {
+  const blocks = paper.sections.map((section, index) => {
+    const answer = paper.answers.find((a) => a.sectionId === section.id);
+    return (
+      <BlockCard key={section.id} section={section} number={index + 1}>
+        {section.kind === 'MULTIPLE_CHOICE' ? (
+          <AnswerControl section={section} draft={{ texts: {}, choices: answer?.choices ?? {} }} files={[]} media={null} disabled onText={() => undefined} onChoice={() => undefined} />
+        ) : (
+          <div className="pas-handin"><h3>Bài làm của bạn</h3><AnswerContent section={section} text={answer?.text} files={answer?.files ?? []} /></div>
+        )}
+      </BlockCard>
+    );
+  });
+  if (folded) {
+    return (
+      <details className="pas-myanswers">
+        <summary>Bài làm của bạn · nộp {formatDay(paper.submittedAt)}</summary>
+        <div className="pas-myanswers__blocks">{blocks}</div>
+      </details>
+    );
+  }
   return (
     <>
       <p className="pas-done"><Check size={18} aria-hidden="true" />Bạn đã nộp ngày {formatDay(paper.submittedAt)}. Kết quả sẽ báo cho bạn khi người chấm hoàn tất.</p>
-      {paper.sections.map((section, index) => {
-        const answer = paper.answers.find((a) => a.sectionId === section.id);
-        return (
-          <BlockCard key={section.id} section={section} number={index + 1}>
-            {section.kind === 'MULTIPLE_CHOICE' ? (
-              <AnswerControl section={section} draft={{ texts: {}, choices: answer?.choices ?? {} }} files={[]} media={null} disabled onText={() => undefined} onChoice={() => undefined} />
-            ) : (
-              <div className="pas-handin"><h3>Bài làm của bạn</h3><AnswerContent section={section} text={answer?.text} files={answer?.files ?? []} /></div>
-            )}
-          </BlockCard>
-        );
-      })}
+      {blocks}
     </>
+  );
+}
+
+/** EM-19: the published result (spec §9): score against the pass mark, the levels reached, the comments; never the key. */
+function Result({ paper }: { paper: MyPaperDetail }) {
+  const result = paper.result!;
+  const passed = result.verdict === 'PASSED';
+  return (
+    <section className="pas-card pas-myresult" aria-labelledby="pas-myresult-title">
+      <div className="pas-myresult__hero">
+        <div>
+          <h2 id="pas-myresult-title">Kết quả</h2>
+          <p className="pas-muted">Công bố ngày {formatDay(result.publishedAt)} · đạt từ {result.passPercent}%</p>
+        </div>
+        <div className={`pas-myresult__score ${passed ? 'is-ok' : 'is-bad'}`}>
+          <strong>{formatPercent(result.overallScore)}</strong>
+          <span>{passed ? 'Đạt' : 'Chưa đạt'}</span>
+        </div>
+      </div>
+      <span className="pas-overall__bar" aria-hidden="true">
+        <span style={{ width: `${Math.min(100, result.overallScore)}%` }} />
+        <i style={{ left: `${result.passPercent}%` }} />
+      </span>
+      {result.feedback && (
+        <div className="pas-myresult__feedback">
+          <h3>Nhận xét</h3>
+          <p>{result.feedback}</p>
+        </div>
+      )}
+      {result.criteria.length > 0 && (
+        <div className="pas-myresult__part">
+          <h3>Năng lực được đánh giá</h3>
+          <ul className="pas-mycrit">
+            {result.criteria.map((c) => {
+              const reached = (c.achievedLevel ?? 0) >= c.targetLevel;
+              return (
+                <li key={c.competencyCode}>
+                  <span className="pas-mycrit__name">
+                    <b>{c.competencyName}</b>
+                    <small>Lĩnh vực {c.domainNumber}: {c.domainName}</small>
+                  </span>
+                  <span className="pas-mycrit__level">
+                    <span className={reached ? 'is-ok' : 'is-warn'}>{c.achievedLevel != null ? levelName(c.achievedLevel) : '—'}</span>
+                    <small>cần {levelName(c.targetLevel)}</small>
+                  </span>
+                  {c.confirmed && c.confirmedLevel != null && (
+                    <span className="pas-mycrit__badge"><BadgeCheck size={13} aria-hidden="true" />Ghi nhận {levelName(c.confirmedLevel)}</span>
+                  )}
+                  {c.comment && <p className="pas-mycrit__note">{c.comment}</p>}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      )}
+      {result.sections.length > 0 && (
+        <div className="pas-myresult__part">
+          <h3>Điểm từng phần</h3>
+          <ul className="pas-mysections">
+            {result.sections.map((section, index) => (
+              <li key={section.sectionId}>
+                <div className="pas-mysections__head">
+                  <span>{index + 1}. {section.title}</span>
+                  <b>{formatScore(section.earned)}/{formatPoints(section.maxPoints)}</b>
+                </div>
+                {section.scores.length > 0 && (
+                  <ul>
+                    {section.scores.map((score, i) => (
+                      <li key={i}>
+                        <span>{score.title}</span>
+                        <b>{formatScore(score.points)}/{formatPoints(score.maxPoints)}</b>
+                        {score.comment && <small>{score.comment}</small>}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   );
 }

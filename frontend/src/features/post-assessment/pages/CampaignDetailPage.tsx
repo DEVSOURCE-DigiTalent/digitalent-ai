@@ -1,11 +1,12 @@
 import { useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowLeft, ChevronRight, Info, Pencil, UserRound } from 'lucide-react';
 import { Modal } from '@/components/shared';
 import { PageLoading } from '@/components/shared/LoadingState';
 import { backState } from '@/lib/back-target';
 import { personInitials } from '@/lib/utils';
+import { PERMISSIONS, usePermission } from '@/hooks/use-permission';
 import {
   useArchiveCampaign,
   useCancelCampaign,
@@ -15,6 +16,7 @@ import {
 } from '@/hooks/use-post-assessments';
 import type { CampaignDetail, TaskSummary } from '@/services/post-assessment.service';
 import { CampaignStatusPill, LoadError, OpenWarnings, Pill, ScopeCard, TaskStatusPill, Timeline } from '../components/parts';
+import { ReportPanel } from '../components/ReportPanel';
 import {
   assignProgress,
   daysUntil,
@@ -40,9 +42,10 @@ import '../post-assessment.css';
 const MEMBERS_WITHOUT_HEAD = '/enterprise/members?tab=departments&manager=none';
 
 /**
- * OW-51 "Chi tiết đợt đánh giá" (G1 = tab Tiến độ): the campaign, then one card per task grouped by who has to act — the
- * owner ("Các trưởng phòng" + departments taken over), departments without a head, departments their head handles. A task
- * without a head can be taken over or handed back once a head is chosen.
+ * OW-51 "Chi tiết đợt đánh giá": tab "Tiến độ" = the campaign's dates, then one card per task grouped by who has to act —
+ * the owner ("Các trưởng phòng" + departments taken over), departments without a head, departments their head handles (a
+ * task without a head can be taken over or handed back once a head is chosen); tab "Báo cáo" (`?tab=report`, G6) = the
+ * charts of the whole company, the Excel file and the printout, once the campaign has tasks.
  */
 export function CampaignDetailPage() {
   const { id } = useParams();
@@ -61,6 +64,10 @@ export function CampaignDetailPage() {
 
 function CampaignView({ campaign }: { campaign: CampaignDetail }) {
   const navigate = useNavigate();
+  const { can } = usePermission();
+  const [params, setParams] = useSearchParams();
+  const hasReport = campaign.tasks.length > 0 && can(PERMISSIONS.POST_ASSESSMENT_REPORT_READ);
+  const tab = hasReport && params.get('tab') === 'report' ? 'report' : 'progress';
   const [dialog, setDialog] = useState<'open' | 'cancel' | 'archive' | null>(null);
   const [reason, setReason] = useState('');
   const open = useOpenCampaign();
@@ -139,19 +146,38 @@ function CampaignView({ campaign }: { campaign: CampaignDetail }) {
         <p className="pas-lock">Đã hủy ngày {formatDay(campaign.cancelledAt)}{campaign.cancelReason ? `: ${campaign.cancelReason}` : '.'}</p>
       )}
 
-      <section className="pas-card" aria-label="Các mốc">
-        <Timeline startsAt={campaign.startsAt} assignDueAt={campaign.assignDueAt} submitDueAt={campaign.submitDueAt} reviewDueAt={campaign.reviewDueAt} />
-      </section>
-
-      <section className="pas-card" aria-labelledby="pas-progress-title">
-        <div className="pas-card__head">
-          <h2 id="pas-progress-title">Tiến độ theo bộ phận</h2>
-          {campaign.status !== 'DRAFT' && campaign.status !== 'CANCELLED' && <AssignProgress campaign={campaign} tasks={tasks} />}
+      {hasReport && (
+        <div className="pas-tabs" role="tablist" aria-label="Đợt đánh giá">
+          <button type="button" role="tab" id="pas-tab-progress" aria-controls="pas-panel-progress" aria-selected={tab === 'progress'} onClick={() => setParams({}, { replace: true })}>
+            Tiến độ
+          </button>
+          <button type="button" role="tab" id="pas-tab-report" aria-controls="pas-panel-report" aria-selected={tab === 'report'} onClick={() => setParams({ tab: 'report' }, { replace: true })}>
+            Báo cáo
+          </button>
         </div>
-        {campaign.status === 'DRAFT' ? <DraftDepartments campaign={campaign} /> : <TaskBoard campaign={campaign} tasks={tasks} />}
-      </section>
+      )}
 
-      <ScopeCard courses={campaign.courses} completedFrom={campaign.completedFrom} passPercent={campaign.passPercent} criteria={campaign.criteria} />
+      {tab === 'report' ? (
+        <section id="pas-panel-report" role="tabpanel" aria-labelledby="pas-tab-report">
+          <ReportPanel campaignId={campaign.id} />
+        </section>
+      ) : (
+        <div id="pas-panel-progress" role={hasReport ? 'tabpanel' : undefined} aria-labelledby={hasReport ? 'pas-tab-progress' : undefined} className="pas-stack">
+          <section className="pas-card" aria-label="Các mốc">
+            <Timeline startsAt={campaign.startsAt} assignDueAt={campaign.assignDueAt} submitDueAt={campaign.submitDueAt} reviewDueAt={campaign.reviewDueAt} />
+          </section>
+
+          <section className="pas-card" aria-labelledby="pas-progress-title">
+            <div className="pas-card__head">
+              <h2 id="pas-progress-title">Tiến độ theo bộ phận</h2>
+              {campaign.status !== 'DRAFT' && campaign.status !== 'CANCELLED' && <AssignProgress campaign={campaign} tasks={tasks} />}
+            </div>
+            {campaign.status === 'DRAFT' ? <DraftDepartments campaign={campaign} /> : <TaskBoard campaign={campaign} tasks={tasks} />}
+          </section>
+
+          <ScopeCard courses={campaign.courses} completedFrom={campaign.completedFrom} passPercent={campaign.passPercent} criteria={campaign.criteria} />
+        </div>
+      )}
 
       <Modal
         open={dialog === 'open'}

@@ -7,9 +7,11 @@ import { useAssignPaper, useCancelAssignment, useReopenAssignment } from '@/hook
 import { personInitials } from '@/lib/utils';
 import type { Assignment } from '@/services/assessment-paper.service';
 import type { EligiblePerson, TaskDetail } from '@/services/post-assessment.service';
-import { assignmentState, dueRange, formatPoints, isPending, orderAssignments, progressOf, reopenRange, vietnamDay } from '../lib/paper';
+import { useCurrentUser } from '@/hooks/use-current-user';
+import { assignmentState, dueRange, formatPoints, isPending, isSubmitted, orderAssignments, progressOf, reopenRange, vietnamDay } from '../lib/paper';
+import { gradeState } from '../lib/grading';
 import { addDays, errorText, formatDay, isRealDay, REASON_MIN, reasonReady, todayInVietnam } from '../lib/post-assessment';
-import { POST_ASSESSMENT_PATHS } from '../lib/paths';
+import { deskOf, gradingPath, POST_ASSESSMENT_PATHS } from '../lib/paths';
 import { BlockKinds } from './blocks';
 import { Pill } from './parts';
 
@@ -160,6 +162,7 @@ export function FollowCard({ detail }: { detail: TaskDetail }) {
   const managersTask = task.kind === 'MANAGERS';
   const running = detail.canManage && campaign.status === 'OPEN';
   const today = todayInVietnam();
+  const desk = deskOf(useCurrentUser((s) => s.user?.roles));
   return (
     <section className="pas-card" aria-labelledby="pas-follow-title">
       <div className="pas-card__head">
@@ -167,13 +170,15 @@ export function FollowCard({ detail }: { detail: TaskDetail }) {
         <div className="pas-progress">
           <span>Đã nộp <strong>{progress.submitted}</strong>/{progress.total}</span>
           <span className="pas-meter" aria-hidden="true"><span style={{ width: `${progress.total > 0 ? (progress.submitted / progress.total) * 100 : 0}%` }} /></span>
+          {progress.submitted > 0 && <span>Đã chấm <strong>{progress.graded}</strong>/{progress.submitted}</span>}
           {progress.overdue > 0 && <span className="is-warn">{progress.overdue} người quá hạn</span>}
         </div>
       </div>
       <ul className="pas-people">
         {orderAssignments(assignments).map((a) => {
-          const state = assignmentState(a);
-          const submitted = a.status === 'SUBMITTED';
+          const submitted = isSubmitted(a.status);
+          const state = gradeState(a) ?? assignmentState(a);
+          const gradeLabel = a.status !== 'SUBMITTED' ? 'Xem phiếu chấm' : a.evaluationStatus === 'AWAITING_APPROVAL' ? 'Duyệt' : a.reviewerUserId ? 'Xem bài' : 'Chấm bài';
           const range = reopenRange(a, campaign.reviewDueAt, today);
           const changeable = running && !a.isSelf && isPending(a.status);
           return (
@@ -185,11 +190,13 @@ export function FollowCard({ detail }: { detail: TaskDetail }) {
                 {a.status === 'CANCELLED' && a.cancelReason && <small>Lý do: {a.cancelReason}</small>}
               </span>
               <span className="pas-person__state">
-                <Pill tone={state.tone}>{submitted && <Check size={12} aria-hidden="true" />}{state.label}</Pill>
+                <Pill tone={state.tone}>{a.status === 'PASSED' && <Check size={12} aria-hidden="true" />}{state.label}</Pill>
                 {a.status !== 'CANCELLED' && <small>{submitted ? `Nộp ${formatDay(a.submittedAt)}` : `Hạn ${formatDay(a.dueAt)}${a.reopened ? ' · đã gia hạn' : ''}`}</small>}
               </span>
               <span className="pas-person__actions">
-                {submitted && !a.isSelf && <Link className="pas-btn pas-btn--ghost pas-btn--small" to={POST_ASSESSMENT_PATHS.submission(task.id, a.id)}>Xem bài nộp</Link>}
+                {submitted && !a.isSelf && (
+                  <Link className={`pas-btn pas-btn--small ${gradeLabel === 'Chấm bài' || gradeLabel === 'Duyệt' ? 'pas-btn--primary' : 'pas-btn--ghost'}`} to={gradingPath(desk, task.id, a.id)}>{gradeLabel}</Link>
+                )}
                 {changeable && range.min <= range.max && <button type="button" className="pas-btn pas-btn--ghost pas-btn--small" onClick={() => setDialog({ kind: 'reopen', assignment: a })}>Gia hạn</button>}
                 {changeable && (
                   <button type="button" className="pas-iconbtn" aria-label={`Thu hồi bài của ${a.fullName}`} title="Thu hồi bài" onClick={() => setDialog({ kind: 'cancel', assignment: a })}><Undo2 size={16} aria-hidden="true" /></button>

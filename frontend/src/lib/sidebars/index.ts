@@ -5,12 +5,13 @@ import { OWNER_SIDEBAR } from './owner';
 import { MANAGER_SIDEBAR } from './manager';
 import { EMPLOYEE_SIDEBAR } from './employee';
 import { PLATFORM_SIDEBAR } from './platform';
-import { BookOpen, Newspaper, RefreshCw } from 'lucide-react';
+import { BookOpen, ClipboardCheck, Newspaper, RefreshCw } from 'lucide-react';
 
 export const RND_SIDEBAR: SidebarConfig = [
   { label: 'R&D doanh nghiệp' },
   { label: 'Tùy chỉnh khóa học', screenId: 'RD-01', icon: BookOpen, trial: 'open' },
   { label: 'Cập nhật khóa học', screenId: 'OW-COURSE-UPDATES', icon: RefreshCw, trial: 'open' },
+  { label: 'Hỗ trợ đánh giá', screenId: 'RD-02', icon: ClipboardCheck, activeFor: ['SHR-08', 'SHR-09'] },
   { label: 'Bản tin số & AI', screenId: 'SHR-06', icon: Newspaper, trial: 'open' },
 ];
 

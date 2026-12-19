@@ -29,6 +29,7 @@ import {
   Bug,
   CheckCheck,
   ChevronRight,
+  ClipboardCheck,
   FlaskConical,
   GraduationCap,
   Gem,
@@ -71,6 +72,7 @@ const PLATFORM_ROUTE_ITEMS: readonly QuickSearchRouteItem[] = [
   { id: 'r-dash', title: 'Tổng quan', subtitle: 'Số liệu chính và việc cần xử lý', category: 'Khách hàng', path: '/platform/dashboard', icon: LayoutDashboard },
   { id: 'r-trials', title: 'Đánh giá dùng thử', subtitle: 'Tiến độ bài khảo sát của tổ chức dùng thử', category: 'Khách hàng', path: '/platform/trials', icon: FlaskConical },
   { id: 'r-mentors', title: 'Mentor', subtitle: 'Phân công mentor chấm bài cuối cấp', category: 'Khách hàng', path: '/platform/mentors', icon: GraduationCap },
+  { id: 'r-assess', title: 'Hỗ trợ đánh giá', subtitle: 'Phân công mentor soạn / chấm bài đánh giá sau học', category: 'Khách hàng', path: '/platform/assessment-support', icon: ClipboardCheck },
   { id: 'r-orgs', title: 'Tổ chức', subtitle: 'Trạng thái, khóa đã mua và nhân viên của từng tổ chức', category: 'Khách hàng', path: '/platform/organizations', icon: Building2 },
   { id: 'r-users', title: 'Người dùng', subtitle: 'Tra cứu, khóa và mở khóa tài khoản', category: 'Khách hàng', path: '/platform/users', icon: Users },
   { id: 'r-fw', title: 'Khung năng lực số', subtitle: '6 lĩnh vực năng lực số và các khóa học', category: 'Nội dung', path: '/platform/frameworks', icon: Gem },
@@ -99,6 +101,9 @@ function getPlatformBreadcrumb(pathname: string): BreadcrumbInfo {
   }
   if (pathname.startsWith('/platform/mentors')) {
     return { groupLabel: 'Khách hàng', groupPath: '/platform/dashboard', current: 'Mentor' };
+  }
+  if (pathname.startsWith('/platform/assessment-support')) {
+    return { groupLabel: 'Khách hàng', groupPath: '/platform/dashboard', current: 'Hỗ trợ đánh giá' };
   }
   if (pathname.startsWith('/platform/organizations/')) {
     return { groupLabel: 'Khách hàng', groupPath: '/platform/organizations', current: 'Hồ sơ tổ chức' };

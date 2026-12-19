@@ -6,7 +6,6 @@ import { Modal } from '@/components/shared';
 import { PageLoading } from '@/components/shared/LoadingState';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { usePaperPage, usePaperSaver, type PaperSaver } from '@/hooks/use-assessment-paper';
-import { ROLES } from '@/lib/roles';
 import { assessmentPaperService, type NewPaper, type Paper, type PaperPage, type PaperSection, type SectionContent, type SectionKind } from '@/services/assessment-paper.service';
 import { PULSE_TOKENS } from '@/features/organization/owner-theme';
 import { AnswerControl, BlockCard, BlockIcon, BlockMenu, QuestionKey, RubricList } from '../components/blocks';
@@ -16,7 +15,7 @@ import { PaperStart } from '../components/PaperStart';
 import { SectionEditor, type Update } from '../components/SectionEditor';
 import { BLOCKS, blockInfo, contentOf, coverage, emptyDraft, formatPoints, PAPER_LIMITS, pointsOf, type AnswerDraft } from '../lib/paper';
 import { errorCode, errorText, shortCompetencyCode } from '../lib/post-assessment';
-import { POST_ASSESSMENT_PATHS } from '../lib/paths';
+import { deskOf, POST_ASSESSMENT_PATHS, taskHome } from '../lib/paths';
 import '../post-assessment.css';
 import '../post-assessment-paper.css';
 
@@ -26,15 +25,16 @@ import '../post-assessment-paper.css';
  */
 export function PaperBuilderPage() {
   const { taskId } = useParams();
-  const owner = useCurrentUser((s) => Boolean(s.user?.roles.includes(ROLES.OWNER)));
+  const desk = deskOf(useCurrentUser((s) => s.user?.roles));
   const { data, isLoading, isError, error, refetch } = usePaperPage(taskId);
   if (isLoading) return <PageLoading label="Đang tải bài đánh giá" variant="detail" />;
-  const back = data && owner ? POST_ASSESSMENT_PATHS.ownerTask(data.campaignId, taskId!) : POST_ASSESSMENT_PATHS.managerTask(taskId!);
+  const back = taskHome(desk, data?.campaignId, taskId!);
+  const home = desk === 'OWNER' ? POST_ASSESSMENT_PATHS.list : desk === 'MANAGER' ? POST_ASSESSMENT_PATHS.managerTasks : taskHome(desk, undefined, taskId!);
   return (
     <div className="po-owner pas-page pas-builder" style={PULSE_TOKENS}>
       {isError || !data ? (
         <>
-          <Link className="pas-back" to={owner ? POST_ASSESSMENT_PATHS.list : POST_ASSESSMENT_PATHS.managerTasks}><ArrowLeft size={15} aria-hidden="true" />Đánh giá sau học</Link>
+          <Link className="pas-back" to={home}><ArrowLeft size={15} aria-hidden="true" />{desk === 'RND' || desk === 'MENTOR' ? 'Hỗ trợ đánh giá' : 'Đánh giá sau học'}</Link>
           <LoadError error={error} fallback="Không tìm thấy bài đánh giá." />
         </>
       ) : (

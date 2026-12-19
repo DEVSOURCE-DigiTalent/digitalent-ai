@@ -119,7 +119,7 @@ describe('role separation', () => {
 
   it('keeps mentor screens in the dedicated /mentor portal separate from platform', () => {
     expect(PLATFORM_SCREENS.filter((s) => s.roles.includes(ROLES.MENTOR))).toEqual([]);
-    expect(MENTOR_SCREENS.filter((s) => !s.id.startsWith('SHR')).map((s) => s.id)).toEqual(['MT-01', 'MT-02', 'MT-03', 'MT-04', 'MT-05', 'MT-06', 'MT-07']);
+    expect(MENTOR_SCREENS.filter((s) => !s.id.startsWith('SHR')).map((s) => s.id)).toEqual(['MT-01', 'MT-02', 'MT-03', 'MT-04', 'MT-05', 'MT-06', 'MT-07', 'MT-08', 'MT-09', 'MT-10']);
     for (const screen of MENTOR_SCREENS) {
       expect(screen.roles).toEqual([ROLES.MENTOR]);
     }

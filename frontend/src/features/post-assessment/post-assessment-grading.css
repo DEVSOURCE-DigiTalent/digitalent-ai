@@ -1,0 +1,193 @@
+/*
+ * Đánh giá sau học G4–G6: chấm bài (SHR-09 / MT-09), công bố và hỗ trợ trên trang nhiệm vụ, bàn hỗ trợ R&D / mentor
+ * (RD-02 / MT-08 / PA-20), kết quả của nhân viên (EM-18) và báo cáo của đợt (OW-51 / MG-17). Classes pas-* on the --po-*
+ * tokens like the other post-assessment pages.
+ */
+
+/* ── Shared bits ── */
+.pas-error { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: var(--pas-bad); font-size: 12.5px; font-weight: 700; }
+.pas-error svg { flex: none; margin-top: 2px; }
+.pas-textbtn { justify-self: start; padding: 0; border: 0; background: none; color: var(--po-accent, #137b84); font: inherit; font-size: 12.5px; font-weight: 750; cursor: pointer; }
+.pas-textbtn:hover { text-decoration: underline; }
+.pas-textbtn:focus-visible { outline: 2px solid var(--po-accent, #137b84); outline-offset: 2px; border-radius: 4px; }
+.pas-check { display: flex; align-items: flex-start; gap: 9px; font-size: 13.5px; font-weight: 700; cursor: pointer; }
+.pas-check input { flex: none; width: 17px; height: 17px; margin: 1px 0 0; accent-color: var(--po-accent, #137b84); }
+.pas-check span { display: grid; gap: 2px; }
+.pas-check small { color: var(--po-muted, #5b6b7f); font-size: 12px; font-weight: 600; }
+.pas-check.is-off { color: var(--po-muted, #5b6b7f); cursor: not-allowed; }
+.pas-check input:disabled { cursor: not-allowed; }
+.pas-num { font-variant-numeric: tabular-nums; }
+
+/* ── SHR-09 / MT-09 grading desk ── */
+.pas-gradepage { max-width: 1320px; }
+.pas-gradehead { align-items: flex-start; }
+.pas-gradehead p + p { margin-top: 2px; }
+.pas-grade { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; align-items: start; }
+@media (min-width: 1080px) {
+  .pas-grade { grid-template-columns: minmax(0, 1fr) 380px; }
+  .pas-grade__side { position: sticky; top: 72px; max-height: calc(100dvh - 88px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+}
+.pas-grade__blocks { display: grid; gap: 14px; min-width: 0; }
+
+.pas-scorelines { display: grid; gap: 10px; padding-top: 12px; border-top: 1px dashed var(--po-line, #e0e8ee); }
+.pas-scorelines__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.pas-scorelines h3 { margin: 0; font-size: 13px; font-weight: 800; }
+.pas-scorelines ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pas-scoreline { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; padding: 10px 12px; border: 1px solid var(--po-line, #e0e8ee); border-radius: 12px; background: var(--po-surface, #fff); }
+.pas-scoreline__text { display: grid; gap: 2px; min-width: 0; }
+.pas-scoreline__text label { font-size: 13.5px; cursor: pointer; }
+.pas-scoreline__text small { color: var(--po-accent, #137b84); font-size: 12px; font-weight: 750; }
+.pas-scoreline__points { display: flex; align-items: center; gap: 6px; align-self: start; color: var(--po-muted, #5b6b7f); font-size: 13px; font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pas-input--points { width: 74px; min-height: 38px; padding: 0 10px; font-size: 15px; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
+.pas-scoreline__error, .pas-scoreline > .pas-textbtn, .pas-scoreline__note { grid-column: 1 / -1; }
+.pas-scoreline__note { min-height: 60px; font-size: 13px; }
+.pas-ai-off { font-size: 12.5px; }
+
+.pas-ai { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid color-mix(in srgb, #7c5cd6 30%, transparent); border-radius: 12px; background: color-mix(in srgb, #7c5cd6 7%, var(--po-surface, #fff)); }
+.pas-ai__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; color: #6a4bc4; font-size: 13px; }
+.pas-ai__head span { color: var(--po-muted, #5b6b7f); font-size: 12px; }
+html[data-theme='dark'] .pas-ai__head { color: #c3b2f5; }
+.pas-ai__summary { margin: 0; font-size: 13px; line-height: 1.55; }
+.pas-ai ul { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.pas-ai li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 10px; font-size: 13px; }
+.pas-ai li b { font-variant-numeric: tabular-nums; }
+.pas-ai li small { grid-column: 1 / -1; color: var(--po-muted, #5b6b7f); font-size: 12px; line-height: 1.5; }
+.pas-ai .pas-btn { justify-self: start; }
+
+.pas-gradesheet { gap: 0; padding: 0; overflow: hidden; }
+.pas-gradesheet > * { padding: 16px 18px; }
+.pas-gradesheet > * + * { border-top: 1px solid var(--po-line, #e0e8ee); }
+.pas-overall { display: grid; gap: 4px; }
+.pas-overall strong { font-size: 34px; font-weight: 850; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.pas-overall strong.is-ok { color: var(--pas-ok); }
+.pas-overall strong.is-warn { color: var(--pas-warn); }
+.pas-overall > .pas-muted { font-size: 13px; font-variant-numeric: tabular-nums; }
+.pas-overall__bar { position: relative; height: 8px; margin: 6px 0 2px; border-radius: 999px; background: var(--po-soft, #eef3f6); }
+.pas-overall__bar > span { display: block; height: 100%; border-radius: inherit; background: var(--po-accent, #137b84); transition: width .25s ease; }
+.pas-overall__bar > i { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--po-ink, #17243f); }
+@media (prefers-reduced-motion: reduce) { .pas-overall__bar > span { transition: none; } }
+
+.pas-gradesheet__part { display: grid; gap: 10px; }
+.pas-gradesheet__part h2 { margin: 0; font-size: 14px; font-weight: 800; }
+.pas-critlist { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.pas-critlist li { display: grid; gap: 6px; }
+.pas-critlist__head { display: grid; gap: 1px; }
+.pas-critlist__head b { font-size: 13px; }
+.pas-critlist__head small { color: var(--po-muted, #5b6b7f); font-size: 12px; font-variant-numeric: tabular-nums; }
+.pas-levelseg { display: flex; flex-wrap: wrap; width: fit-content; max-width: 100%; }
+.pas-levelseg button.is-suggested { box-shadow: inset 0 0 0 1.5px var(--po-accent, #137b84); color: var(--po-ink, #17243f); }
+.pas-verdictseg { width: fit-content; }
+.pas-verdictseg button { min-width: 92px; }
+.pas-verdictseg button[aria-pressed='true']:first-child { background: var(--pas-ok); }
+.pas-verdictseg button[aria-pressed='true']:last-child { background: var(--pas-bad); }
+html[data-theme='dark'] .pas-verdictseg button[aria-pressed='true'] { color: #0d1726; }
+.pas-gradesheet__foot { display: grid; gap: 10px; background: var(--po-soft, #f5f8fa); }
+.pas-gradesheet__foot .pas-actions { justify-content: flex-end; }
+.pas-gradesheet__missing { margin: 0; font-size: 12.5px; }
+.pas-gradesheet .pas-lock { margin: 0; }
+
+/* ── Support requests (task page, RD-02 / MT-08, PA-20) ── */
+.pas-desk { display: grid; gap: 18px; }
+.pas-desk__group { display: grid; gap: 10px; }
+.pas-desk__group h2, .pas-desk__closed summary { margin: 0; font-size: 15px; font-weight: 800; }
+.pas-desk__closed { display: grid; gap: 10px; }
+.pas-desk__closed summary { cursor: pointer; color: var(--po-muted, #5b6b7f); }
+.pas-desk__closed[open] summary { margin-bottom: 10px; }
+.pas-support-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 12px; }
+.pas-support { display: grid; align-content: start; gap: 10px; padding: 14px 16px; border: 1px solid var(--po-line, #e0e8ee); border-radius: 14px; background: var(--po-surface, #fff); }
+.pas-support.is-closed { background: var(--po-soft, #f5f8fa); }
+.pas-support__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.pas-support__title { display: grid; gap: 2px; min-width: 0; }
+.pas-support__title h3 { margin: 0; font-size: 14.5px; font-weight: 800; line-height: 1.35; }
+.pas-support__title p { margin: 0; color: var(--po-muted, #5b6b7f); font-size: 12.5px; }
+.pas-support__org { display: inline-flex; align-items: center; gap: 5px; color: var(--po-accent, #137b84); font-size: 12px; font-weight: 800; }
+.pas-support__message { margin: 0; padding: 8px 12px; border-left: 3px solid var(--po-line, #dfe7ec); color: var(--po-ink, #17243f); font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pas-support__facts { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; font-size: 12.5px; }
+.pas-support__facts div { display: grid; gap: 1px; }
+.pas-support__facts dt { color: var(--po-muted, #5b6b7f); font-weight: 700; }
+.pas-support__facts dd { margin: 0; font-weight: 750; font-variant-numeric: tabular-nums; }
+.pas-support__facts small { color: var(--po-muted, #5b6b7f); font-weight: 600; }
+.pas-support__note { margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--po-soft, #eef3f6); font-size: 12.5px; line-height: 1.5; }
+.pas-support__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
+.pas-assignmentor { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.pas-assignmentor .pas-select { width: auto; min-width: 200px; min-height: 32px; font-size: 13px; }
+
+/* ── Grading queue ── */
+.pas-queue { display: grid; gap: 12px; }
+.pas-queue__filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.pas-chip--removable span[aria-hidden] { font-size: 15px; line-height: 1; }
+.pas-queue__list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pas-queue__empty { margin: 0; padding: 22px; border: 1px dashed var(--po-line, #d6e0e7); border-radius: 14px; color: var(--po-muted, #5b6b7f); font-size: 13.5px; text-align: center; }
+.pas-queue__more { justify-self: center; }
+.pas-gqrow { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) auto 16px; align-items: center; gap: 6px 16px; padding: 12px 14px; border: 1px solid var(--po-line, #e0e8ee); border-radius: 13px; background: var(--po-surface, #fff); color: inherit; text-decoration: none; transition: border-color .15s; }
+.pas-gqrow:hover { border-color: var(--po-accent, #137b84); }
+.pas-gqrow:focus-visible { outline: 2px solid var(--po-accent, #137b84); outline-offset: 2px; }
+.pas-gqrow__who, .pas-gqrow__paper { display: grid; gap: 2px; min-width: 0; }
+.pas-gqrow__who b { font-size: 14px; }
+.pas-gqrow__paper span { overflow: hidden; font-size: 13px; font-weight: 700; text-overflow: ellipsis; white-space: nowrap; }
+.pas-gqrow small { overflow: hidden; color: var(--po-muted, #5b6b7f); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.pas-gqrow__state { display: grid; justify-items: end; gap: 3px; }
+.pas-gqrow__state small.is-bad { color: var(--pas-bad); font-weight: 750; }
+.pas-gqrow__go { color: var(--po-muted, #5b6b7f); }
+@media (max-width: 720px) {
+  .pas-gqrow { grid-template-columns: minmax(0, 1fr) 16px; }
+  .pas-gqrow__paper, .pas-gqrow__state { grid-column: 1; justify-items: start; }
+  .pas-gqrow__go { grid-row: 1; grid-column: 2; }
+}
+
+/* ── Task page: results, skip, support ── */
+.pas-note--ok { background: var(--pas-ok-bg); color: var(--pas-ok); }
+.pas-results__counts { display: flex; flex-wrap: wrap; gap: 10px 28px; margin: 0; }
+.pas-results__counts div { display: grid; gap: 2px; }
+.pas-results__counts dt { color: var(--po-muted, #5b6b7f); font-size: 12.5px; font-weight: 700; }
+.pas-results__counts dd { margin: 0; color: var(--po-muted, #5b6b7f); font-size: 14px; font-variant-numeric: tabular-nums; }
+.pas-results__counts dd b { color: var(--po-ink, #17243f); font-size: 22px; font-weight: 850; }
+.pas-results__counts .is-warn dd b, .pas-results__counts .is-warn dt { color: var(--pas-warn); }
+.pas-results__blockers { display: flex; align-items: flex-start; gap: 6px; margin: 0; color: var(--pas-warn); font-size: 13px; font-weight: 700; }
+.pas-results__blockers svg { flex: none; margin-top: 2px; }
+.pas-skipline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; }
+.pas-reviewer { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 12px; background: var(--pas-info-bg); color: var(--po-ink, #17243f); font-size: 13px; }
+.pas-reviewer > svg { flex: none; margin-top: 2px; color: var(--pas-info); }
+.pas-reviewer p { margin: 0; line-height: 1.6; }
+.pas-reviewer .pas-textbtn:disabled { color: var(--po-muted, #5b6b7f); cursor: not-allowed; text-decoration: none; }
+.pas-fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.pas-fieldset legend { margin-bottom: 6px; padding: 0; font-size: 13px; font-weight: 800; }
+.pas-fieldset small { display: block; margin-top: 6px; color: var(--po-muted, #5b6b7f); font-size: 12px; }
+.pas-fieldset .pas-check + .pas-check { margin-top: 8px; }
+
+/* ── EM-18 result ── */
+.pas-myresult { gap: 14px; }
+.pas-myresult__hero { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.pas-myresult__hero h2 { margin: 0; font-size: 18px; font-weight: 850; }
+.pas-myresult__hero p { margin: 4px 0 0; font-size: 13px; }
+.pas-myresult__score { display: flex; align-items: baseline; gap: 10px; }
+.pas-myresult__score strong { font-size: 40px; font-weight: 850; letter-spacing: -.02em; line-height: 1; font-variant-numeric: tabular-nums; }
+.pas-myresult__score span { padding: 3px 10px; border-radius: 999px; font-size: 13px; font-weight: 800; }
+.pas-myresult__score.is-ok strong { color: var(--pas-ok); }
+.pas-myresult__score.is-ok span { background: var(--pas-ok-bg); color: var(--pas-ok); }
+.pas-myresult__score.is-bad strong { color: var(--pas-bad); }
+.pas-myresult__score.is-bad span { background: var(--pas-bad-bg); color: var(--pas-bad); }
+.pas-myresult .pas-overall__bar { display: block; }
+.pas-myresult h3 { margin: 0 0 8px; font-size: 14px; font-weight: 800; }
+.pas-myresult__feedback p { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--po-soft, #f2f6f8); font-size: 14px; line-height: 1.6; white-space: pre-wrap; }
+.pas-mycrit, .pas-mysections, .pas-mysections ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pas-mycrit > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 14px; padding: 10px 12px; border: 1px solid var(--po-line, #e0e8ee); border-radius: 12px; }
+.pas-mycrit__name, .pas-mycrit__level { display: grid; gap: 1px; }
+.pas-mycrit__name b { font-size: 13.5px; }
+.pas-mycrit small { color: var(--po-muted, #5b6b7f); font-size: 12px; }
+.pas-mycrit__level { justify-items: end; text-align: right; }
+.pas-mycrit__level > span { font-size: 13.5px; font-weight: 800; }
+.pas-mycrit__level .is-ok { color: var(--pas-ok); }
+.pas-mycrit__level .is-warn { color: var(--pas-warn); }
+.pas-mycrit__badge { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 5px; justify-self: start; padding: 2px 9px; border-radius: 999px; background: var(--pas-ok-bg); color: var(--pas-ok); font-size: 12px; font-weight: 800; }
+.pas-mycrit__note { grid-column: 1 / -1; margin: 0; color: var(--po-muted, #5b6b7f); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; }
+.pas-mysections > li { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--po-line, #e0e8ee); border-radius: 12px; }
+.pas-mysections__head { display: flex; justify-content: space-between; gap: 12px; font-size: 13.5px; font-weight: 750; }
+.pas-mysections b { font-variant-numeric: tabular-nums; }
+.pas-mysections ul { gap: 4px; padding-left: 12px; border-left: 2px solid var(--po-line, #e0e8ee); }
+.pas-mysections ul li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 1px 12px; font-size: 12.5px; }
+.pas-mysections ul small { grid-column: 1 / -1; color: var(--po-muted, #5b6b7f); white-space: pre-wrap; }
+.pas-myanswers { display: grid; gap: 12px; }
+.pas-myanswers summary { cursor: pointer; font-size: 14px; font-weight: 800; }
+.pas-myanswers[open] summary { margin-bottom: 12px; }
+.pas-myanswers__blocks { display: grid; gap: 14px; }

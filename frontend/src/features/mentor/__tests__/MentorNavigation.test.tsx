@@ -109,8 +109,8 @@ describe('Mentor navigation, parent-child sitemap and hidden /mentor/reviews rou
     } as never);
   });
 
-  it('configures single-tab MENTOR_NAV for assigned enterprises and marks MT-06/MT-07 retired', () => {
-    expect(MENTOR_NAV.map((item) => item.to)).toEqual(['/mentor/enterprises']);
+  it('configures MENTOR_NAV for assigned enterprises and assessment support, and marks MT-06/MT-07 retired', () => {
+    expect(MENTOR_NAV.map((item) => item.to)).toEqual(['/mentor/enterprises', '/mentor/assessment-support']);
 
     const mt01 = MENTOR_SCREENS.find((s) => s.id === 'MT-01');
     const mt02 = MENTOR_SCREENS.find((s) => s.id === 'MT-02');

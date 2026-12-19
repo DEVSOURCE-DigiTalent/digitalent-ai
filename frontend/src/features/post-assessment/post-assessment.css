@@ -20,6 +20,8 @@ html[data-theme='dark'], html[data-theme='dark'] .pas-page {
   --pas-bad: #f59a91; --pas-bad-bg: rgba(245, 154, 145, .1);
 }
 .pas-page--narrow { max-width: 920px; }
+/* A tab's content: the same rhythm as the page around it. */
+.pas-stack { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; min-width: 0; }
 
 /* ── Header ── */
 .pas-back { justify-self: start; display: inline-flex; align-items: center; gap: 6px; color: var(--po-muted, #5b6b7f); font-size: 13px; font-weight: 700; text-decoration: none; }
