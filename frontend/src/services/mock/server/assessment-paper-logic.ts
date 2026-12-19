@@ -14,16 +14,14 @@ import type {
   PaperSection,
   PaperSettings,
   PaperSummary,
-  RubricItem,
   SectionKind,
 } from '../../assessment-paper.service';
-import { BLOCKS, PAPER_LIMITS } from '../../../features/post-assessment/lib/paper';
-import { COMPETENCY_BY_ID } from './catalog';
+import { BLOCKS, hasPlaceholder, PAPER_LIMITS } from '../../../features/post-assessment/lib/paper';
 import { PostAssessmentRuleError, endOf, hasWords, type MockPostAssessmentCampaign, type MockPostAssessmentTask } from './post-assessment-logic';
 import type { OrgData } from './types';
 
 /**
- * Bài đánh giá in mock mode (schema v3.18): the same rules as the backend (PaperSettings, PaperChecker, PaperEditor,
+ * Bài đánh giá in mock mode (schema v3.20: no score sheet, no points): the same rules as the backend (PaperSettings, PaperChecker, PaperEditor,
  * AssignPaperUseCase, AnswerWorkspace, SubmitMyPaperUseCase), on the demo organization's data. File contents never reach
  * localStorage: they live as object URLs until the page reloads.
  */
@@ -43,7 +41,6 @@ export interface MockPaperSection {
   settings: PaperSettings;
   material?: MockStoredFile | null;
   questions: PaperQuestion[];
-  rubric: RubricItem[];
   removed?: boolean;
   sortOrder: number;
 }
@@ -74,7 +71,9 @@ export interface MockAnswer {
   sectionId: string;
   text?: string | null;
   choices: Record<string, string>;
+  /** Multiple choice: right answers, for reference (backend auto_points); null for the other blocks. */
   autoPoints?: number | null;
+  /** Multiple choice: the number of questions (backend max_points). */
   maxPoints: number;
 }
 
@@ -103,13 +102,11 @@ export interface MockAssignment {
   reviewerName?: string | null;
 }
 
-/** A grade as the backend keeps it (task_evaluations + scores, criterion and domain levels). */
+/** A grade as the backend keeps it (task_evaluations, spec §22): Đạt / Chưa đạt and a comment. */
 export interface MockEvaluation {
   status: 'DRAFT' | 'AWAITING_APPROVAL' | 'FINAL';
   revision: number;
-  overallScore: number;
   verdict: 'PASSED' | 'FAILED' | null;
-  countsAsEvidence: boolean;
   feedback: string | null;
   returnNote?: string | null;
   graderName: string | null;
@@ -118,9 +115,6 @@ export interface MockEvaluation {
   approvedAt?: string | null;
   evaluatedAt: string;
   publishedAt?: string | null;
-  scores: { rubricItemId: string; points: number; comment: string | null }[];
-  criteria: { competencyId: string; achievedLevel: number; comment: string | null }[];
-  domains: { categoryId: string; achievedLevel: number }[];
 }
 
 /** What the mock keeps on a task besides G1. */
@@ -256,55 +250,36 @@ const graded = (kind: SectionKind) => kind !== 'MULTIPLE_CHOICE';
 export const activeSections = (paper: MockPaper) =>
   paper.sections.filter((s) => !s.removed).sort((a, b) => a.sortOrder - b.sortOrder);
 
-export const pointsOf = (section: MockPaperSection) => graded(section.kind)
-  ? section.rubric.reduce((sum, r) => sum + r.maxPoints, 0)
-  : section.questions.reduce((sum, q) => sum + q.points, 0);
-
-const measured = (sections: MockPaperSection[]) => new Set(sections.flatMap((s) =>
-  (graded(s.kind) ? s.rubric.map((r) => r.competencyId) : s.questions.map((q) => q.competencyId))).filter(Boolean) as string[]);
-
-const competencyName = (id: string) => COMPETENCY_BY_ID.get(id)?.name ?? 'Mục chấm';
-
 /** Backend PaperChecker.Problems. */
-export function problemsOf(paper: MockPaper, campaign: MockPostAssessmentCampaign): PaperProblem[] {
+export function problemsOf(paper: MockPaper): PaperProblem[] {
   const sections = activeSections(paper);
   if (sections.length === 0) return [{ sectionId: null, code: 'NO_SECTION', message: 'Bài chưa có khối nào.' }];
-  const allowed = new Set(campaign.criteria.map((c) => c.competencyId));
   const problems: PaperProblem[] = [];
   for (const section of sections) {
     const add = (code: string, message: string) => problems.push({ sectionId: section.id, code, message });
     if (!graded(section.kind)) {
       if (section.questions.length === 0) add('QUESTION_MISSING', 'Chưa có câu hỏi.');
       section.questions.forEach((question, index) => {
-        const problem = questionProblem(question, allowed);
+        const problem = questionProblem(question);
         if (problem) add('QUESTION_INVALID', `Câu ${index + 1}: ${problem}`);
       });
       continue;
     }
     if (!hasWords(section.prompt)) add('PROMPT_MISSING', 'Chưa có đề bài.');
+    else if (hasPlaceholder(section.prompt)) add('PROMPT_MISSING', 'Đề bài còn dòng mẫu trong ngoặc “(Viết …)”: thay bằng yêu cầu thật.');
     if ((section.kind === 'AUDIO_SCENARIO' || section.kind === 'VIDEO_SCENARIO') && !section.material) {
       add('MATERIAL_MISSING', section.kind === 'AUDIO_SCENARIO' ? 'Chưa có file audio tình huống.' : 'Chưa có video tình huống.');
     }
-    if (section.rubric.length === 0) add('RUBRIC_MISSING', 'Chưa có mục chấm điểm.');
-    section.rubric.forEach((item, index) => {
-      if (!hasWords(item.title)) add('RUBRIC_INVALID', `Mục chấm ${index + 1}: chưa có tên.`);
-      else if (!item.competencyId || !allowed.has(item.competencyId)) add('RUBRIC_INVALID', `Mục chấm ${index + 1}: chưa chọn tiêu chí của đợt.`);
-    });
-  }
-  const covered = measured(sections);
-  for (const criterion of campaign.criteria.filter((c) => !covered.has(c.competencyId))) {
-    problems.push({ sectionId: null, code: 'CRITERION_NOT_COVERED', message: `Chưa có câu hỏi hay mục chấm nào đo tiêu chí “${competencyName(criterion.competencyId)}”.` });
   }
   return problems;
 }
 
-function questionProblem(question: PaperQuestion, allowed: Set<string>): string | null {
+function questionProblem(question: PaperQuestion): string | null {
   if (!hasWords(question.text)) return 'chưa có nội dung.';
   if (question.options.length < PAPER_LIMITS.minOptions) return `cần ít nhất ${PAPER_LIMITS.minOptions} phương án.`;
   if (question.options.some((o) => !o.text.trim())) return 'có phương án để trống.';
   if (new Set(question.options.map((o) => o.text.trim().toLowerCase())).size !== question.options.length) return 'có hai phương án giống nhau.';
-  if (question.options.filter((o) => o.isCorrect).length !== 1) return 'chọn đúng một đáp án.';
-  return !question.competencyId || !allowed.has(question.competencyId) ? 'chưa chọn tiêu chí của đợt.' : null;
+  return question.options.filter((o) => o.isCorrect).length === 1 ? null : 'chọn đúng một đáp án.';
 }
 
 export function sectionDto(section: MockPaperSection, withAnswers: boolean): PaperSection {
@@ -316,15 +291,14 @@ export function sectionDto(section: MockPaperSection, withAnswers: boolean): Pap
     settings: normalizeSettings(section.kind, section.settings),
     material: section.material ? fileDto(section.material) : null,
     questions: section.questions.map((q) => ({
-      ...q,
+      id: q.id,
+      text: q.text,
       options: q.options.map((o) => ({ id: o.id, text: o.text, isCorrect: withAnswers ? Boolean(o.isCorrect) : null })),
     })),
-    rubric: section.rubric.map((r) => ({ ...r, description: withAnswers ? r.description : '' })),
-    points: pointsOf(section),
   };
 }
 
-export function paperDto(paper: MockPaper, taskId: string, campaign: MockPostAssessmentCampaign, canEdit: boolean): Paper {
+export function paperDto(paper: MockPaper, taskId: string, canEdit: boolean): Paper {
   const sections = activeSections(paper);
   return {
     id: paper.id,
@@ -333,40 +307,25 @@ export function paperDto(paper: MockPaper, taskId: string, campaign: MockPostAss
     instructions: paper.instructions,
     locked: Boolean(paper.lockedAt),
     canEdit: canEdit && !paper.lockedAt,
-    totalPoints: sections.reduce((sum, s) => sum + pointsOf(s), 0),
     sections: sections.map((s) => sectionDto(s, true)),
-    problems: problemsOf(paper, campaign),
+    problems: problemsOf(paper),
     updatedAt: paper.updatedAt,
   };
 }
 
-export function paperSummary(paper: MockPaper | null | undefined, campaign: MockPostAssessmentCampaign): PaperSummary | null {
+export function paperSummary(paper: MockPaper | null | undefined): PaperSummary | null {
   if (!paper) return null;
   const sections = activeSections(paper);
   return {
     id: paper.id,
     title: paper.title,
     locked: Boolean(paper.lockedAt),
-    totalPoints: sections.reduce((sum, s) => sum + pointsOf(s), 0),
     sectionKinds: sections.map((s) => s.kind),
-    problemCount: problemsOf(paper, campaign).length,
+    problemCount: problemsOf(paper).length,
   };
 }
 
-/** A new block's score sheet: one line per criterion nothing measures yet, else the first one (backend StartingRubric). */
-export function startingRubric(campaign: MockPostAssessmentCampaign, sections: MockPaperSection[], newId: () => string): RubricItem[] {
-  const covered = measured(sections);
-  const open = campaign.criteria.filter((c) => !covered.has(c.competencyId));
-  return (open.length > 0 ? open : campaign.criteria.slice(0, 1)).map((criterion) => ({
-    id: newId(),
-    competencyId: criterion.competencyId,
-    title: competencyName(criterion.competencyId).slice(0, PAPER_LIMITS.title),
-    description: criterion.rubric.levels.find((l) => l.level === criterion.targetLevel)?.description ?? '',
-    maxPoints: 10,
-  }));
-}
-
-export function addSection(paper: MockPaper, campaign: MockPostAssessmentCampaign, kind: SectionKind, newId: () => string,
+export function addSection(paper: MockPaper, kind: SectionKind, newId: () => string,
   content: { title?: string; prompt?: string; settings?: PaperSettings } = {}): MockPaperSection {
   const sections = activeSections(paper);
   if (sections.length >= PAPER_LIMITS.sections) {
@@ -380,7 +339,6 @@ export function addSection(paper: MockPaper, campaign: MockPostAssessmentCampaig
     settings: normalizeSettings(kind, content.settings),
     material: null,
     questions: [],
-    rubric: graded(kind) ? startingRubric(campaign, sections, newId) : [],
     sortOrder: sections.length,
   };
   paper.sections.push(section);
@@ -405,42 +363,25 @@ export function moveSection(paper: MockPaper, sectionId: string, toIndex: number
   });
 }
 
-const POINTS_MESSAGE = 'Điểm từ 0,25 đến 100, theo bước 0,25.';
-const isPoints = (points: number) => points > 0 && points <= PAPER_LIMITS.maxPoints && Number.isInteger(points * 4);
-
 /** Backend UpdatePaperSectionUseCase (+ its validator). */
-export function saveSection(section: MockPaperSection, campaign: MockPostAssessmentCampaign, input: {
-  title?: string; prompt?: string; settings?: PaperSettings; questions?: PaperQuestion[]; rubric?: RubricItem[];
+export function saveSection(section: MockPaperSection, input: {
+  title?: string; prompt?: string; settings?: PaperSettings; questions?: PaperQuestion[];
 }, newId: () => string) {
   const bad = (field: string, message: string) => rule(400, message, 'VALIDATION', field);
   if ((input.title ?? '').length > PAPER_LIMITS.title) throw bad('title', `Tên khối tối đa ${PAPER_LIMITS.title} ký tự.`);
   if ((input.prompt ?? '').length > PAPER_LIMITS.prompt) throw bad('prompt', `Đề bài tối đa ${PAPER_LIMITS.prompt} ký tự.`);
   if ((input.questions?.length ?? 0) > PAPER_LIMITS.questions) throw bad('questions', `Một khối có tối đa ${PAPER_LIMITS.questions} câu hỏi.`);
-  if ((input.rubric?.length ?? 0) > PAPER_LIMITS.rubricItems) throw bad('rubric', `Một khối có tối đa ${PAPER_LIMITS.rubricItems} mục chấm.`);
   for (const question of input.questions ?? []) {
-    if (!isPoints(question.points)) throw bad('points', POINTS_MESSAGE);
     if (question.options.length > PAPER_LIMITS.maxOptions) throw bad('options', `Mỗi câu có tối đa ${PAPER_LIMITS.maxOptions} phương án.`);
   }
-  for (const item of input.rubric ?? []) if (!isPoints(item.maxPoints)) throw bad('maxPoints', POINTS_MESSAGE);
-  const allowed = new Set(campaign.criteria.map((c) => c.competencyId));
-  const used = [...(input.questions ?? []).map((q) => q.competencyId), ...(input.rubric ?? []).map((r) => r.competencyId)].filter(Boolean) as string[];
-  if (used.some((id) => !allowed.has(id))) throw rule(400, 'Chỉ chọn được tiêu chí của đợt này.', 'CRITERION_NOT_IN_CAMPAIGN', 'competencyId');
 
   section.title = hasWords(input.title) ? input.title!.trim() : labelOf(section.kind);
   section.prompt = (input.prompt ?? '').trim();
   section.settings = normalizeSettings(section.kind, input.settings);
-  if (graded(section.kind)) {
-    if (input.rubric) {
-      section.rubric = input.rubric.map((r) => ({
-        id: r.id || newId(), competencyId: r.competencyId ?? null, title: (r.title ?? '').trim(), description: (r.description ?? '').trim(), maxPoints: r.maxPoints,
-      }));
-    }
-  } else if (input.questions) {
+  if (!graded(section.kind) && input.questions) {
     section.questions = input.questions.map((q) => ({
       id: q.id || newId(),
-      competencyId: q.competencyId ?? null,
       text: (q.text ?? '').trim(),
-      points: q.points,
       options: q.options.map((o): PaperOption => ({ id: o.id || newId(), text: (o.text ?? '').trim(), isCorrect: Boolean(o.isCorrect) })),
     }));
   }
@@ -488,10 +429,8 @@ export const PRESETS: MockPreset[] = [
     ]),
 ];
 
-/** A copy of another paper: the criteria not in this campaign are left to choose again. */
-export function copySections(source: MockPaper, target: MockPaper, campaign: MockPostAssessmentCampaign, newId: () => string) {
-  const allowed = new Set(campaign.criteria.map((c) => c.competencyId));
-  const keep = (id?: string | null) => (id && allowed.has(id) ? id : null);
+/** A copy of another paper, block by block. */
+export function copySections(source: MockPaper, target: MockPaper, newId: () => string) {
   target.title = source.title;
   target.instructions = source.instructions;
   target.sections = activeSections(source).map((s, index) => ({
@@ -499,8 +438,7 @@ export function copySections(source: MockPaper, target: MockPaper, campaign: Moc
     id: newId(),
     sortOrder: index,
     removed: false,
-    questions: s.questions.map((q) => ({ ...q, id: newId(), competencyId: keep(q.competencyId), options: q.options.map((o) => ({ ...o, id: newId() })) })),
-    rubric: s.rubric.map((r) => ({ ...r, id: newId(), competencyId: keep(r.competencyId) })),
+    questions: s.questions.map((q) => ({ id: newId(), text: q.text, options: q.options.map((o) => ({ ...o, id: newId() })) })),
   }));
 }
 
@@ -531,7 +469,6 @@ export function assignmentDto(data: OrgData, a: MockAssignment, callerEmployeeId
     cancelReason: a.cancelReason ?? null,
     isSelf: a.employeeId === callerEmployeeId,
     evaluationStatus: a.evaluation?.status ?? null,
-    score: a.evaluation && a.evaluation.status !== 'DRAFT' ? a.evaluation.overallScore : null,
     verdict: a.evaluation && a.evaluation.status !== 'DRAFT' ? a.evaluation.verdict : null,
     reviewerUserId: a.reviewerUserId ?? null,
     reviewerName: a.reviewerName ?? null,
@@ -613,7 +550,7 @@ export function ensureOpen(a: MockAssignment, campaign: MockPostAssessmentCampai
 export const canAnswer = (a: MockAssignment, campaign: MockPostAssessmentCampaign, now: Date) =>
   isPending(a.status) && campaign.status === 'OPEN' && now.getTime() <= new Date(dueOf(a)).getTime();
 
-/** Backend SubmitMyPaperUseCase: every block answered, the multiple-choice points counted. */
+/** Backend SubmitMyPaperUseCase: every block answered, the right multiple-choice answers counted (for reference). */
 export function submitAnswers(a: MockAssignment, paper: MockPaper, input: { sectionId: string; text?: string; choices?: Record<string, string> }[], now: Date) {
   const answers = new Map(input.map((x) => [x.sectionId, x]));
   const sections = activeSections(paper);
@@ -640,9 +577,10 @@ export function submitAnswers(a: MockAssignment, paper: MockPaper, input: { sect
     const mode = normalizeSettings(section.kind, section.settings).answerMode;
     const choices = mode === 'CHOICE' ? Object.fromEntries(section.questions.map((q) => [q.id, answer!.choices![q.id]!])) : {};
     const autoPoints = mode === 'CHOICE'
-      ? section.questions.reduce((sum, q) => sum + (q.options.find((o) => o.id === choices[q.id])?.isCorrect ? q.points : 0), 0)
+      ? section.questions.filter((q) => q.options.find((o) => o.id === choices[q.id])?.isCorrect).length
       : null;
-    return { sectionId: section.id, text: mode === 'TEXT' ? answer!.text!.trim() : null, choices, autoPoints, maxPoints: pointsOf(section) };
+    const maxPoints = mode === 'CHOICE' ? section.questions.length : 0;
+    return { sectionId: section.id, text: mode === 'TEXT' ? answer!.text!.trim() : null, choices, autoPoints, maxPoints };
   });
   for (const file of a.files.filter((f) => f.status === 'UPLOADING')) file.status = 'REMOVED';
   a.status = 'SUBMITTED';

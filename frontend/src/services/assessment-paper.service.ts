@@ -1,6 +1,6 @@
 import apiClient from './api-client';
 import type { ApiResponse } from '@/types/api';
-import type { CampaignCourse, CampaignCriterion } from './post-assessment.service';
+import type { CampaignCourse } from './post-assessment.service';
 
 /**
  * Bài đánh giá của một nhiệm vụ (schema v3.18): a paper made of blocks, who it is handed to, and what they handed in.
@@ -46,20 +46,11 @@ export interface PaperOption {
   isCorrect?: boolean | null;
 }
 
+/** A multiple-choice question: only to see how much was understood (spec §22), no points. */
 export interface PaperQuestion {
   id: string;
-  competencyId?: string | null;
   text: string;
-  points: number;
   options: PaperOption[];
-}
-
-export interface RubricItem {
-  id: string;
-  competencyId?: string | null;
-  title: string;
-  description: string;
-  maxPoints: number;
 }
 
 export interface PaperSection {
@@ -70,8 +61,6 @@ export interface PaperSection {
   settings: PaperSettings;
   material?: AssessmentFile | null;
   questions: PaperQuestion[];
-  rubric: RubricItem[];
-  points: number;
 }
 
 export interface PaperProblem {
@@ -87,7 +76,6 @@ export interface Paper {
   instructions: string;
   locked: boolean;
   canEdit: boolean;
-  totalPoints: number;
   sections: PaperSection[];
   problems: PaperProblem[];
   updatedAt: string;
@@ -97,7 +85,6 @@ export interface PaperSummary {
   id: string;
   title: string;
   locked: boolean;
-  totalPoints: number;
   sectionKinds: SectionKind[];
   problemCount: number;
 }
@@ -106,8 +93,8 @@ export interface PaperPage {
   paper?: Paper | null;
   campaignId: string;
   campaignName: string;
+  campaignObjective: string;
   taskTitle: string;
-  criteria: CampaignCriterion[];
   courses: CampaignCourse[];
   canEdit: boolean;
 }
@@ -152,7 +139,6 @@ export interface SectionContent {
   prompt: string;
   settings: PaperSettings;
   questions: PaperQuestion[];
-  rubric: RubricItem[];
 }
 
 export interface Assignment {
@@ -174,7 +160,6 @@ export interface Assignment {
   isSelf: boolean;
   /** The grade of the current submission (G4). */
   evaluationStatus?: EvaluationStatus | null;
-  score?: number | null;
   verdict?: Verdict | null;
   /** R&D or a mentor chosen to grade it (G5); null = whoever runs the task. */
   reviewerUserId?: string | null;
@@ -192,9 +177,10 @@ export interface AnswerFile {
 export interface SubmissionAnswer {
   sectionId: string;
   text?: string | null;
-  autoPoints?: number | null;
-  maxPoints: number;
-  choices: { questionId: string; optionId?: string | null; isCorrect: boolean; points: number }[];
+  /** Multiple choice: questions answered right (for reference); null for the other blocks. */
+  correctCount?: number | null;
+  questionCount: number;
+  choices: { questionId: string; optionId?: string | null; isCorrect: boolean }[];
   files: AnswerFile[];
 }
 
@@ -222,48 +208,24 @@ export interface MyPaper {
   submittedAt?: string | null;
   cancelReason?: string | null;
   sectionKinds: SectionKind[];
-  /** Only once published. */
-  score?: number | null;
   publishedAt?: string | null;
 }
 
-export interface MyResultScore {
-  title: string;
-  points: number;
-  maxPoints: number;
-  comment?: string | null;
-}
-
-export interface MyResultSection {
+/** EM-19: how many multiple-choice questions were right, per block. */
+export interface MyResultChoice {
   sectionId: string;
-  kind: SectionKind;
   title: string;
-  earned: number;
-  maxPoints: number;
-  scores: MyResultScore[];
+  correct: number;
+  total: number;
 }
 
-export interface MyResultCriterion {
-  competencyCode: string;
-  competencyName: string;
-  domainNumber: number;
-  domainName: string;
-  targetLevel: number;
-  achievedLevel?: number | null;
-  comment?: string | null;
-  confirmed: boolean;
-  confirmedLevel?: number | null;
-}
-
-/** EM-19: the published result — never the right answers. */
+/** EM-19: the published result — Đạt / Chưa đạt and the comment, never the right answers. */
 export interface MyPaperResult {
-  overallScore: number;
-  passPercent: number;
   verdict?: Verdict | null;
   feedback?: string | null;
+  reviewerName?: string | null;
   publishedAt: string;
-  sections: MyResultSection[];
-  criteria: MyResultCriterion[];
+  choices: MyResultChoice[];
 }
 
 export interface MyPaperAnswer {

@@ -6,11 +6,9 @@ import { Modal } from '@/components/shared';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { useDownloadReport, usePostAssessmentReport } from '@/hooks/use-assessment-grading';
 import type { PostAssessmentReport, ReportFilter, ReportOption, ReportPerson } from '@/services/assessment-grading.service';
-import { domainShort } from '@/features/pulse-employee/components/domain-identity';
 import { LoadError, Pill } from './parts';
-import { ChangeChart, CriteriaChart, DomainLevelsChart, NeedsHelpList, ProgressChart, ScoreChart } from './ReportCharts';
+import { NeedsHelpList, ProgressChart } from './ReportCharts';
 import { errorText, formatDay } from '../lib/post-assessment';
-import { formatPercent, levelName } from '../lib/grading';
 import { deskOf, gradingPath } from '../lib/paths';
 import {
   drillPeople,
@@ -20,10 +18,8 @@ import {
   formatStamp,
   hasFilter,
   mergeOptions,
-  missingLines,
   passShare,
   REASON,
-  shortCode,
   STAGE,
   type Drill,
 } from '../lib/report';
@@ -34,15 +30,14 @@ import '../post-assessment-report.css';
 
 /**
  * The "Báo cáo" tab of a campaign (OW-51, the whole company) and of a head's task (MG-17, their departments): filters in
- * one row, the charts C1–C6 of spec §14, "Tải Excel" (built on the server) and "In / lưu PDF" (the browser's print dialog).
- * Each chart opens the people behind a mark; a person opens their levels, criteria and paper.
+ * one row, the progress per task (C1) and the people who need help (C5) — since v3.20 (spec §22) a grade is Đạt / Chưa đạt
+ * with a comment, so there are no scores, criteria or levels to chart —, "Tải Excel" (built on the server) and "In / lưu
+ * PDF" (the browser's print dialog). A mark opens the people behind it; a person opens their paper and the comment.
  */
 export function ReportPanel({ campaignId }: { campaignId: string }) {
   const [filter, setFilter] = useState<ReportFilter>({});
   const [drill, setDrill] = useState<Drill | null>(null);
-  const [options, setOptions] = useState<{ departments: ReportOption[]; positions: ReportOption[]; domains: ReportOption[] }>({
-    departments: [], positions: [], domains: [],
-  });
+  const [options, setOptions] = useState<{ departments: ReportOption[]; positions: ReportOption[] }>({ departments: [], positions: [] });
   const { data: report, isLoading, isError, error, isFetching, isPlaceholderData } = usePostAssessmentReport(campaignId, filter);
   const download = useDownloadReport();
   const [printing, setPrinting] = useState(false);
@@ -53,7 +48,6 @@ export function ReportPanel({ campaignId }: { campaignId: string }) {
     setOptions((previous) => ({
       departments: mergeOptions(previous.departments, report.departments),
       positions: mergeOptions(previous.positions, report.positions),
-      domains: mergeOptions(previous.domains, report.domains),
     }));
   }, [report]);
 
@@ -89,12 +83,6 @@ export function ReportPanel({ campaignId }: { campaignId: string }) {
         <div className="pas-rfilters">
           <FilterSelect label="Bộ phận" value={filter.departmentId} options={options.departments} onChange={(departmentId) => change({ departmentId })} />
           <FilterSelect label="Vị trí" value={filter.positionId} options={options.positions} onChange={(positionId) => change({ positionId })} />
-          <FilterSelect
-            label="Lĩnh vực"
-            value={filter.categoryId}
-            options={options.domains.map((d) => ({ ...d, name: domainShort(d.number ?? 0, d.name) }))}
-            onChange={(categoryId) => change({ categoryId })}
-          />
           <label className="pas-check pas-rfilters__check">
             <input type="checkbox" checked={Boolean(filter.includeUnpublished)} onChange={(e) => change({ includeUnpublished: e.target.checked })} />
             <span>Gồm kết quả chưa công bố</span>
@@ -120,12 +108,6 @@ export function ReportPanel({ campaignId }: { campaignId: string }) {
       ) : (
         <div className="pas-rgrid">
           <ProgressChart report={report} onDrill={setDrill} />
-          <DomainLevelsChart report={report} onDrill={setDrill} />
-          <div className="pas-rgrid__pair">
-            <ScoreChart report={report} onDrill={setDrill} />
-            <CriteriaChart report={report} onDrill={setDrill} />
-          </div>
-          <ChangeChart report={report} onDrill={setDrill} />
           <NeedsHelpList report={report} onDrill={setDrill} />
         </div>
       )}
@@ -164,11 +146,11 @@ function Figures({ report }: { report: PostAssessmentReport }) {
     { value: report.submitted, label: 'đã nộp' },
     { value: report.withResult, label: 'có kết quả' },
     { value: report.passed, label: share != null ? `đạt (${formatShare(share)})` : 'đạt' },
+    { value: report.failed, label: 'chưa đạt' },
   ];
   return (
     <p className="pas-rfigures">
       {items.map((item) => <span key={item.label}><strong className="pas-num">{item.value}</strong> {item.label}</span>)}
-      {report.averageScore != null && <span><strong className="pas-num">{formatShare(report.averageScore)}</strong> điểm trung bình</span>}
       {report.overdue > 0 && <span className="is-warn"><strong className="pas-num">{report.overdue}</strong> quá hạn chưa nộp</span>}
     </p>
   );
@@ -211,7 +193,7 @@ function DrillDialog({ report, drill, onDrill, onClose }: {
       {/* The dialog sits on <body>: it carries the page's palette itself so the dark theme reads. */}
       <div className="po-owner pas-report pas-drill" style={PULSE_TOKENS}>
         {drill.kind === 'person'
-          ? (people[0] ? <PersonDetail report={report} person={people[0]} /> : <p className="pas-muted">Không còn trong phạm vi này.</p>)
+          ? (people[0] ? <PersonDetail person={people[0]} /> : <p className="pas-muted">Không còn trong phạm vi này.</p>)
           : people.length === 0 ? <p className="pas-muted">Không có ai.</p> : (
             <ul className="pas-drill__list">
               {people.map((person) => (
@@ -225,7 +207,6 @@ function DrillDialog({ report, drill, onDrill, onClose }: {
                   <span className="pas-drill__what">{drillContext(drill, person)}</span>
                   <span className="pas-drill__state">
                     <Pill tone={STAGE[person.stage].tone}>{STAGE[person.stage].label}</Pill>
-                    {person.score != null && <span className="pas-num">{formatShare(person.score)}</span>}
                   </span>
                 </li>
               ))}
@@ -236,23 +217,8 @@ function DrillDialog({ report, drill, onDrill, onClose }: {
   );
 }
 
-/** What the mark measured for this person: levels of the domain, the criterion, or the due date. */
+/** What the mark measured for this person: the due date or the day the paper came in. */
 function drillContext(drill: Drill, person: ReportPerson): string {
-  if (drill.kind === 'domain' || drill.kind === 'change') {
-    const d = person.domains.find((x) => x.categoryId === drill.categoryId);
-    if (!d) return '';
-    return [
-      d.survey != null && `Khảo sát ${levelName(d.survey)}`,
-      d.afterCourse != null && `Sau khóa ${levelName(d.afterCourse)}`,
-      d.afterAssessment != null && `Sau đánh giá ${levelName(d.afterAssessment)}`,
-      d.required > 0 && `Cần ${levelName(d.required)}`,
-    ].filter(Boolean).join(' · ');
-  }
-  if (drill.kind === 'criterion') {
-    const c = person.criteria.find((x) => x.competencyId === drill.competencyId);
-    if (!c || c.achievedLevel == null) return '';
-    return `Đạt ${levelName(c.achievedLevel)} · cần ${levelName(c.targetLevel)}${c.score != null ? ` · ${formatShare(c.score)}` : ''}`;
-  }
   if (drill.kind === 'overdue' || (drill.kind === 'step' && person.stage === 'ASSIGNED')) {
     return `Hạn nộp ${formatDay(person.reopenedUntil ?? person.dueAt)}`;
   }
@@ -260,12 +226,10 @@ function drillContext(drill: Drill, person: ReportPerson): string {
   return '';
 }
 
-/** A person: their paper, their levels per domain and per criterion (spec §14 C5 drill-down). */
-function PersonDetail({ report, person }: { report: PostAssessmentReport; person: ReportPerson }) {
+/** A person: their paper, where it stands and the grader's comment (spec §14 C5 drill-down). */
+function PersonDetail({ person }: { person: ReportPerson }) {
   const desk = deskOf(useCurrentUser((s) => s.user?.roles));
-  const lines = missingLines(person, report.criteria);
   const sent = person.stage !== 'ASSIGNED' && person.stage !== 'NOT_SUBMITTED';
-  const domains = report.domainLevels;
   return (
     <div className="pas-rperson">
       <p className="pas-rperson__meta">
@@ -278,56 +242,19 @@ function PersonDetail({ report, person }: { report: PostAssessmentReport; person
         </div>
         <span className="pas-drill__state">
           <Pill tone={STAGE[person.stage].tone}>{STAGE[person.stage].label}</Pill>
-          {person.score != null && <strong className="pas-num">{formatShare(person.score)}</strong>}
         </span>
         {sent && <Link className="pas-btn pas-btn--ghost pas-btn--small" to={gradingPath(desk, person.taskId, person.assignmentId)}>Mở bài làm</Link>}
       </div>
       {person.needsHelp.length > 0 && (
         <p className="pas-rperson__why">
           {person.needsHelp.map((reason) => <Pill key={reason} tone={REASON[reason].tone}>{REASON[reason].label}</Pill>)}
-          {lines.length > 0 && <span>{lines.map((l) => l.text).join('; ')}</span>}
         </p>
       )}
-
-      {domains.length > 0 && (
-        <table className="pas-rtable">
-          <caption>Mức theo lĩnh vực</caption>
-          <thead><tr><th scope="col">Lĩnh vực</th><th scope="col">Khảo sát</th><th scope="col">Sau khóa</th><th scope="col">Sau đánh giá</th><th scope="col">Yêu cầu</th></tr></thead>
-          <tbody>
-            {domains.map((domain) => {
-              const d = person.domains.find((x) => x.categoryId === domain.categoryId);
-              const cell = (value?: number | null) => (value == null ? '—' : levelName(value));
-              return (
-                <tr key={domain.categoryId}>
-                  <th scope="row">{domainShort(domain.number, domain.name)}</th>
-                  <td>{cell(d?.survey)}</td><td>{cell(d?.afterCourse)}</td><td>{cell(d?.afterAssessment)}</td>
-                  <td>{d && d.required > 0 ? levelName(d.required) : '—'}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
-
-      {person.hasResult && person.criteria.length > 0 && (
-        <table className="pas-rtable">
-          <caption>Theo tiêu chí</caption>
-          <thead><tr><th scope="col">Tiêu chí</th><th scope="col">Cần</th><th scope="col">Đạt</th><th scope="col">Điểm</th></tr></thead>
-          <tbody>
-            {person.criteria.map((c) => {
-              const criterion = report.criteria.find((x) => x.competencyId === c.competencyId);
-              const below = c.achievedLevel != null && c.achievedLevel < c.targetLevel;
-              return (
-                <tr key={c.competencyId} className={below ? 'is-below' : undefined}>
-                  <th scope="row">{criterion ? `${shortCode(criterion.code)} ${criterion.name}` : 'Tiêu chí'}</th>
-                  <td>{levelName(c.targetLevel)}</td>
-                  <td>{c.achievedLevel == null ? '—' : levelName(c.achievedLevel)}</td>
-                  <td className="pas-num">{formatPercent(c.score)}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+      {person.feedback && (
+        <div className="pas-rperson__feedback">
+          <h3>Nhận xét{person.gradedByName ? ` của ${person.gradedByName}` : ''}</h3>
+          <p>{person.feedback}</p>
+        </div>
       )}
     </div>
   );

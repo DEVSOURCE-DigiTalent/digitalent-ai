@@ -61,7 +61,7 @@ export function ResultsCard({ detail }: { detail: TaskDetail }) {
         {progress.stillOpen > 0 && <div><dt>Còn trong hạn nộp</dt><dd><b>{progress.stillOpen}</b></dd></div>}
       </dl>
       {published ? (
-        <p className="pas-note pas-note--ok" role="status">Đã công bố ngày {formatDay(task.publishedAt)}. Nhân viên đã xem được điểm, kết luận và nhận xét.</p>
+        <p className="pas-note pas-note--ok" role="status">Đã công bố ngày {formatDay(task.publishedAt)}. Nhân viên đã xem được kết luận và nhận xét.</p>
       ) : detail.canManage && blockers.length > 0 ? (
         <p className="pas-results__blockers"><CircleAlert size={14} aria-hidden="true" />Chưa công bố được: {blockers.join(', ')}.</p>
       ) : detail.canManage && detail.canPublish ? (
@@ -80,9 +80,9 @@ export function ResultsCard({ detail }: { detail: TaskDetail }) {
         )}
       >
         <p className="pas-flat">
-          {progress.graded} người nhận điểm, kết luận và nhận xét ngay.
+          {progress.graded} người nhận kết luận và nhận xét ngay.
           {progress.total > progress.submitted && ` ${progress.total - progress.submitted} người không nộp sẽ được ghi là không nộp.`}
-          {' '}Sau khi công bố không sửa điểm được nữa.
+          {' '}Sau khi công bố không sửa kết quả được nữa.
         </p>
       </Modal>
     </section>

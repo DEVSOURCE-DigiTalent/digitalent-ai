@@ -73,21 +73,17 @@ export const useSaveEvaluation = (assignmentId: string) =>
 export const useCompleteEvaluation = (assignmentId: string) =>
   useSheetMutation<EvaluationInput>(assignmentId, (input) => gradingService.complete(assignmentId, input));
 export const useApproveEvaluation = (assignmentId: string) =>
-  useSheetMutation<{ countsAsEvidence: boolean; revision?: number }>(assignmentId,
-    ({ countsAsEvidence, revision }) => gradingService.approve(assignmentId, countsAsEvidence, revision));
+  useSheetMutation<{ revision?: number }>(assignmentId, ({ revision }) => gradingService.approve(assignmentId, revision));
 export const useReturnEvaluation = (assignmentId: string) =>
   useSheetMutation<{ note: string; revision?: number }>(assignmentId, ({ note, revision }) => gradingService.sendBack(assignmentId, note, revision));
 
-/** One AI suggestion for one block; stored in the sheet so the page shows it beside the score lines. */
+/** The AI's reading of the whole paper (Đạt / Chưa đạt + a comment); kept in the sheet, never written into the grade. */
 export function useAiReview(assignmentId: string) {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (sectionId: string) => gradingService.aiReview(assignmentId, sectionId),
+    mutationFn: () => gradingService.aiReview(assignmentId),
     onSuccess: (review: GradingAiReview) => {
-      queryClient.setQueryData<GradingSheet>(GRADING_KEYS.sheet(assignmentId), (sheet) => sheet && {
-        ...sheet,
-        aiReviews: [...sheet.aiReviews.filter((r) => r.sectionId !== review.sectionId), review],
-      });
+      queryClient.setQueryData<GradingSheet>(GRADING_KEYS.sheet(assignmentId), (sheet) => sheet && { ...sheet, aiReview: review });
     },
   });
 }

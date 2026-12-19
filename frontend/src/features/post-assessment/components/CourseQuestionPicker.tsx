@@ -3,7 +3,6 @@ import { Lock, Search } from 'lucide-react';
 import { Modal } from '@/components/shared';
 import { useCourseQuestions } from '@/hooks/use-assessment-paper';
 import type { PaperQuestion } from '@/services/assessment-paper.service';
-import type { CampaignCriterion } from '@/services/post-assessment.service';
 import { newId, PAPER_LIMITS } from '../lib/paper';
 import { errorText } from '../lib/post-assessment';
 
@@ -13,11 +12,10 @@ const fold = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').repl
  * Review questions of the campaign's courses, copied into the block (they stay the author's own from then on). A course the
  * author has not finished keeps its questions closed: they come with their answers.
  */
-export function CourseQuestionPicker({ taskId, taken, criteria, onClose, onAdd }: {
+export function CourseQuestionPicker({ taskId, taken, onClose, onAdd }: {
   taskId: string;
   /** Texts already in the block, not offered twice. */
   taken: string[];
-  criteria: CampaignCriterion[];
   onClose: () => void;
   onAdd: (questions: PaperQuestion[]) => void;
 }) {
@@ -25,7 +23,6 @@ export function CourseQuestionPicker({ taskId, taken, criteria, onClose, onAdd }
   const [course, setCourse] = useState<string | null>(null);
   const [search, setSearch] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
-  const [competencyId, setCompetencyId] = useState(criteria[0]?.competencyId ?? '');
 
   const courses = data ?? [];
   const current = courses.find((c) => c.courseCode === course) ?? courses.find((c) => !c.locked && c.questions.length > 0) ?? courses[0];
@@ -45,9 +42,7 @@ export function CourseQuestionPicker({ taskId, taken, criteria, onClose, onAdd }
       const question = all.find((q) => q.id === id);
       return question ? [{
         id: newId(),
-        competencyId: competencyId || null,
         text: question.text,
-        points: 1,
         options: question.options.map((o) => ({ ...o, id: newId() })),
       }] : [];
     }));
@@ -103,12 +98,6 @@ export function CourseQuestionPicker({ taskId, taken, criteria, onClose, onAdd }
               </ul>
             </>
           )}
-          <label className="pas-field">
-            <span className="pas-label">Các câu này đo tiêu chí</span>
-            <select className="pas-select" value={competencyId} onChange={(e) => setCompetencyId(e.target.value)}>
-              {criteria.map((c) => <option key={c.competencyId} value={c.competencyId}>{c.competencyName}</option>)}
-            </select>
-          </label>
         </div>
       )}
     </Modal>

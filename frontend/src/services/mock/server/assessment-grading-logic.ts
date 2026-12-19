@@ -3,7 +3,6 @@ import type {
   GradingBucket,
   GradingSheet,
   PostAssessmentReport,
-  ReportDomain,
   ReportPerson,
   ReportReason,
   ReportStage,
@@ -12,7 +11,6 @@ import type {
   SupportTarget,
 } from '../../assessment-grading.service';
 import type { PublishBlockers } from '../../post-assessment.service';
-import { COMPETENCY_BY_ID } from './catalog';
 import {
   activeSections,
   assignmentDto,
@@ -21,15 +19,11 @@ import {
   isGraded,
   isPending,
   isSubmitted,
-  pointsOf,
   rule,
   sectionDto,
   type MockAssignment,
-  type MockEvaluation,
 } from './assessment-paper-logic';
 import {
-  campaignCourses,
-  campaignCriteria,
   eligibility,
   headOf,
   MANAGERS_TASK_TITLE,
@@ -40,7 +34,7 @@ import type { OrgData } from './types';
 
 /**
  * Grading, publishing, support requests and the report of Đánh giá sau học (G4–G6) in mock mode: the same rules as the
- * backend's EvaluationWriter, PublishReadiness, PostAssessmentSupport and PostAssessmentReportBuilder, on the demo
+ * backend's EvaluationWriter (spec §22: Đạt / Chưa đạt + a comment), PublishReadiness, PostAssessmentSupport and PostAssessmentReportBuilder, on the demo
  * organization. No AI suggestion (the mock never invents one), no R&D account (a request to R&D answers RND_NOT_AVAILABLE).
  */
 
@@ -62,8 +56,6 @@ export interface MockSupportRequest {
   resolutionNote?: string | null;
 }
 
-const round2 = (value: number) => Math.round(value * 100 + Number.EPSILON) / 100;
-const percent = (earned: number, max: number) => (max <= 0 ? 0 : round2((Math.min(Math.max(earned, 0), max) * 100) / max));
 const dayEnd = (day: string) => new Date(`${day}T23:59:59+07:00`).toISOString();
 
 export const taskTitleOf = (data: OrgData, task: MockPostAssessmentTask) =>
@@ -71,65 +63,11 @@ export const taskTitleOf = (data: OrgData, task: MockPostAssessmentTask) =>
 
 // ----- The sheet ----------------------------------------------------------------------------------------
 
-function domainsOf(campaign: MockPostAssessmentCampaign) {
-  const criteria = campaignCriteria(campaign);
-  const byDomain = new Map<string, { categoryId: string; number: number; name: string; maxLevel: number }>();
-  for (const c of criteria) {
-    const before = byDomain.get(c.categoryId);
-    byDomain.set(c.categoryId, { categoryId: c.categoryId, number: c.domainNumber, name: c.domainName, maxLevel: Math.max(before?.maxLevel ?? 0, c.targetLevel) });
-  }
-  return [...byDomain.values()].sort((a, b) => a.number - b.number);
-}
-
-/** Highest tier of a campaign course the person completed in each domain (the mock has no survey nor position levels). */
-function afterCourse(data: OrgData, campaign: MockPostAssessmentCampaign, employeeId: string): Map<string, number> {
-  const pools = eligibility(data, campaign.courseCodes, campaign.completedFrom, campaign.departmentIds);
-  const person = [...pools.departments.values()].flatMap((d) => d.eligible).concat(pools.managers).find((p) => p.employeeId === employeeId);
-  const courses = campaignCourses(data, campaign);
-  const levels = new Map<string, number>();
-  for (const done of person?.completed ?? []) {
-    const course = courses.find((c) => c.code === done.code);
-    if (course) levels.set(course.categoryId, Math.max(levels.get(course.categoryId) ?? 0, course.tier));
-  }
-  return levels;
-}
-
-function choicesRight(task: MockPostAssessmentTask, a: MockAssignment): Set<string> {
-  const right = new Set<string>();
-  for (const section of activeSections(task.paper!)) {
-    const answer = a.answers?.find((x) => x.sectionId === section.id);
-    for (const q of section.questions) {
-      if (q.options.find((o) => o.id === answer?.choices[q.id])?.isCorrect) right.add(q.id);
-    }
-  }
-  return right;
-}
-
-function pointsByCriterion(task: MockPostAssessmentTask, a: MockAssignment, given: Map<string, number>) {
-  const right = choicesRight(task, a);
-  const result = new Map<string, { earned: number; max: number }>();
-  const add = (id: string | null | undefined, earned: number, max: number) => {
-    if (!id) return;
-    const before = result.get(id) ?? { earned: 0, max: 0 };
-    result.set(id, { earned: before.earned + earned, max: before.max + max });
-  };
-  for (const section of activeSections(task.paper!)) {
-    if (section.kind === 'MULTIPLE_CHOICE') section.questions.forEach((q) => add(q.competencyId, right.has(q.id) ? q.points : 0, q.points));
-    else section.rubric.forEach((item) => add(item.competencyId, given.get(item.id) ?? 0, item.maxPoints));
-  }
-  return result;
-}
-
-const autoPointsOf = (a: MockAssignment) => (a.answers ?? []).reduce((sum, x) => sum + (x.autoPoints ?? 0), 0);
-
 export function sheetOf(data: OrgData, campaign: MockPostAssessmentCampaign, task: MockPostAssessmentTask, a: MockAssignment,
   callerEmployeeId: string | undefined, handles: boolean, now: Date): GradingSheet {
   const sections = activeSections(task.paper!);
   const person = assignmentDto(data, a, callerEmployeeId, now);
   const evaluation = a.evaluation ?? null;
-  const given = new Map((evaluation?.scores ?? []).map((s) => [s.rubricItemId, s.points]));
-  const byCriterion = pointsByCriterion(task, a, given);
-  const after = afterCourse(data, campaign, a.employeeId);
   const submitted = (task.assignments ?? []).filter((x) => isSubmitted(x.status) && x.employeeId !== callerEmployeeId)
     .sort((x, y) => (x.submittedAt ?? '').localeCompare(y.submittedAt ?? ''));
   const at = submitted.findIndex((x) => x.id === a.id);
@@ -150,7 +88,7 @@ export function sheetOf(data: OrgData, campaign: MockPostAssessmentCampaign, tas
     taskTitle: taskTitleOf(data, task),
     campaignId: campaign.id,
     campaignName: campaign.name,
-    passPercent: campaign.passPercent,
+    campaignObjective: campaign.objective,
     reviewDueAt: dayEnd(campaign.reviewDueDate),
     paperTitle: a.title,
     sections: sections.map((s) => sectionDto(s, true)),
@@ -159,37 +97,15 @@ export function sheetOf(data: OrgData, campaign: MockPostAssessmentCampaign, tas
       return {
         sectionId: section.id,
         text: answer?.text ?? null,
-        autoPoints: answer?.autoPoints ?? null,
-        maxPoints: answer?.maxPoints ?? pointsOf(section),
+        correctCount: answer?.autoPoints ?? null,
+        questionCount: section.kind === 'MULTIPLE_CHOICE' ? section.questions.length : 0,
         choices: section.questions.map((q) => {
           const optionId = answer?.choices[q.id] ?? null;
-          const correct = Boolean(q.options.find((o) => o.id === optionId)?.isCorrect);
-          return { questionId: q.id, optionId, isCorrect: correct, points: correct ? q.points : 0 };
+          return { questionId: q.id, optionId, isCorrect: Boolean(q.options.find((o) => o.id === optionId)?.isCorrect) };
         }),
         files: filesOfSection(a, section.id),
       };
     }),
-    totalPoints: sections.reduce((sum, s) => sum + pointsOf(s), 0),
-    autoPoints: autoPointsOf(a),
-    criteria: campaignCriteria(campaign).map((c) => {
-      const points = byCriterion.get(c.competencyId) ?? { earned: 0, max: 0 };
-      const share = points.max > 0 ? percent(points.earned, points.max) : null;
-      return {
-        competencyId: c.competencyId,
-        competencyCode: c.competencyCode,
-        competencyName: c.competencyName,
-        categoryId: c.categoryId,
-        domainNumber: c.domainNumber,
-        domainName: c.domainName,
-        targetLevel: c.targetLevel,
-        rubric: c.rubric,
-        earned: points.earned,
-        max: points.max,
-        percent: share,
-        suggestedLevel: share == null ? c.targetLevel : share >= campaign.passPercent ? c.targetLevel : Math.max(0, c.targetLevel - 1),
-      };
-    }),
-    domains: domainsOf(campaign).map((d) => ({ ...d, survey: null, afterCourse: after.get(d.categoryId) ?? null, required: null })),
     evaluation: evaluation && {
       id: `ev-${a.id}`,
       ...evaluation,
@@ -197,16 +113,13 @@ export function sheetOf(data: OrgData, campaign: MockPostAssessmentCampaign, tas
       approvedByName: evaluation.approvedByName ?? null,
       approvedAt: evaluation.approvedAt ?? null,
       publishedAt: evaluation.publishedAt ?? null,
-      scores: evaluation.scores.map((s) => ({ ...s, aiPoints: null })),
-      criteria: evaluation.criteria.map((c) => ({ ...c, score: (() => {
-        const p = byCriterion.get(c.competencyId);
-        return p && p.max > 0 ? percent(p.earned, p.max) : null;
-      })(), confirming: false })),
     },
-    aiReviews: [],
-    aiSectionIds: sections.filter((s) => s.kind === 'ESSAY' || ((s.kind === 'AUDIO_SCENARIO' || s.kind === 'VIDEO_SCENARIO') && s.settings.answerMode === 'TEXT')).map((s) => s.id),
+    // The mock never invents an AI reading.
+    aiReview: null,
+    aiAvailable: (a.answers ?? []).some((x) => Boolean(x.text?.trim())),
     aiConfigured: false,
-    canGrade: handles && running && a.status === 'SUBMITTED' && evaluation?.status !== 'AWAITING_APPROVAL' && evaluation?.status !== 'FINAL',
+    // As the server's GradingWork.CanGrade: whoever runs the task may change a finished grade until it is published.
+    canGrade: handles && running && (a.status === 'SUBMITTED' || a.status === 'GRADED') && !a.reviewerUserId && evaluation?.status !== 'AWAITING_APPROVAL',
     canApprove: handles && running && a.status === 'SUBMITTED' && evaluation?.status === 'AWAITING_APPROVAL',
     isHandler: handles,
     externalReviewerName: a.reviewerName ?? null,
@@ -215,84 +128,42 @@ export function sheetOf(data: OrgData, campaign: MockPostAssessmentCampaign, tas
   };
 }
 
-/** Backend EvaluationWriter: points in range, levels within the expected one, PASSED only from the pass mark, evidence only when PASSED. */
+const FEEDBACK_MIN = 10;
+const FEEDBACK_MAX = 4000;
+
+/** Backend EvaluationWriter (spec §22): a draft may be empty; a finished grade needs Đạt / Chưa đạt and a comment. */
 export function writeEvaluation(campaign: MockPostAssessmentCampaign, task: MockPostAssessmentTask, a: MockAssignment,
   input: EvaluationInput, complete: boolean, graderName: string, now: Date) {
-  if (a.status !== 'SUBMITTED') throw rule(409, 'Bài này đã chấm xong hoặc chưa nộp.', 'NOT_GRADABLE', 'status');
+  if (a.status !== 'SUBMITTED' && a.status !== 'GRADED') throw rule(409, 'Bài này đã chấm xong hoặc chưa nộp.', 'NOT_GRADABLE', 'status');
   if (campaign.status !== 'OPEN' || task.status === 'PUBLISHED') throw rule(409, 'Đợt hoặc nhiệm vụ không còn chạy.', 'CAMPAIGN_NOT_OPEN', 'status');
   if (a.evaluation?.status === 'AWAITING_APPROVAL') throw rule(409, 'Phiếu chấm đang chờ duyệt.', 'EVALUATION_AWAITING_APPROVAL', 'status');
   if (input.revision != null && (a.evaluation?.revision ?? 0) !== input.revision) {
     throw rule(409, 'Phiếu chấm vừa được lưu ở nơi khác. Tải lại để xem bản mới.', 'EVALUATION_CHANGED', 'revision');
   }
-  const sections = activeSections(task.paper!);
-  const items = new Map(sections.filter((s) => s.kind !== 'MULTIPLE_CHOICE').flatMap((s) => s.rubric).map((i) => [i.id, i]));
-  const scores: MockEvaluation['scores'] = [];
-  for (const score of input.scores ?? []) {
-    const item = items.get(score.rubricItemId);
-    if (!item) throw rule(400, 'Có mục chấm không thuộc bài này.', 'EVALUATION_ITEM_INVALID', 'scores');
-    if (score.points == null) continue;
-    if (score.points < 0 || score.points > item.maxPoints || Math.abs(score.points * 100 - Math.round(score.points * 100)) > 1e-6) {
-      throw rule(400, `Điểm của “${item.title}” phải từ 0 đến ${item.maxPoints}, tối đa hai chữ số thập phân.`, 'SCORE_OUT_OF_RANGE', 'scores');
-    }
-    scores.push({ rubricItemId: item.id, points: score.points, comment: score.comment?.trim() || null });
+  if (input.verdict != null && input.verdict !== 'PASSED' && input.verdict !== 'FAILED') {
+    throw rule(400, 'Kết luận là Đạt hoặc Chưa đạt.', 'VERDICT_INVALID', 'verdict');
   }
-  const criteria = new Map(campaign.criteria.map((c) => [c.competencyId, c]));
-  const levels: MockEvaluation['criteria'] = [];
-  for (const level of input.criteria ?? []) {
-    const criterion = criteria.get(level.competencyId);
-    if (!criterion) throw rule(400, 'Có tiêu chí không thuộc đợt này.', 'EVALUATION_ITEM_INVALID', 'criteria');
-    if (level.achievedLevel == null) continue;
-    if (level.achievedLevel < 0 || level.achievedLevel > criterion.targetLevel) {
-      throw rule(400, `Mức đạt của tiêu chí phải từ 0 đến ${criterion.targetLevel} (mức cần đạt).`, 'LEVEL_OUT_OF_RANGE', 'criteria');
-    }
-    levels.push({ competencyId: level.competencyId, achievedLevel: level.achievedLevel, comment: level.comment?.trim() || null });
-  }
-  const domainMax = new Map(domainsOf(campaign).map((d) => [d.categoryId, d.maxLevel]));
-  const domains: MockEvaluation['domains'] = [];
-  for (const domain of input.domains ?? []) {
-    const max = domainMax.get(domain.categoryId);
-    if (max == null) throw rule(400, 'Có lĩnh vực không thuộc tiêu chí của đợt.', 'EVALUATION_ITEM_INVALID', 'domains');
-    if (domain.achievedLevel == null) continue;
-    if (domain.achievedLevel < 0 || domain.achievedLevel > max) throw rule(400, `Mức của lĩnh vực phải từ 0 đến ${max}.`, 'LEVEL_OUT_OF_RANGE', 'domains');
-    domains.push({ categoryId: domain.categoryId, achievedLevel: domain.achievedLevel });
-  }
-  const total = sections.reduce((sum, s) => sum + pointsOf(s), 0);
-  const overall = percent(autoPointsOf(a) + scores.reduce((sum, s) => sum + s.points, 0), total);
-  if (input.verdict === 'PASSED' && overall < campaign.passPercent) {
-    throw rule(400, `Điểm tổng ${overall}% chưa tới ngưỡng đạt ${campaign.passPercent}% của đợt.`, 'VERDICT_BELOW_PASS', 'verdict');
-  }
-  if (input.countsAsEvidence && input.verdict !== 'PASSED') {
-    throw rule(400, 'Chỉ bài kết luận Đạt mới được tính là minh chứng năng lực.', 'EVIDENCE_REQUIRES_PASS', 'countsAsEvidence');
-  }
+  const feedback = input.feedback?.trim() || null;
+  if ((feedback ?? '').length > FEEDBACK_MAX) throw rule(400, `Nhận xét tối đa ${FEEDBACK_MAX} ký tự.`, 'VALIDATION', 'feedback');
   if (complete) {
     const missing: string[] = [];
-    const unscored = [...items.keys()].filter((id) => !scores.some((s) => s.rubricItemId === id)).length;
-    if (unscored > 0) missing.push(`${unscored} mục chưa có điểm`);
-    const undecided = [...criteria.keys()].filter((id) => !levels.some((l) => l.competencyId === id)).length;
-    if (undecided > 0) missing.push(`${undecided} tiêu chí chưa chọn mức đạt`);
-    const domainsLeft = [...domainMax.keys()].filter((id) => !domains.some((d) => d.categoryId === id)).length;
-    if (domainsLeft > 0) missing.push(`${domainsLeft} lĩnh vực chưa chốt mức`);
-    if (!input.verdict) missing.push('chưa có kết luận');
+    if (!input.verdict) missing.push('chưa chọn Đạt hay Chưa đạt');
+    if (!feedback || feedback.length < FEEDBACK_MIN || !/[\p{L}\p{Nd}]/u.test(feedback)) missing.push(`nhận xét cần ít nhất ${FEEDBACK_MIN} ký tự`);
     if (missing.length > 0) throw rule(400, `Chưa hoàn tất được: ${missing.join(', ')}.`, 'EVALUATION_INCOMPLETE', 'evaluation');
   }
   a.evaluation = {
     status: complete ? 'FINAL' : 'DRAFT',
     revision: (a.evaluation?.revision ?? 0) + 1,
-    overallScore: overall,
     verdict: input.verdict ?? null,
-    countsAsEvidence: Boolean(input.countsAsEvidence),
-    feedback: input.feedback?.trim() || null,
+    feedback,
     returnNote: complete ? null : a.evaluation?.returnNote ?? null,
     graderName,
     gradedByOutside: false,
     approvedByName: complete ? graderName : null,
     approvedAt: complete ? now.toISOString() : null,
     evaluatedAt: now.toISOString(),
-    scores,
-    criteria: levels,
-    domains,
   };
-  if (complete) a.status = 'GRADED';
+  a.status = complete ? 'GRADED' : 'SUBMITTED';
 }
 
 // ----- Queue ---------------------------------------------------------------------------------------------
@@ -334,7 +205,7 @@ export function publishTask(campaign: MockPostAssessmentCampaign, task: MockPost
     ].filter(Boolean);
     throw rule(409, `Chưa công bố được: ${parts.join(', ')}.`, 'RESULTS_NOT_READY', 'status');
   }
-  let passed = 0, failed = 0, expired = 0, evidences = 0;
+  let passed = 0, failed = 0, expired = 0;
   const at = now.toISOString();
   for (const a of live) {
     a.publishedAt = at;
@@ -346,12 +217,11 @@ export function publishTask(campaign: MockPostAssessmentCampaign, task: MockPost
     a.evaluation!.publishedAt = at;
     a.status = a.evaluation!.verdict === 'PASSED' ? 'PASSED' : 'FAILED';
     if (a.status === 'PASSED') passed++; else failed++;
-    if (a.evaluation!.countsAsEvidence && a.status === 'PASSED') evidences += a.evaluation!.criteria.filter((c) => c.achievedLevel > 0).length;
   }
   task.status = 'PUBLISHED';
   task.publishedAt = at;
   const campaignClosed = closeIfDone(campaign);
-  return { passed, failed, expired, evidences, campaignClosed };
+  return { passed, failed, expired, campaignClosed };
 }
 
 /** The task detail of G1–G3 gains what G4/G5 need (backend GetPostAssessmentTaskUseCase). */
@@ -414,13 +284,9 @@ export function supportDto(data: OrgData, campaign: MockPostAssessmentCampaign, 
 
 // ----- Report --------------------------------------------------------------------------------------------
 
-const average = (values: number[]) => (values.length === 0 ? null : round2(values.reduce((a, b) => a + b, 0) / values.length));
-
 export function reportOf(data: OrgData, campaign: MockPostAssessmentCampaign, visibleTasks: MockPostAssessmentTask[],
-  filter: { departmentId?: string; positionId?: string; categoryId?: string; includeUnpublished?: boolean }, scope: string, now: Date): PostAssessmentReport {
+  filter: { departmentId?: string; positionId?: string; includeUnpublished?: boolean }, scope: string, now: Date): PostAssessmentReport {
   const pools = eligibility(data, campaign.courseCodes, campaign.completedFrom, campaign.departmentIds);
-  const criteria = campaignCriteria(campaign);
-  const domains = domainsOf(campaign);
   const employee = (id: string) => data.employees.find((e) => e.id === id);
   const counts = (a: MockAssignment) => {
     const e = employee(a.employeeId);
@@ -449,24 +315,8 @@ export function reportOf(data: OrgData, campaign: MockPostAssessmentCampaign, vi
       if (stage === 'PASSED') passed++;
       if (stage === 'FAILED') failed++;
       const e = employee(a.employeeId);
-      const after = afterCourse(data, campaign, a.employeeId);
-      const personDomains = domains.map((d) => ({
-        categoryId: d.categoryId,
-        survey: null,
-        afterCourse: after.get(d.categoryId) ?? null,
-        afterAssessment: result ? result.domains.find((x) => x.categoryId === d.categoryId)?.achievedLevel ?? null : null,
-        required: d.maxLevel,
-      }));
-      const personCriteria = criteria.map((c) => ({
-        competencyId: c.competencyId,
-        targetLevel: c.targetLevel,
-        score: null,
-        achievedLevel: result ? result.criteria.find((x) => x.competencyId === c.competencyId)?.achievedLevel ?? null : null,
-      }));
-      const missingCriteria = personCriteria.filter((c) => c.achievedLevel != null && c.achievedLevel < c.targetLevel).length;
       const reasons: ReportReason[] = [];
       if (stage === 'FAILED') reasons.push('FAILED');
-      if (missingCriteria > 0) reasons.push('BELOW_LEVEL');
       if (stage === 'NOT_SUBMITTED') reasons.push('NOT_SUBMITTED');
       if (late) reasons.push('OVERDUE');
       people.push({
@@ -488,17 +338,13 @@ export function reportOf(data: OrgData, campaign: MockPostAssessmentCampaign, vi
         hasResult: Boolean(result),
         published: Boolean(a.publishedAt),
         publishedAt: a.publishedAt ?? null,
-        score: result?.overallScore ?? null,
         verdict: result?.verdict ?? null,
-        countsAsEvidence: Boolean(result?.countsAsEvidence),
+        feedback: result?.feedback ?? null,
         paperTitle: a.title,
         assignedByName: a.assignedByName ?? null,
         gradedByName: a.evaluation?.graderName ?? null,
         approvedByName: a.evaluation?.approvedByName ?? null,
-        criteria: personCriteria,
-        domains: personDomains,
         needsHelp: reasons,
-        missingCriteria,
       });
     }
     return {
@@ -519,75 +365,23 @@ export function reportOf(data: OrgData, campaign: MockPostAssessmentCampaign, vi
     };
   });
 
-  const shownDomains = domains.filter((d) => !filter.categoryId || d.categoryId === filter.categoryId);
-  const domainLevels: ReportDomain[] = shownDomains.map((d) => {
-    // Only people with a result count (the server's rule); the demo has no survey, so that moment stays empty.
-    const rows = people.filter((p) => p.hasResult)
-      .map((p) => p.domains.find((x) => x.categoryId === d.categoryId)!)
-      .filter((r) => r.afterAssessment != null);
-    const required = rows.filter((r) => r.required > 0);
-    const compared = rows.filter((r) => r.afterCourse != null);
-    const changes = compared.map((r) => r.afterAssessment! - r.afterCourse!);
-    return {
-      categoryId: d.categoryId,
-      number: d.number,
-      name: d.name,
-      people: rows.length,
-      surveyed: 0,
-      withRequired: required.length,
-      surveyAverage: null,
-      afterCourseAverage: average(compared.map((r) => r.afterCourse!)),
-      afterAssessmentAverage: average(rows.map((r) => r.afterAssessment!)),
-      requiredAverage: average(required.map((r) => r.required)),
-      metAtSurvey: 0,
-      metAfterCourse: required.filter((r) => r.afterCourse != null && r.afterCourse >= r.required).length,
-      metAfterAssessment: required.filter((r) => r.afterAssessment! >= r.required).length,
-      higher: changes.filter((c) => c > 0).length,
-      same: changes.filter((c) => c === 0).length,
-      lower: changes.filter((c) => c < 0).length,
-      averageChange: average(changes),
-    };
-  });
   const graded = people.filter((p) => p.hasResult);
-  const scored = graded.filter((p) => p.score != null);
-  const bandOf = (score: number) => Math.min(9, Math.max(0, Math.floor(score / 10)));
-  const scores = Array.from({ length: 10 }, (_, i) => ({
-    from: i * 10,
-    to: i === 9 ? 100 : i * 10 + 9,
-    passed: scored.filter((p) => p.verdict === 'PASSED' && bandOf(p.score!) === i).length,
-    failed: scored.filter((p) => p.verdict !== 'PASSED' && bandOf(p.score!) === i).length,
-  }));
-  const reportCriteria = criteria.filter((c) => !filter.categoryId || c.categoryId === filter.categoryId).map((c) => {
-    const levels = graded.map((p) => p.criteria.find((x) => x.competencyId === c.competencyId)?.achievedLevel).filter((l): l is number => l != null);
-    return {
-      competencyId: c.competencyId,
-      code: c.competencyCode,
-      name: c.competencyName,
-      categoryId: c.categoryId,
-      domainNumber: c.domainNumber,
-      domainName: c.domainName,
-      targetLevel: c.targetLevel,
-      graded: levels.length,
-      averageScore: null,
-      met: levels.filter((l) => l >= c.targetLevel).length,
-    };
-  });
   const departmentsInCampaign = campaign.departmentIds.map((id) => data.departments.find((d) => d.id === id)).filter(Boolean)
     .map((d) => ({ id: d!.id, name: d!.name }));
   const positionIds = [...new Set(people.map((p) => p.positionId).filter((id): id is string => Boolean(id)))];
+  // The server's order: not passed, then not handed in, then late, then by name.
+  const rank = (p: ReportPerson) => (p.needsHelp.includes('FAILED') ? 0 : p.needsHelp.includes('NOT_SUBMITTED') ? 1 : 2);
   return {
     campaignId: campaign.id,
     campaignName: campaign.name,
     campaignStatus: campaign.status,
-    passPercent: campaign.passPercent,
+    objective: campaign.objective,
     scope,
     includeUnpublished: Boolean(filter.includeUnpublished),
     departmentId: filter.departmentId ?? null,
     positionId: filter.positionId ?? null,
-    categoryId: filter.categoryId ?? null,
     departments: departmentsInCampaign,
     positions: positionIds.map((id) => ({ id, name: data.positions.find((p) => p.id === id)?.name ?? '' })),
-    domains: domains.map((d) => ({ id: d.categoryId, name: d.name, number: d.number })),
     eligible: progress.reduce((sum, r) => sum + r.eligible, 0),
     assigned: progress.reduce((sum, r) => sum + r.assigned, 0),
     submitted: progress.reduce((sum, r) => sum + r.submitted, 0),
@@ -596,17 +390,11 @@ export function reportOf(data: OrgData, campaign: MockPostAssessmentCampaign, vi
     failed: graded.filter((p) => p.verdict === 'FAILED').length,
     notSubmitted: progress.reduce((sum, r) => sum + r.notSubmitted, 0),
     overdue: progress.reduce((sum, r) => sum + r.overdue, 0),
-    averageScore: average(scored.map((p) => p.score!)),
     progress,
-    domainLevels,
-    scores,
-    criteria: reportCriteria,
     needsHelp: people.filter((p) => p.needsHelp.length > 0)
-      .sort((a, b) => b.missingCriteria - a.missingCriteria || (a.score ?? -1) - (b.score ?? -1) || a.fullName.localeCompare(b.fullName, 'vi'))
+      .sort((a, b) => rank(a) - rank(b) || a.fullName.localeCompare(b.fullName, 'vi'))
       .map((p) => p.assignmentId),
     people,
     generatedAt: now.toISOString(),
   };
 }
-
-export const competencyName = (id: string) => COMPETENCY_BY_ID.get(id)?.name ?? '';

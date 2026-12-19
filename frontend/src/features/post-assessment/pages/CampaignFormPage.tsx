@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowLeft, ArrowRight, Check, ChevronRight, Lock } from 'lucide-react';
@@ -38,7 +38,7 @@ import { PULSE_TOKENS } from '@/features/organization/owner-theme';
 import '../post-assessment.css';
 
 /**
- * OW-49 "Tạo đợt đánh giá" / OW-50 "Sửa đợt đánh giá": 4 steps (Thông tin → Khóa & đối tượng → Thời gian & tiêu chí →
+ * OW-49 "Tạo đợt đánh giá" / OW-50 "Sửa đợt đánh giá": 4 steps (Thông tin → Khóa & đối tượng → Thời gian →
  * Xem lại). A draft changes freely; once opened only the name, objective, departments and later deadlines change.
  */
 export function CampaignFormPage() {
@@ -87,16 +87,8 @@ function CampaignWizard({ options, detail, onReload }: { options: FormOptions; d
 
   const patch = (change: Partial<CampaignForm>) => setForm((current) => ({ ...current, ...change }));
   const problems = formProblems(form, locked && detail ? formFromDetail(detail) : undefined);
-  const missing = isDraft ? missingItems(form, todayInVietnam(), staleReferences(form, options, detail)) : [];
+  const missing = isDraft ? missingItems(form, todayInVietnam(), staleReferences(form, detail)) : [];
   const stepIndex = WIZARD_STEPS.findIndex((s) => s.id === step);
-
-  const courseLevels = useMemo(() => {
-    const levels = new Map<string, number>();
-    for (const course of options.courses) {
-      if (form.courseCodes.includes(course.code)) levels.set(course.categoryId, Math.max(levels.get(course.categoryId) ?? 0, course.tier));
-    }
-    return levels;
-  }, [options.courses, form.courseCodes]);
 
   const persist = async (): Promise<CampaignDetail | null> => {
     if (problems.length > 0) {
@@ -224,14 +216,10 @@ function CampaignWizard({ options, detail, onReload }: { options: FormOptions; d
       {step === 'schedule' && (
         <ScheduleStep
           form={form}
-          options={options}
-          courseLevels={courseLevels}
           locked={locked}
           minDates={detail?.fieldsLocked ? { assignDueDate: detail.assignDueDate, submitDueDate: detail.submitDueDate, reviewDueDate: detail.reviewDueDate } : undefined}
-          savedCriteria={detail?.criteria}
           problem={fieldProblem}
           onChange={patch}
-          onGoToCourses={() => setStep('scope')}
         />
       )}
 
@@ -282,7 +270,7 @@ function CampaignWizard({ options, detail, onReload }: { options: FormOptions; d
         )}
       >
         <p style={{ margin: 0, fontSize: 14 }}>
-          Sau khi mở, khóa học, ngày hoàn thành, ngày bắt đầu, ngưỡng đạt và tiêu chí không đổi được nữa.
+          Sau khi mở, khóa học, ngày hoàn thành và ngày bắt đầu không đổi được nữa.
         </p>
         <FormOpenWarnings form={form} />
       </Modal>

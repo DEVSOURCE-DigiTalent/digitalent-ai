@@ -158,7 +158,7 @@ export function CampaignListPage() {
           <p>
             {filtered
               ? 'Thử bỏ bộ lọc hoặc đổi từ khóa.'
-              : 'Một đợt gồm các khóa đã học, các bộ phận tham gia, tiêu chí cần đạt và 4 mốc thời gian. Khi mở đợt, trưởng phòng nhận nhiệm vụ đánh giá người của mình.'}
+              : 'Một đợt gồm các khóa đã học, các bộ phận tham gia và 4 mốc thời gian. Khi mở đợt, trưởng phòng giao việc cho người của mình rồi kết luận Đạt / Chưa đạt kèm nhận xét.'}
           </p>
           {!filtered && canManage && (
             <Link className="pas-btn pas-btn--primary" to={POST_ASSESSMENT_PATHS.create}><Plus size={16} aria-hidden="true" />Tạo đợt đầu tiên</Link>
@@ -228,7 +228,7 @@ function CampaignCard({ campaign }: { campaign: CampaignListItem }) {
       </div>
       <div>
         <h2 className="pas-ccard__title"><Link to={to}>{campaign.name}</Link></h2>
-        <p className="pas-ccard__meta">{campaign.courseCount} khóa · {campaign.departmentCount} bộ phận · {campaign.criteriaCount} tiêu chí</p>
+        <p className="pas-ccard__meta">{campaign.courseCount} khóa · {campaign.departmentCount} bộ phận</p>
         {domains && <p className="pas-ccard__domains" title={domains}>{domains}</p>}
       </div>
       <div className="pas-ccard__bottom">

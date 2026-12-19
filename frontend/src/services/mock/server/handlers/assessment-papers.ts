@@ -53,7 +53,6 @@ import { HttpError, notFound } from '../http';
 import { QUESTION_BANK } from '../personal/question-bank';
 import {
   campaignCourses,
-  campaignCriteria,
   canonicalCode,
   eligibility,
   endOf,
@@ -133,7 +132,7 @@ function editPaper(context: RequestContext, change: (paper: MockPaper, found: Fo
     if (paper.lockedAt) throw paperRule(409, 'Bài đã giao cho nhân viên nên không sửa được nữa.', 'PAPER_LOCKED', 'paper');
     change(paper, found);
     paper.updatedAt = new Date().toISOString();
-    return paperDto(paper, found.task.id, found.campaign, true);
+    return paperDto(paper, found.task.id, true);
   }));
 }
 
@@ -162,11 +161,11 @@ route('GET', `${TASKS}/:taskId/paper`, (context) => {
     ensureNotOwnPaper(found);
     const canEdit = found.campaign.status === 'OPEN' && (found.task.status === 'OPEN' || found.task.status === 'ASSIGNED') && handles(found);
     return {
-      paper: found.task.paper ? paperDto(found.task.paper, found.task.id, found.campaign, canEdit) : null,
+      paper: found.task.paper ? paperDto(found.task.paper, found.task.id, canEdit) : null,
       campaignId: found.campaign.id,
       campaignName: found.campaign.name,
+      campaignObjective: found.campaign.objective,
       taskTitle: taskTitle(data, found.task),
-      criteria: campaignCriteria(found.campaign),
       courses: campaignCourses(data, found.campaign),
       canEdit,
     };
@@ -246,16 +245,16 @@ route('POST', `${TASKS}/:taskId/paper`, (context) => {
       const preset = PRESETS.find((p) => p.code === input.presetCode);
       if (!preset) throw paperRule(400, 'Bài dựng sẵn không còn dùng được. Chọn bài khác.', 'PRESET_INVALID', 'presetCode');
       paper.instructions = preset.instructions;
-      for (const block of preset.blocks) addSection(paper, found.campaign, block.kind, newId, block);
+      for (const block of preset.blocks) addSection(paper, block.kind, newId, block);
     } else if (input.source === 'COPY') {
       const source = copySources(found).find((c) => c.paper.id === input.copyFromId);
       if (!source) throw notFound('Không tìm thấy bài để chép.');
-      copySections(source.paper, paper, found.campaign, newId);
+      copySections(source.paper, paper, newId);
     } else if (input.source !== 'BLANK') {
       throw paperRule(400, 'Chọn cách bắt đầu bài.', 'SOURCE_INVALID', 'source');
     }
     found.task.paper = paper;
-    return paperDto(paper, found.task.id, found.campaign, true);
+    return paperDto(paper, found.task.id, true);
   }));
 }, { permission: P.POST_ASSESSMENT_TASK_MANAGE });
 
@@ -275,14 +274,14 @@ const KINDS: SectionKind[] = ['MULTIPLE_CHOICE', 'ESSAY', 'FILE_UPLOAD', 'VIDEO_
 route('POST', `${TASKS}/:taskId/paper/sections`, (context) => {
   const kind = (context.body as { kind?: SectionKind }).kind;
   if (!kind || !KINDS.includes(kind)) throw new HttpError(400, 'Chọn loại khối.', [{ field: 'kind', message: 'SECTION_KIND_INVALID' }]);
-  return editPaper(context, (paper, found) => {
-    addSection(paper, found.campaign, kind, newId);
+  return editPaper(context, (paper) => {
+    addSection(paper, kind, newId);
   });
 }, { permission: P.POST_ASSESSMENT_TASK_MANAGE });
 
 route('PUT', `${TASKS}/:taskId/paper/sections/:sectionId`, (context) => {
   const input = context.body as unknown as SectionContent;
-  return editPaper(context, (paper, found) => saveSection(sectionOf(paper, context.params.sectionId), found.campaign, input, newId));
+  return editPaper(context, (paper) => saveSection(sectionOf(paper, context.params.sectionId), input, newId));
 }, { permission: P.POST_ASSESSMENT_TASK_MANAGE });
 
 route('PUT', `${TASKS}/:taskId/paper/sections/:sectionId/position`, (context) => {
@@ -342,7 +341,7 @@ route('POST', `${TASKS}/:taskId/assignments`, (context) => {
     }
     const paper = task.paper;
     if (!paper) throw paperRule(400, 'Soạn bài trước khi giao.', 'PAPER_INCOMPLETE', 'paper');
-    const problems = problemsOf(paper, campaign);
+    const problems = problemsOf(paper);
     if (problems.length > 0) throw paperRule(400, `Bài còn ${problems.length} mục chưa xong: ${problems[0]!.message}`, 'PAPER_INCOMPLETE', 'paper');
     const dueAt = dayEnd(dueDate, 'dueDate');
     if (new Date(dueAt).getTime() <= now.getTime() || dueAt > endOf(campaign.submitDueDate)) {
@@ -453,12 +452,11 @@ route('GET', `${TASKS}/:taskId/assignments/:assignmentId/submission`, (context) 
         return {
           sectionId: section.id,
           text: answer?.text ?? null,
-          autoPoints: answer?.autoPoints ?? null,
-          maxPoints: answer?.maxPoints ?? 0,
+          correctCount: answer?.autoPoints ?? null,
+          questionCount: section.kind === 'MULTIPLE_CHOICE' ? section.questions.length : 0,
           choices: section.questions.map((q) => {
             const optionId = answer?.choices[q.id] ?? null;
-            const correct = Boolean(q.options.find((o) => o.id === optionId)?.isCorrect);
-            return { questionId: q.id, optionId, isCorrect: correct, points: correct ? q.points : 0 };
+            return { questionId: q.id, optionId, isCorrect: Boolean(q.options.find((o) => o.id === optionId)?.isCorrect) };
           }),
           files: filesOfSection(assignment, section.id),
         };

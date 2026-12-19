@@ -1,25 +1,19 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Assignment, PaperQuestion, PaperSection } from '@/services/assessment-paper.service';
-import type { CampaignCriterion } from '@/services/post-assessment.service';
 import {
-  answersToSend, assignmentState, coverage, documentRule, draftKey, dueRange, emptyDraft, equipmentFor, fileProblem,
-  formatBytes, formatDuration, materialRule, missingIn, orderAssignments, paperDue, parsePoints, pointsOf, progressOf,
+  answersToSend, assignmentState, documentRule, draftKey, dueRange, emptyDraft, equipmentFor, fileProblem,
+  formatBytes, formatDuration, hasPlaceholder, materialRule, missingIn, orderAssignments, paperDue, progressOf,
   questionProblem, readDraft, reopenRange, taskStep, writeDraft,
 } from '../lib/paper';
 
-const criterion = (competencyId: string): CampaignCriterion => ({
-  id: `crit-${competencyId}`, competencyId, competencyCode: `TT02-${competencyId}`, competencyName: competencyId,
-  categoryId: 'cat-1', domainNumber: 1, domainName: 'Dữ liệu', targetLevel: 1, rubric: { levels: [] },
-});
-
 const question = (over: Partial<PaperQuestion> = {}): PaperQuestion => ({
-  id: 'q1', competencyId: 'c1', text: 'Câu hỏi?', points: 1,
+  id: 'q1', text: 'Câu hỏi?',
   options: [{ id: 'a', text: 'Đúng', isCorrect: true }, { id: 'b', text: 'Sai', isCorrect: false }],
   ...over,
 });
 
 const section = (over: Partial<PaperSection>): PaperSection => ({
-  id: 's1', kind: 'ESSAY', title: 'Khối', prompt: 'Đề', settings: {}, questions: [], rubric: [], points: 10, ...over,
+  id: 's1', kind: 'ESSAY', title: 'Khối', prompt: 'Đề', settings: {}, questions: [], ...over,
 });
 
 const assignment = (over: Partial<Assignment>): Assignment => ({
@@ -28,39 +22,20 @@ const assignment = (over: Partial<Assignment>): Assignment => ({
 });
 
 describe('writing a paper', () => {
-  it('reads points in quarter steps only, with a comma or a dot', () => {
-    expect(parsePoints('2,5')).toBe(2.5);
-    expect(parsePoints('0.25')).toBe(0.25);
-    expect(parsePoints('0.3')).toBeNull();
-    expect(parsePoints('0')).toBeNull();
-    expect(parsePoints('101')).toBeNull();
-    expect(parsePoints('')).toBeNull();
-  });
-
-  it('adds up the questions of a multiple choice block and the score sheet of the others', () => {
-    const questions = [question({ points: 1 }), question({ id: 'q2', points: 2.5 })];
-    const rubric = [{ id: 'r1', title: 'A', description: '', maxPoints: 4 }, { id: 'r2', title: 'B', description: '', maxPoints: 6 }];
-    expect(pointsOf('MULTIPLE_CHOICE', { questions, rubric })).toBe(3.5);
-    expect(pointsOf('VIDEO_PRESENTATION', { questions, rubric })).toBe(10);
-  });
-
   it('says why a question is not ready, as the server does', () => {
-    const criteria = [criterion('c1')];
-    expect(questionProblem(question(), criteria)).toBeNull();
-    expect(questionProblem(question({ text: ' ' }), criteria)).toBe('Chưa có nội dung');
-    expect(questionProblem(question({ options: [{ id: 'a', text: 'Một', isCorrect: true }] }), criteria)).toBe('Cần ít nhất 2 phương án');
-    expect(questionProblem(question({ options: [{ id: 'a', text: 'Một', isCorrect: true }, { id: 'b', text: ' ' }] }), criteria)).toBe('Có phương án để trống');
-    expect(questionProblem(question({ options: [{ id: 'a', text: 'Một', isCorrect: true }, { id: 'b', text: 'MỘT' }] }), criteria)).toBe('Có hai phương án giống nhau');
-    expect(questionProblem(question({ options: [{ id: 'a', text: 'Một' }, { id: 'b', text: 'Hai' }] }), criteria)).toBe('Chưa chọn đáp án đúng');
-    expect(questionProblem(question({ competencyId: 'other' }), criteria)).toBe('Chưa chọn tiêu chí');
+    expect(questionProblem(question())).toBeNull();
+    expect(questionProblem(question({ text: ' ' }))).toBe('Chưa có nội dung');
+    expect(questionProblem(question({ options: [{ id: 'a', text: 'Một', isCorrect: true }] }))).toBe('Cần ít nhất 2 phương án');
+    expect(questionProblem(question({ options: [{ id: 'a', text: 'Một', isCorrect: true }, { id: 'b', text: ' ' }] }))).toBe('Có phương án để trống');
+    expect(questionProblem(question({ options: [{ id: 'a', text: 'Một', isCorrect: true }, { id: 'b', text: 'MỘT' }] }))).toBe('Có hai phương án giống nhau');
+    expect(questionProblem(question({ options: [{ id: 'a', text: 'Một' }, { id: 'b', text: 'Hai' }] }))).toBe('Chưa chọn đáp án đúng');
   });
 
-  it('lists which criteria of the campaign the paper measures', () => {
-    const sections = [
-      section({ kind: 'MULTIPLE_CHOICE', questions: [question({ competencyId: 'c1' })] }),
-      section({ id: 's2', kind: 'FILE_UPLOAD', rubric: [{ id: 'r', competencyId: 'c2', title: 'B', description: '', maxPoints: 5 }] }),
-    ];
-    expect(coverage(sections, [criterion('c1'), criterion('c2'), criterion('c3')]).map((c) => c.covered)).toEqual([true, true, false]);
+  it('treats the "(Viết …)" line a preset leaves as no prompt yet', () => {
+    expect(hasPlaceholder('(Viết yêu cầu của bài thực hành)')).toBe(true);
+    expect(hasPlaceholder('Lập báo giá cho khách. ( Viết rõ số lượng )')).toBe(true);
+    expect(hasPlaceholder('Lập báo giá cho khách (viết tay cũng được).')).toBe(false);
+    expect(hasPlaceholder('')).toBe(false);
   });
 });
 
@@ -92,7 +67,7 @@ describe('files', () => {
 
 describe('handing it out', () => {
   it('moves through the three steps of a task', () => {
-    const paper = { id: 'p', title: 'Bài', locked: false, totalPoints: 10, sectionKinds: [], problemCount: 1 };
+    const paper = { id: 'p', title: 'Bài', locked: false, sectionKinds: [], problemCount: 1 };
     expect(taskStep({ paper: null, assignments: [] })).toBe(0);
     expect(taskStep({ paper, assignments: [] })).toBe(0);
     expect(taskStep({ paper: { ...paper, problemCount: 0 }, assignments: [] })).toBe(1);

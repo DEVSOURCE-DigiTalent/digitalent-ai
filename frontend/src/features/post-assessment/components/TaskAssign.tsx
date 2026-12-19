@@ -8,7 +8,7 @@ import { personInitials } from '@/lib/utils';
 import type { Assignment } from '@/services/assessment-paper.service';
 import type { EligiblePerson, TaskDetail } from '@/services/post-assessment.service';
 import { useCurrentUser } from '@/hooks/use-current-user';
-import { assignmentState, dueRange, formatPoints, isPending, isSubmitted, orderAssignments, progressOf, reopenRange, vietnamDay } from '../lib/paper';
+import { assignmentState, dueRange, isPending, isSubmitted, orderAssignments, progressOf, reopenRange, vietnamDay } from '../lib/paper';
 import { gradeState } from '../lib/grading';
 import { addDays, errorText, formatDay, isRealDay, REASON_MIN, reasonReady, todayInVietnam } from '../lib/post-assessment';
 import { deskOf, gradingPath, POST_ASSESSMENT_PATHS } from '../lib/paths';
@@ -45,7 +45,7 @@ export function PaperCard({ detail }: { detail: TaskDetail }) {
         <BlockKinds kinds={paper.sectionKinds} />
         <div>
           <b>{paper.title}</b>
-          <span className="pas-muted">{paper.sectionKinds.length} khối · {formatPoints(paper.totalPoints)} điểm</span>
+          <span className="pas-muted">{paper.sectionKinds.length} khối</span>
         </div>
         {paper.locked ? <Pill tone="neutral"><Lock size={12} aria-hidden="true" />Đã giao</Pill>
           : paper.problemCount > 0 ? <Pill tone="warn">Còn thiếu {paper.problemCount} mục</Pill> : <Pill tone="ok">Đủ để giao</Pill>}

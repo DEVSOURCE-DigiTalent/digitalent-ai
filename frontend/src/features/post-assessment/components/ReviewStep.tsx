@@ -1,17 +1,15 @@
-import { useMemo, type ReactNode } from 'react';
+import { useMemo } from 'react';
 import { AlertCircle, ArrowRight, CheckCircle2, Pencil } from 'lucide-react';
 import { useEligibilityPreview } from '@/hooks/use-post-assessments';
-import type { CampaignCourse, CampaignCriterion, CampaignDetail, CampaignForm, FormOptions } from '@/services/post-assessment.service';
+import type { CampaignCourse, CampaignDetail, CampaignForm, FormOptions } from '@/services/post-assessment.service';
 import { domainColors, domainIcon } from '@/features/pulse-employee/components/domain-identity';
 import { personInitials } from '@/lib/utils';
-import { CriterionRow } from './parts';
 import {
   daysBetween,
   formatDay,
   levelLabel,
   missingItems,
   noHeadLabel,
-  orderCriteria,
   phases,
   staleReferences,
   todayInVietnam,
@@ -29,11 +27,11 @@ interface Props {
 
 /**
  * Step 4 "Xem lại": what opening still needs (each item a button to its step) or "Sẵn sàng mở đợt", then one block per
- * step — the campaign, who is assessed (courses, departments with their head and count), the dates on a short line, the
- * criteria with the pass mark — each with "Sửa" back to its step.
+ * step — the campaign, who is assessed (courses, departments with their head and count), the dates on a short line —
+ * each with "Sửa" back to its step.
  */
 export function ReviewStep({ form, options, detail, isDraft, onEdit }: Props) {
-  const missing = isDraft ? missingItems(form, todayInVietnam(), staleReferences(form, options, detail)) : [];
+  const missing = isDraft ? missingItems(form, todayInVietnam(), staleReferences(form, detail)) : [];
 
   const courses = useMemo(() => {
     const pool = new Map<string, CampaignCourse>();
@@ -56,26 +54,6 @@ export function ReviewStep({ form, options, detail, isDraft, onEdit }: Props) {
       eligible: counted?.eligibleCount,
     };
   });
-
-  const criteria = useMemo((): CampaignCriterion[] => {
-    const competencies = new Map(options.domains.flatMap((d) => d.competencies.map((c) => [c.id, { ...c, domain: d }] as const)));
-    return orderCriteria(form.criteria.filter((c) => c.competencyId), options.domains).map((c, index) => {
-      const competency = competencies.get(c.competencyId);
-      // a competency that has left the framework is still named from the campaign as saved
-      const was = detail?.criteria.find((s) => s.competencyId === c.competencyId);
-      return {
-        id: `${index}`,
-        competencyId: c.competencyId,
-        competencyCode: competency?.code ?? was?.competencyCode ?? '',
-        competencyName: competency?.name ?? was?.competencyName ?? '',
-        categoryId: competency?.domain.categoryId ?? was?.categoryId ?? '',
-        domainNumber: competency?.domain.number ?? was?.domainNumber ?? 0,
-        domainName: competency?.domain.name ?? was?.domainName ?? '',
-        targetLevel: c.targetLevel,
-        rubric: { levels: c.rubric.levels.filter((l) => l.description.trim()), guidance: c.rubric.guidance?.trim() || null },
-      };
-    });
-  }, [form.criteria, options.domains, detail?.criteria]);
 
   const stops = [
     { label: 'Bắt đầu', day: form.startDate },
@@ -199,19 +177,10 @@ export function ReviewStep({ form, options, detail, isDraft, onEdit }: Props) {
             })}
           </ol>
           {total > 0 && <p className="pas-rv__fact">Cả đợt: <b>{total} ngày</b></p>}
+          <p className="pas-rv__fact">Chấm: <b>Đạt / Chưa đạt kèm nhận xét</b></p>
         </section>
       </div>
 
-      <section className="pas-card pas-rv" aria-labelledby="pas-rv-criteria">
-        <BlockHead step="schedule" id="pas-rv-criteria" title={`Tiêu chí chấm${criteria.length > 0 ? ` · ${criteria.length}` : ''}`} onEdit={onEdit}>
-          <span className="pas-rv__pass">Đạt từ <b>{Number.isFinite(form.passPercent) ? `${form.passPercent}%` : '—'}</b> điểm tổng</span>
-        </BlockHead>
-        {criteria.length === 0 ? <p className="pas-rv__none">Chưa chọn tiêu chí</p> : (
-          <ul className="pas-crits__list" aria-labelledby="pas-rv-criteria">
-            {criteria.map((c) => <CriterionRow key={c.id} criterion={c} />)}
-          </ul>
-        )}
-      </section>
     </div>
   );
 }
@@ -219,8 +188,8 @@ export function ReviewStep({ form, options, detail, isDraft, onEdit }: Props) {
 const stepLabel = (step: WizardStep) => WIZARD_STEPS.find((s) => s.id === step)?.label ?? '';
 
 /** A block's title with the number of its step and "Sửa" back to that step. */
-function BlockHead({ step, id, title, onEdit, children }: {
-  step: WizardStep; id: string; title?: string; onEdit: (step: WizardStep) => void; children?: ReactNode;
+function BlockHead({ step, id, title, onEdit }: {
+  step: WizardStep; id: string; title?: string; onEdit: (step: WizardStep) => void;
 }) {
   const index = WIZARD_STEPS.findIndex((s) => s.id === step);
   const label = title ?? stepLabel(step);
@@ -228,7 +197,6 @@ function BlockHead({ step, id, title, onEdit, children }: {
     <div className="pas-rv__head">
       <span className="pas-rv__step" aria-hidden="true">{index + 1}</span>
       <h3 id={id}>{label}</h3>
-      {children}
       <button type="button" className="pas-rv__edit" onClick={() => onEdit(step)} aria-label={`Sửa ${label.split(' · ')[0]!.toLowerCase()}`}>
         <Pencil size={13} aria-hidden="true" />Sửa
       </button>

@@ -14,23 +14,20 @@ import type {
   SectionContent,
   SectionKind,
 } from '@/services/assessment-paper.service';
-import type { CampaignCriterion, TaskDetail } from '@/services/post-assessment.service';
+import type { TaskDetail } from '@/services/post-assessment.service';
 import { addDays, daysUntil, hasWords, todayInVietnam, type Tone } from './post-assessment';
 
-/** Rules of a paper (schema v3.18), mirroring the server: PostAssessments, AssessmentFileRules, PaperChecker. */
+/** Rules of a paper (schema v3.20: no score sheet, no points), mirroring the server: PostAssessments, AssessmentFileRules, PaperChecker. */
 export const PAPER_LIMITS = {
   sections: 20,
   questions: 100,
   minOptions: 2,
   maxOptions: 6,
-  rubricItems: 20,
   title: 200,
   prompt: 8000,
   question: 2000,
   option: 500,
-  rubricText: 2000,
   instructions: 4000,
-  maxPoints: 100,
   answer: 20000,
   maxFiles: 5,
   maxMinutes: 30,
@@ -48,7 +45,7 @@ export interface BlockInfo {
 }
 
 export const BLOCKS: BlockInfo[] = [
-  { kind: 'MULTIPLE_CHOICE', label: 'Trắc nghiệm', hint: 'Chọn một đáp án, máy tự chấm', answerModes: ['CHOICE'] },
+  { kind: 'MULTIPLE_CHOICE', label: 'Trắc nghiệm', hint: 'Chọn một đáp án, máy đếm câu đúng', answerModes: ['CHOICE'] },
   { kind: 'ESSAY', label: 'Tự luận', hint: 'Viết câu trả lời', answerModes: ['TEXT'] },
   { kind: 'FILE_UPLOAD', label: 'Nộp file', hint: 'Word, PDF, Excel, PowerPoint', answerModes: ['FILE'] },
   { kind: 'VIDEO_PRESENTATION', label: 'Video thuyết trình', hint: 'Mỗi người quay một video', answerModes: ['VIDEO'] },
@@ -84,6 +81,8 @@ export const SOURCES: { value: RecordingSource; label: string }[] = [
 
 export const VIDEO_MINUTES = [2, 3, 5, 10, 15, 30];
 export const AUDIO_MINUTES = [1, 2, 3, 5, 10];
+/** What the server puts when nothing is chosen (PostAssessments.DefaultVideoMinutes / DefaultAudioMinutes). */
+export const DEFAULT_MINUTES = { AUDIO: 3, VIDEO: 5 } as const;
 
 // ----- Files -------------------------------------------------------------------
 
@@ -158,40 +157,20 @@ export const contentOf = (section: PaperSection): SectionContent => ({
   prompt: section.prompt,
   settings: section.settings,
   questions: section.questions,
-  rubric: section.rubric,
 });
 
-/** Points in steps of a quarter, from 0.25 to 100; null while the number is not one. */
-export function parsePoints(text: string): number | null {
-  const value = Number(text.trim().replace(',', '.'));
-  if (!text.trim() || !Number.isFinite(value) || value <= 0 || value > PAPER_LIMITS.maxPoints) return null;
-  return Number.isInteger(value * 4) ? value : null;
-}
-
-export const formatPoints = (points: number) => String(points).replace('.', ',');
-
-export const pointsOf = (kind: SectionKind, content: Pick<SectionContent, 'questions' | 'rubric'>) =>
-  kind === 'MULTIPLE_CHOICE'
-    ? content.questions.reduce((sum, q) => sum + q.points, 0)
-    : content.rubric.reduce((sum, r) => sum + r.maxPoints, 0);
-
-/** The criteria of the campaign a question or a score line measures, for the coverage list. */
-export function coverage(sections: PaperSection[], criteria: CampaignCriterion[]): { criterion: CampaignCriterion; covered: boolean }[] {
-  const measured = new Set(sections.flatMap((s) =>
-    (s.kind === 'MULTIPLE_CHOICE' ? s.questions.map((q) => q.competencyId) : s.rubric.map((r) => r.competencyId))));
-  return criteria.map((criterion) => ({ criterion, covered: measured.has(criterion.competencyId) }));
-}
-
 /** Why a question is not ready (server: PaperChecker); null = ready. */
-export function questionProblem(question: PaperQuestion, criteria: CampaignCriterion[]): string | null {
+export function questionProblem(question: PaperQuestion): string | null {
   const texts = question.options.map((o) => o.text.trim().toLowerCase());
   if (!question.text.trim()) return 'Chưa có nội dung';
   if (texts.length < PAPER_LIMITS.minOptions) return `Cần ít nhất ${PAPER_LIMITS.minOptions} phương án`;
   if (texts.some((t) => !t)) return 'Có phương án để trống';
   if (new Set(texts).size !== texts.length) return 'Có hai phương án giống nhau';
-  if (question.options.filter((o) => o.isCorrect).length !== 1) return 'Chưa chọn đáp án đúng';
-  return criteria.some((c) => c.competencyId === question.competencyId) ? null : 'Chưa chọn tiêu chí';
+  return question.options.filter((o) => o.isCorrect).length === 1 ? null : 'Chưa chọn đáp án đúng';
 }
+
+/** A line of the preset left in the prompt, "(Viết …)" (server: PaperBlocks.HasPlaceholder). */
+export const hasPlaceholder = (prompt: string | null | undefined) => !!prompt && /\(\s*Viết\s[^)]*\)/u.test(prompt);
 
 // ----- Handing it out --------------------------------------------------------------
 

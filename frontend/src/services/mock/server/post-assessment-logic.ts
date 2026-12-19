@@ -6,13 +6,12 @@ import type {
   CampaignListItem,
   CampaignStatus,
   EligiblePerson,
-  Rubric,
   TaskFlag,
   TaskKind,
   TaskStatus,
   TaskSummary,
 } from '../../post-assessment.service';
-import { CATEGORIES, COMPETENCY_BY_ID, COURSES } from './catalog';
+import { CATEGORIES, COURSES } from './catalog';
 import type { OrgData } from './types';
 import type { MockAssignment, MockPaper } from './assessment-paper-logic';
 
@@ -46,10 +45,8 @@ export interface MockPostAssessmentCampaign {
   assignDueDate: string;
   submitDueDate: string;
   reviewDueDate: string;
-  passPercent: number;
   courseCodes: string[];
   departmentIds: string[];
-  criteria: { id: string; competencyId: string; targetLevel: number; rubric: Rubric }[];
   /** Requests to R&D or a DigiTalent mentor (G5). */
   supportRequests?: import('./assessment-grading-logic').MockSupportRequest[];
   tasks: MockPostAssessmentTask[];
@@ -205,31 +202,13 @@ export function checkForm(data: OrgData, form: CampaignForm, keptDepartmentIds: 
       throw new PostAssessmentRuleError(400, 'Có bộ phận không thuộc doanh nghiệp hoặc đã lưu trữ.', 'DEPARTMENT_INVALID', 'departmentIds');
     }
   }
-  const seen = new Set<string>();
-  for (const criterion of form.criteria) {
-    if (!COMPETENCY_BY_ID.has(criterion.competencyId)) {
-      throw new PostAssessmentRuleError(400, 'Tiêu chí phải là một năng lực của Khung năng lực số đang dùng.', 'CRITERION_INVALID', 'criteria');
-    }
-    if (seen.has(criterion.competencyId)) throw new PostAssessmentRuleError(400, 'Mỗi năng lực chỉ là một tiêu chí.', 'CRITERION_DUPLICATE', 'criteria');
-    seen.add(criterion.competencyId);
-  }
   return {
     ...form,
     name: form.name.trim(),
     objective: (form.objective ?? '').trim(),
     courseCodes: codes,
     departmentIds,
-    criteria: form.criteria.map((c) => ({ ...c, rubric: normalizeRubric(c.rubric) })),
   };
-}
-
-export function normalizeRubric(rubric: Rubric | undefined): Rubric {
-  const levels = (rubric?.levels ?? [])
-    .map((l) => ({ level: l.level, description: (l.description ?? '').trim() }))
-    .filter((l) => l.description.length > 0)
-    .sort((a, b) => a.level - b.level);
-  const guidance = rubric?.guidance?.trim();
-  return guidance ? { levels, guidance } : { levels };
 }
 
 const REAL_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -243,12 +222,6 @@ export function invalidForm(form: CampaignForm): { field: string; message: strin
   if ((form.objective ?? '').length > 4000) return { field: 'objective', message: 'Mục tiêu tối đa 4000 ký tự.' };
   if (![form.startDate, form.assignDueDate, form.submitDueDate, form.reviewDueDate].every(realDay)
     || (form.completedFrom && !realDay(form.completedFrom))) return { field: 'dates', message: 'Ngày không hợp lệ.' };
-  if (!Number.isInteger(form.passPercent) || form.passPercent < 1 || form.passPercent > 100) {
-    return { field: 'passPercent', message: 'Ngưỡng đạt từ 1 đến 100%.' };
-  }
-  if (form.criteria.some((c) => ![1, 2, 3].includes(c.targetLevel))) {
-    return { field: 'criteria', message: 'Mức cần đạt là Cơ bản, Trung cấp hoặc Nâng cao.' };
-  }
   return undefined;
 }
 
@@ -286,13 +259,9 @@ export function inRunningAssessment(data: OrgData, departmentId: string): boolea
  * department joins only while the assign due date is ahead (backend ApplyOpened).
  */
 export function applyOpened(campaign: MockPostAssessmentCampaign, form: CampaignForm, now: Date) {
-  const criteria = (list: { competencyId: string; targetLevel: number; rubric: Rubric }[]) =>
-    list.map((c) => ({ competencyId: c.competencyId, targetLevel: c.targetLevel, rubric: normalizeRubric(c.rubric) }));
   const sameCourses = sameJson([...campaign.courseCodes].sort(), [...form.courseCodes].sort());
-  if (!sameCourses || !sameJson(criteria(campaign.criteria), criteria(form.criteria))
-    || (campaign.completedFrom ?? null) !== (form.completedFrom ?? null)
-    || campaign.passPercent !== form.passPercent || campaign.startDate !== form.startDate) {
-    throw new PostAssessmentRuleError(409, 'Đợt đã mở: không đổi được khóa học, ngày hoàn thành, tiêu chí, ngưỡng đạt hay ngày bắt đầu.', 'CAMPAIGN_FIELD_LOCKED', 'campaign');
+  if (!sameCourses || (campaign.completedFrom ?? null) !== (form.completedFrom ?? null) || campaign.startDate !== form.startDate) {
+    throw new PostAssessmentRuleError(409, 'Đợt đã mở: không đổi được khóa học, ngày hoàn thành hay ngày bắt đầu.', 'CAMPAIGN_FIELD_LOCKED', 'campaign');
   }
   if (form.assignDueDate < campaign.assignDueDate || form.submitDueDate < campaign.submitDueDate || form.reviewDueDate < campaign.reviewDueDate) {
     throw new PostAssessmentRuleError(400, 'Đợt đã mở: các hạn chỉ được lùi về sau.', 'CAMPAIGN_DATES_INVALID', 'dates');
@@ -411,24 +380,6 @@ export function campaignCourses(data: OrgData, campaign: MockPostAssessmentCampa
     .sort((a, b) => a.domainNumber - b.domainNumber || a.tier - b.tier);
 }
 
-export function campaignCriteria(campaign: MockPostAssessmentCampaign) {
-  return campaign.criteria.map((c) => {
-    const competency = COMPETENCY_BY_ID.get(c.competencyId);
-    const domain = domainOf(competency?.categoryId ?? '');
-    return {
-      id: c.id,
-      competencyId: c.competencyId,
-      competencyCode: competency?.code ?? '',
-      competencyName: competency?.name ?? '',
-      categoryId: competency?.categoryId ?? '',
-      domainNumber: domain?.sortOrder ?? 0,
-      domainName: domain?.name ?? '',
-      targetLevel: c.targetLevel,
-      rubric: c.rubric,
-    };
-  });
-}
-
 export function campaignDetail(data: OrgData, campaign: MockPostAssessmentCampaign, owner: boolean, visibleTaskIds: Set<string> | null, now: Date): CampaignDetail {
   const pools = eligibility(data, campaign.courseCodes, campaign.completedFrom,
     [...new Set([...campaign.departmentIds, ...campaign.tasks.flatMap((t) => (t.departmentId ? [t.departmentId] : []))])]);
@@ -447,7 +398,6 @@ export function campaignDetail(data: OrgData, campaign: MockPostAssessmentCampai
     assignDueAt: endOf(campaign.assignDueDate),
     submitDueAt: endOf(campaign.submitDueDate),
     reviewDueAt: endOf(campaign.reviewDueDate),
-    passPercent: campaign.passPercent,
     openedAt: campaign.openedAt ?? null,
     closedAt: null,
     cancelledAt: campaign.cancelledAt ?? null,
@@ -460,7 +410,6 @@ export function campaignDetail(data: OrgData, campaign: MockPostAssessmentCampai
         .map(({ eligible: _eligible, ...department }) => department)
         .sort((a, b) => a.name.localeCompare(b.name, 'vi'))
       : [],
-    criteria: campaignCriteria(campaign),
     tasks: campaign.tasks
       .filter((t) => t.status !== 'CANCELLED' && (visibleTaskIds === null || visibleTaskIds.has(t.id)))
       .map((t) => taskSummary(data, campaign, t, pools, now))
@@ -490,7 +439,6 @@ export function listItem(data: OrgData, campaign: MockPostAssessmentCampaign, vi
     reviewDueAt: endOf(campaign.reviewDueDate),
     courseCount: campaign.courseCodes.length,
     departmentCount: campaign.departmentIds.length,
-    criteriaCount: campaign.criteria.length,
     domainNames: domains,
     tasks: { total: tasks.length, waiting: count('WAITING'), open: count('OPEN'), assigned: count('ASSIGNED'), skipped: count('SKIPPED'), published: count('PUBLISHED') },
     attentionCount: owner ? tasks.filter((t) => flagsOf(data, campaign, t, now).length > 0).length : 0,

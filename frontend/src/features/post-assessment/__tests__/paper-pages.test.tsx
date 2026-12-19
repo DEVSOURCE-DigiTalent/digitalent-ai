@@ -43,7 +43,6 @@ function renderAt(route: string) {
 /** An open campaign over Kinh doanh; the head's task id. */
 async function salesTask() {
   signInAsMock(MOCK_EMAILS.owner);
-  const options = await postAssessmentService.formOptions();
   const today = todayInVietnam();
   const draft = await postAssessmentService.create({
     name: 'Áp dụng sau học',
@@ -55,8 +54,6 @@ async function salesTask() {
     assignDueDate: addDays(today, 7),
     submitDueDate: addDays(today, 21),
     reviewDueDate: addDays(today, 30),
-    passPercent: 70,
-    criteria: [{ competencyId: options.domains[1]!.competencies[0]!.id, targetLevel: 1, rubric: { levels: [{ level: 1, description: 'Tự tìm được dữ liệu cần dùng' }] } }],
   });
   const opened = await postAssessmentService.open(draft.id);
   signInAsMock(MOCK_EMAILS.manager);
@@ -86,11 +83,11 @@ describe('Bài đánh giá — trưởng phòng', () => {
     expect(await screen.findByRole('heading', { name: 'Soạn bài đánh giá' })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: /Sản phẩm công việc thật/ }));
 
-    // the preset is complete at once: two blocks, each with its score sheet, every criterion covered
+    // the preset is complete at once: two blocks, no score sheet to fill (v3.20), the campaign's objective beside them
     const outline = await screen.findByRole('complementary', { name: 'Các khối của bài' });
-    expect(within(outline).getByRole('heading', { name: '2 khối · 20 điểm' })).toBeInTheDocument();
+    expect(within(outline).getByRole('heading', { name: '2 khối' })).toBeInTheDocument();
     expect(within(outline).getAllByLabelText('Đã đủ')).toHaveLength(2);
-    expect(within(outline).getByLabelText('Đã có trong bài')).toBeInTheDocument();
+    expect(within(outline).getByText('Dùng dữ liệu khách hàng trong công việc.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Xong, giao bài' })).toBeInTheDocument();
     expect(screen.getByLabelText('Tên bài')).toHaveValue('Áp dụng sau học');
 
@@ -115,6 +112,12 @@ describe('Bài đánh giá — trưởng phòng', () => {
     expect(screen.getByText('Đã giao')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Xem bài' })).toBeInTheDocument();
     expect(screen.getAllByText('Chưa làm').length).toBeGreaterThan(0);
+  });
+
+  it('does not take the "(Viết …)" line of a preset as a prompt', async () => {
+    const taskId = await salesTask();
+    const paper = await assessmentPaperService.create(taskId, { source: 'PRESET', presetCode: 'KNOWLEDGE_PRACTICE' });
+    expect(paper.problems.map((p) => p.code)).toContain('PROMPT_MISSING');
   });
 
   it('does not hand out a paper that still misses something', async () => {

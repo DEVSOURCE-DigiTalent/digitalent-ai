@@ -4,7 +4,7 @@ import {
   assessmentPaperService, myAssessmentService,
   type AnswerFile, type MyPaper, type MyPaperDetail, type Paper, type PaperPage, type PaperSources, type Submission,
 } from '../../../assessment-paper.service';
-import type { CampaignDetail, CampaignForm, FormOptions, TaskDetail } from '../../../post-assessment.service';
+import type { CampaignDetail, CampaignForm, TaskDetail } from '../../../post-assessment.service';
 import { resetMockDb } from '../../mock-store';
 import { COURSES } from '../catalog';
 import { mockAdapter } from '../mock-adapter';
@@ -63,8 +63,6 @@ const plus = (days: number) => {
 /** An open campaign over Kinh doanh; returns the department task the head handles. */
 async function salesTask(): Promise<{ campaign: CampaignDetail; taskId: string }> {
   asUser('mock-owner');
-  const options = await call<FormOptions>('get', '/post-assessments/campaigns/form-options');
-  const competency = options.domains[1]!.competencies[0]!;
   const form: CampaignForm = {
     name: 'Áp dụng sau học',
     objective: 'Nhân viên dùng được dữ liệu khách hàng trong công việc hằng ngày.',
@@ -75,8 +73,6 @@ async function salesTask(): Promise<{ campaign: CampaignDetail; taskId: string }
     assignDueDate: plus(7),
     submitDueDate: plus(21),
     reviewDueDate: plus(30),
-    passPercent: 70,
-    criteria: [{ competencyId: competency.id, targetLevel: 1, rubric: { levels: [{ level: 1, description: 'Tự tìm được dữ liệu cần dùng' }], guidance: null } }],
   };
   const draft = await call<CampaignDetail>('post', '/post-assessments/campaigns', form);
   const campaign = await call<CampaignDetail>('post', `/post-assessments/campaigns/${draft.id}/open`);
@@ -102,7 +98,7 @@ const docx = (name = 'bao-cao.docx') => new File([new Uint8Array([0x50, 0x4b, 3,
 
 
 describe('Bài đánh giá (mock, G2): soạn bài', () => {
-  it('starts from one of the five ready-made papers, already measuring every criterion of the campaign', async () => {
+  it('starts from one of the five ready-made papers, ready to hand out', async () => {
     const { taskId } = await salesTask();
     const sources = await call<PaperSources>('get', `${paperUrl(taskId)}/sources`);
     expect(sources.presets.map((p) => p.code)).toEqual(['WORK_PRODUCT', 'PRESENTATION', 'CUSTOMER_CALL', 'VIDEO_CASE', 'KNOWLEDGE_PRACTICE']);
@@ -111,7 +107,7 @@ describe('Bài đánh giá (mock, G2): soạn bài', () => {
     const paper = await call<Paper>('post', paperUrl(taskId), { source: 'PRESET', presetCode: 'WORK_PRODUCT' });
     expect(paper.sections.map((s) => s.kind)).toEqual(['FILE_UPLOAD', 'ESSAY']);
     expect(paper.problems).toEqual([]);
-    expect(paper.sections.every((s) => s.rubric.length > 0 && s.rubric.every((r) => r.maxPoints === 10))).toBe(true);
+    expect(paper.sections.every((s) => !('rubric' in s) && !('points' in s))).toBe(true);
     expect(paper.sections[0]!.settings).toMatchObject({ answerMode: 'FILE', documentTypes: ['WORD', 'PDF', 'EXCEL', 'POWERPOINT'], maxFiles: 3 });
 
     // starting again would drop the work: the server asks to confirm the replacement
@@ -124,7 +120,7 @@ describe('Bài đánh giá (mock, G2): soạn bài', () => {
     const { taskId } = await salesTask();
     await call<Paper>('post', paperUrl(taskId), { source: 'BLANK' });
     let paper = await call<Paper>('post', `${paperUrl(taskId)}/sections`, { kind: 'MULTIPLE_CHOICE' });
-    expect(paper.problems.map((p) => p.code)).toEqual(['QUESTION_MISSING', 'CRITERION_NOT_COVERED']);
+    expect(paper.problems.map((p) => p.code)).toEqual(['QUESTION_MISSING']);
     paper = await call<Paper>('post', `${paperUrl(taskId)}/sections`, { kind: 'AUDIO_SCENARIO' });
     expect(paper.problems.map((p) => p.code)).toContain('MATERIAL_MISSING');
 
@@ -133,11 +129,11 @@ describe('Bài đánh giá (mock, G2): soạn bài', () => {
     expect(await failure(call('post', `${paperUrl(taskId)}/sections`, { kind: 'SLIDES' }))).toMatchObject({ status: 400, codes: ['SECTION_KIND_INVALID'] });
   });
 
-  it('checks a block when it is saved: answer mode, duration and criteria of the campaign only', async () => {
-    const { campaign, taskId } = await salesTask();
+  it('checks a block when it is saved: answer mode and duration', async () => {
+    const { taskId } = await salesTask();
     const paper = await call<Paper>('post', paperUrl(taskId), { source: 'PRESET', presetCode: 'PRESENTATION' });
     const video = paper.sections.find((s) => s.kind === 'VIDEO_PRESENTATION')!;
-    const content = { title: video.title, prompt: video.prompt, settings: video.settings, questions: [], rubric: video.rubric };
+    const content = { title: video.title, prompt: video.prompt, settings: video.settings, questions: [] };
 
     const saved = await call<Paper>('put', `${paperUrl(taskId)}/sections/${video.id}`, { ...content, settings: { source: 'SCREEN', maxMinutes: 10 } });
     expect(saved.sections.find((s) => s.id === video.id)!.settings).toMatchObject({ answerMode: 'VIDEO', source: 'SCREEN', maxMinutes: 10 });
@@ -145,10 +141,17 @@ describe('Bài đánh giá (mock, G2): soạn bài', () => {
       .toMatchObject({ status: 400, codes: ['SECTION_SETTINGS_INVALID'] });
     expect(await failure(call('put', `${paperUrl(taskId)}/sections/${video.id}`, { ...content, settings: { answerMode: 'CHOICE' } })))
       .toMatchObject({ status: 400, codes: ['SECTION_SETTINGS_INVALID'] });
-    const foreign = [{ ...video.rubric[0]!, competencyId: 'not-in-campaign' }];
-    expect(await failure(call('put', `${paperUrl(taskId)}/sections/${video.id}`, { ...content, rubric: foreign })))
-      .toMatchObject({ status: 400, codes: ['CRITERION_NOT_IN_CAMPAIGN'] });
-    expect(campaign.criteria.map((c) => c.competencyId)).toContain(video.rubric[0]!.competencyId);
+  });
+
+  it('does not take the "(Viết …)" line of a preset as a prompt', async () => {
+    const { taskId } = await salesTask();
+    const paper = await call<Paper>('post', paperUrl(taskId), { source: 'PRESET', presetCode: 'KNOWLEDGE_PRACTICE' });
+    expect(paper.problems.map((p) => p.code)).toContain('PROMPT_MISSING');
+    const practice = paper.sections.find((s) => s.kind === 'FILE_UPLOAD')!;
+    const fixed = await call<Paper>('put', `${paperUrl(taskId)}/sections/${practice.id}`, {
+      title: practice.title, prompt: 'Lập bảng báo giá cho khách hàng mới rồi tải file lên.', settings: practice.settings, questions: [],
+    });
+    expect(fixed.problems.map((p) => p.code)).not.toContain('PROMPT_MISSING');
   });
 
   it('takes a sample file only of an allowed type', async () => {
@@ -242,7 +245,7 @@ describe('Bài đánh giá (mock, G2): giao bài', () => {
 });
 
 describe('Bài đánh giá (mock, G2): nhân viên làm bài', () => {
-  it('hides the answer key and the score sheet text from the employee', async () => {
+  it('hides the answer key from the employee', async () => {
     const { assignmentId } = await handedOut();
     // before the start only what it is made of shows, not its content
     const detail = await call<MyPaperDetail>('get', `/me/post-assessments/${assignmentId}`);
@@ -252,7 +255,6 @@ describe('Bài đánh giá (mock, G2): nhân viên làm bài', () => {
     const started = await call<MyPaperDetail>('post', `/me/post-assessments/${assignmentId}/start`);
     expect(started.status).toBe('IN_PROGRESS');
     expect(started.sections).toHaveLength(2);
-    expect(started.sections.flatMap((s) => s.rubric).every((r) => r.description === '')).toBe(true);
     expect(started.sections.flatMap((s) => s.questions.flatMap((q) => q.options)).every((o) => o.isCorrect === null)).toBe(true);
   });
 
@@ -285,8 +287,6 @@ describe('Bài đánh giá (mock, G2): nhân viên làm bài', () => {
     expect(submission.assignment.status).toBe('SUBMITTED');
     expect(submission.answers.find((a) => a.sectionId === essay!.id)!.text).toMatch(/nửa ngày/);
     expect(submission.answers.find((a) => a.sectionId === fileBlock!.id)!.files).toHaveLength(1);
-    // the head reads the score sheet in full
-    expect(submission.sections.flatMap((s) => s.rubric).some((r) => r.description !== '')).toBe(true);
   });
 
   it('records a presentation in chunks, in order, and keeps only the last full take', async () => {

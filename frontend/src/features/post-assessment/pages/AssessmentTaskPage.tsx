@@ -142,8 +142,6 @@ function TaskView({ detail, back, ownerView }: { detail: TaskDetail; back: { to:
             objective={campaign.objective}
             courses={campaign.courses}
             completedFrom={campaign.completedFrom}
-            passPercent={campaign.passPercent}
-            criteria={campaign.criteria}
           />
         </div>
       )}

@@ -134,7 +134,6 @@ button.pas-drop:disabled { opacity: .55; cursor: not-allowed; }
 .pas-block__head p { margin: 0; color: var(--po-muted, #5b6b7f); font-size: 12.5px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .pas-block__head > .pas-pill { flex: none; }
 .pas-block__tools { display: inline-flex; flex: none; gap: 2px; }
-.pas-scoring { margin: 0; color: var(--po-muted, #5b6b7f); font-size: 12.5px; line-height: 1.5; }
 
 .pas-questions { display: grid; gap: 18px; margin: 0; padding: 0; list-style: none; }
 .pas-questions fieldset { display: grid; gap: 6px; min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -164,15 +163,7 @@ fieldset:disabled .pas-option:hover { border-color: var(--po-line, #e0e8ee); }
 .pas-questions--key ul li.is-bad { background: var(--pas-bad-bg, #fef1f0); color: var(--pas-bad, #b42318); }
 .pas-questions--key ul li small { margin-left: auto; font-size: 11.5px; font-weight: 850; white-space: nowrap; }
 
-.pas-sheet { display: grid; gap: 8px; }
-.pas-sheet h3, .pas-handin h3 { margin: 0; font-size: 13px; font-weight: 800; }
-.pas-sheet ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.pas-sheet li { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 9px 12px; border: 1px solid var(--po-line, #e0e8ee); border-radius: 11px; }
-.pas-sheet li > span { display: grid; gap: 2px; min-width: 0; }
-.pas-sheet b { font-size: 13.5px; }
-.pas-sheet small { color: var(--po-muted, #5b6b7f); font-size: 12px; }
-.pas-sheet__text { color: var(--po-muted, #5b6b7f); font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; }
-.pas-sheet strong { flex: none; font-size: 13px; font-variant-numeric: tabular-nums; }
+.pas-handin h3 { margin: 0; font-size: 13px; font-weight: 800; }
 .pas-handin { display: grid; gap: 8px; }
 .pas-answer {
   margin: 0; padding: 12px 14px; border: 1px solid var(--po-line, #e0e8ee); border-radius: 12px; background: var(--po-raised, #f8fbfc);
@@ -218,14 +209,11 @@ fieldset:disabled .pas-option:hover { border-color: var(--po-line, #e0e8ee); }
 .pas-outline__list button > span { display: grid; gap: 1px; min-width: 0; }
 .pas-outline__list b { overflow: hidden; font-size: 13px; font-weight: 750; text-overflow: ellipsis; white-space: nowrap; }
 .pas-outline__list small { color: var(--po-muted, #5b6b7f); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.pas-outline .is-ok, .pas-cover .is-ok { color: var(--pas-ok); }
-.pas-outline .is-warn, .pas-cover .is-warn { color: var(--pas-warn); }
+.pas-outline .is-ok { color: var(--pas-ok); }
+.pas-outline .is-warn { color: var(--pas-warn); }
 .pas-cover h2 { margin: 0; font-size: 14px; font-weight: 800; }
-.pas-cover ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.pas-cover li { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; line-height: 1.4; }
-.pas-cover li svg { flex: none; margin-top: 1px; }
-.pas-cover li span { color: var(--po-ink, #17243f); }
 .pas-cover .pas-linkbtn { justify-self: start; }
+.pas-cover p { margin: 0; color: var(--po-ink, #17243f); font-size: 13px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .pas-builder__main { display: grid; gap: 14px; min-width: 0; scroll-margin-top: 124px; }
 .pas-builder__main > .pas-card > h2 { margin: 0; font-size: 16px; }
 .pas-missing {
@@ -273,14 +261,6 @@ fieldset:disabled .pas-option:hover { border-color: var(--po-line, #e0e8ee); }
 .pas-group > h3 { display: flex; align-items: baseline; gap: 8px; margin: 0; font-size: 14px; font-weight: 800; }
 .pas-group > h3 small { color: var(--po-muted, #5b6b7f); font-size: 12.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .pas-group > .pas-btn, .pas-group > .pas-actions { justify-self: start; }
-.pas-rubricrows { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
-.pas-rubricrows > li { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--po-line, #e0e8ee); border-radius: 12px; background: var(--po-raised, #f8fbfc); }
-.pas-rubricrow__line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; }
-.pas-rubricrow__line > .pas-input { flex: 1 1 200px; min-width: 0; }
-.pas-rubricrow__line > .pas-select { flex: 1 1 220px; min-width: 0; max-width: 420px; }
-.pas-rubricrow__line > .pas-muted { font-size: 12.5px; }
-.pas-points { display: inline-flex; align-items: center; gap: 6px; color: var(--po-muted, #5b6b7f); font-size: 12.5px; font-weight: 700; }
-.pas-points .pas-input { width: 76px; min-height: 36px; text-align: right; font-variant-numeric: tabular-nums; }
 
 .pas-qrows { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .pas-qrow { border: 1px solid var(--po-line, #e0e8ee); border-radius: 12px; background: var(--po-surface, #fff); }
@@ -393,15 +373,6 @@ fieldset:disabled .pas-option:hover { border-color: var(--po-line, #e0e8ee); }
   .pas-person--follow { grid-template-columns: 36px minmax(0, 1fr) auto; }
   .pas-person--follow .pas-person__actions { grid-column: 2 / -1; justify-content: flex-start; }
 }
-
-/* ── SHR-09 a submission ── */
-.pas-scorebar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 12px 16px; border: 1px solid var(--po-line, #e0e8ee);
-  border-radius: 14px; background: var(--po-surface, #fff); font-size: 13.5px;
-}
-.pas-scorebar > span { display: inline-flex; align-items: center; gap: 6px; }
-.pas-scorebar strong { font-size: 17px; font-weight: 850; font-variant-numeric: tabular-nums; }
-.pas-scorebar > span + span { color: var(--po-muted, #5b6b7f); font-size: 13px; }
 
 /* ── The employee's pages (EM-17, EM-18, EM-01 strip): the Pulse portal is light ── */
 .pas-page--me {

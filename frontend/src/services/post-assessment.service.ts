@@ -14,17 +14,6 @@ export type HandlerKind = 'MANAGER' | 'OWNER' | 'NONE';
 /** Computed on read: NO_MANAGER = nobody can take the department's task; ASSIGN_OVERDUE = still open after the assign due date. */
 export type TaskFlag = 'NO_MANAGER' | 'ASSIGN_OVERDUE';
 
-export interface RubricLevel {
-  /** 1 Cơ bản, 2 Trung cấp, 3 Nâng cao. */
-  level: number;
-  description: string;
-}
-
-export interface Rubric {
-  levels: RubricLevel[];
-  guidance?: string | null;
-}
-
 export interface CampaignCourse {
   code: string;
   title: string;
@@ -33,18 +22,6 @@ export interface CampaignCourse {
   domainName: string;
   tier: number;
   owned: boolean;
-}
-
-export interface CampaignCriterion {
-  id: string;
-  competencyId: string;
-  competencyCode: string;
-  competencyName: string;
-  categoryId: string;
-  domainNumber: number;
-  domainName: string;
-  targetLevel: number;
-  rubric: Rubric;
 }
 
 export interface TaskHandler {
@@ -107,7 +84,6 @@ export interface CampaignListItem {
   reviewDueAt: string;
   courseCount: number;
   departmentCount: number;
-  criteriaCount: number;
   domainNames: string[];
   tasks: TaskCounts;
   attentionCount: number;
@@ -161,7 +137,6 @@ export interface CampaignDetail {
   assignDueAt: string;
   submitDueAt: string;
   reviewDueAt: string;
-  passPercent: number;
   openedAt?: string | null;
   closedAt?: string | null;
   cancelledAt?: string | null;
@@ -170,7 +145,6 @@ export interface CampaignDetail {
   updatedAt: string;
   courses: CampaignCourse[];
   departments: CampaignDepartment[];
-  criteria: CampaignCriterion[];
   tasks: TaskSummary[];
   managersEligibleCount: number;
   managersNotCompletedCount: number;
@@ -180,12 +154,6 @@ export interface CampaignDetail {
   canOpen: boolean;
   canCancel: boolean;
   canArchive: boolean;
-}
-
-export interface CriterionInput {
-  competencyId: string;
-  targetLevel: number;
-  rubric: Rubric;
 }
 
 /** What OW-49 / OW-50 send. Dates are yyyy-MM-dd (Vietnam days). */
@@ -199,8 +167,6 @@ export interface CampaignForm {
   assignDueDate: string;
   submitDueDate: string;
   reviewDueDate: string;
-  passPercent: number;
-  criteria: CriterionInput[];
 }
 
 export interface DepartmentOption {
@@ -210,17 +176,10 @@ export interface DepartmentOption {
   hasActiveHead: boolean;
 }
 
-export interface CompetencyOption {
-  id: string;
-  code: string;
-  name: string;
-}
-
 export interface DomainOption {
   categoryId: string;
   number: number;
   name: string;
-  competencies: CompetencyOption[];
 }
 
 export interface FormOptions {
@@ -274,9 +233,7 @@ export interface TaskCampaign {
   assignDueAt: string;
   submitDueAt: string;
   reviewDueAt: string;
-  passPercent: number;
   courses: CampaignCourse[];
-  criteria: CampaignCriterion[];
 }
 
 export interface TaskDetail {

@@ -4,7 +4,7 @@ import { ChevronRight } from 'lucide-react';
 import { useGradingQueue } from '@/hooks/use-assessment-grading';
 import type { GradingBucket, GradingQueueItem } from '@/services/assessment-grading.service';
 import { LoadError, Pill } from './parts';
-import { EVALUATION_STATUS, formatPercent, GRADING_BUCKETS } from '../lib/grading';
+import { EVALUATION_STATUS, GRADING_BUCKETS } from '../lib/grading';
 import { dueLabel, formatDay } from '../lib/post-assessment';
 import { gradingPath, type Desk } from '../lib/paths';
 
@@ -68,7 +68,7 @@ function QueueRow({ item, desk, showOrganization }: { item: GradingQueueItem; de
   const graded = item.bucket === 'GRADED' || item.bucket === 'PUBLISHED';
   const tone = item.bucket === 'TO_APPROVE' || item.bucket === 'TO_GRADE' ? 'warn' : graded ? 'ok' : 'info';
   const label = graded && item.verdict
-    ? `${item.verdict === 'PASSED' ? 'Đạt' : 'Chưa đạt'}${item.score != null ? ` · ${formatPercent(item.score)}` : ''}`
+    ? (item.verdict === 'PASSED' ? 'Đạt' : 'Chưa đạt')
     : item.bucket === 'WITH_REVIEWER' && item.reviewerName ? `${item.reviewerName} đang chấm`
       : item.evaluationStatus === 'DRAFT' && item.bucket === 'TO_GRADE' ? EVALUATION_STATUS.DRAFT.label
         : bucket?.label ?? item.bucket;

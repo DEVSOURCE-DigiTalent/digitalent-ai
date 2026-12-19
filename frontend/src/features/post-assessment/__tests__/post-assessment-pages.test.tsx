@@ -40,7 +40,6 @@ function renderAt(route: string) {
 }
 
 async function openedCampaign(name: string) {
-  const options = await postAssessmentService.formOptions();
   const today = todayInVietnam();
   const draft = await postAssessmentService.create({
     name,
@@ -52,8 +51,6 @@ async function openedCampaign(name: string) {
     assignDueDate: addDays(today, 7),
     submitDueDate: addDays(today, 21),
     reviewDueDate: addDays(today, 30),
-    passPercent: 70,
-    criteria: [{ competencyId: options.domains[1]!.competencies[0]!.id, targetLevel: 1, rubric: { levels: [] } }],
   });
   return postAssessmentService.open(draft.id);
 }
@@ -102,20 +99,14 @@ describe('Đánh giá sau học — owner', () => {
     expect(assign.value).toBe('2099-03-04');
     expect(screen.getByRole('button', { name: '2 tuần' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.change(start, { target: { value: today } }); // back to today, so opening runs it at once
-
-    // a criterion is one tick: it takes the level of the chosen course
-    const criteriaCard = screen.getByRole('region', { name: 'Tiêu chí chấm' });
-    fireEvent.click(within(criteriaCard).getAllByRole('checkbox')[0]!);
-    expect(within(criteriaCard).getByText('1 tiêu chí')).toBeInTheDocument();
-    const level = within(criteriaCard).getAllByRole('group', { name: /^Mức cần đạt/ })[0]!;
-    expect(within(level).getByRole('button', { name: 'Cơ bản' })).toHaveAttribute('aria-pressed', 'true');
+    // no criteria, no pass mark (v3.20): the step holds only the dates
+    expect(screen.queryByRole('region', { name: 'Tiêu chí chấm' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Tiếp/ }));
 
     expect(await screen.findByRole('heading', { name: 'Xem lại' })).toBeInTheDocument();
     expect(screen.getByText('Sẵn sàng mở đợt')).toBeInTheDocument();
     const steps = screen.getByRole('list', { name: 'Các bước' });
     expect(within(steps).getByRole('button', { name: /Thông tin.*đã xong/ })).toHaveTextContent('1'); // the number stays
-    expect(screen.getByRole('heading', { name: 'Tiêu chí chấm · 1' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Lưu và mở đợt' }));
     const dialog = await screen.findByRole('dialog', { name: 'Mở đợt đánh giá?' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Mở đợt' }));
@@ -131,40 +122,33 @@ describe('Đánh giá sau học — owner', () => {
     expect(within(sales as HTMLElement).getByRole('button', { name: 'Tôi làm thay' })).toBeInTheDocument();
     expect(within(sales as HTMLElement).queryByRole('link', { name: 'Xem' })).not.toBeInTheDocument();
 
-    // scope and criteria in one card: 4 courses then the rest folded, one line per criterion
-    const scope = screen.getByRole('region', { name: 'Phạm vi & tiêu chí' });
-    expect(within(scope).getByText('70% điểm tổng')).toBeInTheDocument();
+    // the scope in one card: 4 courses then the rest folded, and how the papers are graded
+    const scope = screen.getByRole('region', { name: 'Phạm vi' });
+    expect(within(scope).getByText('Đạt / Chưa đạt kèm nhận xét')).toBeInTheDocument();
     const courseList = scope.querySelector('.pas-scope-courses')!;
     expect(courseList.querySelectorAll('li:not(.pas-tags__more)')).toHaveLength(4);
     fireEvent.click(within(scope).getByRole('button', { name: '+2 khóa' }));
     expect(courseList.querySelectorAll('li:not(.pas-tags__more)')).toHaveLength(6);
     expect(within(scope).getByRole('button', { name: 'Thu gọn' })).toHaveAttribute('aria-expanded', 'true');
-    expect(within(within(scope).getByRole('list', { name: /Tiêu chí · 1/ })).getAllByRole('listitem')).toHaveLength(1);
   });
 
   it('lists on the review what opening still needs, each item leading to its step', async () => {
     renderAt(path('OW-49'));
     fireEvent.click(await screen.findByRole('button', { name: /Xem lại/ }));
-    expect(await screen.findByText('Còn thiếu 4 mục để mở đợt')).toBeInTheDocument();
+    expect(await screen.findByText('Còn thiếu 3 mục để mở đợt')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Lưu và mở đợt' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Mục tiêu của đợt: đến bước Thông tin' }));
     expect(await screen.findByLabelText('Mục tiêu')).toBeInTheDocument();
   });
 
-  it('keeps the start, the criteria and the pass mark of an opened campaign, deadlines still editable', async () => {
+  it('keeps the start of an opened campaign, deadlines still editable', async () => {
     const campaign = await openedCampaign('Đợt đã mở');
     renderAt(`/enterprise/post-assessments/${campaign.id}/edit`);
-    fireEvent.click(await screen.findByRole('button', { name: /Thời gian & tiêu chí/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Thời gian/ }));
 
     expect(await screen.findByLabelText('Bắt đầu')).toBeDisabled();
     expect(screen.getByLabelText('Hạn chấm')).toBeEnabled();
     expect(screen.queryByRole('group', { name: 'Thời lượng gợi ý' })).not.toBeInTheDocument();
-    const criteriaCard = screen.getByRole('region', { name: 'Tiêu chí chấm' });
-    const ticked = within(criteriaCard).getAllByRole('checkbox');
-    expect(ticked).toHaveLength(1); // only what the campaign grades, nothing to add
-    expect(ticked[0]).toBeChecked();
-    expect(ticked[0]).toBeDisabled();
-    expect(screen.getByRole('button', { name: '80%' })).toBeDisabled();
   });
 
   it('refuses to save an opened campaign without a department, on the step where it is fixed', async () => {
@@ -212,26 +196,6 @@ describe('Đánh giá sau học — owner', () => {
     expect(action.label).toBe('Tải bản mới');
     act(() => { action.onClick(); });
     expect(await screen.findByDisplayValue('Mục tiêu sửa ở tab khác')).toBeInTheDocument();
-  });
-
-  it('shows a criterion whose competency left the framework, so the draft can drop it and open', async () => {
-    const options = await postAssessmentService.formOptions();
-    const campaign = await openedCampaign('Đợt có tiêu chí cũ');
-    const gone = campaign.criteria[0]!;
-    vi.spyOn(postAssessmentService, 'get').mockResolvedValue({ ...campaign, status: 'DRAFT', fieldsLocked: false, tasks: [] });
-    vi.spyOn(postAssessmentService, 'formOptions').mockResolvedValue({
-      ...options,
-      domains: options.domains.map((d) => ({ ...d, competencies: d.competencies.filter((c) => c.id !== gone.competencyId) })),
-    });
-    renderAt(`/enterprise/post-assessments/${campaign.id}/edit`);
-    fireEvent.click(await screen.findByRole('button', { name: /Xem lại/ }));
-    fireEvent.click(await screen.findByRole('button', { name: /Bỏ 1 tiêu chí không còn trong Khung năng lực số/ }));
-
-    expect(await screen.findByText('Bỏ các tiêu chí này để mở được đợt.')).toBeInTheDocument();
-    const old = screen.getByRole('list', { name: 'Không còn trong Khung năng lực số' });
-    expect(within(old).getByText(gone.competencyName)).toBeInTheDocument();
-    fireEvent.click(within(old).getByRole('checkbox'));
-    expect(screen.queryByText('Bỏ các tiêu chí này để mở được đợt.')).not.toBeInTheDocument();
   });
 
   it('asks to drop a department archived since the draft was saved, and lets it go for good', async () => {
@@ -295,7 +259,7 @@ describe('Đánh giá sau học — owner', () => {
 
   it('keeps "Mở đợt" closed on a draft until it has what opening needs', async () => {
     const draft = await postAssessmentService.create({
-      ...{ name: 'Bản nháp', objective: '', courseCodes: [], completedFrom: null, departmentIds: [], criteria: [], passPercent: 70 },
+      ...{ name: 'Bản nháp', objective: '', courseCodes: [], completedFrom: null, departmentIds: [] },
       startDate: todayInVietnam(), assignDueDate: addDays(todayInVietnam(), 7), submitDueDate: addDays(todayInVietnam(), 21), reviewDueDate: addDays(todayInVietnam(), 30),
     });
     renderAt(`/enterprise/post-assessments/${draft.id}`);
@@ -308,7 +272,7 @@ describe('Đánh giá sau học — owner', () => {
     const today = todayInVietnam();
     for (let i = 1; i <= 11; i += 1) {
       await postAssessmentService.create({
-        name: `Nháp ${String(i).padStart(2, '0')}`, objective: '', courseCodes: [], completedFrom: null, departmentIds: [], criteria: [], passPercent: 70,
+        name: `Nháp ${String(i).padStart(2, '0')}`, objective: '', courseCodes: [], completedFrom: null, departmentIds: [],
         startDate: today, assignDueDate: addDays(today, 7), submitDueDate: addDays(today, 21), reviewDueDate: addDays(today, 30),
       });
     }
@@ -387,11 +351,10 @@ describe('Đánh giá sau học — department head', () => {
     // from MG-15 the back link says "Đánh giá sau học", so the header names the campaign beside the due date
     expect(document.querySelector('.pas-taskhead__meta')).toHaveTextContent(/^Đợt Kinh doanh · Giao bài trước \d{2}\/\d{2}\/\d{4} · còn 7 ngày$/);
 
-    // the campaign in one compact card: its objective, the facts, one line per criterion
-    const scope = screen.getByRole('region', { name: 'Phạm vi & tiêu chí' });
+    // the campaign in one compact card: its objective, then the facts
+    const scope = screen.getByRole('region', { name: 'Phạm vi' });
     expect(within(scope).getByText(/Dùng dữ liệu khách hàng trong công việc\./)).toBeInTheDocument();
-    expect(within(scope).getByText('70% điểm tổng')).toBeInTheDocument();
-    expect(within(within(scope).getByRole('list', { name: /Tiêu chí · 1/ })).getAllByRole('listitem')).toHaveLength(1);
+    expect(within(scope).getByText('Đạt / Chưa đạt kèm nhận xét')).toBeInTheDocument();
   });
 
   it('says why the page is closed instead of a generic failure (trial without a course)', async () => {

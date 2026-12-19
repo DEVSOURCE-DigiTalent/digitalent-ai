@@ -4,9 +4,6 @@ import type {
   CampaignListItem,
   CampaignStatus,
   CampaignStatusCounts,
-  CriterionInput,
-  FormOptions,
-  Rubric,
   TaskFlag,
   TaskStatus,
   TaskSummary,
@@ -54,8 +51,7 @@ export const hasWords = (text: string | null | undefined) => /[\p{L}\p{Nd}]/u.te
 export const REASON_MIN = 10;
 export const reasonReady = (reason: string) => reason.trim().length >= REASON_MIN && hasWords(reason);
 
-export const LIMITS = { name: 200, objective: 4000, courses: 18, criteria: 24, rubricText: 2000 } as const;
-export const DEFAULT_PASS_PERCENT = 70;
+export const LIMITS = { name: 200, objective: 4000, courses: 18 } as const;
 
 /** Today as a Vietnam calendar day (yyyy-MM-dd), whatever the browser's time zone. */
 export function todayInVietnam(now: Date = new Date()): string {
@@ -230,8 +226,6 @@ export function emptyForm(today: string = todayInVietnam()): CampaignForm {
     assignDueDate: addDays(today, 7),
     submitDueDate: addDays(today, 21),
     reviewDueDate: addDays(today, 30),
-    passPercent: DEFAULT_PASS_PERCENT,
-    criteria: [],
   };
 }
 
@@ -248,30 +242,6 @@ export function formFromDetail(detail: CampaignDetail): CampaignForm {
     assignDueDate: detail.assignDueDate,
     submitDueDate: detail.submitDueDate,
     reviewDueDate: detail.reviewDueDate,
-    passPercent: detail.passPercent,
-    criteria: detail.criteria.map((c) => ({ competencyId: c.competencyId, targetLevel: c.targetLevel, rubric: c.rubric })),
-  };
-}
-
-export function emptyRubric(): Rubric {
-  return { levels: LEVELS.map((l) => ({ level: l.value, description: '' })), guidance: '' };
-}
-
-/** What the server stores: trimmed, levels without text dropped, sorted by level. */
-export function normalizeRubric(rubric: Rubric | undefined | null): Rubric {
-  const levels = (rubric?.levels ?? [])
-    .map((l) => ({ level: l.level, description: l.description.trim() }))
-    .filter((l) => l.description.length > 0)
-    .sort((a, b) => a.level - b.level);
-  const guidance = rubric?.guidance?.trim();
-  return { levels, guidance: guidance ? guidance : null };
-}
-
-/** Each of the 3 levels, with an empty text where the rubric has none (for the editor). */
-export function rubricForEditing(rubric: Rubric | undefined | null): Rubric {
-  return {
-    levels: LEVELS.map((l) => ({ level: l.value, description: rubric?.levels.find((x) => x.level === l.value)?.description ?? '' })),
-    guidance: rubric?.guidance ?? '',
   };
 }
 
@@ -280,7 +250,7 @@ export type WizardStep = 'info' | 'scope' | 'schedule' | 'review';
 export const WIZARD_STEPS: { id: WizardStep; label: string }[] = [
   { id: 'info', label: 'Thông tin' },
   { id: 'scope', label: 'Khóa & đối tượng' },
-  { id: 'schedule', label: 'Thời gian & tiêu chí' },
+  { id: 'schedule', label: 'Thời gian' },
   { id: 'review', label: 'Xem lại' },
 ];
 
@@ -313,19 +283,6 @@ export function formProblems(form: CampaignForm, opened?: SavedCampaign, today: 
   const datesInOrder = form.startDate < form.assignDueDate && form.assignDueDate < form.submitDueDate
     && form.submitDueDate < form.reviewDueDate;
   if (!datesInOrder) add('schedule', 'dates', 'Các mốc phải theo thứ tự: bắt đầu < hạn giao bài < hạn nộp < hạn chấm.');
-  if (!Number.isInteger(form.passPercent) || form.passPercent < 1 || form.passPercent > 100) {
-    add('schedule', 'passPercent', 'Ngưỡng đạt từ 1 đến 100%.');
-  }
-  if (form.criteria.length > LIMITS.criteria) add('schedule', 'criteria', `Tối đa ${LIMITS.criteria} tiêu chí.`);
-  const seen = new Set<string>();
-  form.criteria.forEach((c, index) => {
-    if (!c.competencyId) add('schedule', `criteria.${index}`, `Tiêu chí ${index + 1}: chọn năng lực.`);
-    else if (seen.has(c.competencyId)) add('schedule', `criteria.${index}`, `Tiêu chí ${index + 1}: năng lực này đã có ở tiêu chí khác.`);
-    seen.add(c.competencyId);
-    const tooLong = c.rubric.levels.some((l) => l.description.length > LIMITS.rubricText)
-      || (c.rubric.guidance ?? '').length > LIMITS.rubricText;
-    if (tooLong) add('schedule', `criteria.${index}`, `Tiêu chí ${index + 1}: mỗi mô tả tối đa ${LIMITS.rubricText} ký tự.`);
-  });
   if (opened) {
     if (!hasWords(form.objective)) add('info', 'objective', 'Đợt đã mở cần có mục tiêu.');
     if (form.departmentIds.length === 0) add('scope', 'departmentIds', 'Đợt đã mở cần ít nhất một bộ phận tham gia.');
@@ -353,21 +310,17 @@ export function wizardStepState(step: WizardStep, problems: FormProblem[], missi
 }
 
 /**
- * What a draft still points at but the company no longer uses (a department archived, a competency gone from the framework
- * since it was saved). The draft may keep them; opening refuses them (server: CheckReferencesAsync).
+ * What a draft still points at but the company no longer uses (a department archived since it was saved). The draft may
+ * keep it; opening refuses it (server: CheckReferencesAsync).
  */
 export interface StaleReferences {
   /** Names of the archived departments. */
   departments: string[];
-  criteria: number;
 }
 
-export function staleReferences(form: Pick<CampaignForm, 'departmentIds' | 'criteria'>, options: Pick<FormOptions, 'domains'>,
-  saved?: Pick<CampaignDetail, 'departments'>): StaleReferences {
-  const known = new Set(options.domains.flatMap((d) => d.competencies.map((c) => c.id)));
+export function staleReferences(form: Pick<CampaignForm, 'departmentIds'>, saved?: Pick<CampaignDetail, 'departments'>): StaleReferences {
   return {
     departments: (saved?.departments ?? []).filter((d) => d.archived && form.departmentIds.includes(d.departmentId)).map((d) => d.name),
-    criteria: form.criteria.filter((c) => c.competencyId && !known.has(c.competencyId)).length,
   };
 }
 
@@ -391,22 +344,17 @@ export function missingItems(form: CampaignForm, today: string = todayInVietnam(
   if (stale && stale.departments.length > 0) {
     missing.push({ label: `Bỏ bộ phận đã lưu trữ (${stale.departments.join(', ')})`, short: 'Bộ phận đã lưu trữ', step: 'scope' });
   }
-  if (form.criteria.length === 0) missing.push({ label: 'Ít nhất một tiêu chí', short: 'Tiêu chí', step: 'schedule' });
-  if (stale && stale.criteria > 0) {
-    missing.push({ label: `Bỏ ${stale.criteria} tiêu chí không còn trong Khung năng lực số`, short: 'Tiêu chí không còn dùng', step: 'schedule' });
-  }
   if (form.assignDueDate < today) missing.push({ label: 'Hạn giao bài chưa qua', short: 'Hạn giao bài', step: 'schedule' });
   return missing;
 }
 
-/** The form the server receives: trimmed text, normalized rubrics. */
+/** The form the server receives: trimmed text. */
 export function formForSave(form: CampaignForm): CampaignForm {
   return {
     ...form,
     name: form.name.trim(),
     objective: form.objective.trim(),
     completedFrom: form.completedFrom || null,
-    criteria: form.criteria.map((c): CriterionInput => ({ ...c, rubric: normalizeRubric(c.rubric) })),
   };
 }
 
@@ -434,20 +382,6 @@ export function phases(form: Pick<CampaignForm, 'startDate' | 'assignDueDate' | 
     { key: 'review', label: 'Chấm', days: daysBetween(form.submitDueDate, form.reviewDueDate) },
   ];
 }
-
-/** "TT02-1.1" → "1.1" (the framework is the same everywhere on these screens). */
-export const shortCompetencyCode = (code: string) => code.replace(/^TT02-/, '');
-
-/** Criteria in the framework's order (domain, then competency), whatever order they were ticked in. */
-export function orderCriteria<T extends { competencyId: string }>(criteria: T[], domains: { number: number; competencies: { id: string }[] }[]): T[] {
-  const rank = new Map<string, number>();
-  [...domains].sort((a, b) => a.number - b.number)
-    .forEach((d, di) => d.competencies.forEach((c, ci) => rank.set(c.id, di * 1000 + ci)));
-  return [...criteria].sort((a, b) => (rank.get(a.competencyId) ?? 1e9) - (rank.get(b.competencyId) ?? 1e9));
-}
-
-export const hasRubricText = (rubric: Rubric | undefined | null) =>
-  Boolean(rubric?.levels.some((l) => l.description.trim()) || rubric?.guidance?.trim());
 
 /** One-click schedules, in days after the start: assign, submit, review (1 tháng = the default of a new campaign). */
 export const SCHEDULE_PRESETS = [

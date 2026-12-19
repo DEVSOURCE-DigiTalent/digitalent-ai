@@ -101,7 +101,6 @@ route('GET', `${BASE}/grading/queue`, (context) => {
           paperTitle: a.title,
           bucket: itemBucket,
           evaluationStatus: a.evaluation?.status ?? null,
-          score: a.evaluation && a.evaluation.status !== 'DRAFT' ? a.evaluation.overallScore : null,
           verdict: a.evaluation && a.evaluation.status !== 'DRAFT' ? a.evaluation.verdict : null,
           reviewerName: a.reviewerName ?? null,
           submittedAt: a.submittedAt ?? null,
@@ -150,10 +149,13 @@ route('POST', `${BASE}/grading/:assignmentId/evaluation/approve`, (context) => c
   const found = paperFound(context, data);
   if (found.assignment.evaluation?.status !== 'AWAITING_APPROVAL') throw paperRule(409, 'Phiếu chấm không chờ duyệt.', 'NOT_AWAITING_APPROVAL', 'status');
   const now = new Date();
-  const body = context.body as { countsAsEvidence?: boolean };
+  const { revision } = context.body as { revision?: number };
   const evaluation = found.assignment.evaluation;
+  if (revision != null && evaluation.revision !== revision) {
+    throw paperRule(409, 'Phiếu chấm vừa được lưu ở nơi khác. Tải lại để xem bản mới.', 'EVALUATION_CHANGED', 'revision');
+  }
   evaluation.status = 'FINAL';
-  evaluation.countsAsEvidence = Boolean(body.countsAsEvidence) && evaluation.verdict === 'PASSED';
+  evaluation.revision += 1;
   evaluation.approvedByName = context.session.fullName;
   evaluation.approvedAt = now.toISOString();
   found.assignment.status = 'GRADED';
@@ -174,7 +176,7 @@ route('POST', `${BASE}/grading/:assignmentId/ai-review`, (context) => {
   const data = context.org();
   return rule(() => {
     paperFound(context, data);
-    throw paperRule(409, 'Bản demo chưa nối AI nên không có gợi ý chấm. Chấm theo thang điểm của bài.', 'AI_NOT_CONFIGURED', 'ai');
+    throw paperRule(409, 'Bản demo chưa nối AI nên không có gợi ý. Bạn tự chọn Đạt / Chưa đạt và viết nhận xét.', 'AI_NOT_CONFIGURED', 'ai');
   });
 }, { permission: P.POST_ASSESSMENT_GRADE });
 
@@ -343,7 +345,6 @@ route('GET', `${BASE}/campaigns/:id/report`, (context) => {
     return reportOf(data, campaign, tasks.map((t) => t.task), {
       departmentId: query.departmentId || undefined,
       positionId: query.positionId || undefined,
-      categoryId: query.categoryId || undefined,
       includeUnpublished: query.includeUnpublished === 'true',
     }, scope, new Date());
   });

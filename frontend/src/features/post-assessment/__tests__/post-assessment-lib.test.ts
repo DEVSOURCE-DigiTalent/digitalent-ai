@@ -15,13 +15,11 @@ import {
   missingItems,
   missingToOpen,
   moveStart,
-  orderCriteria,
   phases,
   SCHEDULE_PRESETS,
   schedulePresetOf,
   nextMilestone,
   noHeadLabel,
-  normalizeRubric,
   openWarnings,
   pageFromAddress,
   pageWindow,
@@ -62,20 +60,17 @@ describe('Vietnam calendar days', () => {
 });
 
 describe('campaign form rules (same as the server)', () => {
-  it('starts today with 7 / 21 / 30 days and a 70 % pass mark', () => {
+  it('starts today with 7 / 21 / 30 days and no criteria nor pass mark (v3.20)', () => {
     const form = emptyForm('2026-12-08');
     expect([form.startDate, form.assignDueDate, form.submitDueDate, form.reviewDueDate])
       .toEqual(['2026-12-08', '2026-12-15', '2026-12-29', '2027-01-07']);
-    expect(form.passPercent).toBe(70);
+    expect(Object.keys(form)).not.toContain('criteria');
+    expect(Object.keys(form)).not.toContain('passPercent');
   });
 
-  it('blocks a save without a name, with dates out of order or a criterion twice', () => {
+  it('blocks a save without a name or with dates out of order', () => {
     const form = { ...emptyForm('2026-12-08'), submitDueDate: '2026-12-10' };
-    form.criteria = [
-      { competencyId: 'c1', targetLevel: 2, rubric: { levels: [] } },
-      { competencyId: 'c1', targetLevel: 1, rubric: { levels: [] } },
-    ];
-    expect(formProblems(form).map((p) => p.field)).toEqual(['name', 'dates', 'criteria.1']);
+    expect(formProblems(form).map((p) => p.field)).toEqual(['name', 'dates']);
     expect(formProblems({ ...form, completedFrom: '2026-12-20' }).some((p) => p.field === 'completedFrom')).toBe(true);
   });
 
@@ -99,13 +94,11 @@ describe('campaign form rules (same as the server)', () => {
   it('lets a draft be saved half-done but says what opening still needs', () => {
     const form = { ...emptyForm('2026-12-08'), name: 'Đợt 1' };
     expect(formProblems(form)).toEqual([]);
-    expect(missingToOpen(form, '2026-12-08')).toEqual(['Mục tiêu của đợt', 'Ít nhất một khóa học', 'Ít nhất một bộ phận', 'Ít nhất một tiêu chí']);
+    expect(missingToOpen(form, '2026-12-08')).toEqual(['Mục tiêu của đợt', 'Ít nhất một khóa học', 'Ít nhất một bộ phận']);
     expect(missingToOpen(form, '2026-12-20')).toContain('Hạn giao bài chưa qua');
   });
 
-  it('sends the rubric as the server stores it (trimmed, empty levels dropped, sorted)', () => {
-    expect(normalizeRubric({ levels: [{ level: 3, description: ' Tự làm ' }, { level: 1, description: '  ' }, { level: 2, description: 'Có hướng dẫn' }], guidance: ' ' }))
-      .toEqual({ levels: [{ level: 2, description: 'Có hướng dẫn' }, { level: 3, description: 'Tự làm' }], guidance: null });
+  it('trims what it sends and sends an empty day as none', () => {
     const saved = formForSave({ ...emptyForm('2026-12-08'), name: '  Đợt 1 ', completedFrom: '' });
     expect(saved.name).toBe('Đợt 1');
     expect(saved.completedFrom).toBeNull();
@@ -128,17 +121,13 @@ describe('what the pages warn about before the server does', () => {
   });
 
   it('names what a draft still points at but the company no longer uses', () => {
-    const form = {
-      ...emptyForm('2026-12-08'), name: 'Đợt 1', objective: 'Dùng dữ liệu', courseCodes: ['M1-F'], departmentIds: ['kho', 'sale'],
-      criteria: [{ competencyId: 'c-old', targetLevel: 1, rubric: { levels: [] } }, { competencyId: 'c-1', targetLevel: 1, rubric: { levels: [] } }],
-    };
-    const options = { domains: [{ categoryId: 'd1', number: 1, name: 'Dữ liệu', competencies: [{ id: 'c-1', code: 'TT02-1.1', name: 'Tìm kiếm' }] }] };
+    const form = { ...emptyForm('2026-12-08'), name: 'Đợt 1', objective: 'Dùng dữ liệu', courseCodes: ['M1-F'], departmentIds: ['kho', 'sale'] };
     const department = { hasActiveHead: true, eligibleCount: 1, notCompletedCount: 0, headsElsewhereCount: 0 };
-    const stale = staleReferences(form, options, { departments: [
+    const stale = staleReferences(form, { departments: [
       { departmentId: 'kho', name: 'Kho', archived: true, ...department }, { departmentId: 'sale', name: 'Sale', archived: false, ...department },
-    ] });
-    expect(stale).toEqual({ departments: ['Kho'], criteria: 1 });
-    expect(missingItems(form, '2026-12-08', stale).map((m) => m.step)).toEqual(['scope', 'schedule']);
+    ] } as never);
+    expect(stale).toEqual({ departments: ['Kho'] });
+    expect(missingItems(form, '2026-12-08', stale).map((m) => m.step)).toEqual(['scope']);
     expect(missingItems(form, '2026-12-08')).toEqual([]);
   });
 
@@ -171,24 +160,22 @@ describe('what the pages warn about before the server does', () => {
 });
 
 describe('wizard steps', () => {
-  const criterion = { competencyId: 'c1', targetLevel: 1, rubric: { levels: [], guidance: null } } as unknown as ReturnType<typeof emptyForm>['criteria'][number];
-
   it('marks a step done once it holds what opening needs, the review once all are', () => {
     const empty = emptyForm('2026-12-08');
-    const full = { ...empty, name: 'Đợt 1', objective: 'Dùng dữ liệu.', courseCodes: ['M1-F'], departmentIds: ['d1'], criteria: [criterion] };
+    const full = { ...empty, name: 'Đợt 1', objective: 'Dùng dữ liệu.', courseCodes: ['M1-F'], departmentIds: ['d1'] };
     const states = (form: typeof empty, today = '2026-12-08', stale?: StaleReferences) => WIZARD_STEPS
       .map((s) => wizardStepState(s.id, formProblems(form), missingItems(form, today, stale), false));
-    expect(states(empty)).toEqual(['todo', 'todo', 'todo', 'todo']);
+    // the default dates are valid, and no criteria live on that step any more (v3.20)
+    expect(states(empty)).toEqual(['todo', 'todo', 'done', 'todo']);
     expect(states(full)).toEqual(['done', 'done', 'done', 'done']);
     expect(states({ ...full, objective: ' ' })).toEqual(['todo', 'done', 'done', 'todo']);
-    // a saved draft found again later: its assign due date went by, a department was archived, a competency retired
+    // a saved draft found again later: its assign due date went by, a department was archived
     expect(states(full, '2026-12-20')).toEqual(['done', 'done', 'todo', 'todo']);
-    expect(states(full, '2026-12-08', { departments: ['HR'], criteria: 0 })).toEqual(['done', 'todo', 'done', 'todo']);
-    expect(states(full, '2026-12-08', { departments: [], criteria: 1 })).toEqual(['done', 'done', 'todo', 'todo']);
+    expect(states(full, '2026-12-08', { departments: ['HR'] })).toEqual(['done', 'todo', 'done', 'todo']);
   });
 
   it('does not ask an opened campaign for what only opening needs', () => {
-    const form = { ...emptyForm('2026-11-01'), name: 'Đợt 1', objective: 'Dùng dữ liệu.', courseCodes: ['M1-F'], departmentIds: ['d1'], criteria: [criterion] };
+    const form = { ...emptyForm('2026-11-01'), name: 'Đợt 1', objective: 'Dùng dữ liệu.', courseCodes: ['M1-F'], departmentIds: ['d1'] };
     expect(wizardStepState('schedule', formProblems(form, form, '2026-12-20'), [], false)).toBe('done'); // its assign due date is behind
   });
 
@@ -203,7 +190,7 @@ describe('review (step 4)', () => {
   it('sends each missing item to the step where it is fixed', () => {
     const form = emptyForm('2026-12-08');
     expect(missingItems(form, '2026-12-08').map((m) => `${m.short}→${m.step}`))
-      .toEqual(['Mục tiêu→info', 'Khóa học→scope', 'Bộ phận→scope', 'Tiêu chí→schedule']);
+      .toEqual(['Mục tiêu→info', 'Khóa học→scope', 'Bộ phận→scope']);
     expect(missingItems(form, '2026-12-20').at(-1)).toMatchObject({ short: 'Hạn giao bài', step: 'schedule' });
     expect(missingToOpen(form, '2026-12-08')).toEqual(missingItems(form, '2026-12-08').map((m) => m.label));
   });
@@ -224,15 +211,6 @@ describe('schedule (step 3)', () => {
     const moved = moveStart(form, '2027-01-04');
     expect(phases(moved).map((p) => p.days)).toEqual(phases(form).map((p) => p.days));
     expect(moved.assignDueDate).toBe('2027-01-11');
-  });
-
-  it('keeps criteria in the framework order whatever order they were ticked in', () => {
-    const domains = [
-      { number: 2, competencies: [{ id: 'c21' }, { id: 'c22' }] },
-      { number: 1, competencies: [{ id: 'c11' }, { id: 'c12' }] },
-    ];
-    const ticked = ['c22', 'c12', 'c21', 'c11'].map((competencyId) => ({ competencyId }));
-    expect(orderCriteria(ticked, domains).map((c) => c.competencyId)).toEqual(['c11', 'c12', 'c21', 'c22']);
   });
 });
 

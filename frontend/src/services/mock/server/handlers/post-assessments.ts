@@ -1,13 +1,12 @@
 import { PERMISSIONS } from '../../../../hooks/use-permission';
 import type { CampaignForm, CampaignListItem, CampaignStatus, CampaignStatusCounts } from '../../../post-assessment.service';
-import { CATEGORIES, COMPETENCIES } from '../catalog';
+import { CATEGORIES } from '../catalog';
 import { forbidden, HttpError, notFound, pageRequest, paginate } from '../http';
 import { assignmentList, paperSummary } from '../assessment-paper-logic';
 import { publishFields } from '../assessment-grading-logic';
 import {
   applyOpened,
   campaignCourses,
-  campaignCriteria,
   campaignDetail,
   catalogCourses,
   checkForm,
@@ -153,7 +152,6 @@ route('GET', `${BASE}/campaigns/form-options`, (context) => {
       categoryId: category.id,
       number: category.sortOrder,
       name: category.name,
-      competencies: COMPETENCIES.filter((c) => c.categoryId === category.id).map((c) => ({ id: c.id, code: c.code, name: c.name })),
     })),
   };
 }, { permission: P.POST_ASSESSMENT_CAMPAIGN_MANAGE });
@@ -193,10 +191,8 @@ route('POST', `${BASE}/campaigns`, (context) => {
       assignDueDate: form.assignDueDate,
       submitDueDate: form.submitDueDate,
       reviewDueDate: form.reviewDueDate,
-      passPercent: form.passPercent,
       courseCodes: form.courseCodes,
       departmentIds: form.departmentIds,
-      criteria: form.criteria.map((c) => ({ id: newId(), ...c })),
       tasks: [],
       createdAt: now,
       updatedAt: now,
@@ -224,8 +220,7 @@ route('PUT', `${BASE}/campaigns/:id`, (context) => {
         Object.assign(campaign, {
           name: form.name, objective: form.objective, completedFrom: form.completedFrom ?? null, startDate: form.startDate,
           assignDueDate: form.assignDueDate, submitDueDate: form.submitDueDate, reviewDueDate: form.reviewDueDate,
-          passPercent: form.passPercent, courseCodes: form.courseCodes, departmentIds: form.departmentIds,
-          criteria: form.criteria.map((c) => ({ id: campaign.criteria.find((x) => x.competencyId === c.competencyId)?.id ?? newId(), ...c })),
+          courseCodes: form.courseCodes, departmentIds: form.departmentIds,
         });
       } else {
         const now = new Date();
@@ -250,7 +245,6 @@ route('POST', `${BASE}/campaigns/:id/open`, (context) => {
     if (!hasWords(campaign.objective)) throw fail('Nhập mục tiêu của đợt trước khi mở.', 'objective');
     if (campaign.courseCodes.length === 0) throw fail('Chọn ít nhất một khóa học.', 'courseCodes');
     if (campaign.departmentIds.length === 0) throw fail('Chọn ít nhất một bộ phận tham gia.', 'departmentIds');
-    if (campaign.criteria.length === 0) throw fail('Thêm ít nhất một tiêu chí.', 'criteria');
     rule(() => checkReferences(data, campaign));
     rule(() => ensureNameIsFree(data, campaign.name, campaign));
     const now = new Date();
@@ -386,15 +380,13 @@ export function taskDetailOf(context: RequestContext, data: OrgData) {
       assignDueAt: new Date(`${campaign.assignDueDate}T23:59:59+07:00`).toISOString(),
       submitDueAt: new Date(`${campaign.submitDueDate}T23:59:59+07:00`).toISOString(),
       reviewDueAt: new Date(`${campaign.reviewDueDate}T23:59:59+07:00`).toISOString(),
-      passPercent: campaign.passPercent,
       courses: campaignCourses(data, campaign),
-      criteria: campaignCriteria(campaign),
     },
     eligible: people,
     notCompletedCount: task.kind === 'MANAGERS' ? pools.managersNotCompleted : pool?.notCompletedCount ?? 0,
     headsElsewhereCount: pool?.headsElsewhereCount ?? 0,
     canManage: Boolean(handles),
-    paper: paperSummary(task.paper, campaign),
+    paper: paperSummary(task.paper),
     assignments: assignmentList(data, task, employeeId, now),
     canAssign: Boolean(handles) && campaign.status === 'OPEN' && now.getTime() <= new Date(endOf(campaign.assignDueDate)).getTime()
       && (task.status === 'OPEN' || task.status === 'ASSIGNED'),

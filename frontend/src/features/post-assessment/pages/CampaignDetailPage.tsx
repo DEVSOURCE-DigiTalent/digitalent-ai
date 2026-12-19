@@ -75,7 +75,7 @@ function CampaignView({ campaign }: { campaign: CampaignDetail }) {
   const archive = useArchiveCampaign();
   const archived = campaign.departments.filter((d) => d.archived).map((d) => d.name);
   const missing = campaign.status === 'DRAFT'
-    ? missingToOpen(formFromDetail(campaign), todayInVietnam(), { departments: archived, criteria: 0 }) : [];
+    ? missingToOpen(formFromDetail(campaign), todayInVietnam(), { departments: archived }) : [];
   const busy = open.isPending || cancel.isPending || archive.isPending;
 
   const run = async (action: () => Promise<unknown>, success: string, fallback: string) => {
@@ -175,7 +175,7 @@ function CampaignView({ campaign }: { campaign: CampaignDetail }) {
             {campaign.status === 'DRAFT' ? <DraftDepartments campaign={campaign} /> : <TaskBoard campaign={campaign} tasks={tasks} />}
           </section>
 
-          <ScopeCard courses={campaign.courses} completedFrom={campaign.completedFrom} passPercent={campaign.passPercent} criteria={campaign.criteria} />
+          <ScopeCard courses={campaign.courses} completedFrom={campaign.completedFrom} />
         </div>
       )}
 
@@ -193,7 +193,7 @@ function CampaignView({ campaign }: { campaign: CampaignDetail }) {
           </>
         )}
       >
-        <p style={{ margin: 0, fontSize: 14 }}>Sau khi mở, khóa học, ngày hoàn thành, ngày bắt đầu, ngưỡng đạt và tiêu chí không đổi được nữa.</p>
+        <p style={{ margin: 0, fontSize: 14 }}>Sau khi mở, khóa học, ngày hoàn thành và ngày bắt đầu không đổi được nữa.</p>
         <OpenWarnings warnings={openWarnings(campaign.departments, campaign.managersEligibleCount)} />
       </Modal>
 

@@ -44,8 +44,6 @@ const plus = (days: number) => {
 };
 
 async function form(patch: Partial<CampaignForm> = {}): Promise<CampaignForm> {
-  const options = await call<FormOptions>('get', '/post-assessments/campaigns/form-options');
-  const competency = options.domains[1]!.competencies[0]!;
   return {
     name: 'Áp dụng sau học quý I',
     objective: 'Nhân viên dùng được dữ liệu khách hàng trong công việc hằng ngày.',
@@ -56,8 +54,6 @@ async function form(patch: Partial<CampaignForm> = {}): Promise<CampaignForm> {
     assignDueDate: plus(7),
     submitDueDate: plus(21),
     reviewDueDate: plus(30),
-    passPercent: 70,
-    criteria: [{ competencyId: competency.id, targetLevel: 1, rubric: { levels: [{ level: 1, description: 'Tự tìm được dữ liệu cần dùng' }], guidance: null } }],
     ...patch,
   };
 }
@@ -106,7 +102,7 @@ describe('Đánh giá sau học (mock, G1)', () => {
     expect(await failure(call('get', '/post-assessments/campaigns/form-options'))).toMatchObject({ status: 403 });
   });
 
-  it('refuses a draft the server would refuse: dates out of order, a course not bought, a criterion twice', async () => {
+  it('refuses a draft the server would refuse: dates out of order, a course not bought', async () => {
     asUser('mock-owner');
     const options = await call<FormOptions>('get', '/post-assessments/campaigns/form-options');
     const notOwned = options.courses.find((c) => !c.owned);
@@ -117,9 +113,6 @@ describe('Đánh giá sau học (mock, G1)', () => {
       expect(await failure(call('post', '/post-assessments/campaigns', await form({ courseCodes: [notOwned.code] }))))
         .toMatchObject({ status: 400, codes: ['COURSE_NOT_OWNED'] });
     }
-    const base = await form();
-    expect(await failure(call('post', '/post-assessments/campaigns', { ...base, criteria: [base.criteria[0], base.criteria[0]] })))
-      .toMatchObject({ status: 400, codes: ['CRITERION_DUPLICATE'] });
   });
 
   it('locks what was promised once opened; deadlines only move later; a cancel needs a reason', async () => {
@@ -128,7 +121,7 @@ describe('Đánh giá sau học (mock, G1)', () => {
     const draft = await call<CampaignDetail>('post', '/post-assessments/campaigns', values);
     await call('post', `/post-assessments/campaigns/${draft.id}/open`);
 
-    expect(await failure(call('put', `/post-assessments/campaigns/${draft.id}`, { ...values, passPercent: 60 })))
+    expect(await failure(call('put', `/post-assessments/campaigns/${draft.id}`, { ...values, courseCodes: ['M2-F'] })))
       .toMatchObject({ status: 409, codes: ['CAMPAIGN_FIELD_LOCKED'] });
     expect(await failure(call('put', `/post-assessments/campaigns/${draft.id}`, { ...values, assignDueDate: plus(5) })))
       .toMatchObject({ status: 400, codes: ['CAMPAIGN_DATES_INVALID'] });

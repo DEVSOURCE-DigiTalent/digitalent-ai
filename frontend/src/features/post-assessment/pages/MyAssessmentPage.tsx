@@ -2,7 +2,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, UNSAFE_DataRouterContext, useBlocker, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, BadgeCheck, Check, CircleAlert, Lock } from 'lucide-react';
+import { ArrowLeft, Check, CircleAlert, Lock } from 'lucide-react';
 import { Modal } from '@/components/shared';
 import { PageLoading } from '@/components/shared/LoadingState';
 import { useCurrentUser } from '@/hooks/use-current-user';
@@ -10,8 +10,7 @@ import { MY_ASSESSMENT_KEYS, useMyAssessment, useStartAssessment, useStoreAnswer
 import { myAssessmentService, type AnswerFile, type MyPaperDetail, type PaperSection } from '@/services/assessment-paper.service';
 import { AnswerContent, AnswerControl, BlockCard, BlockIcon, BlockKinds, type AnswerMedia } from '../components/blocks';
 import { LoadError, Pill } from '../components/parts';
-import { answersToSend, campaignOf, clearDraft, draftKey, emptyDraft, equipmentFor, formatPoints, isSubmitted, missingIn, paperDue, readDraft, writeDraft, type AnswerDraft } from '../lib/paper';
-import { formatPercent, formatScore, levelName } from '../lib/grading';
+import { answersToSend, campaignOf, clearDraft, draftKey, emptyDraft, equipmentFor, isSubmitted, missingIn, paperDue, readDraft, writeDraft, type AnswerDraft } from '../lib/paper';
 import { errorText, formatDay } from '../lib/post-assessment';
 import { POST_ASSESSMENT_PATHS } from '../lib/paths';
 import '../post-assessment.css';
@@ -312,7 +311,7 @@ function Submitted({ paper, folded }: { paper: MyPaperDetail; folded: boolean })
   );
 }
 
-/** EM-19: the published result (spec §9): score against the pass mark, the levels reached, the comments; never the key. */
+/** EM-19: the published result (spec §22): Đạt / Chưa đạt, the comment, right answers counted for reference; never the key. */
 function Result({ paper }: { paper: MyPaperDetail }) {
   const result = paper.result!;
   const passed = result.verdict === 'PASSED';
@@ -321,70 +320,26 @@ function Result({ paper }: { paper: MyPaperDetail }) {
       <div className="pas-myresult__hero">
         <div>
           <h2 id="pas-myresult-title">Kết quả</h2>
-          <p className="pas-muted">Công bố ngày {formatDay(result.publishedAt)} · đạt từ {result.passPercent}%</p>
+          <p className="pas-muted">{[`Công bố ngày ${formatDay(result.publishedAt)}`, result.reviewerName && `Người chấm: ${result.reviewerName}`].filter(Boolean).join(' · ')}</p>
         </div>
-        <div className={`pas-myresult__score ${passed ? 'is-ok' : 'is-bad'}`}>
-          <strong>{formatPercent(result.overallScore)}</strong>
-          <span>{passed ? 'Đạt' : 'Chưa đạt'}</span>
-        </div>
+        {result.verdict && <strong className={`pas-myresult__verdict ${passed ? 'is-ok' : 'is-bad'}`}>{passed ? 'Đạt' : 'Chưa đạt'}</strong>}
       </div>
-      <span className="pas-overall__bar" aria-hidden="true">
-        <span style={{ width: `${Math.min(100, result.overallScore)}%` }} />
-        <i style={{ left: `${result.passPercent}%` }} />
-      </span>
       {result.feedback && (
         <div className="pas-myresult__feedback">
           <h3>Nhận xét</h3>
           <p>{result.feedback}</p>
         </div>
       )}
-      {result.criteria.length > 0 && (
+      {result.choices.length > 0 && (
         <div className="pas-myresult__part">
-          <h3>Năng lực được đánh giá</h3>
-          <ul className="pas-mycrit">
-            {result.criteria.map((c) => {
-              const reached = (c.achievedLevel ?? 0) >= c.targetLevel;
-              return (
-                <li key={c.competencyCode}>
-                  <span className="pas-mycrit__name">
-                    <b>{c.competencyName}</b>
-                    <small>Lĩnh vực {c.domainNumber}: {c.domainName}</small>
-                  </span>
-                  <span className="pas-mycrit__level">
-                    <span className={reached ? 'is-ok' : 'is-warn'}>{c.achievedLevel != null ? levelName(c.achievedLevel) : '—'}</span>
-                    <small>cần {levelName(c.targetLevel)}</small>
-                  </span>
-                  {c.confirmed && c.confirmedLevel != null && (
-                    <span className="pas-mycrit__badge"><BadgeCheck size={13} aria-hidden="true" />Ghi nhận {levelName(c.confirmedLevel)}</span>
-                  )}
-                  {c.comment && <p className="pas-mycrit__note">{c.comment}</p>}
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-      {result.sections.length > 0 && (
-        <div className="pas-myresult__part">
-          <h3>Điểm từng phần</h3>
+          <h3>Trắc nghiệm</h3>
           <ul className="pas-mysections">
-            {result.sections.map((section, index) => (
-              <li key={section.sectionId}>
+            {result.choices.map((choice) => (
+              <li key={choice.sectionId}>
                 <div className="pas-mysections__head">
-                  <span>{index + 1}. {section.title}</span>
-                  <b>{formatScore(section.earned)}/{formatPoints(section.maxPoints)}</b>
+                  <span>{choice.title}</span>
+                  <b>{choice.correct}/{choice.total} câu đúng</b>
                 </div>
-                {section.scores.length > 0 && (
-                  <ul>
-                    {section.scores.map((score, i) => (
-                      <li key={i}>
-                        <span>{score.title}</span>
-                        <b>{formatScore(score.points)}/{formatPoints(score.maxPoints)}</b>
-                        {score.comment && <small>{score.comment}</small>}
-                      </li>
-                    ))}
-                  </ul>
-                )}
               </li>
             ))}
           </ul>

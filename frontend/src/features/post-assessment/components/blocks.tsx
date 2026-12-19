@@ -1,12 +1,12 @@
-import { useId, useRef, useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { Check, ClipboardList, FileUp, Headphones, ListChecks, MonitorPlay, PenLine, Plus, Video, X } from 'lucide-react';
 import type { AnswerFile, PaperSection, SectionKind, SubmissionAnswer } from '@/services/assessment-paper.service';
 import {
   answerModeOf,
   blockInfo,
+  DEFAULT_MINUTES,
   documentRule,
   fileProblem,
-  formatPoints,
   isAudio,
   isVideo,
   PAPER_LIMITS,
@@ -47,18 +47,20 @@ export function BlockKinds({ kinds, named = false }: { kinds: SectionKind[]; nam
   );
 }
 
-/** A block as it is read: number, title, points, the task, the file to work from, then what `children` adds. */
+/** A block as it is read: number, title, kind, the task, the file to work from, then what `children` adds. */
 export function BlockCard({ section, number, badge, id, children }: {
-  section: PaperSection; number: number; badge?: ReactNode; id?: string; children: ReactNode;
+  section: PaperSection; number: number; badge?: ReactNode; id?: string; children?: ReactNode;
 }) {
   const label = blockInfo(section.kind).label;
+  const note = [section.title !== label ? label : null, section.kind === 'MULTIPLE_CHOICE' ? `${section.questions.length} câu` : null]
+    .filter(Boolean).join(' · ');
   return (
     <section className="pas-card pas-block" id={id} aria-labelledby={`${id ?? section.id}-title`} tabIndex={-1}>
       <header className="pas-block__head">
         <BlockIcon kind={section.kind} />
         <div>
           <h2 id={`${id ?? section.id}-title`}>{number}. {section.title}</h2>
-          <p>{section.title !== label && `${label} · `}{formatPoints(section.points)} điểm</p>
+          {note && <p>{note}</p>}
         </div>
         {badge}
       </header>
@@ -102,17 +104,13 @@ export function AnswerControl({ section, draft, files, media, disabled, onText, 
   onChoice: (questionId: string, optionId: string) => void;
 }) {
   const mode = answerModeOf(section);
-  const scoring = section.rubric.length > 0 && (
-    <p className="pas-scoring">Chấm theo: {section.rubric.map((r) => `${r.title} (${formatPoints(r.maxPoints)} điểm)`).join(' · ')}</p>
-  );
   if (mode === 'CHOICE') {
     return <Choices section={section} chosen={draft.choices} disabled={disabled} onChoice={onChoice} />;
   }
   if (mode === 'TEXT') {
     const text = draft.texts[section.id] ?? '';
     return (
-      <>
-        <div className="pas-field">
+      <div className="pas-field">
           <label htmlFor={`answer-${section.id}`}>Bài làm của bạn</label>
           <textarea
             id={`answer-${section.id}`}
@@ -123,32 +121,27 @@ export function AnswerControl({ section, draft, files, media, disabled, onText, 
             onChange={(e) => onText(section.id, e.target.value)}
           />
           {text.length > PAPER_LIMITS.answer - 1000 && <small>{text.length.toLocaleString('vi-VN')} / {PAPER_LIMITS.answer.toLocaleString('vi-VN')} ký tự</small>}
-        </div>
-        {scoring}
-      </>
+      </div>
     );
   }
   if (mode === 'FILE') {
-    return <><Documents section={section} files={files} media={media} disabled={disabled} />{scoring}</>;
+    return <Documents section={section} files={files} media={media} disabled={disabled} />;
   }
   const upload = media && section.settings.allowUpload
     ? (file: File, onProgress: (percent: number) => void) => media.upload(section.id, file, onProgress)
     : undefined;
   return (
-    <>
-      <RecorderField
-        mode={mode}
-        source={section.settings.source ?? 'CAMERA'}
-        maxMinutes={section.settings.maxMinutes ?? 5}
-        files={files}
-        api={media ? media.recorder(section.id) : null}
-        disabled={disabled}
-        onDone={(stored) => media?.stored(section.id, stored)}
-        onUpload={upload}
-        onBusyChange={(busy) => media?.busy(section.id, busy)}
-      />
-      {scoring}
-    </>
+    <RecorderField
+      mode={mode}
+      source={section.settings.source ?? 'CAMERA'}
+      maxMinutes={section.settings.maxMinutes ?? (mode === 'AUDIO' ? DEFAULT_MINUTES.AUDIO : DEFAULT_MINUTES.VIDEO)}
+      files={files}
+      api={media ? media.recorder(section.id) : null}
+      disabled={disabled}
+      onDone={(stored) => media?.stored(section.id, stored)}
+      onUpload={upload}
+      onBusyChange={(busy) => media?.busy(section.id, busy)}
+    />
   );
 }
 
@@ -286,7 +279,7 @@ export function QuestionKey({ section, answer }: { section: PaperSection; answer
             <p className="pas-questions__text">
               <span>{index + 1}.</span> {question.text}
               {choice && (
-                <b className={choice.isCorrect ? 'is-ok' : 'is-bad'}>{formatPoints(choice.points)}/{formatPoints(question.points)} điểm</b>
+                <b className={choice.isCorrect ? 'is-ok' : 'is-bad'}>{choice.isCorrect ? 'Đúng' : 'Sai'}</b>
               )}
             </p>
             <ul>
@@ -306,30 +299,6 @@ export function QuestionKey({ section, answer }: { section: PaperSection; answer
         );
       })}
     </ol>
-  );
-}
-
-/** The score sheet of a block, to read. */
-export function RubricList({ section, names }: { section: PaperSection; names?: Map<string, string> }) {
-  const id = useId();
-  if (section.rubric.length === 0) return null;
-  return (
-    <div className="pas-sheet">
-      <h3 id={id}>Thang chấm</h3>
-      <ul aria-labelledby={id}>
-        {section.rubric.map((item) => (
-          <li key={item.id}>
-            <span>
-              <b>{item.title}</b>
-              {/* the criterion only when the line is not already named after it */}
-              {item.competencyId && names?.get(item.competencyId) && names.get(item.competencyId) !== item.title.trim() && <small>{names.get(item.competencyId)}</small>}
-              {item.description && <span className="pas-sheet__text">{item.description}</span>}
-            </span>
-            <strong>{formatPoints(item.maxPoints)} điểm</strong>
-          </li>
-        ))}
-      </ul>
-    </div>
   );
 }
 

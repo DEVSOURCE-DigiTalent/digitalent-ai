@@ -33,7 +33,6 @@ function renderAt(route: string) {
 }
 
 async function openedCampaign(name: string) {
-  const options = await postAssessmentService.formOptions();
   const today = todayInVietnam();
   const draft = await postAssessmentService.create({
     name,
@@ -45,8 +44,6 @@ async function openedCampaign(name: string) {
     assignDueDate: addDays(today, 7),
     submitDueDate: addDays(today, 21),
     reviewDueDate: addDays(today, 30),
-    passPercent: 70,
-    criteria: [{ competencyId: options.domains[1]!.competencies[0]!.id, targetLevel: 1, rubric: { levels: [] } }],
   });
   return postAssessmentService.open(draft.id);
 }
@@ -67,15 +64,16 @@ describe('Báo cáo đánh giá sau học', () => {
     // C1: the department's task is there, nothing handed out yet
     const progress = await within(panel).findByRole('region', { name: 'Tiến độ theo bộ phận' });
     expect(within(progress).getAllByText('Chưa giao bài').length).toBeGreaterThan(0);
-    // no grade yet: the result charts stay empty instead of drawing zeros
-    expect(within(panel).getByRole('region', { name: 'Phân bố điểm' })).toHaveTextContent('Chưa có kết quả đã công bố');
+    // only progress and who needs help: no score, criterion or level chart since v3.20
+    for (const gone of ['Phân bố điểm', 'Điểm theo tiêu chí', 'Mức năng lực trước – sau', 'Sau khóa so với sau đánh giá']) {
+      expect(within(panel).queryByRole('region', { name: gone })).not.toBeInTheDocument();
+    }
     expect(within(panel).getByRole('region', { name: 'Người cần hỗ trợ' })).toHaveTextContent('Không ai cần hỗ trợ trong phạm vi này.');
     expect(within(panel).getByText(/Toàn công ty · Không lọc · cập nhật \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}/)).toBeInTheDocument();
 
     // the unpublished switch is a filter like the others
     fireEvent.click(within(panel).getByRole('checkbox', { name: 'Gồm kết quả chưa công bố' }));
     expect(await within(panel).findByText(/Gồm kết quả chưa công bố · cập nhật/)).toBeInTheDocument();
-    expect(within(panel).getByRole('region', { name: 'Phân bố điểm' })).toHaveTextContent('Chưa có bài nào được chấm xong.');
 
     fireEvent.click(within(panel).getByRole('button', { name: 'Tải Excel' }));
     await waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringContaining('Bản demo không tạo file Excel')));
@@ -111,9 +109,8 @@ describe('Báo cáo đánh giá sau học', () => {
     expect(html).toContain('Toàn công ty');
     expect(html).toContain('Gồm kết quả chưa công bố');
     expect(html).toMatch(/\d{2}\/\d{2}\/\d{4} \d{2}:\d{2} \(giờ Việt Nam\)/);
-    for (const title of ['Tiến độ theo bộ phận', 'Mức năng lực trước – sau', 'Phân bố điểm', 'Điểm theo tiêu chí', 'Sau khóa so với sau đánh giá', 'Người cần hỗ trợ']) {
-      expect(html).toContain(title);
-    }
+    for (const title of ['Tiến độ theo bộ phận', 'Người cần hỗ trợ']) expect(html).toContain(title);
+    expect(html).not.toContain('Phân bố điểm');
     expect(html).not.toContain('<button');
   });
 });

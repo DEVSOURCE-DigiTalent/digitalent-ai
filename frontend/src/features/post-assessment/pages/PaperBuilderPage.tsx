@@ -8,13 +8,13 @@ import { useCurrentUser } from '@/hooks/use-current-user';
 import { usePaperPage, usePaperSaver, type PaperSaver } from '@/hooks/use-assessment-paper';
 import { assessmentPaperService, type NewPaper, type Paper, type PaperPage, type PaperSection, type SectionContent, type SectionKind } from '@/services/assessment-paper.service';
 import { PULSE_TOKENS } from '@/features/organization/owner-theme';
-import { AnswerControl, BlockCard, BlockIcon, BlockMenu, QuestionKey, RubricList } from '../components/blocks';
+import { AnswerControl, BlockCard, BlockIcon, BlockMenu, QuestionKey } from '../components/blocks';
 import { CourseQuestionPicker } from '../components/CourseQuestionPicker';
 import { LoadError } from '../components/parts';
 import { PaperStart } from '../components/PaperStart';
 import { SectionEditor, type Update } from '../components/SectionEditor';
-import { BLOCKS, blockInfo, contentOf, coverage, emptyDraft, formatPoints, PAPER_LIMITS, pointsOf, type AnswerDraft } from '../lib/paper';
-import { errorCode, errorText, shortCompetencyCode } from '../lib/post-assessment';
+import { ANSWER_MODE_LABEL, answerModeOf, BLOCKS, blockInfo, contentOf, emptyDraft, PAPER_LIMITS, type AnswerDraft } from '../lib/paper';
+import { errorCode, errorText } from '../lib/post-assessment';
 import { deskOf, POST_ASSESSMENT_PATHS, taskHome } from '../lib/paths';
 import '../post-assessment.css';
 import '../post-assessment-paper.css';
@@ -72,7 +72,7 @@ function Builder({ taskId, page, back, reload }: { taskId: string; page: PaperPa
       </>
     );
   }
-  if (!paper.canEdit) return <ReadOnlyPaper page={page} paper={paper} backLink={backLink} />;
+  if (!paper.canEdit) return <ReadOnlyPaper paper={paper} backLink={backLink} />;
   return <Editor taskId={taskId} page={page} paper={paper} back={back} backLink={backLink} saver={saver} reload={reload} />;
 }
 
@@ -98,14 +98,11 @@ function Editor({ taskId, page, paper, back, backLink, saver, reload }: {
 
   const sections: PaperSection[] = paper.sections.map((section) => {
     const content = typed.current[section.id];
-    return content ? { ...section, ...content, points: pointsOf(section.kind, content) } : section;
+    return content ? { ...section, ...content } : section;
   });
   const current = sections.find((s) => s.id === selected) ?? null;
-  const total = sections.reduce((sum, s) => sum + s.points, 0);
   const problemsOf = (id: string) => paper.problems.filter((p) => p.sectionId === id);
-  const uncovered = coverage(sections, page.criteria).filter((c) => !c.covered);
-  // "No question measures the criterion" is told by the list of criteria itself.
-  const left = paper.problems.filter((p) => p.code !== 'CRITERION_NOT_COVERED').length + uncovered.length;
+  const left = paper.problems.length;
 
   const changeHead = (patch: Partial<typeof head>) => {
     const next = { ...head, ...patch };
@@ -204,7 +201,7 @@ function Editor({ taskId, page, paper, back, backLink, saver, reload }: {
       <div className="pas-builder__body">
         <aside className="pas-outline" aria-label="Các khối của bài">
           <div className="pas-card">
-            <div className="pas-card__head"><h2>{sections.length} khối · {formatPoints(total)} điểm</h2></div>
+            <div className="pas-card__head"><h2>{sections.length} khối</h2></div>
             {sections.length > 0 && (
               <ol className="pas-outline__list">
                 {sections.map((section, index) => {
@@ -235,7 +232,7 @@ function Editor({ taskId, page, paper, back, backLink, saver, reload }: {
                       <GripVertical size={14} className="pas-outline__grip" aria-hidden="true" />
                       <button type="button" aria-current={section.id === selected && !adding ? 'true' : undefined} onClick={() => show(section.id)}>
                         <BlockIcon kind={section.kind} size="sm" />
-                        <span><b>{section.title.trim() || blockInfo(section.kind).label}</b><small>{formatPoints(section.points)} điểm</small></span>
+                        <span><b>{section.title.trim() || blockInfo(section.kind).label}</b><small>{outlineNote(section)}</small></span>
                         {bad.length > 0 ? <CircleAlert size={16} className="is-warn" aria-label={`Còn thiếu ${bad.length} mục`} /> : <Check size={16} className="is-ok" aria-label="Đã đủ" />}
                       </button>
                     </li>
@@ -249,15 +246,12 @@ function Editor({ taskId, page, paper, back, backLink, saver, reload }: {
           </div>
 
           <div className="pas-card pas-cover">
-            <h2>Tiêu chí của đợt</h2>
-            <ul>
-              {coverage(sections, page.criteria).map(({ criterion, covered }) => (
-                <li key={criterion.id} className={covered ? 'is-ok' : 'is-warn'}>
-                  {covered ? <Check size={15} aria-label="Đã có trong bài" /> : <CircleAlert size={15} aria-label="Chưa có trong bài" />}
-                  <span>{shortCompetencyCode(criterion.competencyCode)} {criterion.competencyName}</span>
-                </li>
-              ))}
-            </ul>
+            {page.campaignObjective.trim() && (
+              <>
+                <h2>Mục tiêu của đợt</h2>
+                <p>{page.campaignObjective.trim()}</p>
+              </>
+            )}
             <button type="button" className="pas-linkbtn" onClick={() => setRestarting(true)}>Làm lại từ bài khác</button>
           </div>
         </aside>
@@ -288,7 +282,6 @@ function Editor({ taskId, page, paper, back, backLink, saver, reload }: {
               <SectionEditor
                 section={current}
                 content={typed.current[current.id] ?? contentOf(current)}
-                criteria={page.criteria}
                 onChange={change(current)}
                 onUpload={async (file, onProgress, signal) => { await saver.run(() => assessmentPaperService.uploadMaterial(taskId, current.id, file, onProgress, signal)); }}
                 onRemoveFile={async () => { await saver.run(() => assessmentPaperService.removeMaterial(taskId, current.id)); }}
@@ -303,7 +296,6 @@ function Editor({ taskId, page, paper, back, backLink, saver, reload }: {
         <CourseQuestionPicker
           taskId={taskId}
           taken={(typed.current[current.id] ?? contentOf(current)).questions.map((q) => q.text)}
-          criteria={page.criteria}
           onClose={() => setPicking(false)}
           onAdd={(questions) => {
             // The empty question a new block starts with makes room for the real ones.
@@ -319,6 +311,10 @@ function Editor({ taskId, page, paper, back, backLink, saver, reload }: {
     </>
   );
 }
+
+/** Under a block's name in the outline: how many questions, or how it is answered. */
+const outlineNote = (section: PaperSection) =>
+  section.kind === 'MULTIPLE_CHOICE' ? `${section.questions.length} câu` : ANSWER_MODE_LABEL[answerModeOf(section)];
 
 function SaveStatus({ saver }: { saver: PaperSaver }) {
   if (saver.state === 'error') {
@@ -349,7 +345,6 @@ function Preview({ title, instructions, sections, onClose }: { title: string; in
       </div>
       <header className="pas-head"><div><h1>{title}</h1>{instructions && <p className="pas-prompt">{instructions}</p>}</div></header>
       {sections.map((section, index) => (
-        // What earns the points stays with the author, as on the employee's page.
         <BlockCard key={section.id} section={section} number={index + 1}>
           <AnswerControl
             section={section}
@@ -365,17 +360,16 @@ function Preview({ title, instructions, sections, onClose }: { title: string; in
   );
 }
 
-function ReadOnlyPaper({ page, paper, backLink }: { page: PaperPage; paper: Paper; backLink: ReactNode }) {
-  const names = new Map(page.criteria.map((c) => [c.competencyId, c.competencyName]));
+function ReadOnlyPaper({ paper, backLink }: { paper: Paper; backLink: ReactNode }) {
   return (
     <>
       {backLink}
-      <header className="pas-head"><div><h1>{paper.title}</h1><p>{paper.sections.length} khối · {formatPoints(paper.totalPoints)} điểm</p></div></header>
+      <header className="pas-head"><div><h1>{paper.title}</h1><p>{paper.sections.length} khối</p></div></header>
       <p className="pas-lock"><Lock size={15} aria-hidden="true" />{paper.locked ? 'Bài đã giao nên không sửa được nữa.' : 'Bạn chỉ xem bài này.'}</p>
       {paper.instructions && <p className="pas-prompt pas-card">{paper.instructions}</p>}
       {paper.sections.map((section, index) => (
         <BlockCard key={section.id} section={section} number={index + 1}>
-          {section.kind === 'MULTIPLE_CHOICE' ? <QuestionKey section={section} /> : <RubricList section={section} names={names} />}
+          {section.kind === 'MULTIPLE_CHOICE' && <QuestionKey section={section} />}
         </BlockCard>
       ))}
     </>

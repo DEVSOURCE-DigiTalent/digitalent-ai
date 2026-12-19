@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowLeft, ArrowRight, Check, CircleAlert, Lock, MessageSquareText, Sparkles, Undo2 } from 'lucide-react';
@@ -13,40 +13,34 @@ import {
   useReturnEvaluation,
   useSaveEvaluation,
 } from '@/hooks/use-assessment-grading';
-import type { GradingAiReview, GradingSheet } from '@/services/assessment-grading.service';
+import type { GradingSheet } from '@/services/assessment-grading.service';
 import type { PaperSection, Verdict } from '@/services/assessment-paper.service';
 import { PULSE_TOKENS } from '@/features/organization/owner-theme';
 import { AnswerContent, BlockCard, QuestionKey } from '../components/blocks';
 import { LoadError, Pill } from '../components/parts';
 import {
+  choiceTally,
   EVALUATION_STATUS,
-  formatPercent,
-  formatScore,
   formProblems,
   formFromSheet,
   GRADING_LIMITS,
   inputOf,
-  levelName,
-  liveOverall,
-  livePointsByCriterion,
   missingToComplete,
-  pointsProblem,
   sameForm,
-  suggestedDomainLevel,
-  suggestedLevel,
+  VERDICT_LABEL,
   type GradingForm,
 } from '../lib/grading';
-import { formatPoints } from '../lib/paper';
-import { errorCode, errorText, formatDay, REASON_MIN, reasonReady, shortCompetencyCode } from '../lib/post-assessment';
+import { errorCode, errorText, formatDay, REASON_MIN, reasonReady } from '../lib/post-assessment';
 import { deskOf, gradingPath, taskHome, type Desk } from '../lib/paths';
 import '../post-assessment.css';
 import '../post-assessment-paper.css';
 import '../post-assessment-grading.css';
 
 /**
- * SHR-09 / MT-09 "Chấm bài": what one person handed in, block by block, with the score lines to fill beside each block and
- * the grade on the right (spec §8 R18, §9). Whoever runs the task grades and finishes; R&D or a mentor chosen to grade
- * sends the grade for approval, and the person who runs the task approves it or sends it back.
+ * SHR-09 / MT-09 "Chấm bài": what one person handed in, block by block, and the grade on the right (spec §22): Đạt / Chưa
+ * đạt and a comment for the employee, with the AI's reading of the paper as a suggestion. Whoever runs the task grades and
+ * finishes; R&D or a mentor chosen to grade sends the grade for approval, and the person who runs the task approves it or
+ * sends it back.
  */
 export function GradingPage() {
   const { assignmentId } = useParams();
@@ -120,7 +114,7 @@ function Desk({ sheet, desk }: { sheet: GradingSheet; desk: Desk }) {
       <div className="pas-grade">
         <div className="pas-grade__blocks">
           {sheet.sections.map((section, index) => (
-            <Block key={section.id} sheet={sheet} section={section} number={index + 1} form={form} setForm={setForm} editable={mode === 'grade'} />
+            <Block key={section.id} sheet={sheet} section={section} number={index + 1} />
           ))}
         </div>
         <aside className="pas-grade__side" aria-label="Phiếu chấm">
@@ -133,7 +127,7 @@ function Desk({ sheet, desk }: { sheet: GradingSheet; desk: Desk }) {
         onClose={() => setLeaveTo(null)}
         size="sm"
         title="Lưu phiếu chấm trước khi chuyển?"
-        description="Bạn có điểm hoặc nhận xét chưa lưu."
+        description="Bạn có kết luận hoặc nhận xét chưa lưu."
         footer={(
           <>
             <button type="button" className="pas-btn pas-btn--ghost" onClick={() => setLeaveTo(null)}>Ở lại</button>
@@ -141,7 +135,7 @@ function Desk({ sheet, desk }: { sheet: GradingSheet; desk: Desk }) {
             <button
               type="button"
               className="pas-btn pas-btn--primary"
-              disabled={save.isPending || formProblems(sheet, form).length > 0}
+              disabled={save.isPending || formProblems(form).length > 0}
               onClick={async () => {
                 try {
                   await save.mutateAsync(inputOf(sheet, form));
@@ -158,204 +152,102 @@ function Desk({ sheet, desk }: { sheet: GradingSheet; desk: Desk }) {
           </>
         )}
       >
-        {formProblems(sheet, form).length > 0 && <p className="pas-error">Sửa trước: {formProblems(sheet, form).join('; ')}.</p>}
+        {formProblems(form).length > 0 && <p className="pas-error">Sửa trước: {formProblems(form).join('; ')}.</p>}
       </Modal>
     </>
   );
 }
 
-// ----- One block: the answer and its score lines ---------------------------------------------------
+// ----- One block: what was handed in ----------------------------------------------------------------
 
-function Block({ sheet, section, number, form, setForm, editable }: {
-  sheet: GradingSheet; section: PaperSection; number: number; form: GradingForm; setForm: (change: (form: GradingForm) => GradingForm) => void; editable: boolean;
-}) {
+function Block({ sheet, section, number }: { sheet: GradingSheet; section: PaperSection; number: number }) {
   const answer = sheet.answers.find((a) => a.sectionId === section.id);
   if (section.kind === 'MULTIPLE_CHOICE') {
     return (
-      <BlockCard section={section} number={number} badge={<Pill tone="info">Máy chấm · {formatPoints(answer?.autoPoints ?? 0)}/{formatPoints(section.points)} điểm</Pill>}>
+      <BlockCard section={section} number={number} badge={<Pill tone="info">{answer?.correctCount ?? 0}/{answer?.questionCount ?? section.questions.length} câu đúng</Pill>}>
         <QuestionKey section={section} answer={answer} />
       </BlockCard>
     );
   }
-  const given = section.rubric.reduce((sum, item) => {
-    const text = form.points[item.id] ?? '';
-    return sum + (text.trim() && !pointsProblem(text, item.maxPoints) ? Number(text.replace(',', '.')) : 0);
-  }, 0);
-  const done = section.rubric.every((item) => (form.points[item.id] ?? '').trim() && !pointsProblem(form.points[item.id]!, item.maxPoints));
   return (
-    <BlockCard
-      section={section}
-      number={number}
-      badge={<Pill tone={done ? 'ok' : 'warn'}>{formatScore(given)}/{formatPoints(section.points)} điểm</Pill>}
-    >
+    <BlockCard section={section} number={number}>
       <div className="pas-handin">
         <h3>Bài làm</h3>
         <AnswerContent section={section} text={answer?.text} files={answer?.files ?? []} />
       </div>
-      <ScoreLines sheet={sheet} section={section} form={form} setForm={setForm} editable={editable} />
     </BlockCard>
   );
 }
 
-function ScoreLines({ sheet, section, form, setForm, editable }: {
-  sheet: GradingSheet; section: PaperSection; form: GradingForm; setForm: (change: (form: GradingForm) => GradingForm) => void; editable: boolean;
-}) {
-  const headingId = useId();
-  const [notesOpen, setNotesOpen] = useState<Record<string, boolean>>({});
-  const review = sheet.aiReviews.find((r) => r.sectionId === section.id);
-  const canAsk = editable && sheet.aiSectionIds.includes(section.id);
-  const names = new Map(sheet.criteria.map((c) => [c.competencyId, `${shortCompetencyCode(c.competencyCode)} ${c.competencyName}`]));
-  const setPoints = (id: string, text: string) => setForm((f) => ({ ...f, points: { ...f.points, [id]: text } }));
-  const setNote = (id: string, text: string) => setForm((f) => ({ ...f, notes: { ...f.notes, [id]: text } }));
-  return (
-    <div className="pas-scorelines">
-      <div className="pas-scorelines__head">
-        <h3 id={headingId}>Chấm theo thang</h3>
-        {canAsk && <AiButton sheet={sheet} section={section} />}
-      </div>
-      {review && <AiSuggestion review={review} section={section} editable={editable} onUse={(points) => setForm((f) => ({ ...f, points: { ...f.points, ...points } }))} />}
-      <ul aria-labelledby={headingId}>
-        {section.rubric.map((item) => {
-          const text = form.points[item.id] ?? '';
-          const problem = pointsProblem(text, item.maxPoints);
-          const inputId = `pts-${item.id}`;
-          const showNote = notesOpen[item.id] || Boolean(form.notes[item.id]);
-          return (
-            <li key={item.id} className="pas-scoreline">
-              <div className="pas-scoreline__text">
-                <label htmlFor={inputId}><b>{item.title}</b></label>
-                {item.competencyId && names.get(item.competencyId) && <small>{names.get(item.competencyId)}</small>}
-                {item.description && <span className="pas-sheet__text">{item.description}</span>}
-              </div>
-              <div className="pas-scoreline__points">
-                <input
-                  id={inputId}
-                  className="pas-input pas-input--points"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  placeholder="—"
-                  value={text}
-                  disabled={!editable}
-                  aria-invalid={problem ? true : undefined}
-                  aria-describedby={problem ? `${inputId}-err` : undefined}
-                  onChange={(e) => setPoints(item.id, e.target.value)}
-                />
-                <span>/ {formatPoints(item.maxPoints)}</span>
-              </div>
-              {problem && <p id={`${inputId}-err`} className="pas-error pas-scoreline__error">{problem}</p>}
-              {editable && !showNote && (
-                <button type="button" className="pas-textbtn" onClick={() => setNotesOpen((o) => ({ ...o, [item.id]: true }))}>Thêm nhận xét</button>
-              )}
-              {showNote && (
-                <textarea
-                  className="pas-textarea pas-scoreline__note"
-                  aria-label={`Nhận xét cho “${item.title}”`}
-                  maxLength={GRADING_LIMITS.comment}
-                  value={form.notes[item.id] ?? ''}
-                  disabled={!editable}
-                  onChange={(e) => setNote(item.id, e.target.value)}
-                />
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </div>
-  );
-}
+// ----- The AI's reading ------------------------------------------------------------------------------
 
-function AiButton({ sheet, section }: { sheet: GradingSheet; section: PaperSection }) {
+/** A suggestion only: "Dùng nhận xét này" copies the text into the comment, the conclusion stays the grader's click. */
+function AiPanel({ sheet, onUseComment }: { sheet: GradingSheet; onUseComment: (comment: string) => void }) {
   const ask = useAiReview(sheet.person.assignmentId);
-  if (!sheet.aiConfigured) return <span className="pas-muted pas-ai-off">Chưa bật AI gợi ý điểm</span>;
-  return (
-    <button
-      type="button"
-      className="pas-btn pas-btn--ghost pas-btn--small"
-      disabled={ask.isPending}
-      onClick={async () => {
-        try {
-          await ask.mutateAsync(section.id);
-        } catch (error) {
-          toast.error(errorCode(error) === 'AI_NOT_CONFIGURED' ? 'Chưa bật AI gợi ý điểm.' : errorText(error, 'AI chưa trả lời được. Thử lại sau.'));
-        }
-      }}
-    >
-      <Sparkles size={14} aria-hidden="true" />{ask.isPending ? 'AI đang đọc bài…' : 'Gợi ý điểm bằng AI'}
-    </button>
-  );
-}
-
-function AiSuggestion({ review, section, editable, onUse }: {
-  review: GradingAiReview; section: PaperSection; editable: boolean; onUse: (points: Record<string, string>) => void;
-}) {
-  const titles = new Map(section.rubric.map((r) => [r.id, r]));
-  const items = review.items.filter((i) => titles.has(i.rubricItemId));
-  return (
-    <div className="pas-ai">
-      <p className="pas-ai__head"><Sparkles size={14} aria-hidden="true" /><b>AI gợi ý</b><span>chỉ để tham khảo, bạn quyết định điểm</span></p>
-      {review.summary && <p className="pas-ai__summary">{review.summary}</p>}
-      <ul>
-        {items.map((item) => (
-          <li key={item.rubricItemId}>
-            <span>{titles.get(item.rubricItemId)!.title}</span>
-            <b>{formatScore(item.points)}/{formatPoints(titles.get(item.rubricItemId)!.maxPoints)}</b>
-            {item.reason && <small>{item.reason}</small>}
-          </li>
-        ))}
-      </ul>
-      {editable && items.length > 0 && (
-        <button type="button" className="pas-btn pas-btn--ghost pas-btn--small" onClick={() => onUse(Object.fromEntries(items.map((i) => [i.rubricItemId, formatScore(i.points)])))}>
-          Dùng điểm AI gợi ý
+  const review = sheet.aiReview;
+  if (!sheet.aiAvailable && !review) return null;
+  if (!review) {
+    if (!sheet.aiConfigured) return <div className="pas-gradesheet__ai"><p className="pas-muted pas-ai-off">Chưa bật AI gợi ý.</p></div>;
+    return (
+      <div className="pas-gradesheet__ai">
+        <button
+          type="button"
+          className="pas-btn pas-btn--ghost pas-ai-ask"
+          disabled={ask.isPending}
+          onClick={async () => {
+            try {
+              await ask.mutateAsync();
+            } catch (error) {
+              toast.error(errorCode(error) === 'AI_NOT_CONFIGURED' ? 'Chưa bật AI gợi ý.' : errorText(error, 'AI chưa trả lời được. Thử lại sau.'));
+            }
+          }}
+        >
+          <Sparkles size={15} aria-hidden="true" />{ask.isPending ? 'AI đang đọc bài…' : 'AI gợi ý kết quả'}
         </button>
+      </div>
+    );
+  }
+  return (
+    <section className="pas-ai" aria-labelledby="pas-ai-title">
+      <p className="pas-ai__head">
+        <Sparkles size={14} aria-hidden="true" />
+        <b id="pas-ai-title">AI gợi ý</b>
+        <Pill tone={review.verdict === 'PASSED' ? 'ok' : 'bad'}>{VERDICT_LABEL[review.verdict]}</Pill>
+      </p>
+      <p className="pas-ai__summary">{review.comment}</p>
+      {review.reasons.length > 0 && (
+        <ul className="pas-ai__reasons">
+          {review.reasons.map((reason) => <li key={reason}>{reason}</li>)}
+        </ul>
       )}
-    </div>
+      <div className="pas-ai__foot">
+        <small>Chỉ để tham khảo · bạn quyết định</small>
+        <button type="button" className="pas-btn pas-btn--ghost pas-btn--small" onClick={() => onUseComment(review.comment)}>Dùng nhận xét này</button>
+      </div>
+    </section>
   );
 }
 
 // ----- The grade ------------------------------------------------------------------------------------
 
-const LEVEL_SHORT = ['Chưa đạt', 'Cơ bản', 'Trung cấp', 'Nâng cao'];
-
-function LevelSwitch({ label, max, value, suggested, disabled, onChange }: {
-  label: string; max: number; value: number | null | undefined; suggested?: number | null; disabled: boolean; onChange: (level: number) => void;
-}) {
-  return (
-    <div className="pas-seg pas-seg--sm pas-levelseg" role="group" aria-label={label}>
-      {Array.from({ length: max + 1 }, (_, level) => (
-        <button
-          key={level}
-          type="button"
-          aria-pressed={value === level}
-          className={suggested === level && value !== level ? 'is-suggested' : undefined}
-          title={suggested === level ? 'Mức gợi ý theo điểm' : undefined}
-          disabled={disabled}
-          onClick={() => onChange(level)}
-        >
-          {LEVEL_SHORT[level] ?? `Mức ${level}`}
-        </button>
-      ))}
-    </div>
-  );
-}
-
 function Sheet({ sheet, form, setForm, mode, dirty }: {
   sheet: GradingSheet; form: GradingForm; setForm: (change: (form: GradingForm) => GradingForm) => void; mode: Mode; dirty: boolean;
 }) {
   const editable = mode === 'grade';
-  const overall = liveOverall(sheet, form);
-  const byCriterion = livePointsByCriterion(sheet, form);
-  const missing = missingToComplete(sheet, form);
-  const problems = formProblems(sheet, form);
-  const reached = overall.percent >= sheet.passPercent;
+  const missing = missingToComplete(form);
+  const problems = formProblems(form);
+  const tally = choiceTally(sheet);
   const save = useSaveEvaluation(sheet.person.assignmentId);
   const complete = useCompleteEvaluation(sheet.person.assignmentId);
   const busy = save.isPending || complete.isPending;
   const outside = !sheet.isHandler;
+  // A finished grade is changed by finishing it again: a draft save would quietly take it back to "Đang chấm".
+  const finished = sheet.evaluation?.status === 'FINAL';
 
   const run = async (finish: boolean) => {
     try {
       await (finish ? complete : save).mutateAsync(inputOf(sheet, form));
-      toast.success(finish ? (outside ? 'Đã gửi phiếu chấm cho người phụ trách duyệt.' : 'Đã chấm xong bài.') : 'Đã lưu bản nháp.');
+      toast.success(finish ? (outside ? 'Đã gửi phiếu chấm cho người phụ trách duyệt.' : finished ? 'Đã lưu kết quả.' : 'Đã chấm xong bài.') : 'Đã lưu bản nháp.');
     } catch (error) {
       toast.error(errorText(error, 'Chưa lưu được phiếu chấm.'));
     }
@@ -363,115 +255,23 @@ function Sheet({ sheet, form, setForm, mode, dirty }: {
 
   return (
     <div className="pas-card pas-gradesheet">
-      <div className="pas-overall">
-        <span className="pas-label">Điểm tổng</span>
-        <strong className={reached ? 'is-ok' : 'is-warn'}>{formatPercent(overall.percent)}</strong>
-        <span className="pas-muted">{formatScore(overall.earned)}/{formatPoints(overall.total)} điểm · đạt từ {sheet.passPercent}%</span>
-        <span className="pas-overall__bar" aria-hidden="true">
-          <span style={{ width: `${Math.min(100, overall.percent)}%` }} />
-          <i style={{ left: `${sheet.passPercent}%` }} />
-        </span>
-        {sheet.autoPoints > 0 && <small className="pas-muted">Trắc nghiệm máy chấm {formatPoints(sheet.autoPoints)} điểm</small>}
-      </div>
-
-      <section className="pas-gradesheet__part" aria-labelledby="pas-crit-title">
-        <h2 id="pas-crit-title">Tiêu chí</h2>
-        <ul className="pas-critlist">
-          {sheet.criteria.map((c) => {
-            const live = byCriterion.get(c.competencyId);
-            const percent = live?.percent ?? null;
-            const suggestion = suggestedLevel(c.targetLevel, percent, sheet.passPercent);
-            const value = form.levels[c.competencyId];
-            return (
-              <li key={c.competencyId}>
-                <div className="pas-critlist__head">
-                  <b>{shortCompetencyCode(c.competencyCode)} {c.competencyName}</b>
-                  <small>Cần đạt {levelName(c.targetLevel)} · điểm {formatPercent(percent)}</small>
-                </div>
-                <LevelSwitch
-                  label={`Mức đạt: ${c.competencyName}`}
-                  max={c.targetLevel}
-                  value={value}
-                  suggested={suggestion}
-                  disabled={!editable}
-                  onChange={(level) => setForm((f) => ({ ...f, levels: { ...f.levels, [c.competencyId]: level } }))}
-                />
-                {editable && value == null && (
-                  <button type="button" className="pas-textbtn" onClick={() => setForm((f) => ({ ...f, levels: { ...f.levels, [c.competencyId]: suggestion } }))}>
-                    Dùng mức gợi ý: {levelName(suggestion)}
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
-
-      <section className="pas-gradesheet__part" aria-labelledby="pas-dom-title">
-        <h2 id="pas-dom-title">Mức theo lĩnh vực</h2>
-        <ul className="pas-critlist">
-          {sheet.domains.map((d) => {
-            const suggestion = suggestedDomainLevel(sheet.criteria.filter((c) => c.categoryId === d.categoryId).map((c) => form.levels[c.competencyId]));
-            const facts = [
-              d.survey != null && `khảo sát ${levelName(d.survey)}`,
-              d.afterCourse != null && `sau khóa ${levelName(d.afterCourse)}`,
-              d.required != null && `cần ${levelName(d.required)}`,
-            ].filter(Boolean).join(' · ');
-            return (
-              <li key={d.categoryId}>
-                <div className="pas-critlist__head">
-                  <b>{d.number}. {d.name}</b>
-                  {facts && <small>{facts}</small>}
-                </div>
-                <LevelSwitch
-                  label={`Mức lĩnh vực ${d.name}`}
-                  max={d.maxLevel}
-                  value={form.domains[d.categoryId]}
-                  suggested={suggestion}
-                  disabled={!editable}
-                  onChange={(level) => setForm((f) => ({ ...f, domains: { ...f.domains, [d.categoryId]: level } }))}
-                />
-                {editable && form.domains[d.categoryId] == null && suggestion != null && (
-                  <button type="button" className="pas-textbtn" onClick={() => setForm((f) => ({ ...f, domains: { ...f.domains, [d.categoryId]: suggestion } }))}>
-                    Dùng mức thấp nhất của tiêu chí: {levelName(suggestion)}
-                  </button>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-      </section>
+      {tally && <p className="pas-gradesheet__tally">Trắc nghiệm đúng <b>{tally.correct}/{tally.total}</b> câu</p>}
+      {editable && <AiPanel sheet={sheet} onUseComment={(comment) => setForm((f) => ({ ...f, feedback: comment.slice(0, GRADING_LIMITS.feedback) }))} />}
 
       <section className="pas-gradesheet__part" aria-labelledby="pas-verdict-title">
         <h2 id="pas-verdict-title">Kết luận</h2>
         <div className="pas-seg pas-verdictseg" role="group" aria-label="Kết luận">
           {(['PASSED', 'FAILED'] as Verdict[]).map((v) => (
-            <button
-              key={v}
-              type="button"
-              aria-pressed={form.verdict === v}
-              disabled={!editable || (v === 'PASSED' && !reached)}
-              title={v === 'PASSED' && !reached ? `Điểm tổng chưa tới ${sheet.passPercent}%` : undefined}
-              onClick={() => setForm((f) => ({ ...f, verdict: v, countsAsEvidence: v === 'PASSED' ? f.countsAsEvidence : false }))}
-            >
-              {v === 'PASSED' ? 'Đạt' : 'Chưa đạt'}
+            <button key={v} type="button" aria-pressed={form.verdict === v} data-verdict={v} disabled={!editable} onClick={() => setForm((f) => ({ ...f, verdict: v }))}>
+              {VERDICT_LABEL[v]}
             </button>
           ))}
         </div>
-        <label className={`pas-check${form.verdict !== 'PASSED' ? ' is-off' : ''}`}>
-          <input
-            type="checkbox"
-            checked={form.verdict === 'PASSED' && form.countsAsEvidence}
-            disabled={!editable || form.verdict !== 'PASSED'}
-            onChange={(e) => setForm((f) => ({ ...f, countsAsEvidence: e.target.checked }))}
-          />
-          <span>Ghi nhận làm minh chứng năng lực<small>Mức của tiêu chí đạt được xác nhận khi công bố.</small></span>
-        </label>
         <div className="pas-field">
           <label htmlFor="pas-feedback">Nhận xét gửi nhân viên</label>
           <textarea
             id="pas-feedback"
-            className="pas-textarea"
+            className="pas-textarea pas-textarea--feedback"
             maxLength={GRADING_LIMITS.feedback}
             value={form.feedback}
             disabled={!editable}
@@ -485,11 +285,14 @@ function Sheet({ sheet, form, setForm, mode, dirty }: {
           {problems.length > 0 && <p className="pas-error" role="alert"><CircleAlert size={14} aria-hidden="true" />{problems.join('; ')}.</p>}
           {problems.length === 0 && missing.length > 0 && <p className="pas-muted pas-gradesheet__missing">Còn thiếu: {missing.join(', ')}.</p>}
           <div className="pas-actions">
-            <button type="button" className="pas-btn pas-btn--ghost" disabled={busy || problems.length > 0 || !dirty} onClick={() => void run(false)}>
-              {save.isPending ? 'Đang lưu…' : dirty ? 'Lưu nháp' : 'Đã lưu'}
-            </button>
-            <button type="button" className="pas-btn pas-btn--primary" disabled={busy || problems.length > 0 || missing.length > 0} onClick={() => void run(true)}>
-              <Check size={15} aria-hidden="true" />{complete.isPending ? 'Đang gửi…' : outside ? 'Gửi duyệt' : 'Hoàn tất chấm'}
+            {!finished && (
+              <button type="button" className="pas-btn pas-btn--ghost" disabled={busy || problems.length > 0 || !dirty} onClick={() => void run(false)}>
+                {save.isPending ? 'Đang lưu…' : dirty ? 'Lưu nháp' : 'Đã lưu'}
+              </button>
+            )}
+            <button type="button" className="pas-btn pas-btn--primary" disabled={busy || problems.length > 0 || missing.length > 0 || (finished && !dirty)} onClick={() => void run(true)}>
+              <Check size={15} aria-hidden="true" />
+              {complete.isPending ? 'Đang gửi…' : outside ? 'Gửi duyệt' : finished ? (dirty ? 'Lưu thay đổi' : 'Đã chấm xong') : 'Hoàn tất chấm'}
             </button>
           </div>
         </div>
@@ -516,20 +319,13 @@ function ReadNote({ sheet }: { sheet: GradingSheet }) {
 
 function Approve({ sheet }: { sheet: GradingSheet }) {
   const e = sheet.evaluation!;
-  const [evidence, setEvidence] = useState(e.countsAsEvidence);
   const [returning, setReturning] = useState(false);
   const [note, setNote] = useState('');
   const approve = useApproveEvaluation(sheet.person.assignmentId);
   const sendBack = useReturnEvaluation(sheet.person.assignmentId);
   return (
     <div className="pas-gradesheet__foot">
-      <p className="pas-muted">{e.graderName ?? 'Người chấm'} chấm xong ngày {formatDay(e.evaluatedAt)}. Xem lại điểm rồi duyệt.</p>
-      {e.verdict === 'PASSED' && (
-        <label className="pas-check">
-          <input type="checkbox" checked={evidence} onChange={(ev) => setEvidence(ev.target.checked)} />
-          <span>Ghi nhận làm minh chứng năng lực</span>
-        </label>
-      )}
+      <p className="pas-muted">{e.graderName ?? 'Người chấm'} chấm xong ngày {formatDay(e.evaluatedAt)}.</p>
       <div className="pas-actions">
         <button type="button" className="pas-btn pas-btn--ghost" disabled={approve.isPending} onClick={() => setReturning(true)}><Undo2 size={15} aria-hidden="true" />Gửi lại để sửa</button>
         <button
@@ -538,7 +334,7 @@ function Approve({ sheet }: { sheet: GradingSheet }) {
           disabled={approve.isPending}
           onClick={async () => {
             try {
-              await approve.mutateAsync({ countsAsEvidence: e.verdict === 'PASSED' && evidence, revision: e.revision });
+              await approve.mutateAsync({ revision: e.revision });
               toast.success('Đã duyệt phiếu chấm.');
             } catch (error) {
               toast.error(errorText(error, 'Chưa duyệt được.'));
