@@ -24,8 +24,9 @@ export function CourseQuestionPicker({ taskId, taken, onClose, onAdd }: {
   const [search, setSearch] = useState('');
   const [picked, setPicked] = useState<string[]>([]);
 
-  const courses = data ?? [];
-  const current = courses.find((c) => c.courseCode === course) ?? courses.find((c) => !c.locked && c.questions.length > 0) ?? courses[0];
+  const courses = (data ?? []).filter((c) => !c.locked);
+  const closed = (data ?? []).filter((c) => c.locked);
+  const current = courses.find((c) => c.courseCode === course) ?? courses.find((c) => c.questions.length > 0) ?? courses[0];
   const already = useMemo(() => new Set(taken.map((t) => fold(t.trim()))), [taken]);
   const questions = (current?.questions ?? []).filter((q) => !already.has(fold(q.text.trim())) && fold(q.text).includes(fold(search.trim())));
   const room = PAPER_LIMITS.questions - taken.length;
@@ -69,15 +70,15 @@ export function CourseQuestionPicker({ taskId, taken, onClose, onAdd }: {
         <div className="pas-picker">
           <div className="pas-picker__bar">
             <select className="pas-select" aria-label="Khóa học" value={current?.courseCode ?? ''} onChange={(e) => setCourse(e.target.value)}>
-              {courses.map((c) => <option key={c.courseCode} value={c.courseCode}>{c.courseTitle}{c.locked ? ' (chưa học xong)' : ` · ${c.questions.length} câu`}</option>)}
+              {courses.map((c) => <option key={c.courseCode} value={c.courseCode}>{c.courseTitle} · {c.questions.length} câu</option>)}
             </select>
             <label className="pas-picker__search">
               <Search size={15} aria-hidden="true" />
               <input className="pas-input" type="search" aria-label="Tìm câu hỏi" placeholder="Tìm câu hỏi" value={search} onChange={(e) => setSearch(e.target.value)} />
             </label>
           </div>
-          {current?.locked ? (
-            <p className="pas-lock"><Lock size={15} aria-hidden="true" />Bạn cần học xong khóa này mới xem được câu hỏi và đáp án.</p>
+          {!current ? (
+            <p className="pas-lock"><Lock size={15} aria-hidden="true" />Học xong một khóa để lấy câu hỏi của khóa đó.</p>
           ) : questions.length === 0 ? (
             <p className="pas-muted">{search ? 'Không có câu nào khớp.' : 'Không còn câu hỏi nào để lấy.'}</p>
           ) : (
@@ -97,6 +98,9 @@ export function CourseQuestionPicker({ taskId, taken, onClose, onAdd }: {
                 ))}
               </ul>
             </>
+          )}
+          {closed.length > 0 && (
+            <p className="pas-picker__closed"><Lock size={13} aria-hidden="true" />Chưa học xong nên chưa xem được câu hỏi: {closed.map((c) => c.courseTitle).join(', ')}.</p>
           )}
         </div>
       )}

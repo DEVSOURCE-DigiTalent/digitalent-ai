@@ -11,7 +11,6 @@ import {
   gradingProgress,
   isLiveSupport,
   liveSupportTo,
-  publishBlockerLines,
   SUPPORT_MESSAGE_MIN,
   SUPPORT_TARGET_LABEL,
   supportFormProblem,
@@ -20,22 +19,20 @@ import { errorText, formatDay } from '../lib/post-assessment';
 import type { Desk } from '../lib/paths';
 
 /**
- * "Chấm & công bố" on OW-52 / MG-17 (spec §8 R20): how many papers are handed in, graded and approved, what still stops the
- * publication, and the one button that sends every result at once. A task with nobody to assess can be closed instead.
+ * "Công bố kết quả" (spec §8 R20), shown by "Việc tiếp theo" once every paper is graded: one confirmation, then every
+ * result goes out at once. `onPublished` lets the page turn the results over (plan §5.4).
  */
-export function ResultsCard({ detail }: { detail: TaskDetail }) {
+export function PublishButton({ detail, onPublished, quiet = false }: { detail: TaskDetail; onPublished?: () => void; quiet?: boolean }) {
   const { task, assignments } = detail;
   const progress = gradingProgress(assignments);
   const publish = usePublishTask();
   const [confirming, setConfirming] = useState(false);
-  const blockers = publishBlockerLines(detail.publishBlockers);
-  const published = task.status === 'PUBLISHED';
-  if (!published && progress.total === 0) return null;
 
   const submit = async () => {
     try {
       const result = await publish.mutateAsync(task.id);
       setConfirming(false);
+      onPublished?.();
       const parts = [`${result.passed} đạt`, `${result.failed} chưa đạt`, result.expired > 0 && `${result.expired} không nộp`].filter(Boolean).join(', ');
       toast.success(`Đã công bố kết quả: ${parts}.${result.campaignClosed ? ' Đợt đánh giá đã khép lại.' : ''}`);
     } catch (error) {
@@ -45,28 +42,10 @@ export function ResultsCard({ detail }: { detail: TaskDetail }) {
   };
 
   return (
-    <section className="pas-card pas-results" aria-labelledby="pas-results-title">
-      <div className="pas-card__head">
-        <h2 id="pas-results-title">Chấm & công bố</h2>
-        {detail.canManage && !published && (
-          <button type="button" className="pas-btn pas-btn--primary" disabled={!detail.canPublish || publish.isPending} onClick={() => setConfirming(true)}>
-            <Megaphone size={15} aria-hidden="true" />Công bố kết quả
-          </button>
-        )}
-      </div>
-      <dl className="pas-results__counts">
-        <div><dt>Đã nộp</dt><dd><b>{progress.submitted}</b>/{progress.total}</dd></div>
-        <div><dt>Đã chấm xong</dt><dd><b>{progress.graded}</b>/{progress.submitted}</dd></div>
-        {progress.awaitingApproval > 0 && <div className="is-warn"><dt>Chờ bạn duyệt</dt><dd><b>{progress.awaitingApproval}</b></dd></div>}
-        {progress.stillOpen > 0 && <div><dt>Còn trong hạn nộp</dt><dd><b>{progress.stillOpen}</b></dd></div>}
-      </dl>
-      {published ? (
-        <p className="pas-note pas-note--ok" role="status">Đã công bố ngày {formatDay(task.publishedAt)}. Nhân viên đã xem được kết luận và nhận xét.</p>
-      ) : detail.canManage && blockers.length > 0 ? (
-        <p className="pas-results__blockers"><CircleAlert size={14} aria-hidden="true" />Chưa công bố được: {blockers.join(', ')}.</p>
-      ) : detail.canManage && detail.canPublish ? (
-        <p className="pas-muted pas-flat">Mọi bài đã chấm xong. Công bố để nhân viên xem kết quả.</p>
-      ) : null}
+    <>
+      <button type="button" className={`pas-btn ${quiet ? 'pas-btn--ghost' : 'pas-btn--primary'}`} disabled={!detail.canPublish || publish.isPending} onClick={() => setConfirming(true)}>
+        <Megaphone size={15} aria-hidden="true" />Công bố kết quả
+      </button>
       <Modal
         open={confirming}
         onClose={() => !publish.isPending && setConfirming(false)}
@@ -85,7 +64,7 @@ export function ResultsCard({ detail }: { detail: TaskDetail }) {
           {' '}Sau khi công bố không sửa kết quả được nữa.
         </p>
       </Modal>
-    </section>
+    </>
   );
 }
 

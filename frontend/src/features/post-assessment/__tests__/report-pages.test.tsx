@@ -37,8 +37,6 @@ async function openedCampaign(name: string) {
   const draft = await postAssessmentService.create({
     name,
     objective: 'Dùng dữ liệu khách hàng trong công việc.',
-    courseCodes: ['M2-F', 'M6-I'],
-    completedFrom: null,
     departmentIds: ['dep-kd'],
     startDate: today,
     assignDueDate: addDays(today, 7),

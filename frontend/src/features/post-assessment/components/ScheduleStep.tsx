@@ -1,6 +1,8 @@
 import { Lock } from 'lucide-react';
 import type { CampaignForm } from '@/services/post-assessment.service';
-import { applySchedulePreset, moveStart, phases, SCHEDULE_PRESETS, schedulePresetOf } from '../lib/post-assessment';
+import { applySchedulePreset, moveStart, SCHEDULE_PRESETS, schedulePresetOf } from '../lib/post-assessment';
+import { DateField } from './DateField';
+import { MilestoneRail } from './relay/MilestoneRail';
 
 interface Props {
   form: CampaignForm;
@@ -12,25 +14,25 @@ interface Props {
 }
 
 const STOPS = [
-  { key: 'startDate', label: 'Bắt đầu', hint: 'Trưởng phòng nhận việc' },
-  { key: 'assignDueDate', label: 'Hạn giao bài', hint: 'Giao bài xong' },
-  { key: 'submitDueDate', label: 'Hạn nộp bài', hint: 'Nhân viên nộp xong' },
-  { key: 'reviewDueDate', label: 'Hạn chấm', hint: 'Chấm xong, công bố' },
+  { key: 'startDate', label: 'Bắt đầu' },
+  { key: 'assignDueDate', label: 'Hạn giao bài' },
+  { key: 'submitDueDate', label: 'Hạn nộp bài' },
+  { key: 'reviewDueDate', label: 'Hạn chấm' },
 ] as const;
 
 /**
- * Step 3 "Thời gian": the 4 days on one line (a preset fills them in one click, moving the start moves the rest). The
- * grader only says Đạt / Chưa đạt with a comment (spec §22), so there is nothing else to set here.
+ * Step 3 "Thời gian": the campaign's road with its 4 dates as handles to drag (MilestoneRail, the phases drawn to their
+ * length), then the same 4 days as fields. A preset slides every handle in one click and a new start day moves the rest. The grader only says Đạt / Chưa đạt with a comment (spec
+ * §22), so there is nothing else to set here.
  */
 export function ScheduleStep({ form, locked, minDates, problem, onChange }: Props) {
   const preset = schedulePresetOf(form);
-  const gaps = phases(form).map((p) => p.days);
   const datesProblem = problem('dates');
 
   return (
     <section className="pas-card pas-plan-card" aria-labelledby="pas-dates-title">
       <div className="pas-card__head">
-        <h2 id="pas-dates-title">Thời gian</h2>
+        <h2 id="pas-dates-title">Lịch của đợt</h2>
         {!locked && (
           <div className="pas-presets" role="group" aria-label="Thời lượng gợi ý">
             {SCHEDULE_PRESETS.map((p) => (
@@ -47,44 +49,38 @@ export function ScheduleStep({ form, locked, minDates, problem, onChange }: Prop
           </div>
         )}
       </div>
-      {locked && <p className="pas-lock"><Lock size={15} aria-hidden="true" />Đợt đã mở: ngày bắt đầu giữ nguyên, các hạn chỉ lùi được.</p>}
+      {locked && <p className="pas-lock"><Lock size={15} aria-hidden="true" />Đợt đã mở nên ngày bắt đầu giữ nguyên, các hạn chỉ lùi được.</p>}
+
+      <MilestoneRail
+        schedule={form}
+        limits={{ startLocked: locked, min: minDates }}
+        onChange={(next) => onChange(next)}
+      />
 
       <ol className="pas-plan" aria-label="Các mốc của đợt">
-        {STOPS.map((stop, index) => {
+        {STOPS.map((stop) => {
           const id = `pas-${stop.key}`;
-          const gap = gaps[index];
           const min = stop.key === 'startDate' ? undefined : minDates?.[stop.key];
+          const isStart = stop.key === 'startDate';
           return (
             <li key={stop.key} className="pas-plan__stop">
-              <span className="pas-plan__dot" aria-hidden="true" />
-              {gap !== undefined && (
-                <span className={`pas-plan__gap${gap <= 0 ? ' is-bad' : ''}`}>{gap <= 0 ? 'Sai thứ tự' : `${gap} ngày`}</span>
-              )}
               <label htmlFor={id}>{stop.label}</label>
-              <input
+              <DateField
                 id={id}
-                className="pas-input"
-                type="date"
-                required
                 value={form[stop.key]}
                 min={min ?? '2000-01-01'}
                 max="2100-12-31"
-                disabled={locked && stop.key === 'startDate'}
-                aria-describedby={`${id}-hint`}
-                aria-invalid={Boolean(datesProblem) || undefined}
-                onChange={(e) => {
-                  const value = e.target.value;
-                  if (!value || value.length > 10) return; // cleared, or a year of five digits while typing
-                  onChange(stop.key === 'startDate' ? moveStart(form, value) : { [stop.key]: value });
-                }}
+                disabled={locked && isStart}
+                invalid={Boolean(datesProblem)}
+                describedBy={isStart && !locked ? 'pas-start-hint' : undefined}
+                onChange={(day) => onChange(isStart ? moveStart(form, day) : { [stop.key]: day })}
               />
-              <small id={`${id}-hint`}>{stop.hint}</small>
+              {isStart && !locked && <small id="pas-start-hint">Các hạn dời theo</small>}
             </li>
           );
         })}
       </ol>
       {datesProblem && <p className="pas-inline-error" role="alert">{datesProblem}</p>}
-      {!locked && <p className="pas-hint pas-hint--after">Đổi ngày bắt đầu thì các hạn dời theo.</p>}
     </section>
   );
 }

@@ -286,7 +286,7 @@ export function supportDto(data: OrgData, campaign: MockPostAssessmentCampaign, 
 
 export function reportOf(data: OrgData, campaign: MockPostAssessmentCampaign, visibleTasks: MockPostAssessmentTask[],
   filter: { departmentId?: string; positionId?: string; includeUnpublished?: boolean }, scope: string, now: Date): PostAssessmentReport {
-  const pools = eligibility(data, campaign.courseCodes, campaign.completedFrom, campaign.departmentIds);
+  const pools = eligibility(data, campaign.departmentIds);
   const employee = (id: string) => data.employees.find((e) => e.id === id);
   const counts = (a: MockAssignment) => {
     const e = employee(a.employeeId);

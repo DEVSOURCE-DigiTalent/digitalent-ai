@@ -1,17 +1,22 @@
+import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Check, Info } from 'lucide-react';
 import { PageLoading } from '@/components/shared/LoadingState';
 import { usePostAssessmentTask } from '@/hooks/use-post-assessments';
 import type { TaskDetail } from '@/services/post-assessment.service';
-import { FlagPills, LoadError, ScopeCard, TaskStatusPill, Timeline } from '../components/parts';
-import { AssignCard, FollowCard, PaperCard } from '../components/TaskAssign';
-import { ResultsCard, SkipButton, SupportPanel } from '../components/TaskResults';
+import { FlagPills, LoadError, ScopeCard, TaskStatusPill } from '../components/parts';
+import { PaperCard } from '../components/TaskAssign';
+import { SkipButton, SupportPanel } from '../components/TaskResults';
+import { PeopleFlow } from '../components/PeopleFlow';
+import { NextStepCard, RoadSteps } from '../components/TaskNext';
+import { DueRing } from '../components/relay/DueRing';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { PERMISSIONS, usePermission } from '@/hooks/use-permission';
 import { ReportPanel } from '../components/ReportPanel';
-import { daysUntil, dueLabel, formatDay } from '../lib/post-assessment';
+import { formatDay, todayInVietnam } from '../lib/post-assessment';
 import { deskOf, POST_ASSESSMENT_PATHS } from '../lib/paths';
-import { taskStep } from '../lib/paper';
+import { nextDue, scheduleOf } from '../lib/relay';
+import { taskStepOf } from '../lib/task-flow';
 import { PULSE_TOKENS } from '@/features/organization/owner-theme';
 import '../post-assessment.css';
 import '../post-assessment-paper.css';
@@ -20,9 +25,10 @@ import '../post-assessment-grading.css';
 const STEPS = ['Soạn bài', 'Giao bài', 'Theo dõi', 'Chấm & công bố'];
 
 /**
- * MG-17 "Giao bài đánh giá" (a head's task) and OW-52 (the owner's "Các trưởng phòng" task or one taken over): the paper,
- * who gets it and until when, who has done it, then the grades and their publication (G4) and the help asked from R&D or a
- * DigiTalent mentor (G5). A head also gets the tab "Báo cáo" (`?tab=report`, G6): the campaign's charts for their
+ * MG-17 "Giao bài đánh giá" (a head's task) and OW-52 (the owner's "Các trưởng phòng" task or one taken over), relay layout
+ * (plan §5.4): "Việc tiếp theo" (one sentence, one button), the people in four columns Chưa có bài → Đang làm → Đã nộp →
+ * Đã chấm (picked and handed the paper in place, results turned over at the publication), the paper in one strip; beside
+ * them the campaign's dates, the scope, the help asked from R&D or a DigiTalent mentor (G5) and "Không giao bài". A head also gets the tab "Báo cáo" (`?tab=report`, G6): the campaign's charts for their
  * departments; the owner reads the whole company's on OW-51.
  */
 export function AssessmentTaskPage() {
@@ -45,23 +51,22 @@ export function AssessmentTaskPage() {
 }
 
 function TaskView({ detail, back, ownerView }: { detail: TaskDetail; back: { to: string; label: string }; ownerView: boolean }) {
-  const { task, campaign, assignments } = detail;
+  const { task, campaign } = detail;
   // The back link already names the campaign when it leads there (OW-52); from MG-15 it does not.
   const showCampaign = back.label !== campaign.name;
-  const dueSoon = daysUntil(campaign.assignDueAt) <= 2;
-  const step = taskStep(detail);
+  const step = taskStepOf(detail);
   const desk = deskOf(useCurrentUser((s) => s.user?.roles));
   const started = task.status === 'OPEN' || task.status === 'ASSIGNED' || task.status === 'PUBLISHED';
-  const grading = step >= 3 || Boolean(detail.canPublish);
-  const windowOver = started && campaign.status === 'OPEN' && daysUntil(campaign.assignDueAt) < 0;
+  const due = campaign.status === 'OPEN' && task.status !== 'PUBLISHED' ? nextDue(scheduleOf(campaign), todayInVietnam()) : null;
   const { can } = usePermission();
   const [params, setParams] = useSearchParams();
+  const [reveal, setReveal] = useState(false);
   const hasReport = !ownerView && started && can(PERMISSIONS.POST_ASSESSMENT_REPORT_READ);
   const tab = hasReport && params.get('tab') === 'report' ? 'report' : 'task';
 
   return (
     <div className="po-owner pas-page" style={PULSE_TOKENS}>
-      {/* One compact block: back link, then title · status · due date with the steps on the same row */}
+      {/* One compact block: back link, then title · status · next deadline with the steps on the same row */}
       <header className="pas-taskhead">
         <Link className="pas-back" to={back.to}><ArrowLeft size={15} aria-hidden="true" />{back.label}</Link>
         <div className="pas-taskhead__row">
@@ -69,15 +74,8 @@ function TaskView({ detail, back, ownerView }: { detail: TaskDetail; back: { to:
             <h1>{task.title}</h1>
             <TaskStatusPill status={task.status} />
             <FlagPills flags={task.flags} />
-            {(showCampaign || task.status === 'OPEN') && (
-              <span className="pas-taskhead__meta">
-                {showCampaign && campaign.name}
-                {showCampaign && task.status === 'OPEN' && ' · '}
-                {task.status === 'OPEN' && (
-                  <span className={dueSoon ? 'is-warn' : undefined}>Giao bài trước {formatDay(campaign.assignDueAt)} · {dueLabel(campaign.assignDueAt)}</span>
-                )}
-              </span>
-            )}
+            {showCampaign && <span className="pas-taskhead__meta">{campaign.name}</span>}
+            {due && <DueRing due={due} compact />}
           </div>
           {started && (
             <ol className="pas-tsteps" aria-label="Các bước giao bài">
@@ -120,29 +118,22 @@ function TaskView({ detail, back, ownerView }: { detail: TaskDetail; back: { to:
           {task.status === 'SKIPPED' && (
             <p className="pas-note"><Info size={15} aria-hidden="true" />Nhiệm vụ đã đóng, không giao bài{task.skipReason ? `: ${task.skipReason}` : '.'}</p>
           )}
-          {detail.canSkip && (
-            <div className="pas-skipline"><span className="pas-muted">Nhóm này không cần đánh giá ở đợt này?</span><SkipButton detail={detail} /></div>
-          )}
-          {detail.canManage && windowOver && (
-            <p className="pas-note pas-note--warn"><Info size={15} aria-hidden="true" />Đã hết hạn giao bài ({formatDay(campaign.assignDueAt)}). Chủ doanh nghiệp dời hạn của đợt thì mới giao tiếp được.</p>
-          )}
 
-          {grading && <ResultsCard detail={detail} />}
-          {assignments.length > 0 && <FollowCard detail={detail} />}
-          <PaperCard detail={detail} />
-          {/* Once handed out, the card only comes back when somebody else can still get the paper. */}
-          {task.status !== 'PUBLISHED' && task.status !== 'SKIPPED' && (assignments.length === 0 || (detail.canAssign && detail.eligible.some((p) => !p.hasPaper))) && <AssignCard key={assignments.length} detail={detail} />}
-          <SupportPanel detail={detail} desk={desk} />
-
-          <section className="pas-card" aria-label="Các mốc">
-            <Timeline startsAt={campaign.startsAt} assignDueAt={campaign.assignDueAt} submitDueAt={campaign.submitDueAt} reviewDueAt={campaign.reviewDueAt} />
-          </section>
-
-          <ScopeCard
-            objective={campaign.objective}
-            courses={campaign.courses}
-            completedFrom={campaign.completedFrom}
-          />
+          <div className="pas-split pas-split--task">
+            <div className="pas-stack">
+              <NextStepCard detail={detail} onPublished={() => setReveal(true)} />
+              {task.status !== 'SKIPPED' && task.status !== 'CANCELLED' && <PeopleFlow detail={detail} reveal={reveal} />}
+              <PaperCard detail={detail} />
+            </div>
+            <aside className="pas-stack pas-side" aria-label="Thông tin của đợt">
+              <RoadSteps campaign={campaign} />
+              <ScopeCard objective={campaign.objective} courses={campaign.courses} />
+              <SupportPanel detail={detail} desk={desk} />
+              {detail.canSkip && (
+                <div className="pas-skipline"><span className="pas-muted">Nhóm này không cần đánh giá ở đợt này?</span><SkipButton detail={detail} /></div>
+              )}
+            </aside>
+          </div>
         </div>
       )}
     </div>

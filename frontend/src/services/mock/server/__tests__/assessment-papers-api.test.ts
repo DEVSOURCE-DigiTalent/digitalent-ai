@@ -6,7 +6,6 @@ import {
 } from '../../../assessment-paper.service';
 import type { CampaignDetail, CampaignForm, TaskDetail } from '../../../post-assessment.service';
 import { resetMockDb } from '../../mock-store';
-import { COURSES } from '../catalog';
 import { mockAdapter } from '../mock-adapter';
 import { updateOrgData } from '../org-store';
 import { ACME_ORGANIZATION_ID } from '../seed-acme';
@@ -22,13 +21,11 @@ beforeEach(() => {
   localStorage.clear();
   resetMockDb();
   vi.stubGlobal('location', { pathname: '/login', search: '', href: '' });
-  // employee@ finished the Basic data course twelve days ago, so the campaign below covers them
+  // employee@ finished every course they must learn (v3.21) twelve days ago, so the campaign below covers them
   updateOrgData(ACME_ORGANIZATION_ID, (data) => {
-    const course = COURSES.find((c) => c.code === 'A2-F')!;
-    data.assignments.push({
-      id: 'asg-test-done', employeeId: EMPLOYEE, courseId: course.id, assignedByName: 'Test', assignedAt: new Date(Date.now() - 30 * 86_400_000).toISOString(),
-      source: 'MANUAL', status: 'COMPLETED', progressPercent: 100, completedAt: new Date(Date.now() - 12 * 86_400_000).toISOString(),
-    });
+    const doneAt = new Date(Date.now() - 12 * 86_400_000).toISOString();
+    data.assignments = data.assignments.map((a) => (a.employeeId === EMPLOYEE
+      ? { ...a, status: 'COMPLETED' as const, progressPercent: 100, completedAt: a.completedAt ?? doneAt } : a));
   });
 });
 
@@ -66,8 +63,6 @@ async function salesTask(): Promise<{ campaign: CampaignDetail; taskId: string }
   const form: CampaignForm = {
     name: 'Áp dụng sau học',
     objective: 'Nhân viên dùng được dữ liệu khách hàng trong công việc hằng ngày.',
-    courseCodes: ['M2-F', 'M6-I'],
-    completedFrom: null,
     departmentIds: ['dep-kd'],
     startDate: today(),
     assignDueDate: plus(7),

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowLeft, ChevronRight, Info, Pencil, UserRound } from 'lucide-react';
@@ -15,7 +15,13 @@ import {
   useSetTaskHandler,
 } from '@/hooks/use-post-assessments';
 import type { CampaignDetail, TaskSummary } from '@/services/post-assessment.service';
-import { CampaignStatusPill, LoadError, OpenWarnings, Pill, ScopeCard, TaskStatusPill, Timeline } from '../components/parts';
+import { CampaignStatusPill, LoadError, OpenWarnings, Pill, ScopeCard, TaskStatusPill } from '../components/parts';
+import { DueRing } from '../components/relay/DueRing';
+import { RelayRoad, type RoadTone } from '../components/relay/RelayRoad';
+import { StageStrip } from '../components/relay/StageStrip';
+import { useFlip } from '../components/relay/use-flip';
+import { MoreMenu } from '../components/relay/MoreMenu';
+import { laneState, nextDue, scheduleOf, stageCounts } from '../lib/relay';
 import { ReportPanel } from '../components/ReportPanel';
 import {
   assignProgress,
@@ -163,10 +169,9 @@ function CampaignView({ campaign }: { campaign: CampaignDetail }) {
         </section>
       ) : (
         <div id="pas-panel-progress" role={hasReport ? 'tabpanel' : undefined} aria-labelledby={hasReport ? 'pas-tab-progress' : undefined} className="pas-stack">
-          <section className="pas-card" aria-label="Các mốc">
-            <Timeline startsAt={campaign.startsAt} assignDueAt={campaign.assignDueAt} submitDueAt={campaign.submitDueAt} reviewDueAt={campaign.reviewDueAt} />
-          </section>
+          <RoadCard campaign={campaign} />
 
+          <div className="pas-split">
           <section className="pas-card" aria-labelledby="pas-progress-title">
             <div className="pas-card__head">
               <h2 id="pas-progress-title">Tiến độ theo bộ phận</h2>
@@ -175,7 +180,8 @@ function CampaignView({ campaign }: { campaign: CampaignDetail }) {
             {campaign.status === 'DRAFT' ? <DraftDepartments campaign={campaign} /> : <TaskBoard campaign={campaign} tasks={tasks} />}
           </section>
 
-          <ScopeCard courses={campaign.courses} completedFrom={campaign.completedFrom} />
+          <ScopeCard />
+          </div>
         </div>
       )}
 
@@ -193,7 +199,7 @@ function CampaignView({ campaign }: { campaign: CampaignDetail }) {
           </>
         )}
       >
-        <p style={{ margin: 0, fontSize: 14 }}>Sau khi mở, khóa học, ngày hoàn thành và ngày bắt đầu không đổi được nữa.</p>
+        <p style={{ margin: 0, fontSize: 14 }}>Sau khi mở, ngày bắt đầu không đổi được nữa.</p>
         <OpenWarnings warnings={openWarnings(campaign.departments, campaign.managersEligibleCount)} />
       </Modal>
 
@@ -232,6 +238,22 @@ function CampaignView({ campaign }: { campaign: CampaignDetail }) {
         <p style={{ margin: 0, fontSize: 14 }}>{campaign.name}</p>
       </Modal>
     </div>
+  );
+}
+
+/** The campaign's road (plan §5.3): its 4 dates, the part behind today filled, the next deadline as a ring. */
+function RoadCard({ campaign }: { campaign: CampaignDetail }) {
+  const schedule = scheduleOf(campaign);
+  const today = todayInVietnam();
+  const tone: RoadTone = campaign.status === 'DRAFT' ? 'draft'
+    : campaign.status === 'OPEN' || campaign.status === 'SCHEDULED' ? 'live' : 'past';
+  const due = campaign.status === 'OPEN' ? nextDue(schedule, today) : null;
+  const late = campaign.status === 'OPEN' && campaign.tasks.some((t) => t.flags.includes('ASSIGN_OVERDUE'));
+  return (
+    <section className="pas-card pas-roadcard" aria-label="Các mốc">
+      {due && <div className="pas-roadcard__due"><DueRing due={due} /></div>}
+      <RelayRoad schedule={schedule} today={today} tone={tone} warnAt={late ? 'assignDueDate' : undefined} />
+    </section>
   );
 }
 
@@ -309,9 +331,17 @@ function DraftDepartments({ campaign }: { campaign: CampaignDetail }) {
  */
 function TaskBoard({ campaign, tasks }: { campaign: CampaignDetail; tasks: TaskSummary[] }) {
   const setHandler = useSetTaskHandler();
+  const boardRef = useRef<HTMLDivElement>(null);
   const running = campaign.status === 'OPEN' || campaign.status === 'SCHEDULED';
+  const today = todayInVietnam();
   const departmentOf = (task: TaskSummary) => campaign.departments.find((d) => d.departmentId === task.departmentId);
   const hasHead = (task: TaskSummary) => departmentOf(task)?.hasActiveHead ?? false;
+  // a head's task with nobody to assess asks nothing of anyone: folded at the end
+  const empty = (task: TaskSummary) => task.kind === 'DEPARTMENT' && task.eligibleCount === 0 && !task.handledByOwner && hasHead(task);
+  const shown = tasks.some((t) => !empty(t)) ? tasks.filter((t) => !empty(t)) : tasks;
+  const folded = shown.length === tasks.length ? [] : tasks.filter(empty);
+  const lanes = taskLanes(shown);
+  useFlip(boardRef, lanes.map((l) => `${l.lane}:${l.tasks.map((t) => t.id).join(',')}`).join('|'), { duration: 260 });
 
   const change = async (task: TaskSummary, byOwner: boolean) => {
     try {
@@ -325,9 +355,79 @@ function TaskBoard({ campaign, tasks }: { campaign: CampaignDetail; tasks: TaskS
   if (tasks.length === 0) {
     return <p className="pas-muted" style={{ margin: 0 }}>{campaign.cancelledAt ? 'Nhiệm vụ đã được thu hồi khi hủy đợt.' : 'Chưa có nhiệm vụ.'}</p>;
   }
+
+  const card = (task: TaskSummary, lane: TaskLane) => {
+    const changeable = campaign.canManage && running && task.kind === 'DEPARTMENT' && ['WAITING', 'OPEN', 'ASSIGNED'].includes(task.status);
+    const visible = task.status !== 'CANCELLED';
+    const overdue = task.flags.includes('ASSIGN_OVERDUE');
+    const to = POST_ASSESSMENT_PATHS.ownerTask(campaign.id, task.id);
+    const department = departmentOf(task);
+    const blocked = department !== undefined && headBlocked(department);
+    // the owner's own work ("Các trưởng phòng", or a task taken over) waits for no head
+    const ownerDoes = task.kind === 'MANAGERS' || task.handledByOwner;
+    const state = laneState(task, campaign.assignDueDate, { hasActiveHead: ownerDoes || hasHead(task), headBlocked: !ownerDoes && blocked }, today);
+    const canTake = changeable && !task.handledByOwner;
+    const actions = [
+      lane === 'MINE' && visible && (
+        <Link key="open" className={`pas-btn pas-btn--small ${task.status === 'OPEN' ? 'pas-btn--primary' : 'pas-btn--ghost'}`} to={to}>
+          Mở nhiệm vụ
+        </Link>
+      ),
+      changeable && !hasHead(task) && !blocked && (
+        <Link
+          key="head"
+          className="pas-btn pas-btn--ghost pas-btn--small"
+          to={MEMBERS_WITHOUT_HEAD}
+          state={backState(POST_ASSESSMENT_PATHS.campaign(campaign.id), campaign.name)}
+        >
+          Chọn trưởng phòng
+        </Link>
+      ),
+      canTake && state.takeOverInFront && (
+        <button key="take" type="button" className="pas-btn pas-btn--ghost pas-btn--small" disabled={setHandler.isPending} onClick={() => change(task, true)}>
+          Tôi làm thay
+        </button>
+      ),
+      changeable && task.handledByOwner && hasHead(task) && (
+        <button key="back" type="button" className="pas-btn pas-btn--ghost pas-btn--small" disabled={setHandler.isPending} onClick={() => change(task, false)}>
+          Trả lại cho trưởng phòng
+        </button>
+      ),
+      canTake && !state.takeOverInFront && (
+        <MoreMenu key="more" label={`Thao tác khác cho ${task.title}`}>
+          <button type="button" role="menuitem" disabled={setHandler.isPending} onClick={() => change(task, true)}>Tôi làm thay</button>
+        </MoreMenu>
+      ),
+    ].filter(Boolean);
+    const opened = task.status !== 'WAITING' && task.status !== 'CANCELLED';
+    return (
+      <li key={task.id} id={`task-${task.id}`} data-flip={task.id} className={`pas-tcard pas-tcard--${state.tone === 'warn' ? 'warn' : LANE_TONE[lane]}`}>
+        <div className="pas-tcard__who">
+          <div className="pas-tcard__top">
+            <h4 className="pas-tcard__title">
+              {visible ? (
+                <Link className="pas-tcard__link" to={to}>{task.title}<ChevronRight size={15} aria-hidden="true" /></Link>
+              ) : task.title}
+            </h4>
+            {overdue ? <Pill tone="bad">{FLAG_LABEL.ASSIGN_OVERDUE}</Pill>
+              : state.reason && !overdue ? <Pill tone="warn">{state.reason}</Pill>
+              : task.status !== 'OPEN' && <TaskStatusPill status={task.status} />}
+          </div>
+          {lane === 'HEAD' && <Who name={task.handler.name} role="Trưởng phòng" />}
+          {task.handledByOwner && <p className="pas-tcard__note">Bạn đang làm thay trưởng phòng.</p>}
+          {changeable && blocked && <p className="pas-tcard__note pas-tcard__note--warn">Tài khoản của {department.headName} đang bị khóa.</p>}
+        </div>
+        <div className="pas-tcard__stages">
+          {opened ? <StageStrip counts={stageCounts(task)} subject={task.title} /> : <EligibleCount eligible={task.eligibleCount} />}
+        </div>
+        {actions.length > 0 && <div className="pas-tcard__actions">{actions}</div>}
+      </li>
+    );
+  };
+
   return (
-    <div className="pas-board">
-      {taskLanes(tasks).map((lane) => {
+    <div className="pas-board" ref={boardRef}>
+      {lanes.map((lane) => {
         const headId = `pas-lane-${lane.lane.toLowerCase()}`;
         return (
           <div key={lane.lane} className={`pas-lane pas-lane--${LANE_TONE[lane.lane]}`}>
@@ -335,71 +435,24 @@ function TaskBoard({ campaign, tasks }: { campaign: CampaignDetail; tasks: TaskS
               <span id={headId}>{lane.title}</span><span className="pas-lane__count">{lane.tasks.length}</span>
             </h3>
             <ul className="pas-tcards" aria-labelledby={headId}>
-              {lane.tasks.map((task) => {
-                const changeable = campaign.canManage && running && task.kind === 'DEPARTMENT' && ['WAITING', 'OPEN', 'ASSIGNED'].includes(task.status);
-                const visible = task.status !== 'CANCELLED';
-                const overdue = task.flags.includes('ASSIGN_OVERDUE');
-                const to = POST_ASSESSMENT_PATHS.ownerTask(campaign.id, task.id);
-                const department = departmentOf(task);
-                const blocked = department !== undefined && headBlocked(department);
-                const actions = [
-                  lane.lane === 'MINE' && visible && (
-                    <Link key="open" className={`pas-btn pas-btn--small ${task.status === 'OPEN' ? 'pas-btn--primary' : 'pas-btn--ghost'}`} to={to}>
-                      Mở nhiệm vụ
-                    </Link>
-                  ),
-                  changeable && !hasHead(task) && !blocked && (
-                    <Link
-                      key="head"
-                      className="pas-btn pas-btn--ghost pas-btn--small"
-                      to={MEMBERS_WITHOUT_HEAD}
-                      state={backState(POST_ASSESSMENT_PATHS.campaign(campaign.id), campaign.name)}
-                    >
-                      Chọn trưởng phòng
-                    </Link>
-                  ),
-                  changeable && !task.handledByOwner && (
-                    <button key="take" type="button" className="pas-btn pas-btn--ghost pas-btn--small" disabled={setHandler.isPending} onClick={() => change(task, true)}>
-                      Tôi làm thay
-                    </button>
-                  ),
-                  changeable && task.handledByOwner && hasHead(task) && (
-                    <button key="back" type="button" className="pas-btn pas-btn--ghost pas-btn--small" disabled={setHandler.isPending} onClick={() => change(task, false)}>
-                      Trả lại cho trưởng phòng
-                    </button>
-                  ),
-                ].filter(Boolean);
-                return (
-                  <li key={task.id} id={`task-${task.id}`} className={`pas-tcard pas-tcard--${LANE_TONE[lane.lane]}`}>
-                    <div className="pas-tcard__top">
-                      <h4 className="pas-tcard__title">
-                        {visible ? (
-                          <Link className="pas-tcard__link" to={to}>{task.title}<ChevronRight size={15} aria-hidden="true" /></Link>
-                        ) : task.title}
-                      </h4>
-                      {overdue ? <Pill tone="bad">{FLAG_LABEL.ASSIGN_OVERDUE}</Pill> : <TaskStatusPill status={task.status} />}
-                    </div>
-                    <EligibleCount eligible={task.eligibleCount} />
-                    {task.assignedCount > 0 && (
-                      <p className="pas-tcard__count"><strong>{task.submittedCount}/{task.assignedCount}</strong> đã nộp bài</p>
-                    )}
-                    {task.handledByOwner && <p className="pas-tcard__note">Bạn đang làm thay trưởng phòng.</p>}
-                    {changeable && blocked && <p className="pas-tcard__note pas-tcard__note--warn">Tài khoản của {department.headName} đang bị khóa.</p>}
-                    {(lane.lane === 'HEAD' || actions.length > 0) && (
-                      <div className="pas-tcard__foot">
-                        {lane.lane === 'HEAD' && <Who name={task.handler.name} role="Trưởng phòng" />}
-                        {actions.length > 0 && <div className="pas-tcard__actions">{actions}</div>}
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
+              {lane.tasks.map((task) => card(task, lane.lane))}
             </ul>
           </div>
         );
       })}
+      {folded.length > 0 && (
+        <details className="pas-lane pas-lane--empty">
+          <summary className="pas-lane__head">
+            <span>Không có người để đánh giá</span><span className="pas-lane__count">{folded.length}</span>
+          </summary>
+          <ul className="pas-tcards" aria-label="Không có người để đánh giá">
+            {folded.map((task) => card(task, 'HEAD'))}
+          </ul>
+        </details>
+      )}
     </div>
   );
 }
+
 
 const LANE_TONE: Record<TaskLane, string> = { MINE: 'mine', NO_HEAD: 'warn', HEAD: 'head' };

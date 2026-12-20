@@ -40,12 +40,14 @@ export interface MockPostAssessmentCampaign {
   name: string;
   objective: string;
   status: CampaignStatus;
+  /** Left by a campaign saved before v3.21; never read. */
   completedFrom?: string | null;
   startDate: string;
   assignDueDate: string;
   submitDueDate: string;
   reviewDueDate: string;
-  courseCodes: string[];
+  /** Left by a campaign saved before v3.21; never read. */
+  courseCodes?: string[];
   departmentIds: string[];
   /** Requests to R&D or a DigiTalent mentor (G5). */
   supportRequests?: import('./assessment-grading-logic').MockSupportRequest[];
@@ -102,22 +104,31 @@ const ownerEmployeeIds = (data: OrgData) =>
 const activeHeadIds = (data: OrgData) =>
   new Set(data.departments.filter((d) => d.status !== 'ARCHIVED' && d.managerEmployeeId).map((d) => d.managerEmployeeId!));
 
-/** Employee id → campaign courses completed (latest completion that counts), any completion even cancelled later. */
-function completions(data: OrgData, codes: string[], completedFrom?: string | null) {
-  const wanted = new Set(codes.map(canonicalCode));
-  const from = completedFrom ? new Date(startOf(completedFrom)).getTime() : undefined;
-  const byEmployee = new Map<string, Map<string, string>>();
+/**
+ * Employee id → the courses they finished, for the people who finished every course they must learn (v3.21: backend
+ * PostAssessmentEligibility, every course of the position). The mock has no position levels, so "must learn" = the
+ * courses assigned to the person, as the mock course progress counts them. Any completion counts, even one cancelled later.
+ */
+function finishedPaths(data: OrgData) {
+  const required = new Map<string, Set<string>>();
+  const finished = new Map<string, Map<string, string>>();
   for (const assignment of data.assignments) {
     const course = COURSES.find((c) => c.id === assignment.courseId);
-    const at = assignment.completedAt;
-    if (!course || !at || !wanted.has(canonicalCode(course.code))) continue;
-    if (from !== undefined && new Date(at).getTime() < from) continue;
-    const mine = byEmployee.get(assignment.employeeId) ?? new Map<string, string>();
+    if (!course) continue;
     const code = canonicalCode(course.code);
+    required.set(assignment.employeeId, (required.get(assignment.employeeId) ?? new Set<string>()).add(code));
+    const at = assignment.completedAt;
+    if (!at) continue;
+    const mine = finished.get(assignment.employeeId) ?? new Map<string, string>();
     if (!mine.has(code) || mine.get(code)! < at) mine.set(code, at);
-    byEmployee.set(assignment.employeeId, mine);
+    finished.set(assignment.employeeId, mine);
   }
-  return byEmployee;
+  const done = new Map<string, Map<string, string>>();
+  for (const [employeeId, codes] of required) {
+    const mine = finished.get(employeeId);
+    if (mine && [...codes].every((code) => mine.has(code))) done.set(employeeId, mine);
+  }
+  return done;
 }
 
 export interface Pools {
@@ -126,9 +137,9 @@ export interface Pools {
   managersNotCompleted: number;
 }
 
-/** Who a campaign may assess (backend PostAssessmentEligibility): ≥ 1 course completed, owners out, heads apart. */
-export function eligibility(data: OrgData, codes: string[], completedFrom: string | null | undefined, departmentIds: string[]): Pools {
-  const done = completions(data, codes, completedFrom);
+/** Who a campaign may assess (backend PostAssessmentEligibility): every course they must learn finished, owners out, heads apart. */
+export function eligibility(data: OrgData, departmentIds: string[]): Pools {
+  const done = finishedPaths(data);
   const owners = ownerEmployeeIds(data);
   const heads = activeHeadIds(data);
   const titles = new Map(catalogCourses(data).map((c) => [c.code, c.title]));
@@ -185,16 +196,6 @@ export function checkForm(data: OrgData, form: CampaignForm, keptDepartmentIds: 
   if (!(startDate < assignDueDate && assignDueDate < submitDueDate && submitDueDate < reviewDueDate)) {
     throw new PostAssessmentRuleError(400, 'Các mốc phải theo thứ tự: ngày bắt đầu < hạn giao bài < hạn nộp < hạn chấm.', 'CAMPAIGN_DATES_INVALID', 'dates');
   }
-  if (form.completedFrom && form.completedFrom > startDate) {
-    throw new PostAssessmentRuleError(400, 'Ngày học xong khóa không được sau ngày bắt đầu đợt.', 'CAMPAIGN_DATES_INVALID', 'completedFrom');
-  }
-  const catalog = catalogCourses(data);
-  const codes = [...new Set(form.courseCodes.map(canonicalCode))];
-  for (const code of codes) {
-    const course = catalog.find((c) => c.code === code);
-    if (!course) throw new PostAssessmentRuleError(400, `Không có khóa học ${code} trong chương trình của doanh nghiệp.`, 'COURSE_INVALID', 'courseCodes');
-    if (!course.owned) throw new PostAssessmentRuleError(400, `Doanh nghiệp chưa mua khóa “${course.title}”, chưa ai học xong được.`, 'COURSE_NOT_OWNED', 'courseCodes');
-  }
   const departmentIds = [...new Set(form.departmentIds)];
   for (const id of departmentIds) {
     const department = data.departments.find((d) => d.id === id);
@@ -206,7 +207,6 @@ export function checkForm(data: OrgData, form: CampaignForm, keptDepartmentIds: 
     ...form,
     name: form.name.trim(),
     objective: (form.objective ?? '').trim(),
-    courseCodes: codes,
     departmentIds,
   };
 }
@@ -220,8 +220,7 @@ export function invalidForm(form: CampaignForm): { field: string; message: strin
   if (!hasWords(form.name)) return { field: 'name', message: 'Nhập tên đợt.' };
   if (form.name.length > 200) return { field: 'name', message: 'Tên đợt tối đa 200 ký tự.' };
   if ((form.objective ?? '').length > 4000) return { field: 'objective', message: 'Mục tiêu tối đa 4000 ký tự.' };
-  if (![form.startDate, form.assignDueDate, form.submitDueDate, form.reviewDueDate].every(realDay)
-    || (form.completedFrom && !realDay(form.completedFrom))) return { field: 'dates', message: 'Ngày không hợp lệ.' };
+  if (![form.startDate, form.assignDueDate, form.submitDueDate, form.reviewDueDate].every(realDay)) return { field: 'dates', message: 'Ngày không hợp lệ.' };
   return undefined;
 }
 
@@ -237,8 +236,6 @@ export function ensureNameIsFree(data: OrgData, name: string, campaign?: MockPos
 }
 
 export const sameName = (a: string, b: string) => nameKey(a) === nameKey(b);
-
-const sameJson = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** "Mở đợt" checks the draft's departments again: one may have been archived since (backend CheckReferencesAsync). */
 export function checkReferences(data: OrgData, campaign: MockPostAssessmentCampaign) {
@@ -259,9 +256,8 @@ export function inRunningAssessment(data: OrgData, departmentId: string): boolea
  * department joins only while the assign due date is ahead (backend ApplyOpened).
  */
 export function applyOpened(campaign: MockPostAssessmentCampaign, form: CampaignForm, now: Date) {
-  const sameCourses = sameJson([...campaign.courseCodes].sort(), [...form.courseCodes].sort());
-  if (!sameCourses || (campaign.completedFrom ?? null) !== (form.completedFrom ?? null) || campaign.startDate !== form.startDate) {
-    throw new PostAssessmentRuleError(409, 'Đợt đã mở: không đổi được khóa học, ngày hoàn thành hay ngày bắt đầu.', 'CAMPAIGN_FIELD_LOCKED', 'campaign');
+  if (campaign.startDate !== form.startDate) {
+    throw new PostAssessmentRuleError(409, 'Đợt đã mở: không đổi được ngày bắt đầu.', 'CAMPAIGN_FIELD_LOCKED', 'campaign');
   }
   if (form.assignDueDate < campaign.assignDueDate || form.submitDueDate < campaign.submitDueDate || form.reviewDueDate < campaign.reviewDueDate) {
     throw new PostAssessmentRuleError(400, 'Đợt đã mở: các hạn chỉ được lùi về sau.', 'CAMPAIGN_DATES_INVALID', 'dates');
@@ -323,7 +319,7 @@ export function flagsOf(data: OrgData, campaign: MockPostAssessmentCampaign, tas
   const late = now.getTime() > new Date(endOf(campaign.assignDueDate)).getTime();
   if (late && task.status !== 'ASSIGNED') {
     // nobody to assess once the assign due date is behind: nothing is left to hand out
-    const pools = eligibility(data, campaign.courseCodes, campaign.completedFrom, campaign.departmentIds);
+    const pools = eligibility(data, campaign.departmentIds);
     const people = task.kind === 'MANAGERS' ? pools.managers.length : pools.departments.get(task.departmentId ?? '')?.eligibleCount ?? 0;
     if (people === 0) return [];
   }
@@ -372,16 +368,23 @@ export function taskSummary(data: OrgData, campaign: MockPostAssessmentCampaign,
   };
 }
 
-export function campaignCourses(data: OrgData, campaign: MockPostAssessmentCampaign): CampaignCourse[] {
-  const catalog = catalogCourses(data);
-  return campaign.courseCodes
-    .map((code) => catalog.find((c) => c.code === code))
-    .filter((c): c is CampaignCourse => Boolean(c))
+/** Courses some of these people finished (backend PostAssessmentCampaignReader.CoursesOfAsync), domain then level. */
+export function coursesOf(data: OrgData, people: EligiblePerson[]): CampaignCourse[] {
+  const codes = new Set(people.flatMap((p) => p.completed.map((c) => c.code)));
+  return catalogCourses(data)
+    .filter((c) => codes.has(c.code))
     .sort((a, b) => a.domainNumber - b.domainNumber || a.tier - b.tier);
 }
 
+/** Courses the people of one task finished (backend PostAssessmentCampaignReader.TaskCoursesAsync). */
+export function taskCourses(data: OrgData, campaign: MockPostAssessmentCampaign, task: MockPostAssessmentTask): CampaignCourse[] {
+  const pools = eligibility(data, task.departmentId ? [task.departmentId] : campaign.departmentIds);
+  const people = task.kind === 'MANAGERS' ? pools.managers : pools.departments.get(task.departmentId ?? '')?.eligible ?? [];
+  return coursesOf(data, people);
+}
+
 export function campaignDetail(data: OrgData, campaign: MockPostAssessmentCampaign, owner: boolean, visibleTaskIds: Set<string> | null, now: Date): CampaignDetail {
-  const pools = eligibility(data, campaign.courseCodes, campaign.completedFrom,
+  const pools = eligibility(data,
     [...new Set([...campaign.departmentIds, ...campaign.tasks.flatMap((t) => (t.departmentId ? [t.departmentId] : []))])]);
   const editable = campaign.status === 'DRAFT' || campaign.status === 'SCHEDULED' || campaign.status === 'OPEN';
   return {
@@ -389,7 +392,6 @@ export function campaignDetail(data: OrgData, campaign: MockPostAssessmentCampai
     name: campaign.name,
     objective: campaign.objective,
     status: campaign.status,
-    completedFrom: campaign.completedFrom ?? null,
     startDate: campaign.startDate,
     assignDueDate: campaign.assignDueDate,
     submitDueDate: campaign.submitDueDate,
@@ -404,7 +406,6 @@ export function campaignDetail(data: OrgData, campaign: MockPostAssessmentCampai
     cancelReason: campaign.cancelReason ?? null,
     createdAt: campaign.createdAt,
     updatedAt: campaign.updatedAt,
-    courses: campaignCourses(data, campaign),
     departments: owner
       ? campaign.departmentIds.map((id) => pools.departments.get(id)).filter((d): d is NonNullable<typeof d> => Boolean(d))
         .map(({ eligible: _eligible, ...department }) => department)
@@ -428,7 +429,6 @@ export function campaignDetail(data: OrgData, campaign: MockPostAssessmentCampai
 export function listItem(data: OrgData, campaign: MockPostAssessmentCampaign, visibleTaskIds: Set<string> | null, owner: boolean, now: Date): CampaignListItem {
   const tasks = campaign.tasks.filter((t) => t.status !== 'CANCELLED' && (visibleTaskIds === null || visibleTaskIds.has(t.id)));
   const count = (status: TaskStatus) => tasks.filter((t) => t.status === status).length;
-  const domains = [...new Set(campaignCourses(data, campaign).map((c) => c.domainName))];
   return {
     id: campaign.id,
     name: campaign.name,
@@ -437,9 +437,9 @@ export function listItem(data: OrgData, campaign: MockPostAssessmentCampaign, vi
     assignDueAt: endOf(campaign.assignDueDate),
     submitDueAt: endOf(campaign.submitDueDate),
     reviewDueAt: endOf(campaign.reviewDueDate),
-    courseCount: campaign.courseCodes.length,
     departmentCount: campaign.departmentIds.length,
-    domainNames: domains,
+    departmentNames: data.departments.filter((d) => campaign.departmentIds.includes(d.id)).map((d) => d.name)
+      .sort((a, b) => a.localeCompare(b, 'vi')),
     tasks: { total: tasks.length, waiting: count('WAITING'), open: count('OPEN'), assigned: count('ASSIGNED'), skipped: count('SKIPPED'), published: count('PUBLISHED') },
     attentionCount: owner ? tasks.filter((t) => flagsOf(data, campaign, t, now).length > 0).length : 0,
     openedAt: campaign.openedAt ?? null,

@@ -47,8 +47,6 @@ async function form(patch: Partial<CampaignForm> = {}): Promise<CampaignForm> {
   return {
     name: 'Áp dụng sau học quý I',
     objective: 'Nhân viên dùng được dữ liệu khách hàng trong công việc hằng ngày.',
-    courseCodes: ['M2-F', 'M6-I'],
-    completedFrom: null,
     departmentIds: ['dep-kd'],
     startDate: today(),
     assignDueDate: plus(7),
@@ -59,20 +57,17 @@ async function form(patch: Partial<CampaignForm> = {}): Promise<CampaignForm> {
 }
 
 describe('Đánh giá sau học (mock, G1)', () => {
-  it('lists the 18 courses with what the company owns and counts who each department would cover', async () => {
+  it('offers only departments and counts, per department, who finished every course they must learn', async () => {
     asUser('mock-owner');
     const options = await call<FormOptions>('get', '/post-assessments/campaigns/form-options');
-    expect(options.courses).toHaveLength(18);
-    expect(options.courses.every((c) => /^M\d-[FIA]$/.test(c.code))).toBe(true);
-    expect(options.courses.filter((c) => c.tier === 1).every((c) => c.owned)).toBe(true);
-    expect(options.domains).toHaveLength(6);
+    expect(Object.keys(options)).toEqual(['departments']);
+    expect(options.departments.some((d) => d.id === 'dep-kd')).toBe(true);
 
-    const preview = await call<EligibilityPreview>('post', '/post-assessments/campaigns/eligibility-preview', {
-      courseCodes: ['M2-F', 'M6-I'], departmentIds: ['dep-kd'],
-    });
+    const preview = await call<EligibilityPreview>('post', '/post-assessments/campaigns/eligibility-preview', { departmentIds: ['dep-kd'] });
     const sales = preview.departments.find((d) => d.departmentId === 'dep-kd')!;
-    // the head of Kinh doanh (manager@) is never in their own department's task: they go to "Các trưởng phòng"
-    expect(sales.eligibleCount).toBeGreaterThanOrEqual(1);
+    // employee@ has a course still to finish: not counted; the head of Kinh doanh (manager@) goes to "Các trưởng phòng"
+    expect(sales.eligibleCount).toBe(1);
+    expect(sales.notCompletedCount).toBe(2);
     expect(preview.managersEligibleCount).toBe(1);
     expect(preview.totalEligible).toBe(sales.eligibleCount + 1);
   });
@@ -102,17 +97,10 @@ describe('Đánh giá sau học (mock, G1)', () => {
     expect(await failure(call('get', '/post-assessments/campaigns/form-options'))).toMatchObject({ status: 403 });
   });
 
-  it('refuses a draft the server would refuse: dates out of order, a course not bought', async () => {
+  it('refuses a draft the server would refuse: dates out of order', async () => {
     asUser('mock-owner');
-    const options = await call<FormOptions>('get', '/post-assessments/campaigns/form-options');
-    const notOwned = options.courses.find((c) => !c.owned);
-
     expect(await failure(call('post', '/post-assessments/campaigns', await form({ submitDueDate: plus(3) }))))
       .toMatchObject({ status: 400, codes: ['CAMPAIGN_DATES_INVALID'] });
-    if (notOwned) {
-      expect(await failure(call('post', '/post-assessments/campaigns', await form({ courseCodes: [notOwned.code] }))))
-        .toMatchObject({ status: 400, codes: ['COURSE_NOT_OWNED'] });
-    }
   });
 
   it('locks what was promised once opened; deadlines only move later; a cancel needs a reason', async () => {
@@ -121,7 +109,7 @@ describe('Đánh giá sau học (mock, G1)', () => {
     const draft = await call<CampaignDetail>('post', '/post-assessments/campaigns', values);
     await call('post', `/post-assessments/campaigns/${draft.id}/open`);
 
-    expect(await failure(call('put', `/post-assessments/campaigns/${draft.id}`, { ...values, courseCodes: ['M2-F'] })))
+    expect(await failure(call('put', `/post-assessments/campaigns/${draft.id}`, { ...values, startDate: plus(1) })))
       .toMatchObject({ status: 409, codes: ['CAMPAIGN_FIELD_LOCKED'] });
     expect(await failure(call('put', `/post-assessments/campaigns/${draft.id}`, { ...values, assignDueDate: plus(5) })))
       .toMatchObject({ status: 400, codes: ['CAMPAIGN_DATES_INVALID'] });

@@ -82,9 +82,9 @@ export interface CampaignListItem {
   assignDueAt: string;
   submitDueAt: string;
   reviewDueAt: string;
-  courseCount: number;
   departmentCount: number;
-  domainNames: string[];
+  /** Names of the campaign's departments, A to Z. */
+  departmentNames: string[];
   tasks: TaskCounts;
   attentionCount: number;
   openedAt?: string | null;
@@ -127,7 +127,6 @@ export interface CampaignDetail {
   name: string;
   objective: string;
   status: CampaignStatus;
-  completedFrom?: string | null;
   /** Vietnam calendar days, yyyy-MM-dd. */
   startDate: string;
   assignDueDate: string;
@@ -143,7 +142,6 @@ export interface CampaignDetail {
   cancelReason?: string | null;
   createdAt: string;
   updatedAt: string;
-  courses: CampaignCourse[];
   departments: CampaignDepartment[];
   tasks: TaskSummary[];
   managersEligibleCount: number;
@@ -156,12 +154,13 @@ export interface CampaignDetail {
   canArchive: boolean;
 }
 
-/** What OW-49 / OW-50 send. Dates are yyyy-MM-dd (Vietnam days). */
+/**
+ * What OW-49 / OW-50 send. Dates are yyyy-MM-dd (Vietnam days). No courses since v3.21: who is assessed = the people of
+ * the departments who finished every course their position requires.
+ */
 export interface CampaignForm {
   name: string;
   objective: string;
-  courseCodes: string[];
-  completedFrom?: string | null;
   departmentIds: string[];
   startDate: string;
   assignDueDate: string;
@@ -176,16 +175,8 @@ export interface DepartmentOption {
   hasActiveHead: boolean;
 }
 
-export interface DomainOption {
-  categoryId: string;
-  number: number;
-  name: string;
-}
-
 export interface FormOptions {
-  courses: CampaignCourse[];
   departments: DepartmentOption[];
-  domains: DomainOption[];
 }
 
 export interface EligibilityPreview {
@@ -203,7 +194,7 @@ export interface MyTask {
   assignDueAt: string;
   submitDueAt: string;
   reviewDueAt: string;
-  domainNames: string[];
+  objective: string;
 }
 
 export interface Completion {
@@ -228,11 +219,11 @@ export interface TaskCampaign {
   name: string;
   objective: string;
   status: CampaignStatus;
-  completedFrom?: string | null;
   startsAt: string;
   assignDueAt: string;
   submitDueAt: string;
   reviewDueAt: string;
+  /** Courses the people of this task finished for their positions (domain, then level). */
   courses: CampaignCourse[];
 }
 
@@ -287,7 +278,7 @@ export const postAssessmentService = {
     unwrap<CampaignList>(apiClient.get(`${BASE}/campaigns`, { params: { ...query, status: query.status || undefined } })),
   get: (id: string) => unwrap<CampaignDetail>(apiClient.get(`${BASE}/campaigns/${id}`)),
   formOptions: () => unwrap<FormOptions>(apiClient.get(`${BASE}/campaigns/form-options`)),
-  previewEligibility: (body: { courseCodes: string[]; completedFrom?: string | null; departmentIds: string[] }) =>
+  previewEligibility: (body: { departmentIds: string[] }) =>
     unwrap<EligibilityPreview>(apiClient.post(`${BASE}/campaigns/eligibility-preview`, body)),
   create: (form: CampaignForm) => unwrap<CampaignDetail>(apiClient.post(`${BASE}/campaigns`, form)),
   /** `expectedUpdatedAt` = the campaign's `updatedAt` when the form was filled: saved elsewhere since → 409 CAMPAIGN_CHANGED. */

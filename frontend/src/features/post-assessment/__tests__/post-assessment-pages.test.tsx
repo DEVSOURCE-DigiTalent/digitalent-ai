@@ -44,8 +44,6 @@ async function openedCampaign(name: string) {
   const draft = await postAssessmentService.create({
     name,
     objective: 'Dùng dữ liệu khách hàng trong công việc.',
-    courseCodes: ['M2-F', 'M6-I'],
-    completedFrom: null,
     departmentIds: ['dep-kd'],
     startDate: today,
     assignDueDate: addDays(today, 7),
@@ -73,16 +71,9 @@ describe('Đánh giá sau học — owner', () => {
     fireEvent.change(screen.getByLabelText('Mục tiêu'), { target: { value: 'Nhân viên dùng được dữ liệu khách hàng.' } });
     fireEvent.click(screen.getByRole('button', { name: /Tiếp/ }));
 
-    const courses = await screen.findByRole('group', { name: 'Chọn khóa học' });
-    const basic = within(courses).getByRole('checkbox', { name: 'Chọn cả mức Cơ bản' });
-    fireEvent.click(basic);
-    expect(basic).toHaveAttribute('aria-checked', 'true');
-    const picked = within(courses).getAllByRole('button', { pressed: true });
-    expect(picked).toHaveLength(6);
-    // taking one course off leaves the level half chosen
-    fireEvent.click(picked[0]!);
-    expect(basic).toHaveAttribute('aria-checked', 'mixed');
-    fireEvent.click(picked[0]!);
+    // step 2 has no courses (v3.21): only the departments, whoever finished their position's courses is assessed
+    expect(await screen.findByRole('heading', { name: 'Bộ phận tham gia' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Chọn khóa học' })).not.toBeInTheDocument();
     expect(screen.getByText('Chọn bộ phận tham gia.')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Kinh doanh' }));
     expect(await screen.findByText(/người sẽ được đánh giá/)).toBeInTheDocument();
@@ -119,23 +110,30 @@ describe('Đánh giá sau học — owner', () => {
     expect(within(mine).getByRole('link', { name: 'Các trưởng phòng' })).toBeInTheDocument();
     expect(within(mine).getByRole('link', { name: 'Mở nhiệm vụ' })).toBeInTheDocument();
     const sales = within(progress).getByRole('link', { name: 'Kinh doanh' }).closest('li')!;
-    expect(within(sales as HTMLElement).getByRole('button', { name: 'Tôi làm thay' })).toBeInTheDocument();
+    // its head is there and nothing is late: "Tôi làm thay" waits behind "⋯"
+    expect(within(sales as HTMLElement).queryByRole('button', { name: 'Tôi làm thay' })).not.toBeInTheDocument();
+    fireEvent.click(within(sales as HTMLElement).getByRole('button', { name: 'Thao tác khác cho Kinh doanh' }));
+    expect(within(sales as HTMLElement).getByRole('menuitem', { name: 'Tôi làm thay' })).toBeInTheDocument();
+    expect(within(sales as HTMLElement).getByRole('img', { name: /^Kinh doanh: \d+ chưa có bài$/ })).toBeInTheDocument();
     expect(within(sales as HTMLElement).queryByRole('link', { name: 'Xem' })).not.toBeInTheDocument();
 
-    // the scope in one card: 4 courses then the rest folded, and how the papers are graded
+    // the scope in one card: who is assessed and how the papers are graded, no course list on the campaign
     const scope = screen.getByRole('region', { name: 'Phạm vi' });
+    expect(within(scope).getByText('Học xong đủ khóa của vị trí mình')).toBeInTheDocument();
     expect(within(scope).getByText('Đạt / Chưa đạt kèm nhận xét')).toBeInTheDocument();
-    const courseList = scope.querySelector('.pas-scope-courses')!;
-    expect(courseList.querySelectorAll('li:not(.pas-tags__more)')).toHaveLength(4);
-    fireEvent.click(within(scope).getByRole('button', { name: '+2 khóa' }));
-    expect(courseList.querySelectorAll('li:not(.pas-tags__more)')).toHaveLength(6);
-    expect(within(scope).getByRole('button', { name: 'Thu gọn' })).toHaveAttribute('aria-expanded', 'true');
+    expect(scope.querySelector('.pas-scope-courses')).toBeNull();
   });
 
-  it('lists on the review what opening still needs, each item leading to its step', async () => {
+  it('goes step by step: a step ahead cannot be opened, and the review lists what opening still needs', async () => {
     renderAt(path('OW-49'));
-    fireEvent.click(await screen.findByRole('button', { name: /Xem lại/ }));
-    expect(await screen.findByText('Còn thiếu 3 mục để mở đợt')).toBeInTheDocument();
+    const steps = await screen.findByRole('list', { name: 'Các bước' });
+    expect(within(steps).getByRole('button', { name: /Xem lại/ })).toBeDisabled();
+    expect(within(steps).getByRole('button', { name: /Đối tượng/ })).toBeDisabled();
+    for (let i = 0; i < 3; i += 1) fireEvent.click(screen.getByRole('button', { name: /Tiếp/ }));
+    expect(await screen.findByText('Còn thiếu 2 mục để mở đợt')).toBeInTheDocument();
+    // passing the steps does not tick the ones still missing something
+    expect(within(steps).queryByRole('button', { name: /Đối tượng.*đã xong/ })).not.toBeInTheDocument();
+    expect(within(steps).getByRole('button', { name: /Thời gian.*đã xong/ })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Lưu và mở đợt' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: 'Mục tiêu của đợt: đến bước Thông tin' }));
     expect(await screen.findByLabelText('Mục tiêu')).toBeInTheDocument();
@@ -155,7 +153,7 @@ describe('Đánh giá sau học — owner', () => {
     const campaign = await openedCampaign('Đợt đang chạy');
     const update = vi.spyOn(postAssessmentService, 'update');
     renderAt(`/enterprise/post-assessments/${campaign.id}/edit`);
-    fireEvent.click(await screen.findByRole('button', { name: /Khóa & đối tượng/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Đối tượng/ }));
     fireEvent.click(await screen.findByRole('checkbox', { name: /Kinh doanh/ }));
     fireEvent.click(screen.getByRole('button', { name: /Xem lại/ }));
     fireEvent.click(await screen.findByRole('button', { name: 'Lưu thay đổi' }));
@@ -248,7 +246,7 @@ describe('Đánh giá sau học — owner', () => {
     const view = renderAt(`/enterprise/post-assessments/${draft.id}`);
     fireEvent.click(await screen.findByRole('button', { name: 'Mở đợt' }));
     const dialog = await screen.findByRole('dialog', { name: 'Mở đợt đánh giá?' });
-    expect(within(dialog).getByRole('list', { name: 'Lưu ý trước khi mở' })).toHaveTextContent('Chưa ai học xong các khóa đã chọn.');
+    expect(within(dialog).getByRole('list', { name: 'Lưu ý trước khi mở' })).toHaveTextContent('Chưa ai học xong đủ khóa của vị trí mình.');
     view.unmount();
     spy.mockRestore();
 
@@ -259,7 +257,7 @@ describe('Đánh giá sau học — owner', () => {
 
   it('keeps "Mở đợt" closed on a draft until it has what opening needs', async () => {
     const draft = await postAssessmentService.create({
-      ...{ name: 'Bản nháp', objective: '', courseCodes: [], completedFrom: null, departmentIds: [] },
+      ...{ name: 'Bản nháp', objective: '', departmentIds: [] },
       startDate: todayInVietnam(), assignDueDate: addDays(todayInVietnam(), 7), submitDueDate: addDays(todayInVietnam(), 21), reviewDueDate: addDays(todayInVietnam(), 30),
     });
     renderAt(`/enterprise/post-assessments/${draft.id}`);
@@ -267,12 +265,12 @@ describe('Đánh giá sau học — owner', () => {
     expect(screen.getByRole('button', { name: 'Mở đợt' })).toBeDisabled();
   });
 
-  it('lists the campaigns as cards with status counts, 10 per page, a whole card opening its campaign', async () => {
+  it('lists the campaigns as rows of the relay board with status counts, 10 per page, a whole row opening its campaign', async () => {
     await openedCampaign('Đợt đang chạy');
     const today = todayInVietnam();
     for (let i = 1; i <= 11; i += 1) {
       await postAssessmentService.create({
-        name: `Nháp ${String(i).padStart(2, '0')}`, objective: '', courseCodes: [], completedFrom: null, departmentIds: [],
+        name: `Nháp ${String(i).padStart(2, '0')}`, objective: '', departmentIds: [],
         startDate: today, assignDueDate: addDays(today, 7), submitDueDate: addDays(today, 21), reviewDueDate: addDays(today, 30),
       });
     }
@@ -289,9 +287,10 @@ describe('Đánh giá sau học — owner', () => {
     expect(cards).toHaveLength(10);
     expect(cards[0]).toHaveTextContent('Đợt đang chạy');
     expect(cards[0]).toHaveTextContent(/Hạn giao bài \d{2}\/\d{2}\/\d{4} · còn 7 ngày/);
-    expect(within(cards[0]!).getByRole('list', { name: 'Đã qua 1/4 mốc' })).toBeInTheDocument();
+    expect(within(cards[0]!).getByRole('img', { name: 'Đã qua 1/4 mốc' })).toBeInTheDocument();
     expect(cards[0]).toHaveTextContent('Đã giao bài 0/2'); // its department + "Các trưởng phòng"
-    expect(within(cards[1]!).queryByRole('list', { name: /mốc/ })).not.toBeInTheDocument(); // a draft has no dates passed yet
+    expect(within(cards[1]!).queryByRole('img', { name: /mốc/ })).not.toBeInTheDocument(); // a draft has no dates passed yet
+    expect(within(cards[1]!).getByRole('img', { name: /^Lịch dự kiến từ / })).toBeInTheDocument();
     const pager = screen.getByRole('navigation', { name: 'Phân trang' });
     expect(pager).toHaveTextContent('1–10 trong 12 đợt');
 
@@ -303,7 +302,7 @@ describe('Đánh giá sau học — owner', () => {
     expect(await screen.findByText('1–10 trong 11 đợt')).toBeInTheDocument();
 
     const draft = within(screen.getByRole('list', { name: 'Các đợt đánh giá' })).getAllByRole('listitem')[0]!;
-    fireEvent.click(draft.querySelector('.pas-ccard__meta')!);
+    fireEvent.click(draft.querySelector('.pas-rrow__meta')!);
     expect(await screen.findByRole('heading', { level: 1, name: /^Nháp \d+$/ })).toBeInTheDocument();
   });
 
@@ -343,13 +342,15 @@ describe('Đánh giá sau học — department head', () => {
     expect(await screen.findByRole('heading', { name: 'Kinh doanh' })).toBeInTheDocument();
     // step 1 first: no paper yet, so the people are listed but nothing can be handed out
     expect(screen.getByRole('link', { name: 'Soạn bài' })).toHaveAttribute('href', expect.stringMatching(/^\/enterprise\/assessment-papers\//));
-    expect(screen.getByRole('heading', { name: /^Giao bài · \d+ người$/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Người làm bài' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Chưa có bài' })).toBeInTheDocument();
     expect(screen.getByText('Cần soạn bài trước.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Giao cho \d+ người$/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Giao bài cho \d+ người$/ })).toBeDisabled();
     expect(within(screen.getByRole('list', { name: 'Các bước giao bài' })).getByText('Soạn bài').closest('li')).toHaveAttribute('aria-current', 'step');
     expect(campaign.tasks.some((t) => t.kind === 'MANAGERS')).toBe(true);
-    // from MG-15 the back link says "Đánh giá sau học", so the header names the campaign beside the due date
-    expect(document.querySelector('.pas-taskhead__meta')).toHaveTextContent(/^Đợt Kinh doanh · Giao bài trước \d{2}\/\d{2}\/\d{4} · còn 7 ngày$/);
+    // from MG-15 the back link says "Đánh giá sau học", so the header names the campaign; the due date is in the next step
+    expect(document.querySelector('.pas-taskhead__meta')).toHaveTextContent(/^Đợt Kinh doanh$/);
+    expect(screen.getByRole('region', { name: 'Việc tiếp theo' })).toHaveTextContent(/Soạn bài rồi giao trước \d{2}\/\d{2}\/\d{4}\./);
 
     // the campaign in one compact card: its objective, then the facts
     const scope = screen.getByRole('region', { name: 'Phạm vi' });

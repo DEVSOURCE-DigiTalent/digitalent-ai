@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { GradingSheet, SupportRequest } from '@/services/assessment-grading.service';
+import type { GradingQueueItem, GradingSheet, SupportRequest } from '@/services/assessment-grading.service';
+import type { PaperSection, SubmissionAnswer } from '@/services/assessment-paper.service';
 import {
   activeGraders,
+  answerFact,
+  gradeDots,
   choiceTally,
   feedbackReady,
   formFromSheet,
@@ -10,7 +13,6 @@ import {
   inputOf,
   liveSupportTo,
   missingToComplete,
-  publishBlockerLines,
   sameForm,
   supportFormProblem,
   supportWork,
@@ -66,11 +68,6 @@ describe('a grade being written', () => {
 });
 
 describe('publishing and help', () => {
-  it('says why results cannot be published yet', () => {
-    expect(publishBlockerLines({ ungraded: 2, awaitingApproval: 1, stillOpen: 0 } as never)).toEqual(['2 bài chưa chấm xong', '1 phiếu chấm chờ bạn duyệt']);
-    expect(publishBlockerLines(null)).toEqual([]);
-  });
-
   it('checks the help request form', () => {
     const base = { target: 'MENTOR' as const, wantsCompose: false, wantsGrading: true, message: 'Nhờ chấm giúp bài video.' };
     expect(supportFormProblem(base)).toBeNull();
@@ -90,5 +87,37 @@ describe('publishing and help', () => {
     expect(liveSupportTo(requests, 'MENTOR')?.id).toBe('2');
     expect(liveSupportTo(requests, 'RND')?.id).toBe('3');
     expect(activeGraders(requests)).toEqual([{ userId: 'm1', name: 'Mentor An', target: 'MENTOR' }]);
+  });
+});
+
+describe('the grading desk', () => {
+  const section = (kind: string, questions = 0) => ({ id: 's', kind, settings: {}, questions: Array.from({ length: questions }, (_, i) => ({ id: `q${i}` })) }) as unknown as PaperSection;
+  const answer = (over: Partial<SubmissionAnswer>) => ({ sectionId: 's', questionCount: 0, choices: [], files: [], ...over }) as SubmissionAnswer;
+
+  it('sums up each block in a few words', () => {
+    expect(answerFact(section('MULTIPLE_CHOICE', 5), answer({ correctCount: 3, questionCount: 5 })).text).toBe('3/5 câu đúng');
+    expect(answerFact(section('ESSAY'), answer({ text: '<p>Tôi gọi lại</p> 5 khách' })).text).toBe('5 chữ');
+    expect(answerFact(section('ESSAY'), answer({ text: '  ' }))).toEqual({ text: 'Bỏ trống', empty: true });
+    const files = [
+      { id: 'f1', kind: 'FILE', file: { id: 'a' } },
+      { id: 'f2', kind: 'CAMERA', durationMs: 150000, file: { id: 'b' } },
+      { id: 'f3', kind: 'FILE', file: null },
+    ] as SubmissionAnswer['files'];
+    expect(answerFact(section('VIDEO_PRESENTATION'), answer({ files })).text).toBe('1 file · bản ghi 3 phút');
+    // text left on a file block is not shown on the page, so it is not counted
+    expect(answerFact(section('FILE_UPLOAD'), answer({ text: 'Tôi gọi lại' }))).toEqual({ text: 'Bỏ trống', empty: true });
+  });
+
+  it('lists the papers in hand-in order and counts the graded ones', () => {
+    const item = (assignmentId: string, submittedAt: string, bucket: GradingQueueItem['bucket'], taskId = 't1') =>
+      ({ assignmentId, submittedAt, bucket, taskId, fullName: assignmentId }) as GradingQueueItem;
+    const { dots, done } = gradeDots([
+      item('b', '2026-12-19', 'TO_GRADE'),
+      item('a', '2026-12-18', 'GRADED'),
+      item('c', '2026-12-20', 'TO_APPROVE'),
+      item('x', '2026-12-17', 'TO_GRADE', 't2'),
+    ], 't1', 'b');
+    expect(dots.map((d) => `${d.assignmentId}:${d.state}${d.current ? '*' : ''}`)).toEqual(['a:done', 'b:todo*', 'c:waiting']);
+    expect(done).toBe(1);
   });
 });

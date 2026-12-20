@@ -1,13 +1,10 @@
-import { useMemo } from 'react';
 import { AlertCircle, ArrowRight, CheckCircle2, Pencil } from 'lucide-react';
 import { useEligibilityPreview } from '@/hooks/use-post-assessments';
-import type { CampaignCourse, CampaignDetail, CampaignForm, FormOptions } from '@/services/post-assessment.service';
-import { domainColors, domainIcon } from '@/features/pulse-employee/components/domain-identity';
+import type { CampaignDetail, CampaignForm, FormOptions } from '@/services/post-assessment.service';
 import { personInitials } from '@/lib/utils';
 import {
   daysBetween,
   formatDay,
-  levelLabel,
   missingItems,
   noHeadLabel,
   phases,
@@ -27,20 +24,13 @@ interface Props {
 
 /**
  * Step 4 "Xem lại": what opening still needs (each item a button to its step) or "Sẵn sàng mở đợt", then one block per
- * step — the campaign, who is assessed (courses, departments with their head and count), the dates on a short line —
+ * step — the campaign, who is assessed (departments with their head and count), the dates on a short line —
  * each with "Sửa" back to its step.
  */
 export function ReviewStep({ form, options, detail, isDraft, onEdit }: Props) {
   const missing = isDraft ? missingItems(form, todayInVietnam(), staleReferences(form, detail)) : [];
 
-  const courses = useMemo(() => {
-    const pool = new Map<string, CampaignCourse>();
-    for (const c of [...(detail?.courses ?? []), ...options.courses]) pool.set(c.code, c);
-    return form.courseCodes.map((code) => pool.get(code)).filter((c): c is CampaignCourse => Boolean(c))
-      .sort((a, b) => a.domainNumber - b.domainNumber || a.tier - b.tier);
-  }, [form.courseCodes, options.courses, detail?.courses]);
-
-  const preview = useEligibilityPreview({ courseCodes: form.courseCodes, completedFrom: form.completedFrom || null, departmentIds: form.departmentIds });
+  const preview = useEligibilityPreview({ departmentIds: form.departmentIds });
   const departments = form.departmentIds.map((id) => {
     const counted = preview.data?.departments.find((d) => d.departmentId === id);
     const option = options.departments.find((d) => d.id === id);
@@ -106,37 +96,17 @@ export function ReviewStep({ form, options, detail, isDraft, onEdit }: Props) {
         <section className="pas-card pas-rv" aria-labelledby="pas-rv-scope">
           <BlockHead step="scope" id="pas-rv-scope" onEdit={onEdit} />
           <p className="pas-rv__total" aria-live="polite">
-            {courses.length === 0 || departments.length === 0 ? <span className="pas-muted">Chưa biết ai được đánh giá</span>
+            {departments.length === 0 ? <span className="pas-muted">Chưa biết ai được đánh giá</span>
               : preview.data ? (
                 <>
                   <strong>{preview.data.totalEligible}</strong>
-                  <span>người được đánh giá</span>
+                  <span>người học xong đủ khóa của vị trí</span>
                   {preview.data.managersEligibleCount > 0 && (
                     <span className="pas-muted">gồm {preview.data.managersEligibleCount} trưởng phòng do bạn đánh giá</span>
                   )}
                 </>
               ) : <span className="pas-muted">Đang đếm…</span>}
           </p>
-
-          <h4 className="pas-rv__label">Khóa học{courses.length > 0 ? ` · ${courses.length}` : ''}</h4>
-          {courses.length === 0 ? <p className="pas-rv__none">Chưa chọn khóa học</p> : (
-            <ul className="pas-rv-courses">
-              {courses.map((c) => {
-                const Icon = domainIcon(c.domainNumber);
-                const [from, to] = domainColors(c.domainNumber);
-                return (
-                  <li key={c.code}>
-                    <span className="pas-rv-courses__icon" style={{ backgroundImage: `linear-gradient(135deg, ${from}, ${to})` }} aria-hidden="true">
-                      <Icon size={12} strokeWidth={2.4} />
-                    </span>
-                    <span className="pas-rv-courses__title">{c.title}</span>
-                    <span className="pas-rv-courses__level">{levelLabel(c.tier)}</span>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
-          <p className="pas-rv__fact">Học xong: <b>{form.completedFrom ? `từ ${formatDay(form.completedFrom)}` : 'mọi lần học xong'}</b></p>
 
           <h4 className="pas-rv__label">Bộ phận{departments.length > 0 ? ` · ${departments.length}` : ''}</h4>
           {departments.length === 0 ? <p className="pas-rv__none">Chưa chọn bộ phận</p> : (

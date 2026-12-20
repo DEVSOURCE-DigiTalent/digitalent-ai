@@ -5,12 +5,13 @@ import { ArrowDown, ArrowLeft, ArrowUp, Check, CircleAlert, Eye, GripVertical, L
 import { Modal } from '@/components/shared';
 import { PageLoading } from '@/components/shared/LoadingState';
 import { useCurrentUser } from '@/hooks/use-current-user';
-import { usePaperPage, usePaperSaver, type PaperSaver } from '@/hooks/use-assessment-paper';
+import { useCourseQuestions, usePaperPage, usePaperSaver, type PaperSaver } from '@/hooks/use-assessment-paper';
 import { assessmentPaperService, type NewPaper, type Paper, type PaperPage, type PaperSection, type SectionContent, type SectionKind } from '@/services/assessment-paper.service';
 import { PULSE_TOKENS } from '@/features/organization/owner-theme';
 import { AnswerControl, BlockCard, BlockIcon, BlockMenu, QuestionKey } from '../components/blocks';
 import { CourseQuestionPicker } from '../components/CourseQuestionPicker';
 import { LoadError } from '../components/parts';
+import { useFlip } from '../components/relay/use-flip';
 import { PaperStart } from '../components/PaperStart';
 import { SectionEditor, type Update } from '../components/SectionEditor';
 import { ANSWER_MODE_LABEL, answerModeOf, BLOCKS, blockInfo, contentOf, emptyDraft, PAPER_LIMITS, type AnswerDraft } from '../lib/paper';
@@ -18,6 +19,7 @@ import { errorCode, errorText } from '../lib/post-assessment';
 import { deskOf, POST_ASSESSMENT_PATHS, taskHome } from '../lib/paths';
 import '../post-assessment.css';
 import '../post-assessment-paper.css';
+import '../post-assessment-relay.css';
 
 /**
  * SHR-08 "Soạn bài đánh giá": the paper of one task, built from blocks. On the left the blocks in order with what is still
@@ -95,6 +97,10 @@ function Editor({ taskId, page, paper, back, backLink, saver, reload }: {
   const [dragged, setDragged] = useState<string | null>(null);
   const [over, setOver] = useState<number | null>(null);
   const editor = useRef<HTMLDivElement>(null);
+  const outline = useRef<HTMLOListElement>(null);
+  /** The block (or 'head') blinking after "Còn N chỗ cần sửa" took the author there. */
+  const [flashing, setFlashing] = useState<string | null>(null);
+  const fixAt = useRef(0);
 
   const sections: PaperSection[] = paper.sections.map((section) => {
     const content = typed.current[section.id];
@@ -103,6 +109,13 @@ function Editor({ taskId, page, paper, back, backLink, saver, reload }: {
   const current = sections.find((s) => s.id === selected) ?? null;
   const problemsOf = (id: string) => paper.problems.filter((p) => p.sectionId === id);
   const left = paper.problems.length;
+  // a block moved by a button, a drag or an undo slides to its new place (plan §5.6)
+  useFlip(outline, sections.map((s) => s.id).join(','), { duration: 200 });
+  const questionSources = useCourseQuestions(taskId, current?.kind === 'MULTIPLE_CHOICE');
+  const pickHint = !questionSources.data ? null
+    : questionSources.data.some((c) => !c.locked && c.questions.length > 0) ? null
+      : questionSources.data.some((c) => !c.locked) ? 'Khóa bạn đã học xong chưa có câu hỏi ôn tập để lấy.'
+        : 'Học xong một khóa để lấy câu hỏi của khóa đó.';
 
   const changeHead = (patch: Partial<typeof head>) => {
     const next = { ...head, ...patch };
@@ -168,7 +181,20 @@ function Editor({ taskId, page, paper, back, backLink, saver, reload }: {
     const next = await run(() => assessmentPaperService.create(taskId, { ...input, replace: true }), 'Chưa tạo được bài mới.');
     if (next) setRestarting(false);
   };
+  /** "Còn N chỗ cần sửa": each press opens the next place to fix, and its card blinks twice. */
+  const toFix = () => {
+    const problem = paper.problems[fixAt.current % paper.problems.length];
+    fixAt.current += 1;
+    if (!problem) return;
+    if (problem.sectionId) show(problem.sectionId);
+    else document.getElementById('paper-title')?.focus();
+    // off first, so the same place blinks again on a second press
+    setFlashing(null);
+    window.requestAnimationFrame(() => setFlashing(problem.sectionId ?? 'head'));
+  };
+  /** "Giao bài": a finished paper goes back to the task, where the people are picked; an unfinished one shows what is left. */
   const done = async () => {
+    if (left > 0) { toFix(); return; }
     if (await saver.flush()) navigate(back);
   };
 
@@ -183,11 +209,12 @@ function Editor({ taskId, page, paper, back, backLink, saver, reload }: {
         <div className="pas-actions">
           <SaveStatus saver={saver} />
           <button type="button" className="pas-btn pas-btn--ghost" disabled={sections.length === 0} onClick={() => setPreview(true)}><Eye size={15} aria-hidden="true" />Xem như nhân viên</button>
-          <button type="button" className="pas-btn pas-btn--primary" onClick={() => void done()}>{left === 0 ? 'Xong, giao bài' : 'Xong'}</button>
+          {left > 0 && <button type="button" className="pas-fixlink" onClick={toFix}><CircleAlert size={15} aria-hidden="true" />Còn {left} chỗ cần sửa</button>}
+          <button type="button" className="pas-btn pas-btn--primary" onClick={() => void done()}>Giao bài</button>
         </div>
       </div>
 
-      <header className="pas-card pas-paperhead">
+      <header className={`pas-card pas-paperhead${flashing === 'head' ? ' is-flash' : ''}`} onAnimationEnd={(e) => e.target === e.currentTarget && setFlashing(null)}>
         <div className="pas-field">
           <label htmlFor="paper-title">Tên bài</label>
           <input id="paper-title" className="pas-input pas-input--title" value={head.title} maxLength={PAPER_LIMITS.title} onChange={(e) => changeHead({ title: e.target.value })} />
@@ -203,12 +230,13 @@ function Editor({ taskId, page, paper, back, backLink, saver, reload }: {
           <div className="pas-card">
             <div className="pas-card__head"><h2>{sections.length} khối</h2></div>
             {sections.length > 0 && (
-              <ol className="pas-outline__list">
+              <ol className="pas-outline__list" ref={outline}>
                 {sections.map((section, index) => {
                   const bad = problemsOf(section.id);
                   return (
                     <li
                       key={section.id}
+                      data-flip={section.id}
                       className={over === index && dragged ? 'is-over' : undefined}
                       draggable={!busy}
                       onDragStart={(e) => {
@@ -263,7 +291,7 @@ function Editor({ taskId, page, paper, back, backLink, saver, reload }: {
               <BlockMenu blocks={BLOCKS} disabled={busy} onPick={(kind) => void add(kind)} />
             </section>
           ) : (
-            <section className="pas-card" key={current.id} aria-labelledby="pas-block-title">
+            <section className={`pas-card${flashing === current.id ? ' is-flash' : ''}`} key={current.id} aria-labelledby="pas-block-title" onAnimationEnd={(e) => e.target === e.currentTarget && setFlashing(null)}>
               <header className="pas-block__head">
                 <BlockIcon kind={current.kind} />
                 <div><h2 id="pas-block-title">Khối {sections.indexOf(current) + 1}: {blockInfo(current.kind).label}</h2></div>
@@ -286,6 +314,7 @@ function Editor({ taskId, page, paper, back, backLink, saver, reload }: {
                 onUpload={async (file, onProgress, signal) => { await saver.run(() => assessmentPaperService.uploadMaterial(taskId, current.id, file, onProgress, signal)); }}
                 onRemoveFile={async () => { await saver.run(() => assessmentPaperService.removeMaterial(taskId, current.id)); }}
                 onPickQuestions={() => setPicking(true)}
+                pickHint={pickHint}
               />
             </section>
           )}
@@ -338,7 +367,7 @@ function SaveStatus({ saver }: { saver: PaperSaver }) {
 function Preview({ title, instructions, sections, onClose }: { title: string; instructions: string; sections: PaperSection[]; onClose: () => void }) {
   const [draft, setDraft] = useState<AnswerDraft>(emptyDraft);
   return (
-    <>
+    <div className="pas-page--me pas-preview">
       <div className="pas-previewbar">
         <span><Eye size={16} aria-hidden="true" />Nhân viên sẽ thấy bài như thế này. Câu trả lời ở đây không được lưu.</span>
         <button type="button" className="pas-btn pas-btn--primary pas-btn--small" onClick={onClose}><X size={14} aria-hidden="true" />Thoát xem thử</button>
@@ -356,7 +385,7 @@ function Preview({ title, instructions, sections, onClose }: { title: string; in
           />
         </BlockCard>
       ))}
-    </>
+    </div>
   );
 }
 

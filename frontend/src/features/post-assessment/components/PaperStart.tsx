@@ -20,7 +20,6 @@ export function PaperStart({ taskId, busy, onStart }: { taskId: string; busy: bo
           {copies.length > 0 && (
             <button type="button" className="pas-btn pas-btn--ghost" aria-expanded={copying} onClick={() => setCopying((v) => !v)}><Copy size={15} aria-hidden="true" />Chép bài cũ</button>
           )}
-          <button type="button" className="pas-btn pas-btn--ghost" disabled={busy} onClick={() => onStart({ source: 'BLANK' })}><FilePlus2 size={15} aria-hidden="true" />Bài trống</button>
         </div>
       </div>
       {isError && <p role="alert" className="pas-inline-error">{errorText(error, 'Không tải được bài dựng sẵn.')}</p>}
@@ -46,6 +45,13 @@ export function PaperStart({ taskId, busy, onStart }: { taskId: string; busy: bo
             </button>
           </li>
         ))}
+        <li>
+          <button type="button" className="pas-presetcards__blank" disabled={busy} onClick={() => onStart({ source: 'BLANK' })}>
+            <FilePlus2 size={20} aria-hidden="true" />
+            <b>Bài trống</b>
+            <small>Tự thêm từng khối theo ý bạn.</small>
+          </button>
+        </li>
       </ul>
     </section>
   );

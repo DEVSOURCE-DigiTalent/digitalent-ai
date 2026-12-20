@@ -335,3 +335,43 @@ export function paperDue(paper: Pick<MyPaper, 'status' | 'overdue' | 'dueAt'>, n
   const left = daysUntil(paper.dueAt, now);
   return { text: left <= 0 ? 'Hạn nộp: hôm nay' : left === 1 ? 'Hạn nộp: ngày mai' : `Còn ${left} ngày`, tone: left <= 2 ? 'warn' : 'neutral' };
 }
+
+/** The ring on a ticket: whole days left (0 = today), the share of the time since the paper was given that has gone, and "soon" from two days before. */
+export function ticketRing(paper: Pick<MyPaper, 'assignedAt' | 'dueAt'>, now: Date = new Date()): { days: number; elapsed: number; soon: boolean } {
+  const days = Math.max(0, daysUntil(paper.dueAt, now));
+  const start = Date.parse(paper.assignedAt);
+  const end = Date.parse(paper.dueAt);
+  const elapsed = end > start ? Math.min(1, Math.max(0, (now.getTime() - start) / (end - start))) : 1;
+  return { days, elapsed, soon: days <= 2 };
+}
+
+/** What a paper made of these blocks asks of the device, told before it is started. */
+export function devicesFor(kinds: SectionKind[]): { camera: boolean; micro: boolean } {
+  const recording = kinds.some((k) => k === 'VIDEO_PRESENTATION' || k === 'AUDIO_SCENARIO' || k === 'VIDEO_SCENARIO');
+  return { camera: kinds.some((k) => k === 'VIDEO_PRESENTATION' || k === 'VIDEO_SCENARIO'), micro: recording };
+}
+
+/** One line of what a block of this kind asks of the employee. */
+export const KIND_HINT: Record<SectionKind, string> = {
+  MULTIPLE_CHOICE: 'Chọn đáp án cho từng câu.',
+  ESSAY: 'Viết câu trả lời bằng chữ.',
+  FILE_UPLOAD: 'Nộp file đã làm sẵn.',
+  VIDEO_PRESENTATION: 'Quay video thuyết trình ngay trong trang.',
+  AUDIO_SCENARIO: 'Nghe tình huống rồi trả lời.',
+  VIDEO_SCENARIO: 'Xem tình huống rồi trả lời.',
+};
+
+/** The words on a handed-in paper's stamp. */
+export function stampOf(status: AssignmentStatus): { text: string; tone: Tone } {
+  if (status === 'PASSED') return { text: 'Đạt', tone: 'ok' };
+  if (status === 'FAILED') return { text: 'Chưa đạt', tone: 'neutral' };
+  if (status === 'EXPIRED') return { text: 'Không nộp', tone: 'bad' };
+  return { text: 'Đã nộp', tone: 'info' };
+}
+
+/** The first time a published result is opened its stamp drops; afterwards the page shows it at once. */
+export const seenKey = (userId: string | undefined, assignmentId: string) => `dt-assessment-seen:${userId ?? 'anon'}:${assignmentId}`;
+
+/** The one action on a ticket. */
+export const ticketAction = (paper: Pick<MyPaper, 'status' | 'overdue'>) =>
+  !isPending(paper.status) || paper.overdue ? 'Xem' : paper.status === 'IN_PROGRESS' ? 'Làm tiếp' : 'Làm bài';

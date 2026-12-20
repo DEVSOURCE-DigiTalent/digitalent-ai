@@ -2,20 +2,27 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, UNSAFE_DataRouterContext, useBlocker, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Check, CircleAlert, Lock } from 'lucide-react';
+import { ArrowLeft, CalendarClock, Check, CircleAlert, Lock, ShieldCheck } from 'lucide-react';
 import { Modal } from '@/components/shared';
-import { PageLoading } from '@/components/shared/LoadingState';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { MY_ASSESSMENT_KEYS, useMyAssessment, useStartAssessment, useStoreAnswerFiles, useSubmitAssessment } from '@/hooks/use-my-assessments';
 import { myAssessmentService, type AnswerFile, type MyPaperDetail, type PaperSection } from '@/services/assessment-paper.service';
-import { AnswerContent, AnswerControl, BlockCard, BlockIcon, BlockKinds, type AnswerMedia } from '../components/blocks';
+import { AnswerContent, AnswerControl, BlockCard, BlockIcon, type AnswerMedia } from '../components/blocks';
+import { DeviceCheck } from '../components/DeviceCheck';
 import { LoadError, Pill } from '../components/parts';
-import { answersToSend, campaignOf, clearDraft, draftKey, emptyDraft, equipmentFor, isSubmitted, missingIn, paperDue, readDraft, writeDraft, type AnswerDraft } from '../lib/paper';
+import { Stamp } from '../components/PaperTicket';
+import { useActiveBlock } from '../components/use-active-block';
+import { WorkRoad } from '../components/WorkRoad';
+import {
+  answersToSend, blockInfo, campaignOf, clearDraft, devicesFor, draftKey, emptyDraft, equipmentFor, isSubmitted, KIND_HINT, missingIn, paperDue,
+  readDraft, seenKey, stampOf, writeDraft, type AnswerDraft,
+} from '../lib/paper';
 import { errorText, formatDay } from '../lib/post-assessment';
 import { POST_ASSESSMENT_PATHS } from '../lib/paths';
 import '../post-assessment.css';
 import '../post-assessment-paper.css';
 import '../post-assessment-grading.css';
+import '../post-assessment-me.css';
 
 /**
  * EM-18: the employee's own paper. What it asks for first; then the blocks, answered in any order and over several visits
@@ -24,23 +31,31 @@ import '../post-assessment-grading.css';
 export function MyAssessmentPage() {
   const { assignmentId } = useParams();
   const { data, isLoading, isError, error } = useMyAssessment(assignmentId);
-  if (isLoading) return <PageLoading label="Đang tải bài đánh giá" variant="detail" />;
   return (
     <div className="pas-page pas-page--me">
       <Link className="pas-back" to={POST_ASSESSMENT_PATHS.mine}><ArrowLeft size={15} aria-hidden="true" />Bài đánh giá</Link>
-      {isError || !data ? <LoadError error={error} fallback="Không tìm thấy bài đánh giá." /> : <Paper key={data.id} paper={data} />}
+      {isLoading ? (
+        <div className="pas-card pas-skel-card" role="status" aria-label="Đang tải bài đánh giá"><span className="pas-skel pas-skel--name" /><span className="pas-skel pas-skel--line" /></div>
+      ) : isError || !data ? <LoadError error={error} fallback="Không tìm thấy bài đánh giá." /> : <Paper key={data.id} paper={data} />}
     </div>
   );
 }
 
 function Paper({ paper }: { paper: MyPaperDetail }) {
   const due = paperDue(paper);
+  // Handing in unmounts the workspace; the stamp that then lands on the paper is the one moment of the flow that overshoots.
+  const wasWorking = useRef(false);
+  if (paper.status === 'IN_PROGRESS') wasWorking.current = true;
+  const justSent = isSubmitted(paper.status) && wasWorking.current;
+  const stamp = isSubmitted(paper.status) && !paper.result ? stampOf(paper.status) : null;
   const head = (
     <header className="pas-head">
       <div>
         <div className="pas-head__title">
           <h1>{paper.title}</h1>
-          {paper.status === 'CANCELLED' ? <Pill tone="neutral">Đã thu hồi</Pill> : <Pill tone={due.tone}>{due.text}</Pill>}
+          {paper.status === 'CANCELLED' ? <Pill tone="neutral">Đã thu hồi</Pill>
+            : stamp ? <Stamp tone={stamp.tone} drop={justSent}>{stamp.text}</Stamp>
+              : paper.result ? null : <Pill tone={due.tone}>{due.text}</Pill>}
         </div>
         <p>{[campaignOf(paper), paper.assignedByName && `${paper.assignedByName} giao`, !isSubmitted(paper.status) && `Hạn nộp ${formatDay(paper.dueAt)}`].filter(Boolean).join(' · ')}</p>
       </div>
@@ -59,10 +74,10 @@ function Paper({ paper }: { paper: MyPaperDetail }) {
 
 const CLOSED = 'Đã hết hạn nộp. Hãy nhờ người giao bài gia hạn cho bạn.';
 
-/** Before it is started: what is in it and what is needed, so nobody begins a video without a camera. */
+/** Before it is started: the parts of the paper in order, what it needs, and a quick check of the camera and microphone. */
 function Intro({ paper }: { paper: MyPaperDetail }) {
   const start = useStartAssessment(paper.id);
-  const recording = paper.sectionKinds.some((k) => k === 'VIDEO_PRESENTATION' || k === 'AUDIO_SCENARIO' || k === 'VIDEO_SCENARIO');
+  const devices = devicesFor(paper.sectionKinds);
   const begin = async () => {
     try {
       await start.mutateAsync();
@@ -73,13 +88,20 @@ function Intro({ paper }: { paper: MyPaperDetail }) {
   };
   return (
     <section className="pas-card pas-intro">
-      <BlockKinds kinds={paper.sectionKinds} named />
       {paper.instructions && <p className="pas-prompt">{paper.instructions}</p>}
+      <ol className="pas-parts" aria-label="Các phần của bài">
+        {paper.sectionKinds.map((kind, index) => (
+          <li key={`${kind}-${index}`}>
+            <BlockIcon kind={kind} />
+            <span><b>{blockInfo(kind).label}</b><small>{KIND_HINT[kind]}</small></span>
+          </li>
+        ))}
+      </ol>
       <ul className="pas-intro__facts">
-        <li>Làm nhiều lần được, đến hết ngày {formatDay(paper.dueAt)}.</li>
-        <li>Nộp một lần. Nộp rồi không sửa được.</li>
-        {recording && <li>Chuẩn bị tai nghe, micro và camera nếu bài yêu cầu ghi âm hoặc quay video.</li>}
+        <li><CalendarClock size={16} aria-hidden="true" /><span>Bạn có thể thoát ra và làm tiếp đến hết {formatDay(paper.dueAt)}.</span></li>
+        <li><ShieldCheck size={16} aria-hidden="true" /><span>Chỉ nộp được một lần. Nộp rồi không sửa được.</span></li>
       </ul>
+      {devices.micro && <DeviceCheck camera={devices.camera} />}
       {paper.canAnswer ? (
         <button type="button" className="pas-btn pas-btn--primary pas-btn--big" disabled={start.isPending} onClick={() => void begin()}>{start.isPending ? 'Đang mở…' : 'Bắt đầu làm'}</button>
       ) : <p className="pas-lock"><Lock size={15} aria-hidden="true" />{CLOSED}</p>}
@@ -89,11 +111,14 @@ function Intro({ paper }: { paper: MyPaperDetail }) {
 
 const filesOf = (paper: MyPaperDetail, sectionId: string): AnswerFile[] => paper.answers.find((a) => a.sectionId === sectionId)?.files ?? [];
 
+const clock = (at: number) => new Date(at).toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' });
+
 function Workspace({ paper }: { paper: MyPaperDetail }) {
   const userId = useCurrentUser((s) => s.user?.id);
   const key = draftKey(userId, paper.id);
   const [draft, setDraft] = useState<AnswerDraft>(() => readDraft(key) ?? emptyDraft());
   const [kept, setKept] = useState(true);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
   const [busyBlocks, setBusyBlocks] = useState<string[]>([]);
   const [confirming, setConfirming] = useState(false);
   const [tried, setTried] = useState(false);
@@ -106,6 +131,7 @@ function Workspace({ paper }: { paper: MyPaperDetail }) {
   const { sections } = paper;
   const open = paper.canAnswer;
   const busy = busyBlocks.length > 0;
+  const active = useActiveBlock(sections.map((s) => s.id));
 
   // Saved 400 ms after the last key; leaving sooner writes what is pending at once.
   const pending = useRef<(() => void) | null>(null);
@@ -117,7 +143,9 @@ function Workspace({ paper }: { paper: MyPaperDetail }) {
     }
     const save = () => {
       pending.current = null;
-      setKept(writeDraft(key, draft));
+      const ok = writeDraft(key, draft);
+      setKept(ok);
+      if (ok) setSavedAt(Date.now());
     };
     pending.current = save;
     const timer = window.setTimeout(save, 400);
@@ -222,29 +250,25 @@ function Workspace({ paper }: { paper: MyPaperDetail }) {
       </div>
 
       <aside className="pas-work__side" aria-label="Tiến độ bài làm">
-        <div className="pas-card">
+        <div className="pas-card pas-sidebox">
           <p className="pas-flat"><strong>{sections.length - left.length}/{sections.length}</strong> phần đã xong</p>
-          <ol className="pas-steps">
-            {sections.map((section) => {
-              const problem = missing.get(section.id);
-              return (
-                <li key={section.id}>
-                  <button type="button" onClick={() => goTo(section)}>
-                    <BlockIcon kind={section.kind} size="sm" />
-                    <span><b>{section.title}</b>{problem && <small>{problem}</small>}</span>
-                    {problem ? <i aria-hidden="true" /> : <Check size={16} className="is-ok" aria-label="Đã xong" />}
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
+          <WorkRoad sections={sections} missing={missing} tried={tried} active={active} onGo={goTo} />
           {open && (
             <>
               <button type="button" className="pas-btn pas-btn--primary pas-btn--big" disabled={busy || submit.isPending} onClick={press}>
                 {submit.isPending ? 'Đang nộp…' : busy ? 'Đang ghi hoặc tải lên…' : 'Nộp bài'}
               </button>
               {tried && left.length > 0 && <p className="pas-inline-error" role="alert">Còn {left.length} phần chưa xong.</p>}
-              {kept ? <small className="pas-muted">Câu trả lời đang viết được giữ trên máy này.</small> : (
+              {kept ? (
+                <small className="pas-saved" aria-live="polite">
+                  {savedAt ? (
+                    <>
+                      <svg key={savedAt} viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" /></svg>
+                      Đã lưu trên máy này lúc {clock(savedAt)}
+                    </>
+                  ) : 'Phần đang viết được giữ trên máy này.'}
+                </small>
+              ) : (
                 <small className="pas-inline-error"><CircleAlert size={13} aria-hidden="true" /> Trình duyệt không giữ được bài viết dở. Đừng đóng trang trước khi nộp.</small>
               )}
             </>
@@ -305,24 +329,46 @@ function Submitted({ paper, folded }: { paper: MyPaperDetail; folded: boolean })
   }
   return (
     <>
-      <p className="pas-done"><Check size={18} aria-hidden="true" />Bạn đã nộp ngày {formatDay(paper.submittedAt)}. Kết quả sẽ báo cho bạn khi người chấm hoàn tất.</p>
+      <p className="pas-quiet">Bạn nộp ngày {formatDay(paper.submittedAt)}. Người chấm sẽ báo kết quả cho bạn.</p>
       {blocks}
     </>
   );
+}
+
+/** Opened for the first time after publication: the verdict stamp lands once (remembered per person and paper), then the comment fades in. */
+function useFirstView(id: string): boolean {
+  const userId = useCurrentUser((s) => s.user?.id);
+  const key = seenKey(userId, id);
+  const [first] = useState(() => {
+    try {
+      return localStorage.getItem(key) === null;
+    } catch {
+      return false;
+    }
+  });
+  useEffect(() => {
+    try {
+      localStorage.setItem(key, '1');
+    } catch {
+      // nothing to remember
+    }
+  }, [key]);
+  return first;
 }
 
 /** EM-19: the published result (spec §22): Đạt / Chưa đạt, the comment, right answers counted for reference; never the key. */
 function Result({ paper }: { paper: MyPaperDetail }) {
   const result = paper.result!;
   const passed = result.verdict === 'PASSED';
+  const fresh = useFirstView(paper.id);
   return (
-    <section className="pas-card pas-myresult" aria-labelledby="pas-myresult-title">
+    <section className={`pas-card pas-myresult${fresh ? ' is-fresh' : ''}`} aria-labelledby="pas-myresult-title">
       <div className="pas-myresult__hero">
         <div>
           <h2 id="pas-myresult-title">Kết quả</h2>
           <p className="pas-muted">{[`Công bố ngày ${formatDay(result.publishedAt)}`, result.reviewerName && `Người chấm: ${result.reviewerName}`].filter(Boolean).join(' · ')}</p>
         </div>
-        {result.verdict && <strong className={`pas-myresult__verdict ${passed ? 'is-ok' : 'is-bad'}`}>{passed ? 'Đạt' : 'Chưa đạt'}</strong>}
+        {result.verdict && <Stamp tone={passed ? 'ok' : 'neutral'} drop={fresh}>{passed ? 'Đạt' : 'Chưa đạt'}</Stamp>}
       </div>
       {result.feedback && (
         <div className="pas-myresult__feedback">

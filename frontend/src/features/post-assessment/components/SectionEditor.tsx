@@ -34,13 +34,15 @@ export type Update<T> = (change: (current: T) => T) => void;
  * Everything a block is made of, in the order it is thought of: the task, how it is answered, the file, the questions.
  * No score sheet (v3.20): the grader concludes Đạt / Chưa đạt with a comment.
  */
-export function SectionEditor({ section, content, onChange, onUpload, onRemoveFile, onPickQuestions }: {
+export function SectionEditor({ section, content, onChange, onUpload, onRemoveFile, onPickQuestions, pickHint }: {
   section: PaperSection;
   content: SectionContent;
   onChange: Update<SectionContent>;
   onUpload: (file: File, onProgress: (percent: number) => void, signal: AbortSignal) => Promise<void>;
   onRemoveFile: () => Promise<void>;
   onPickQuestions: () => void;
+  /** Why no course question can be taken yet, said before the button (plan §5.6); null when there are some. */
+  pickHint?: string | null;
 }) {
   const choice = section.kind === 'MULTIPLE_CHOICE';
   const set = (patch: Partial<SectionContent>) => onChange((current) => ({ ...current, ...patch }));
@@ -73,7 +75,7 @@ export function SectionEditor({ section, content, onChange, onUpload, onRemoveFi
       {!choice && !needsMaterial(section.kind) && <MaterialField section={section} onUpload={onUpload} onRemove={onRemoveFile} />}
 
       {choice && (
-        <QuestionList questions={content.questions} onChange={(change) => onChange((c) => ({ ...c, questions: change(c.questions) }))} onPick={onPickQuestions} />
+        <QuestionList questions={content.questions} onChange={(change) => onChange((c) => ({ ...c, questions: change(c.questions) }))} onPick={onPickQuestions} pickHint={pickHint} />
       )}
     </div>
   );
@@ -315,8 +317,8 @@ const emptyQuestion = (): PaperQuestion => ({
   id: newId(), text: '', options: Array.from({ length: 4 }, () => ({ id: newId(), text: '', isCorrect: false })),
 });
 
-function QuestionList({ questions, onChange, onPick }: {
-  questions: PaperQuestion[]; onChange: Update<PaperQuestion[]>; onPick: () => void;
+function QuestionList({ questions, onChange, onPick, pickHint }: {
+  questions: PaperQuestion[]; onChange: Update<PaperQuestion[]>; onPick: () => void; pickHint?: string | null;
 }) {
   const [openId, setOpenId] = useState<string | null>(questions.length === 1 ? questions[0]!.id : null);
   const full = questions.length >= PAPER_LIMITS.questions;
@@ -342,10 +344,13 @@ function QuestionList({ questions, onChange, onPick }: {
         ))}
       </ol>
       {full ? <p className="pas-muted">Một khối có tối đa {PAPER_LIMITS.questions} câu.</p> : (
-        <div className="pas-actions">
-          <button type="button" className="pas-btn pas-btn--ghost pas-btn--small" onClick={add}><Plus size={14} aria-hidden="true" />Thêm câu hỏi</button>
-          <button type="button" className="pas-btn pas-btn--ghost pas-btn--small" onClick={onPick}><BookOpenCheck size={14} aria-hidden="true" />Lấy câu hỏi từ khóa học</button>
-        </div>
+        <>
+          {pickHint && <p className="pas-muted pas-pickhint" id="pas-pickhint">{pickHint}</p>}
+          <div className="pas-actions">
+            <button type="button" className="pas-btn pas-btn--ghost pas-btn--small" onClick={add}><Plus size={14} aria-hidden="true" />Thêm câu hỏi</button>
+            <button type="button" className="pas-btn pas-btn--ghost pas-btn--small" disabled={Boolean(pickHint)} aria-describedby={pickHint ? 'pas-pickhint' : undefined} onClick={onPick}><BookOpenCheck size={14} aria-hidden="true" />Lấy câu hỏi từ khóa học</button>
+          </div>
+        </>
       )}
     </section>
   );

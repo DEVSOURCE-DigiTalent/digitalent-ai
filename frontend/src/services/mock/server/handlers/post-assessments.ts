@@ -1,16 +1,14 @@
 import { PERMISSIONS } from '../../../../hooks/use-permission';
 import type { CampaignForm, CampaignListItem, CampaignStatus, CampaignStatusCounts } from '../../../post-assessment.service';
-import { CATEGORIES } from '../catalog';
 import { forbidden, HttpError, notFound, pageRequest, paginate } from '../http';
 import { assignmentList, paperSummary } from '../assessment-paper-logic';
 import { publishFields } from '../assessment-grading-logic';
 import {
   applyOpened,
-  campaignCourses,
   campaignDetail,
-  catalogCourses,
   checkForm,
   checkReferences,
+  coursesOf,
   eligibility,
   endOf,
   ensureNameIsFree,
@@ -143,23 +141,17 @@ route('GET', `${BASE}/campaigns/form-options`, (context) => {
   guard(context);
   const data = context.org();
   return {
-    courses: catalogCourses(data).sort((a, b) => a.domainNumber - b.domainNumber || a.tier - b.tier),
     departments: data.departments.filter((d) => d.status !== 'ARCHIVED').map((d) => {
       const head = headOf(data, d.id);
       return { id: d.id, name: d.name, headName: head?.name ?? null, hasActiveHead: Boolean(head?.active) };
     }).sort((a, b) => a.name.localeCompare(b.name, 'vi')),
-    domains: CATEGORIES.map((category) => ({
-      categoryId: category.id,
-      number: category.sortOrder,
-      name: category.name,
-    })),
   };
 }, { permission: P.POST_ASSESSMENT_CAMPAIGN_MANAGE });
 
 route('POST', `${BASE}/campaigns/eligibility-preview`, (context) => {
   guard(context);
-  const body = context.body as { courseCodes?: string[]; completedFrom?: string | null; departmentIds?: string[] };
-  const pools = eligibility(context.org(), body.courseCodes ?? [], body.completedFrom, [...new Set(body.departmentIds ?? [])]);
+  const body = context.body as { departmentIds?: string[] };
+  const pools = eligibility(context.org(), [...new Set(body.departmentIds ?? [])]);
   const departments = [...pools.departments.values()].map(({ eligible: _eligible, ...d }) => d).sort((a, b) => a.name.localeCompare(b.name, 'vi'));
   return {
     departments,
@@ -186,12 +178,10 @@ route('POST', `${BASE}/campaigns`, (context) => {
       name: form.name,
       objective: form.objective,
       status: 'DRAFT',
-      completedFrom: form.completedFrom ?? null,
       startDate: form.startDate,
       assignDueDate: form.assignDueDate,
       submitDueDate: form.submitDueDate,
       reviewDueDate: form.reviewDueDate,
-      courseCodes: form.courseCodes,
       departmentIds: form.departmentIds,
       tasks: [],
       createdAt: now,
@@ -218,9 +208,9 @@ route('PUT', `${BASE}/campaigns/:id`, (context) => {
     rule(() => {
       if (campaign.status === 'DRAFT') {
         Object.assign(campaign, {
-          name: form.name, objective: form.objective, completedFrom: form.completedFrom ?? null, startDate: form.startDate,
+          name: form.name, objective: form.objective, startDate: form.startDate,
           assignDueDate: form.assignDueDate, submitDueDate: form.submitDueDate, reviewDueDate: form.reviewDueDate,
-          courseCodes: form.courseCodes, departmentIds: form.departmentIds,
+          departmentIds: form.departmentIds,
         });
       } else {
         const now = new Date();
@@ -243,7 +233,6 @@ route('POST', `${BASE}/campaigns/:id/open`, (context) => {
       throw new HttpError(409, message, [{ field: 'status', message: 'CAMPAIGN_NOT_DRAFT' }]);
     }
     if (!hasWords(campaign.objective)) throw fail('Nhập mục tiêu của đợt trước khi mở.', 'objective');
-    if (campaign.courseCodes.length === 0) throw fail('Chọn ít nhất một khóa học.', 'courseCodes');
     if (campaign.departmentIds.length === 0) throw fail('Chọn ít nhất một bộ phận tham gia.', 'departmentIds');
     rule(() => checkReferences(data, campaign));
     rule(() => ensureNameIsFree(data, campaign.name, campaign));
@@ -337,7 +326,7 @@ route('GET', `${BASE}/tasks/mine`, (context) => {
   const data = context.org();
   const now = new Date();
   return mine(data, owner, employeeId).map(({ campaign, task }) => {
-    const pools = eligibility(data, campaign.courseCodes, campaign.completedFrom, task.departmentId ? [task.departmentId] : campaign.departmentIds);
+    const pools = eligibility(data, task.departmentId ? [task.departmentId] : campaign.departmentIds);
     return {
       task: taskSummary(data, campaign, task, pools, now),
       campaignName: campaign.name,
@@ -346,7 +335,7 @@ route('GET', `${BASE}/tasks/mine`, (context) => {
       assignDueAt: new Date(`${campaign.assignDueDate}T23:59:59+07:00`).toISOString(),
       submitDueAt: new Date(`${campaign.submitDueDate}T23:59:59+07:00`).toISOString(),
       reviewDueAt: new Date(`${campaign.reviewDueDate}T23:59:59+07:00`).toISOString(),
-      domainNames: [...new Set(campaignCourses(data, campaign).map((c) => c.domainName))],
+      objective: campaign.objective,
     };
   }).sort((a, b) => (a.task.status === 'OPEN' ? 0 : 1) - (b.task.status === 'OPEN' ? 0 : 1) || a.assignDueAt.localeCompare(b.assignDueAt));
 }, { permission: P.POST_ASSESSMENT_TASK_MANAGE });
@@ -362,7 +351,7 @@ export function taskDetailOf(context: RequestContext, data: OrgData) {
   if (!campaign || !task || campaign.status === 'DRAFT' || (visible !== null && !visible.has(task.id))) {
     throw notFound('Không tìm thấy nhiệm vụ đánh giá.');
   }
-  const pools = eligibility(data, campaign.courseCodes, campaign.completedFrom, task.departmentId ? [task.departmentId] : campaign.departmentIds);
+  const pools = eligibility(data, task.departmentId ? [task.departmentId] : campaign.departmentIds);
   const pool = task.departmentId ? pools.departments.get(task.departmentId) : undefined;
   const handles = task.kind === 'MANAGERS' || task.handledByOwner ? owner : headOf(data, task.departmentId)?.employeeId === employeeId;
   const now = new Date();
@@ -375,12 +364,11 @@ export function taskDetailOf(context: RequestContext, data: OrgData) {
       name: campaign.name,
       objective: campaign.objective,
       status: campaign.status,
-      completedFrom: campaign.completedFrom ?? null,
       startsAt: startOf(campaign.startDate),
       assignDueAt: new Date(`${campaign.assignDueDate}T23:59:59+07:00`).toISOString(),
       submitDueAt: new Date(`${campaign.submitDueDate}T23:59:59+07:00`).toISOString(),
       reviewDueAt: new Date(`${campaign.reviewDueDate}T23:59:59+07:00`).toISOString(),
-      courses: campaignCourses(data, campaign),
+      courses: coursesOf(data, task.kind === 'MANAGERS' ? pools.managers : pool?.eligible ?? []),
     },
     eligible: people,
     notCompletedCount: task.kind === 'MANAGERS' ? pools.managersNotCompleted : pool?.notCompletedCount ?? 0,

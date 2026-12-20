@@ -1,5 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
-import { AlertTriangle, BookOpen, CalendarCheck, CheckCircle2 } from 'lucide-react';
+import { AlertTriangle, BookOpen, CheckCircle2, Users } from 'lucide-react';
 import type { CampaignCourse, CampaignStatus, TaskFlag, TaskStatus } from '@/services/post-assessment.service';
 import { CAMPAIGN_STATUS, errorText, FLAG_LABEL, formatDay, levelLabel, TASK_STATUS, type Tone } from '../lib/post-assessment';
 
@@ -62,12 +62,13 @@ const COURSE_PREVIEW = 4;
 
 /**
  * OW-51 / OW-52 / MG-17 "Phạm vi" in one compact card: the objective when given (the task page; the campaign page has it
- * in its header), the courses (the first 4, the rest folded), from which completion, and how papers are graded.
+ * in its header), who is assessed (people who finished their position's courses, v3.21), on a task page the courses
+ * those people finished (the first 4, the rest folded), and how papers are graded.
  */
-export function ScopeCard({ objective, courses, completedFrom }: {
+export function ScopeCard({ objective, courses = [] }: {
   objective?: string | null;
-  courses: CampaignCourse[];
-  completedFrom?: string | null;
+  /** Courses the people of the task finished; none on the campaign page. */
+  courses?: CampaignCourse[];
 }) {
   const id = useId();
   const [allCourses, setAllCourses] = useState(false);
@@ -77,10 +78,15 @@ export function ScopeCard({ objective, courses, completedFrom }: {
       <h2 id={`${id}-title`}>Phạm vi</h2>
       {objective?.trim() && <p className="pas-scope-objective"><b>Mục tiêu:</b> {objective.trim()}</p>}
       <dl className="pas-facts">
+        <div className="pas-fact">
+          <dt><Users size={14} aria-hidden="true" />Người được đánh giá</dt>
+          <dd>Học xong đủ khóa của vị trí mình</dd>
+        </div>
+        {courses.length > 0 && (
         <div className="pas-fact pas-fact--wide">
-          <dt><BookOpen size={14} aria-hidden="true" />Khóa học{courses.length > 1 ? ` · ${courses.length}` : ''}</dt>
+          <dt><BookOpen size={14} aria-hidden="true" />Khóa họ đã học{courses.length > 1 ? ` · ${courses.length}` : ''}</dt>
           <dd>
-            {courses.length === 0 ? <span className="pas-muted">Chưa chọn</span> : (
+            {(
               <ul className="pas-tags pas-scope-courses" id={`${id}-courses`}>
                 {(allCourses ? courses : courses.slice(0, COURSE_PREVIEW)).map((c) => <li key={c.code}>{c.title} · {levelLabel(c.tier)}</li>)}
                 {more > 0 && (
@@ -94,10 +100,7 @@ export function ScopeCard({ objective, courses, completedFrom }: {
             )}
           </dd>
         </div>
-        <div className="pas-fact">
-          <dt><CalendarCheck size={14} aria-hidden="true" />Học xong</dt>
-          <dd>{completedFrom ? `Từ ${formatDay(completedFrom)}` : 'Mọi lần học xong'}</dd>
-        </div>
+        )}
         <div className="pas-fact">
           <dt><CheckCircle2 size={14} aria-hidden="true" />Cách chấm</dt>
           <dd>Đạt / Chưa đạt kèm nhận xét</dd>

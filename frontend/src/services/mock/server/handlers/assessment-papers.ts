@@ -52,7 +52,7 @@ import { COURSES } from '../catalog';
 import { HttpError, notFound } from '../http';
 import { QUESTION_BANK } from '../personal/question-bank';
 import {
-  campaignCourses,
+  taskCourses,
   canonicalCode,
   eligibility,
   endOf,
@@ -166,7 +166,7 @@ route('GET', `${TASKS}/:taskId/paper`, (context) => {
       campaignName: found.campaign.name,
       campaignObjective: found.campaign.objective,
       taskTitle: taskTitle(data, found.task),
-      courses: campaignCourses(data, found.campaign),
+      courses: taskCourses(data, found.campaign, found.task),
       canEdit,
     };
   });
@@ -213,7 +213,7 @@ route('GET', `${TASKS}/:taskId/paper/course-questions`, (context) => {
     const done = new Set(data.assignments
       .filter((a) => a.employeeId === found.employeeId && a.completedAt)
       .map((a) => canonicalCode(COURSES.find((c) => c.id === a.courseId)?.code ?? '')));
-    return campaignCourses(data, found.campaign).map((course) => {
+    return taskCourses(data, found.campaign, found.task).map((course) => {
       const open = found.owner || done.has(course.code);
       return {
         courseCode: course.code,
@@ -352,7 +352,7 @@ route('POST', `${TASKS}/:taskId/assignments`, (context) => {
     const names = (list: string[]) => [...new Set(list.map(nameOf))].slice(0, 5).join(', ');
     const given = ids.filter((id) => campaign.tasks.some((t) => (t.assignments ?? []).some((a) => a.employeeId === id && a.status !== 'CANCELLED')));
     if (given.length > 0) throw paperRule(409, `Đã có bài trong đợt này: ${names(given)}.`, 'DUPLICATE_ASSIGNMENT', 'employeeIds');
-    const pools = eligibility(data, campaign.courseCodes, campaign.completedFrom, task.departmentId ? [task.departmentId] : campaign.departmentIds);
+    const pools = eligibility(data, task.departmentId ? [task.departmentId] : campaign.departmentIds);
     const eligible = new Set((task.kind === 'MANAGERS' ? pools.managers : pools.departments.get(task.departmentId ?? '')?.eligible ?? []).map((p) => p.employeeId));
     const refused = ids.filter((id) => !eligible.has(id));
     if (refused.length > 0) {
@@ -362,7 +362,7 @@ route('POST', `${TASKS}/:taskId/assignments`, (context) => {
       });
       throw outside.length > 0
         ? paperRule(400, `Không thuộc bộ phận này: ${names(outside)}.`, 'EMPLOYEE_NOT_IN_DEPARTMENT', 'employeeIds')
-        : paperRule(400, `Chưa học xong khóa của đợt hoặc tài khoản không đăng nhập được: ${names(refused)}.`, 'COURSE_NOT_COMPLETED', 'employeeIds');
+        : paperRule(400, `Chưa học xong đủ khóa của vị trí hoặc tài khoản không đăng nhập được: ${names(refused)}.`, 'COURSE_NOT_COMPLETED', 'employeeIds');
     }
     const by = data.employees.find((e) => e.id === found.employeeId);
     const created: MockAssignment[] = ids.map((employeeId) => ({
@@ -519,6 +519,23 @@ function myDetail(m: Mine): MyPaperDetail {
     answers: sections.map((s) => {
       const answer = assignment.answers?.find((x) => x.sectionId === s.id);
       return { sectionId: s.id, text: answer?.text ?? null, choices: answer?.choices ?? {}, files: filesOfSection(assignment, s.id) };
+    }),
+    result: resultOf(m, sections),
+  };
+}
+
+/** The published result: the verdict and comment, the right answers of each choice block counted, never the key (spec §22). */
+function resultOf(m: Mine, sections: ReturnType<typeof activeSections>): MyPaperDetail['result'] {
+  const { assignment } = m;
+  if (!assignment.publishedAt || !assignment.evaluation || (assignment.status !== 'PASSED' && assignment.status !== 'FAILED')) return null;
+  return {
+    verdict: assignment.evaluation.verdict,
+    feedback: assignment.evaluation.feedback,
+    reviewerName: assignment.evaluation.graderName,
+    publishedAt: assignment.publishedAt,
+    choices: sections.filter((x) => x.kind === 'MULTIPLE_CHOICE').map((x) => {
+      const answer = assignment.answers?.find((y) => y.sectionId === x.id);
+      return { sectionId: x.id, title: x.title, correct: answer?.autoPoints ?? 0, total: answer?.maxPoints ?? 0 };
     }),
   };
 }

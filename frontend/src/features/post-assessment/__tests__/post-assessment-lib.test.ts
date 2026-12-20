@@ -3,7 +3,6 @@ import {
   assignProgress,
   addDays,
   applySchedulePreset,
-  courseGrid,
   dueLabel,
   emptyForm,
   errorText,
@@ -11,7 +10,6 @@ import {
   formForSave,
   formProblems,
   headBlocked,
-  levelState,
   missingItems,
   missingToOpen,
   moveStart,
@@ -29,17 +27,13 @@ import {
   taskLane,
   taskLanes,
   todayInVietnam,
-  toggleLevel,
   visibleStatusFilters,
   WIZARD_STEPS,
   wizardStepState,
   type StaleReferences,
+  type WizardStep,
 } from '../lib/post-assessment';
 import type { CampaignStatus, TaskStatus } from '@/services/post-assessment.service';
-
-const course = (code: string, categoryId: string, domainNumber: number, tier: number, owned = true) => ({
-  code, title: `Khóa ${code}`, categoryId, domainNumber, domainName: `Lĩnh vực ${domainNumber}`, tier, owned,
-});
 
 describe('Vietnam calendar days', () => {
   it('reads the day in Vietnam time whatever the browser zone', () => {
@@ -71,7 +65,6 @@ describe('campaign form rules (same as the server)', () => {
   it('blocks a save without a name or with dates out of order', () => {
     const form = { ...emptyForm('2026-12-08'), submitDueDate: '2026-12-10' };
     expect(formProblems(form).map((p) => p.field)).toEqual(['name', 'dates']);
-    expect(formProblems({ ...form, completedFrom: '2026-12-20' }).some((p) => p.field === 'completedFrom')).toBe(true);
   });
 
   it('keeps an opened campaign complete: objective, department, later deadlines, nobody joining after the assign due date', () => {
@@ -94,14 +87,15 @@ describe('campaign form rules (same as the server)', () => {
   it('lets a draft be saved half-done but says what opening still needs', () => {
     const form = { ...emptyForm('2026-12-08'), name: 'Đợt 1' };
     expect(formProblems(form)).toEqual([]);
-    expect(missingToOpen(form, '2026-12-08')).toEqual(['Mục tiêu của đợt', 'Ít nhất một khóa học', 'Ít nhất một bộ phận']);
+    expect(missingToOpen(form, '2026-12-08')).toEqual(['Mục tiêu của đợt', 'Ít nhất một bộ phận']);
     expect(missingToOpen(form, '2026-12-20')).toContain('Hạn giao bài chưa qua');
   });
 
-  it('trims what it sends and sends an empty day as none', () => {
-    const saved = formForSave({ ...emptyForm('2026-12-08'), name: '  Đợt 1 ', completedFrom: '' });
-    expect(saved.name).toBe('Đợt 1');
-    expect(saved.completedFrom).toBeNull();
+  it('trims what it sends and picks no course (v3.21: who finished their position\'s courses is assessed)', () => {
+    const saved = formForSave({ ...emptyForm('2026-12-08'), name: '  Đợt 1 ', objective: ' Dùng dữ liệu ' });
+    expect(saved).toMatchObject({ name: 'Đợt 1', objective: 'Dùng dữ liệu' });
+    expect(Object.keys(saved)).not.toContain('courseCodes');
+    expect(Object.keys(saved)).not.toContain('completedFrom');
   });
 });
 
@@ -121,7 +115,7 @@ describe('what the pages warn about before the server does', () => {
   });
 
   it('names what a draft still points at but the company no longer uses', () => {
-    const form = { ...emptyForm('2026-12-08'), name: 'Đợt 1', objective: 'Dùng dữ liệu', courseCodes: ['M1-F'], departmentIds: ['kho', 'sale'] };
+    const form = { ...emptyForm('2026-12-08'), name: 'Đợt 1', objective: 'Dùng dữ liệu', departmentIds: ['kho', 'sale'] };
     const department = { hasActiveHead: true, eligibleCount: 1, notCompletedCount: 0, headsElsewhereCount: 0 };
     const stale = staleReferences(form, { departments: [
       { departmentId: 'kho', name: 'Kho', archived: true, ...department }, { departmentId: 'sale', name: 'Sale', archived: false, ...department },
@@ -160,14 +154,18 @@ describe('what the pages warn about before the server does', () => {
 });
 
 describe('wizard steps', () => {
-  it('marks a step done once it holds what opening needs, the review once all are', () => {
+  it('ticks a step only once it was passed and holds what opening needs; the review is never ticked', () => {
     const empty = emptyForm('2026-12-08');
-    const full = { ...empty, name: 'Đợt 1', objective: 'Dùng dữ liệu.', courseCodes: ['M1-F'], departmentIds: ['d1'] };
-    const states = (form: typeof empty, today = '2026-12-08', stale?: StaleReferences) => WIZARD_STEPS
-      .map((s) => wizardStepState(s.id, formProblems(form), missingItems(form, today, stale), false));
+    const full = { ...empty, name: 'Đợt 1', objective: 'Dùng dữ liệu.', departmentIds: ['d1'] };
+    const states = (form: typeof empty, today = '2026-12-08', stale?: StaleReferences, reached: WizardStep = 'review') => WIZARD_STEPS
+      .map((s) => wizardStepState(s.id, formProblems(form), missingItems(form, today, stale), false, reached));
     // the default dates are valid, and no criteria live on that step any more (v3.20)
     expect(states(empty)).toEqual(['todo', 'todo', 'done', 'todo']);
-    expect(states(full)).toEqual(['done', 'done', 'done', 'done']);
+    expect(states(full)).toEqual(['done', 'done', 'done', 'todo']);
+    // step by step: a step not reached yet, or the one being filled, has no tick even when its fields are fine
+    expect(states(full, '2026-12-08', undefined, 'info')).toEqual(['todo', 'todo', 'todo', 'todo']);
+    expect(states(full, '2026-12-08', undefined, 'scope')).toEqual(['done', 'todo', 'todo', 'todo']);
+    expect(states(full, '2026-12-08', undefined, 'schedule')).toEqual(['done', 'done', 'todo', 'todo']);
     expect(states({ ...full, objective: ' ' })).toEqual(['todo', 'done', 'done', 'todo']);
     // a saved draft found again later: its assign due date went by, a department was archived
     expect(states(full, '2026-12-20')).toEqual(['done', 'done', 'todo', 'todo']);
@@ -175,7 +173,7 @@ describe('wizard steps', () => {
   });
 
   it('does not ask an opened campaign for what only opening needs', () => {
-    const form = { ...emptyForm('2026-11-01'), name: 'Đợt 1', objective: 'Dùng dữ liệu.', courseCodes: ['M1-F'], departmentIds: ['d1'] };
+    const form = { ...emptyForm('2026-11-01'), name: 'Đợt 1', objective: 'Dùng dữ liệu.', departmentIds: ['d1'] };
     expect(wizardStepState('schedule', formProblems(form, form, '2026-12-20'), [], false)).toBe('done'); // its assign due date is behind
   });
 
@@ -190,7 +188,7 @@ describe('review (step 4)', () => {
   it('sends each missing item to the step where it is fixed', () => {
     const form = emptyForm('2026-12-08');
     expect(missingItems(form, '2026-12-08').map((m) => `${m.short}→${m.step}`))
-      .toEqual(['Mục tiêu→info', 'Khóa học→scope', 'Bộ phận→scope']);
+      .toEqual(['Mục tiêu→info', 'Bộ phận→scope']);
     expect(missingItems(form, '2026-12-20').at(-1)).toMatchObject({ short: 'Hạn giao bài', step: 'schedule' });
     expect(missingToOpen(form, '2026-12-08')).toEqual(missingItems(form, '2026-12-08').map((m) => m.label));
   });
@@ -211,37 +209,6 @@ describe('schedule (step 3)', () => {
     const moved = moveStart(form, '2027-01-04');
     expect(phases(moved).map((p) => p.days)).toEqual(phases(form).map((p) => p.days));
     expect(moved.assignDueDate).toBe('2027-01-11');
-  });
-});
-
-describe('course picker', () => {
-  const rows = courseGrid([
-    course('M2-I', 'cat-2', 2, 2),
-    course('M1-F', 'cat-1', 1, 1),
-    course('M1-I', 'cat-1', 1, 2, false),
-    course('M2-F', 'cat-2', 2, 1),
-  ]);
-
-  it('puts each course in its domain row and level column', () => {
-    expect(rows.map((r) => r.categoryId)).toEqual(['cat-1', 'cat-2']);
-    expect(rows[0]!.cells.map((c) => c?.code ?? null)).toEqual(['M1-F', 'M1-I', null]);
-  });
-
-  it('"Cả mức X" adds the owned courses of the level, then removes them', () => {
-    const basic = toggleLevel([], rows, 1);
-    expect(basic.sort()).toEqual(['M1-F', 'M2-F']);
-    expect(toggleLevel(basic, rows, 1)).toEqual([]);
-    // a course not bought is never added
-    expect(toggleLevel([], rows, 2)).toEqual(['M2-I']);
-  });
-
-  it('gives each level box its state: nothing bought, none, some or all of its owned courses', () => {
-    expect(levelState([], rows, 3)).toBe('none-owned');
-    expect(levelState([], rows, 1)).toBe('none');
-    expect(levelState(['M1-F'], rows, 1)).toBe('some');
-    expect(levelState(['M1-F', 'M2-F', 'M2-I'], rows, 1)).toBe('all');
-    // the course not bought (M1-I) does not count: M2-I alone fills level 2
-    expect(levelState(['M2-I'], rows, 2)).toBe('all');
   });
 });
 
@@ -277,7 +244,7 @@ describe('campaign list (OW-48)', () => {
 
   it('shows only the period of a cancelled or archived campaign', () => {
     expect(nextMilestone(campaign('CANCELLED', ['2026-12-08', '2026-12-15', '2026-12-29', '2027-01-07']), now))
-      .toEqual({ title: '08/12/2026 – 07/01/2027', tone: 'muted', reached: null });
+      .toEqual({ title: '08/12/2026 đến 07/01/2027', tone: 'muted', reached: null });
   });
 
   it('numbers the pages around the current one, a gap only where two pages or more are left out', () => {

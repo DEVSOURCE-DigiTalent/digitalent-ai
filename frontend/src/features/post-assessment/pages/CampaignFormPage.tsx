@@ -16,6 +16,7 @@ import { LoadError, OpenWarnings } from '../components/parts';
 import { ReviewStep } from '../components/ReviewStep';
 import { ScheduleStep } from '../components/ScheduleStep';
 import { ScopeStep } from '../components/ScopeStep';
+import { OpenMoment, type MomentDepartment } from '../components/relay/OpenMoment';
 import {
   emptyForm,
   errorCode,
@@ -75,9 +76,18 @@ export function CampaignFormPage() {
 function CampaignWizard({ options, detail, onReload }: { options: FormOptions; detail?: CampaignDetail; onReload: () => void }) {
   const navigate = useNavigate();
   const [form, setForm] = useState<CampaignForm>(() => (detail ? formFromDetail(detail) : emptyForm()));
-  const [step, setStep] = useState<WizardStep>('info');
+  const [step, setCurrentStep] = useState<WizardStep>('info');
+  // the furthest step opened: steps are taken one after another, a saved campaign may go anywhere
+  const [reached, setReached] = useState<WizardStep>(detail ? 'review' : 'info');
+  const indexOf = (id: WizardStep) => WIZARD_STEPS.findIndex((s) => s.id === id);
+  const setStep = (next: WizardStep) => {
+    setCurrentStep(next);
+    setReached((current) => (indexOf(next) > indexOf(current) ? next : current));
+  };
   const [showProblems, setShowProblems] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  // "Mở đợt": the heads light up one after another, then the campaign page (≤ 700 ms, skipped under reduced motion)
+  const [moment, setMoment] = useState<{ id: string; name: string; departments: MomentDepartment[] } | null>(null);
   // The campaign this form was filled from: not `detail.updatedAt`, which follows a refetch while the form does not.
   const [basedOn, setBasedOn] = useState(detail?.updatedAt);
   const save = useSaveCampaign();
@@ -120,6 +130,17 @@ function CampaignWizard({ options, detail, onReload }: { options: FormOptions; d
     try {
       const opened = await open.mutateAsync(saved.id);
       toast.success(opened.status === 'OPEN' ? 'Đã mở đợt. Trưởng phòng đã nhận nhiệm vụ.' : `Đã lên lịch: đợt mở ngày ${formatDay(opened.startDate)}.`);
+      if (opened.status === 'OPEN') {
+        setConfirmOpen(false);
+        setMoment({
+          id: saved.id,
+          name: saved.name,
+          departments: options.departments
+            .filter((d) => form.departmentIds.includes(d.id))
+            .map((d) => ({ id: d.id, name: d.name, headName: d.hasActiveHead ? d.headName : null })),
+        });
+        return;
+      }
       navigate(POST_ASSESSMENT_PATHS.campaign(saved.id));
     } catch (error) {
       setConfirmOpen(false);
@@ -148,11 +169,20 @@ function CampaignWizard({ options, detail, onReload }: { options: FormOptions; d
 
       <ol className="pas-wsteps" aria-label="Các bước">
         {WIZARD_STEPS.map((s, index) => {
-          const state = wizardStepState(s.id, problems, missing, showProblems);
+          const state = wizardStepState(s.id, problems, missing, showProblems, reached);
           const current = s.id === step;
+          const reachedIndex = indexOf(reached);
+          // the connector after this step: travelled (solid), the way on from the furthest step (moving dashes), or ahead
+          const line = index < reachedIndex ? ' line-travelled' : current ? ' line-next' : '';
           return (
-            <li key={s.id} className={`pas-wstep is-${state}${current ? ' is-current' : ''}`}>
-              <button type="button" aria-current={current ? 'step' : undefined} onClick={() => setStep(s.id)}>
+            <li key={s.id} className={`pas-wstep is-${state}${current ? ' is-current' : ''}${line}${index > reachedIndex ? ' is-ahead' : ''}`}>
+              <button
+                type="button"
+                aria-current={current ? 'step' : undefined}
+                disabled={index > reachedIndex}
+                title={index > reachedIndex ? 'Làm xong bước trước rồi bấm Tiếp' : undefined}
+                onClick={() => setStep(s.id)}
+              >
                 <span className="pas-wstep__dot" aria-hidden="true">
                   {index + 1}
                   {state !== 'todo' && (
@@ -210,7 +240,7 @@ function CampaignWizard({ options, detail, onReload }: { options: FormOptions; d
       )}
 
       {step === 'scope' && (
-        <ScopeStep form={form} options={options} keptDepartments={detail?.departments ?? []} locked={locked} onChange={patch} />
+        <ScopeStep form={form} options={options} keptDepartments={detail?.departments ?? []} onChange={patch} />
       )}
 
       {step === 'schedule' && (
@@ -270,18 +300,23 @@ function CampaignWizard({ options, detail, onReload }: { options: FormOptions; d
         )}
       >
         <p style={{ margin: 0, fontSize: 14 }}>
-          Sau khi mở, khóa học, ngày hoàn thành và ngày bắt đầu không đổi được nữa.
+          Sau khi mở, ngày bắt đầu không đổi được nữa.
         </p>
         <FormOpenWarnings form={form} />
       </Modal>
+      {moment && (
+        <OpenMoment
+          name={moment.name}
+          departments={moment.departments}
+          onDone={() => navigate(POST_ASSESSMENT_PATHS.campaign(moment.id), { viewTransition: true })}
+        />
+      )}
     </div>
   );
 }
 
 /** Counted on the form as it is now (the same question as the review step, so it is already answered). */
 function FormOpenWarnings({ form }: { form: CampaignForm }) {
-  const { data } = useEligibilityPreview({
-    courseCodes: form.courseCodes, completedFrom: form.completedFrom || null, departmentIds: form.departmentIds,
-  });
+  const { data } = useEligibilityPreview({ departmentIds: form.departmentIds });
   return data ? <OpenWarnings warnings={openWarnings(data.departments, data.managersEligibleCount)} /> : null;
 }

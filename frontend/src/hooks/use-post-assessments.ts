@@ -42,11 +42,11 @@ export function usePostAssessmentFormOptions() {
 }
 
 /** Who each department's task would cover with these courses (counted on the server). */
-export function useEligibilityPreview(body: { courseCodes: string[]; completedFrom?: string | null; departmentIds: string[] }) {
+export function useEligibilityPreview(body: { departmentIds: string[] }) {
   return useQuery({
     queryKey: POST_ASSESSMENT_KEYS.preview(body),
     queryFn: () => postAssessmentService.previewEligibility(body),
-    enabled: body.courseCodes.length > 0 && body.departmentIds.length > 0,
+    enabled: body.departmentIds.length > 0,
     placeholderData: keepPreviousData,
   });
 }

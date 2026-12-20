@@ -1,7 +1,6 @@
-import type { Assignment, EvaluationStatus, Verdict } from '@/services/assessment-paper.service';
-import type { EvaluationInput, GradingBucket, GradingSheet, SupportRequest, SupportStatus, SupportTarget } from '@/services/assessment-grading.service';
-import type { PublishBlockers } from '@/services/post-assessment.service';
-import { isGraded, isPending, isSubmitted } from './paper';
+import type { Assignment, EvaluationStatus, PaperSection, SubmissionAnswer, Verdict } from '@/services/assessment-paper.service';
+import type { EvaluationInput, GradingBucket, GradingQueueItem, GradingSheet, SupportRequest, SupportStatus, SupportTarget } from '@/services/assessment-grading.service';
+import { answerModeOf, isGraded, isPending, isSubmitted } from './paper';
 import { hasWords, type Tone } from './post-assessment';
 
 /**
@@ -91,16 +90,6 @@ export function gradingProgress(list: Assignment[]) {
   };
 }
 
-/** Why "Công bố kết quả" is not open yet, one sentence per reason. */
-export function publishBlockerLines(blockers: PublishBlockers | null | undefined): string[] {
-  if (!blockers) return [];
-  const lines: string[] = [];
-  if (blockers.ungraded > 0) lines.push(`${blockers.ungraded} bài chưa chấm xong`);
-  if (blockers.awaitingApproval > 0) lines.push(`${blockers.awaitingApproval} phiếu chấm chờ bạn duyệt`);
-  if (blockers.stillOpen > 0) lines.push(`${blockers.stillOpen} người còn trong hạn nộp`);
-  return lines;
-}
-
 // ----- Queue ----------------------------------------------------------------------------------
 
 export const GRADING_BUCKETS: { value: GradingBucket; label: string; count: 'toGrade' | 'toApprove' | 'withReviewer' | 'awaiting' | 'graded' | 'published' }[] = [
@@ -156,4 +145,52 @@ export function supportFormProblem(form: { target: SupportTarget | null; wantsCo
   if (form.message.trim().length < SUPPORT_MESSAGE_MIN) return `Lời nhắn cần ít nhất ${SUPPORT_MESSAGE_MIN} ký tự.`;
   if (!/[\p{L}\p{Nd}]/u.test(form.message)) return 'Lời nhắn bằng chữ.';
   return null;
+}
+
+// ----- The grading desk (SHR-09, plan §5.6) ------------------------------------------------------------------------
+
+/** What one block of the paper holds, in a few words, for "Tóm tắt bài làm" when no AI reads the paper. */
+export function answerFact(section: PaperSection, answer: SubmissionAnswer | undefined): { text: string; empty: boolean } {
+  if (section.kind === 'MULTIPLE_CHOICE') {
+    const total = answer?.questionCount || section.questions.length;
+    return { text: `${answer?.correctCount ?? 0}/${total} câu đúng`, empty: false };
+  }
+  // as the block shows it (AnswerContent): words for a text answer, else only the files
+  const words = answerModeOf(section) === 'TEXT' ? (answer?.text ?? '').replace(/<[^>]*>/g, ' ').split(/\s+/).filter(Boolean).length : 0;
+  const files = (answer?.files ?? []).filter((f) => f.file);
+  const recordings = files.filter((f) => f.kind !== 'FILE');
+  const documents = files.length - recordings.length;
+  const minutes = recordings.reduce((sum, f) => sum + (f.durationMs ?? 0), 0) / 60000;
+  const parts = [
+    words > 0 ? `${words} chữ` : null,
+    documents > 0 ? `${documents} file` : null,
+    recordings.length > 0 ? (minutes >= 1 ? `bản ghi ${Math.round(minutes)} phút` : `${recordings.length} bản ghi`) : null,
+  ].filter(Boolean);
+  return parts.length > 0 ? { text: parts.join(' · '), empty: false } : { text: 'Bỏ trống', empty: true };
+}
+
+export type DotState = 'todo' | 'waiting' | 'done';
+
+export interface GradeDot {
+  assignmentId: string;
+  fullName: string;
+  state: DotState;
+  current: boolean;
+}
+
+/**
+ * "Chấm 3/8": every paper of the task handed in, in the order of "Người trước / Người sau" (handed in first, first),
+ * done = graded (published or not), waiting = with a helper or for approval.
+ */
+export function gradeDots(items: GradingQueueItem[], taskId: string, currentId: string): { dots: GradeDot[]; done: number } {
+  const dots = items
+    .filter((i) => i.taskId === taskId && i.submittedAt)
+    .sort((a, b) => (a.submittedAt ?? '').localeCompare(b.submittedAt ?? ''))
+    .map((i) => ({
+      assignmentId: i.assignmentId,
+      fullName: i.fullName,
+      state: (i.bucket === 'GRADED' || i.bucket === 'PUBLISHED' ? 'done' : i.bucket === 'TO_GRADE' ? 'todo' : 'waiting') as DotState,
+      current: i.assignmentId === currentId,
+    }));
+  return { dots, done: dots.filter((d) => d.state === 'done').length };
 }

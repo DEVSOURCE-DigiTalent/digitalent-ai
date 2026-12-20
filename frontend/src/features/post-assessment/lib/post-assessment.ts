@@ -51,7 +51,7 @@ export const hasWords = (text: string | null | undefined) => /[\p{L}\p{Nd}]/u.te
 export const REASON_MIN = 10;
 export const reasonReady = (reason: string) => reason.trim().length >= REASON_MIN && hasWords(reason);
 
-export const LIMITS = { name: 200, objective: 4000, courses: 18 } as const;
+export const LIMITS = { name: 200, objective: 4000 } as const;
 
 /** Today as a Vietnam calendar day (yyyy-MM-dd), whatever the browser's time zone. */
 export function todayInVietnam(now: Date = new Date()): string {
@@ -70,6 +70,15 @@ export function formatDay(value?: string | null): string {
   const day = /^\d{4}-\d{2}-\d{2}$/.test(value) ? value : todayInVietnam(new Date(value));
   const [y, m, d] = day.split('-');
   return `${d}/${m}/${y}`;
+}
+
+const WEEKDAYS = ['Chủ nhật', 'Thứ Hai', 'Thứ Ba', 'Thứ Tư', 'Thứ Năm', 'Thứ Sáu', 'Thứ Bảy'];
+
+/** "Thứ Bảy" of a Vietnam day (yyyy-MM-dd); empty for anything else. */
+export function weekdayOf(day?: string | null): string {
+  if (!day || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return '';
+  const index = new Date(`${day}T00:00:00Z`).getUTCDay();
+  return Number.isNaN(index) ? '' : WEEKDAYS[index]!;
 }
 
 /** Whole days from today (Vietnam) to the given instant's day; negative once past. */
@@ -193,7 +202,7 @@ export function nextMilestone(c: Pick<CampaignListItem, 'status' | 'startsAt' | 
     case 'CLOSED':
       return { title: 'Đã kết thúc', detail: `Hạn chấm ${formatDay(c.reviewDueAt)}`, tone: 'muted', reached: 4 };
     default:
-      return { title: `${formatDay(c.startsAt)} – ${formatDay(c.reviewDueAt)}`, tone: 'muted', reached: null };
+      return { title: `${formatDay(c.startsAt)} đến ${formatDay(c.reviewDueAt)}`, tone: 'muted', reached: null };
   }
 }
 
@@ -219,8 +228,6 @@ export function emptyForm(today: string = todayInVietnam()): CampaignForm {
   return {
     name: '',
     objective: '',
-    courseCodes: [],
-    completedFrom: null,
     departmentIds: [],
     startDate: today,
     assignDueDate: addDays(today, 7),
@@ -234,8 +241,6 @@ export function formFromDetail(detail: CampaignDetail): CampaignForm {
   return {
     name: detail.name,
     objective: detail.objective,
-    courseCodes: detail.courses.map((c) => c.code),
-    completedFrom: detail.completedFrom ?? null,
     // an archived department already in the campaign may stay (the server keeps it), it cannot be added again
     departmentIds: detail.departments.map((d) => d.departmentId),
     startDate: detail.startDate,
@@ -249,7 +254,7 @@ export type WizardStep = 'info' | 'scope' | 'schedule' | 'review';
 
 export const WIZARD_STEPS: { id: WizardStep; label: string }[] = [
   { id: 'info', label: 'Thông tin' },
-  { id: 'scope', label: 'Khóa & đối tượng' },
+  { id: 'scope', label: 'Đối tượng' },
   { id: 'schedule', label: 'Thời gian' },
   { id: 'review', label: 'Xem lại' },
 ];
@@ -273,13 +278,8 @@ export function formProblems(form: CampaignForm, opened?: SavedCampaign, today: 
   if (!hasWords(form.name)) add('info', 'name', 'Nhập tên đợt.');
   if (form.name.trim().length > LIMITS.name) add('info', 'name', `Tên đợt tối đa ${LIMITS.name} ký tự.`);
   if (form.objective.trim().length > LIMITS.objective) add('info', 'objective', `Mục tiêu tối đa ${LIMITS.objective} ký tự.`);
-  if (form.courseCodes.length > LIMITS.courses) add('scope', 'courseCodes', `Tối đa ${LIMITS.courses} khóa học.`);
-  if (form.completedFrom && form.completedFrom > form.startDate) {
-    add('scope', 'completedFrom', 'Ngày học xong khóa không được sau ngày bắt đầu đợt.');
-  }
   const days = [form.startDate, form.assignDueDate, form.submitDueDate, form.reviewDueDate];
   if (!days.every(isRealDay)) add('schedule', 'dates', 'Có mốc không phải là ngày hợp lệ.');
-  if (form.completedFrom && !isRealDay(form.completedFrom)) add('scope', 'completedFrom', 'Ngày học xong khóa không hợp lệ.');
   const datesInOrder = form.startDate < form.assignDueDate && form.assignDueDate < form.submitDueDate
     && form.submitDueDate < form.reviewDueDate;
   if (!datesInOrder) add('schedule', 'dates', 'Các mốc phải theo thứ tự: bắt đầu < hạn giao bài < hạn nộp < hạn chấm.');
@@ -300,13 +300,18 @@ export type WizardStepState = 'done' | 'todo' | 'problem';
 
 /**
  * What the wizard's stepper shows for a step: "problem" once the owner tried to save and the step holds one; "done" when
- * nothing in it stops the save or the opening (`missing` = {@link missingItems} of a draft, [] once opened); else "todo".
- * The review is done when every other step is.
+ * the owner has gone past it and nothing in it stops the save or the opening (`missing` = {@link missingItems} of a draft,
+ * [] once opened); else "todo". `reached` = the furthest step opened so far (a saved campaign starts on the last one): a
+ * step not reached yet is never done, even when its defaults would pass, and the review is never "done" by itself.
  */
-export function wizardStepState(step: WizardStep, problems: FormProblem[], missing: MissingItem[], showProblems: boolean): WizardStepState {
+export function wizardStepState(
+  step: WizardStep, problems: FormProblem[], missing: MissingItem[], showProblems: boolean, reached: WizardStep = 'review',
+): WizardStepState {
   if (showProblems && problems.some((p) => p.step === step)) return 'problem';
-  const left = [...problems, ...missing].filter((item) => step === 'review' || item.step === step);
-  return left.length === 0 ? 'done' : 'todo';
+  const index = WIZARD_STEPS.findIndex((s) => s.id === step);
+  const passed = step === 'review' ? false : index < WIZARD_STEPS.findIndex((s) => s.id === reached);
+  if (!passed) return 'todo';
+  return [...problems, ...missing].some((item) => item.step === step) ? 'todo' : 'done';
 }
 
 /**
@@ -339,7 +344,6 @@ export interface MissingItem {
 export function missingItems(form: CampaignForm, today: string = todayInVietnam(), stale?: StaleReferences): MissingItem[] {
   const missing: MissingItem[] = [];
   if (!hasWords(form.objective)) missing.push({ label: 'Mục tiêu của đợt', short: 'Mục tiêu', step: 'info' });
-  if (form.courseCodes.length === 0) missing.push({ label: 'Ít nhất một khóa học', short: 'Khóa học', step: 'scope' });
   if (form.departmentIds.length === 0) missing.push({ label: 'Ít nhất một bộ phận', short: 'Bộ phận', step: 'scope' });
   if (stale && stale.departments.length > 0) {
     missing.push({ label: `Bỏ bộ phận đã lưu trữ (${stale.departments.join(', ')})`, short: 'Bộ phận đã lưu trữ', step: 'scope' });
@@ -354,7 +358,6 @@ export function formForSave(form: CampaignForm): CampaignForm {
     ...form,
     name: form.name.trim(),
     objective: form.objective.trim(),
-    completedFrom: form.completedFrom || null,
   };
 }
 
@@ -415,56 +418,6 @@ export function lockedOnceOpened(field: keyof CampaignForm): boolean {
   return !['name', 'objective', 'departmentIds', 'assignDueDate', 'submitDueDate', 'reviewDueDate'].includes(field);
 }
 
-/** Courses grouped domain × level for the picker; a domain row has at most one course per level. */
-export interface CourseCell {
-  code: string;
-  title: string;
-  tier: number;
-  owned: boolean;
-}
-
-export interface CourseRow {
-  categoryId: string;
-  domainNumber: number;
-  domainName: string;
-  cells: (CourseCell | null)[];
-}
-
-export function courseGrid(courses: { code: string; title: string; categoryId: string; domainNumber: number; domainName: string; tier: number; owned: boolean }[]): CourseRow[] {
-  const rows = new Map<string, CourseRow>();
-  for (const course of courses) {
-    const row = rows.get(course.categoryId) ?? {
-      categoryId: course.categoryId,
-      domainNumber: course.domainNumber,
-      domainName: course.domainName,
-      cells: [null, null, null],
-    };
-    if (course.tier >= 1 && course.tier <= 3) {
-      row.cells[course.tier - 1] = { code: course.code, title: course.title, tier: course.tier, owned: course.owned };
-    }
-    rows.set(course.categoryId, row);
-  }
-  return [...rows.values()].sort((a, b) => a.domainNumber - b.domainNumber);
-}
-
-const ownedAt = (rows: CourseRow[], tier: number) =>
-  rows.map((r) => r.cells[tier - 1]).filter((c): c is CourseCell => Boolean(c?.owned)).map((c) => c.code);
-
-/** "Chọn cả mức X": toggles every owned course of a level (adds them all unless every one is already chosen). */
-export function toggleLevel(selected: string[], rows: CourseRow[], tier: number): string[] {
-  const owned = ownedAt(rows, tier);
-  const all = owned.length > 0 && owned.every((code) => selected.includes(code));
-  return all ? selected.filter((code) => !owned.includes(code)) : [...new Set([...selected, ...owned])];
-}
-
-/** The level's "select all" box: nothing bought at that level, or none / some / all of its owned courses chosen. */
-export function levelState(selected: string[], rows: CourseRow[], tier: number): 'none-owned' | 'none' | 'some' | 'all' {
-  const owned = ownedAt(rows, tier);
-  if (owned.length === 0) return 'none-owned';
-  const picked = owned.filter((code) => selected.includes(code)).length;
-  return picked === 0 ? 'none' : picked === owned.length ? 'all' : 'some';
-}
-
 /** What a page warns about before "Mở đợt": opening works, but somebody will have nothing or nobody to do it. */
 export function openWarnings(departments: { name: string; hasActiveHead: boolean; headName?: string | null; archived?: boolean; eligibleCount: number }[],
   managersEligible: number): string[] {
@@ -472,7 +425,7 @@ export function openWarnings(departments: { name: string; hasActiveHead: boolean
   const warnings: string[] = [];
   const empty = departments.filter((d) => d.eligibleCount === 0);
   if (empty.length === departments.length && managersEligible === 0) {
-    warnings.push('Chưa ai học xong các khóa đã chọn. Người học xong sau khi mở vẫn được tính vào đợt.');
+    warnings.push('Chưa ai học xong đủ khóa của vị trí mình. Ai học xong sau khi mở vẫn vào đợt.');
   } else if (empty.length > 0) {
     warnings.push(`Chưa có người để đánh giá: ${names(empty)}.`);
   }

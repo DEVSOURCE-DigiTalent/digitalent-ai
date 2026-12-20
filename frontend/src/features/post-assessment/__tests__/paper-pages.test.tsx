@@ -6,7 +6,6 @@ import apiClient from '@/services/api-client';
 import { assessmentPaperService, myAssessmentService } from '@/services/assessment-paper.service';
 import { postAssessmentService } from '@/services/post-assessment.service';
 import { resetMockDb } from '@/services/mock/mock-store';
-import { COURSES } from '@/services/mock/server/catalog';
 import { mockAdapter } from '@/services/mock/server/mock-adapter';
 import { updateOrgData } from '@/services/mock/server/org-store';
 import { ACME_ORGANIZATION_ID } from '@/services/mock/server/seed-acme';
@@ -47,8 +46,6 @@ async function salesTask() {
   const draft = await postAssessmentService.create({
     name: 'Áp dụng sau học',
     objective: 'Dùng dữ liệu khách hàng trong công việc.',
-    courseCodes: ['M2-F', 'M6-I'],
-    completedFrom: null,
     departmentIds: ['dep-kd'],
     startDate: today,
     assignDueDate: addDays(today, 7),
@@ -64,13 +61,11 @@ beforeAll(() => { apiClient.defaults.adapter = mockAdapter; });
 beforeEach(() => {
   signOut();
   resetMockDb();
-  // employee@ finished the Basic data course, so the campaign covers them
+  // employee@ finished every course they must learn (v3.21), so the campaign covers them
   updateOrgData(ACME_ORGANIZATION_ID, (data) => {
-    data.assignments.push({
-      id: 'asg-test-done', employeeId: EMPLOYEE, courseId: COURSES.find((c) => c.code === 'A2-F')!.id, assignedByName: 'Test',
-      assignedAt: new Date(Date.now() - 30 * 86_400_000).toISOString(), source: 'MANUAL', status: 'COMPLETED', progressPercent: 100,
-      completedAt: new Date(Date.now() - 12 * 86_400_000).toISOString(),
-    });
+    const doneAt = new Date(Date.now() - 12 * 86_400_000).toISOString();
+    data.assignments = data.assignments.map((a) => (a.employeeId === EMPLOYEE
+      ? { ...a, status: 'COMPLETED' as const, progressPercent: 100, completedAt: a.completedAt ?? doneAt } : a));
   });
 });
 afterEach(() => { vi.restoreAllMocks(); });
@@ -88,7 +83,9 @@ describe('Bài đánh giá — trưởng phòng', () => {
     expect(within(outline).getByRole('heading', { name: '2 khối' })).toBeInTheDocument();
     expect(within(outline).getAllByLabelText('Đã đủ')).toHaveLength(2);
     expect(within(outline).getByText('Dùng dữ liệu khách hàng trong công việc.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Xong, giao bài' })).toBeInTheDocument();
+    // one main button whatever the state; nothing left to fix, so no "Còn N chỗ cần sửa"
+    expect(screen.getByRole('button', { name: 'Giao bài' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /chỗ cần sửa/ })).not.toBeInTheDocument();
     expect(screen.getByLabelText('Tên bài')).toHaveValue('Áp dụng sau học');
 
     fireEvent.click(screen.getByRole('button', { name: /Xem như nhân viên/ }));
@@ -101,15 +98,16 @@ describe('Bài đánh giá — trưởng phòng', () => {
     const steps = await screen.findByRole('list', { name: 'Các bước giao bài' });
     expect(within(steps).getByText('Giao bài').closest('li')).toHaveAttribute('aria-current', 'step');
     expect(screen.getByText('Đủ để giao')).toBeInTheDocument();
-    const go = screen.getByRole('button', { name: /^Giao cho \d+ người$/ });
+    const go = screen.getByRole('button', { name: /^Giao bài cho \d+ người$/ });
     expect(go).toBeEnabled();
     fireEvent.click(go);
     const dialog = await screen.findByRole('dialog');
     expect(dialog).toHaveTextContent('Bài sẽ khóa, không sửa được nữa.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Giao bài' }));
 
-    expect(await screen.findByRole('heading', { name: 'Theo dõi' })).toBeInTheDocument();
-    expect(screen.getByText('Đã giao')).toBeInTheDocument();
+    // handed out: the people move to "Đang làm" and the paper is locked
+    expect(await screen.findByText('Đã giao')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Người làm bài' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Xem bài' })).toBeInTheDocument();
     expect(screen.getAllByText('Chưa làm').length).toBeGreaterThan(0);
   });
@@ -126,7 +124,7 @@ describe('Bài đánh giá — trưởng phòng', () => {
     renderAt(POST_ASSESSMENT_PATHS.managerTask(taskId));
     expect(await screen.findByText('Còn thiếu 1 mục')).toBeInTheDocument();
     expect(screen.getByText('Bài còn thiếu 1 mục.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^Giao cho \d+ người$/ })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Giao bài cho \d+ người$/ })).toBeDisabled();
     expect(screen.getByRole('link', { name: 'Soạn tiếp' })).toHaveAttribute('href', POST_ASSESSMENT_PATHS.paper(taskId));
   });
 });
@@ -145,8 +143,8 @@ describe('Bài đánh giá — nhân viên', () => {
     const { taskId, assignmentId } = await handedOut();
     const { container } = renderAt(POST_ASSESSMENT_PATHS.mine);
 
-    const todo = await screen.findByRole('region', { name: /Cần làm · 1/ });
-    fireEvent.click(within(todo).getByRole('link', { name: 'Áp dụng sau học' }));
+    const todo = await screen.findByRole('region', { name: /Cần làm\s*1/ });
+    fireEvent.click(within(todo).getByRole('link', { name: /Áp dụng sau học/ }));
 
     fireEvent.click(await screen.findByRole('button', { name: 'Bắt đầu làm' }));
     const essay = await screen.findByLabelText('Bài làm của bạn');

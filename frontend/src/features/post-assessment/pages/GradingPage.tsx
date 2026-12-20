@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft, ArrowRight, Check, CircleAlert, Lock, MessageSquareText, Sparkles, Undo2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, CircleAlert, Keyboard, Lock, MessageSquareText, PenLine, Sparkles, Undo2, X } from 'lucide-react';
 import { Modal } from '@/components/shared';
 import { PageLoading } from '@/components/shared/LoadingState';
 import { useCurrentUser } from '@/hooks/use-current-user';
@@ -9,6 +9,7 @@ import {
   useAiReview,
   useApproveEvaluation,
   useCompleteEvaluation,
+  useGradingQueue,
   useGradingSheet,
   useReturnEvaluation,
   useSaveEvaluation,
@@ -19,10 +20,12 @@ import { PULSE_TOKENS } from '@/features/organization/owner-theme';
 import { AnswerContent, BlockCard, QuestionKey } from '../components/blocks';
 import { LoadError, Pill } from '../components/parts';
 import {
+  answerFact,
   choiceTally,
   EVALUATION_STATUS,
   formProblems,
   formFromSheet,
+  gradeDots,
   GRADING_LIMITS,
   inputOf,
   missingToComplete,
@@ -35,6 +38,7 @@ import { deskOf, gradingPath, taskHome, type Desk } from '../lib/paths';
 import '../post-assessment.css';
 import '../post-assessment-paper.css';
 import '../post-assessment-grading.css';
+import '../post-assessment-relay.css';
 
 /**
  * SHR-09 / MT-09 "Chấm bài": what one person handed in, block by block, and the grade on the right (spec §22): Đạt / Chưa
@@ -84,24 +88,41 @@ function Desk({ sheet, desk }: { sheet: GradingSheet; desk: Desk }) {
   const other = (id: string | null | undefined) => (id ? gradingPath(desk, sheet.taskId, id) : null);
   const previous = other(sheet.previousId);
   const next = other(sheet.nextId);
+  const [help, setHelp] = useState(false);
+  const complete = useRef<(() => void) | null>(null);
+  // J / K: next / previous person, Ctrl+Enter: finish the grade (also from the comment), ?: the list of keys
+  const keys = useRef({ go, previous, next });
+  useEffect(() => { keys.current = { go, previous, next }; });
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.altKey || document.querySelector('[role="dialog"]')) return;
+      if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
+        if (complete.current) { event.preventDefault(); complete.current(); }
+        return;
+      }
+      const target = event.target as HTMLElement | null;
+      if (event.ctrlKey || event.metaKey || target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      const { go: move, previous: before, next: after } = keys.current;
+      const key = event.key.toLowerCase();
+      if (key === 'j' && after) { event.preventDefault(); move(after); }
+      else if (key === 'k' && before) { event.preventDefault(); move(before); }
+      else if (event.key === '?') { event.preventDefault(); setHelp(true); }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const evaluation = sheet.evaluation;
   const state = evaluation?.publishedAt ? { label: 'Đã công bố', tone: 'ok' as const } : evaluation ? EVALUATION_STATUS[evaluation.status] : { label: 'Chưa chấm', tone: 'warn' as const };
 
   return (
     <>
-      <header className="pas-head pas-gradehead">
-        <div>
-          <div className="pas-head__title">
-            <h1>{sheet.person.fullName}</h1>
-            <Pill tone={state.tone}>{state.label}</Pill>
-          </div>
-          <p>{[sheet.person.employeeCode, sheet.person.positionName, sheet.person.departmentName, sheet.person.submittedAt && `Nộp ${formatDay(sheet.person.submittedAt)}`].filter(Boolean).join(' · ')}</p>
-          <p>{sheet.paperTitle} · chấm trước {formatDay(sheet.reviewDueAt)}</p>
+      <header className="pas-gradehead">
+        <div className="pas-gradehead__who">
+          <h1>{sheet.person.fullName}</h1>
+          <Pill tone={state.tone}>{state.label}</Pill>
+          <p>{[sheet.person.positionName, sheet.person.submittedAt && `Nộp ${formatDay(sheet.person.submittedAt)}`, !evaluation?.publishedAt && `chấm trước ${formatDay(sheet.reviewDueAt)}`].filter(Boolean).join(' · ')}</p>
         </div>
-        <nav className="pas-actions" aria-label="Bài khác">
-          {previous && <button type="button" className="pas-btn pas-btn--ghost" onClick={() => go(previous)}><ArrowLeft size={15} aria-hidden="true" />Người trước</button>}
-          {next && <button type="button" className="pas-btn pas-btn--ghost" onClick={() => go(next)}>Người sau<ArrowRight size={15} aria-hidden="true" /></button>}
-        </nav>
+        <GradeStrip sheet={sheet} desk={desk} previous={previous} next={next} go={go} onHelp={() => setHelp(true)} />
       </header>
 
       {evaluation?.returnNote && evaluation.status === 'DRAFT' && (
@@ -118,7 +139,7 @@ function Desk({ sheet, desk }: { sheet: GradingSheet; desk: Desk }) {
           ))}
         </div>
         <aside className="pas-grade__side" aria-label="Phiếu chấm">
-          <Sheet sheet={sheet} form={form} setForm={setForm} mode={mode} dirty={dirty} />
+          <Sheet sheet={sheet} form={form} setForm={setForm} mode={mode} dirty={dirty} completeRef={complete} />
         </aside>
       </div>
 
@@ -154,6 +175,14 @@ function Desk({ sheet, desk }: { sheet: GradingSheet; desk: Desk }) {
       >
         {formProblems(form).length > 0 && <p className="pas-error">Sửa trước: {formProblems(form).join('; ')}.</p>}
       </Modal>
+      <Modal open={help} onClose={() => setHelp(false)} size="sm" title="Phím tắt">
+        <dl className="pas-keys">
+          <div><dt><kbd>J</kbd></dt><dd>Người sau</dd></div>
+          <div><dt><kbd>K</kbd></dt><dd>Người trước</dd></div>
+          {mode === 'grade' && <div><dt><kbd>Ctrl</kbd> + <kbd>Enter</kbd></dt><dd>Hoàn tất chấm, gõ trong ô nhận xét cũng được</dd></div>}
+          <div><dt><kbd>?</kbd></dt><dd>Mở bảng này</dd></div>
+        </dl>
+      </Modal>
     </>
   );
 }
@@ -164,13 +193,13 @@ function Block({ sheet, section, number }: { sheet: GradingSheet; section: Paper
   const answer = sheet.answers.find((a) => a.sectionId === section.id);
   if (section.kind === 'MULTIPLE_CHOICE') {
     return (
-      <BlockCard section={section} number={number} badge={<Pill tone="info">{answer?.correctCount ?? 0}/{answer?.questionCount ?? section.questions.length} câu đúng</Pill>}>
+      <BlockCard section={section} number={number} id={`pas-b-${section.id}`} badge={<Pill tone="info">{answer?.correctCount ?? 0}/{answer?.questionCount ?? section.questions.length} câu đúng</Pill>}>
         <QuestionKey section={section} answer={answer} />
       </BlockCard>
     );
   }
   return (
-    <BlockCard section={section} number={number}>
+    <BlockCard section={section} number={number} id={`pas-b-${section.id}`}>
       <div className="pas-handin">
         <h3>Bài làm</h3>
         <AnswerContent section={section} text={answer?.text} files={answer?.files ?? []} />
@@ -187,7 +216,7 @@ function AiPanel({ sheet, onUseComment }: { sheet: GradingSheet; onUseComment: (
   const review = sheet.aiReview;
   if (!sheet.aiAvailable && !review) return null;
   if (!review) {
-    if (!sheet.aiConfigured) return <div className="pas-gradesheet__ai"><p className="pas-muted pas-ai-off">Chưa bật AI gợi ý.</p></div>;
+    if (!sheet.aiConfigured) return null;
     return (
       <div className="pas-gradesheet__ai">
         <button
@@ -230,8 +259,9 @@ function AiPanel({ sheet, onUseComment }: { sheet: GradingSheet; onUseComment: (
 
 // ----- The grade ------------------------------------------------------------------------------------
 
-function Sheet({ sheet, form, setForm, mode, dirty }: {
+function Sheet({ sheet, form, setForm, mode, dirty, completeRef }: {
   sheet: GradingSheet; form: GradingForm; setForm: (change: (form: GradingForm) => GradingForm) => void; mode: Mode; dirty: boolean;
+  completeRef: MutableRefObject<(() => void) | null>;
 }) {
   const editable = mode === 'grade';
   const missing = missingToComplete(form);
@@ -243,6 +273,10 @@ function Sheet({ sheet, form, setForm, mode, dirty }: {
   const outside = !sheet.isHandler;
   // A finished grade is changed by finishing it again: a draft save would quietly take it back to "Đang chấm".
   const finished = sheet.evaluation?.status === 'FINAL';
+  // a grade already concluded is read first; "Sửa kết luận" opens the form again
+  const concluded = Boolean(sheet.evaluation?.verdict) && (sheet.evaluation?.status !== 'DRAFT' || !editable);
+  const [editing, setEditing] = useState(!concluded);
+  const canComplete = editable && editing && !busy && problems.length === 0 && missing.length === 0 && !(finished && !dirty);
 
   const run = async (finish: boolean) => {
     try {
@@ -252,45 +286,60 @@ function Sheet({ sheet, form, setForm, mode, dirty }: {
       toast.error(errorText(error, 'Chưa lưu được phiếu chấm.'));
     }
   };
+  const runRef = useRef(run);
+  useEffect(() => { runRef.current = run; });
+  useEffect(() => {
+    completeRef.current = editable && editing
+      ? () => (canComplete ? void runRef.current(true) : toast.info(problems.length > 0 ? `Sửa trước: ${problems.join('; ')}.` : missing.length > 0 ? `Còn thiếu: ${missing.join(', ')}.` : 'Chưa có gì thay đổi.'))
+      : null;
+    return () => { completeRef.current = null; };
+  }, [completeRef, editable, editing, canComplete, problems, missing]);
 
   return (
     <div className="pas-card pas-gradesheet">
-      {tally && <p className="pas-gradesheet__tally">Trắc nghiệm đúng <b>{tally.correct}/{tally.total}</b> câu</p>}
-      {editable && <AiPanel sheet={sheet} onUseComment={(comment) => setForm((f) => ({ ...f, feedback: comment.slice(0, GRADING_LIMITS.feedback) }))} />}
+      {sheet.aiReview && tally && <p className="pas-gradesheet__tally">Trắc nghiệm đúng <b>{tally.correct}/{tally.total}</b> câu</p>}
+      {editable && editing && <AiPanel sheet={sheet} onUseComment={(comment) => setForm((f) => ({ ...f, feedback: comment.slice(0, GRADING_LIMITS.feedback) }))} />}
+      {!sheet.aiReview && <PaperSummary sheet={sheet} />}
 
-      <section className="pas-gradesheet__part" aria-labelledby="pas-verdict-title">
-        <h2 id="pas-verdict-title">Kết luận</h2>
-        <div className="pas-seg pas-verdictseg" role="group" aria-label="Kết luận">
-          {(['PASSED', 'FAILED'] as Verdict[]).map((v) => (
-            <button key={v} type="button" aria-pressed={form.verdict === v} data-verdict={v} disabled={!editable} onClick={() => setForm((f) => ({ ...f, verdict: v }))}>
-              {VERDICT_LABEL[v]}
-            </button>
-          ))}
-        </div>
-        <div className="pas-field">
-          <label htmlFor="pas-feedback">Nhận xét gửi nhân viên</label>
-          <textarea
-            id="pas-feedback"
-            className="pas-textarea pas-textarea--feedback"
-            maxLength={GRADING_LIMITS.feedback}
-            value={form.feedback}
-            disabled={!editable}
-            onChange={(e) => setForm((f) => ({ ...f, feedback: e.target.value }))}
-          />
-        </div>
-      </section>
+      {!editing ? (
+        <Concluded sheet={sheet} onEdit={editable ? () => setEditing(true) : undefined} />
+      ) : (
+        <section className="pas-gradesheet__part" aria-labelledby="pas-verdict-title">
+          <h2 id="pas-verdict-title">Kết luận</h2>
+          <div className="pas-verdicts" role="group" aria-label="Kết luận">
+            {(['PASSED', 'FAILED'] as Verdict[]).map((v) => (
+              <button key={v} type="button" className="pas-verdict" aria-pressed={form.verdict === v} data-verdict={v} disabled={!editable} onClick={() => setForm((f) => ({ ...f, verdict: v }))}>
+                <span className="pas-verdict__mark" aria-hidden="true">{v === 'PASSED' ? <Check size={18} /> : <X size={18} />}</span>
+                {VERDICT_LABEL[v]}
+              </button>
+            ))}
+          </div>
+          <div className="pas-field">
+            <label htmlFor="pas-feedback">Nhận xét gửi nhân viên</label>
+            <textarea
+              id="pas-feedback"
+              className="pas-textarea pas-textarea--feedback"
+              maxLength={GRADING_LIMITS.feedback}
+              value={form.feedback}
+              disabled={!editable}
+              onChange={(e) => setForm((f) => ({ ...f, feedback: e.target.value }))}
+            />
+          </div>
+        </section>
+      )}
 
-      {mode === 'grade' && (
+      {mode === 'grade' && editing && (
         <div className="pas-gradesheet__foot">
           {problems.length > 0 && <p className="pas-error" role="alert"><CircleAlert size={14} aria-hidden="true" />{problems.join('; ')}.</p>}
           {problems.length === 0 && missing.length > 0 && <p className="pas-muted pas-gradesheet__missing">Còn thiếu: {missing.join(', ')}.</p>}
           <div className="pas-actions">
+            {concluded && !dirty && <button type="button" className="pas-btn pas-btn--ghost" onClick={() => setEditing(false)}>Thôi sửa</button>}
             {!finished && (
               <button type="button" className="pas-btn pas-btn--ghost" disabled={busy || problems.length > 0 || !dirty} onClick={() => void run(false)}>
                 {save.isPending ? 'Đang lưu…' : dirty ? 'Lưu nháp' : 'Đã lưu'}
               </button>
             )}
-            <button type="button" className="pas-btn pas-btn--primary" disabled={busy || problems.length > 0 || missing.length > 0 || (finished && !dirty)} onClick={() => void run(true)}>
+            <button type="button" className="pas-btn pas-btn--primary" disabled={!canComplete} onClick={() => void run(true)} aria-keyshortcuts="Control+Enter">
               <Check size={15} aria-hidden="true" />
               {complete.isPending ? 'Đang gửi…' : outside ? 'Gửi duyệt' : finished ? (dirty ? 'Lưu thay đổi' : 'Đã chấm xong') : 'Hoàn tất chấm'}
             </button>
@@ -303,12 +352,106 @@ function Sheet({ sheet, form, setForm, mode, dirty }: {
   );
 }
 
+/** "Đã chấm · Đạt": the conclusion and the comment as the employee will read them, before any change. */
+function Concluded({ sheet, onEdit }: { sheet: GradingSheet; onEdit?: () => void }) {
+  const e = sheet.evaluation!;
+  const passed = e.verdict === 'PASSED';
+  const head = e.status === 'AWAITING_APPROVAL' ? 'Chờ duyệt' : e.status === 'DRAFT' ? 'Đang chấm' : 'Đã chấm';
+  return (
+    <section className={`pas-concluded ${passed ? 'is-pass' : 'is-fail'}`} aria-labelledby="pas-concluded-title">
+      <p className="pas-concluded__head">
+        <span className="pas-concluded__mark" aria-hidden="true">{passed ? <Check size={16} /> : <X size={16} />}</span>
+        <b id="pas-concluded-title">{head} · {VERDICT_LABEL[e.verdict!]}</b>
+      </p>
+      {e.feedback && <blockquote className="pas-concluded__text">{e.feedback}</blockquote>}
+      <p className="pas-concluded__foot">
+        <small>{[e.graderName, e.evaluatedAt && formatDay(e.evaluatedAt)].filter(Boolean).join(' · ')}</small>
+        {onEdit && <button type="button" className="pas-btn pas-btn--ghost pas-btn--small" onClick={onEdit}><PenLine size={14} aria-hidden="true" />Sửa kết luận</button>}
+      </p>
+    </section>
+  );
+}
+
+/** "Tóm tắt bài làm": each block in a few words when no AI reads the paper; a line takes you to its block. */
+function PaperSummary({ sheet }: { sheet: GradingSheet }) {
+  if (sheet.sections.length === 0) return null;
+  return (
+    <section className="pas-psum" aria-labelledby="pas-psum-title">
+      <h2 id="pas-psum-title">Tóm tắt bài làm</h2>
+      <ol>
+        {sheet.sections.map((section, index) => {
+          const fact = answerFact(section, sheet.answers.find((a) => a.sectionId === section.id));
+          return (
+            <li key={section.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  const block = document.getElementById(`pas-b-${section.id}`);
+                  block?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+                  block?.focus({ preventScroll: true });
+                }}
+              >
+                <span className="pas-psum__n">{index + 1}</span>
+                <span className="pas-psum__title">{section.title}</span>
+                <span className={`pas-psum__fact${fact.empty ? ' is-empty' : ''}`}>{fact.text}</span>
+              </button>
+            </li>
+          );
+        })}
+      </ol>
+    </section>
+  );
+}
+
+/** "Chấm 3/8": the papers of the task in hand-in order, previous / next, and the keys. */
+function GradeStrip({ sheet, desk, previous, next, go, onHelp }: {
+  sheet: GradingSheet; desk: Desk; previous: string | null; next: string | null; go: (to: string) => void; onHelp: () => void;
+}) {
+  const queue = useGradingQueue(undefined, sheet.taskId);
+  const { dots, done } = gradeDots(queue.data?.items ?? [], sheet.taskId, sheet.person.assignmentId);
+  const stateLabel = { done: 'đã chấm', waiting: 'chờ duyệt hoặc có người chấm giúp', todo: 'chưa chấm' } as const;
+  return (
+    <nav className="pas-gstrip" aria-label="Bài khác của nhiệm vụ">
+      <button type="button" className="pas-gstrip__step" disabled={!previous} onClick={() => previous && go(previous)} aria-label="Người trước" title="Người trước (K)" aria-keyshortcuts="K">
+        <ArrowLeft size={16} aria-hidden="true" />
+      </button>
+      {dots.length > 1 && (
+        <div className="pas-gstrip__mid">
+          <span className="pas-gstrip__label">Chấm <b>{done}/{dots.length}</b></span>
+          {dots.length <= 24 && (
+            <ol className="pas-gstrip__dots">
+              {dots.map((d) => (
+                <li key={d.assignmentId}>
+                  <button
+                    type="button"
+                    className={`pas-gdot is-${d.state}${d.current ? ' is-current' : ''}`}
+                    aria-current={d.current ? 'page' : undefined}
+                    aria-label={`${d.fullName}, ${stateLabel[d.state]}`}
+                    title={d.fullName}
+                    onClick={() => !d.current && go(gradingPath(desk, sheet.taskId, d.assignmentId))}
+                  />
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
+      )}
+      <button type="button" className="pas-gstrip__step" disabled={!next} onClick={() => next && go(next)} aria-label="Người sau" title="Người sau (J)" aria-keyshortcuts="J">
+        <ArrowRight size={16} aria-hidden="true" />
+      </button>
+      <button type="button" className="pas-gstrip__keys" onClick={onHelp} aria-label="Phím tắt" title="Phím tắt (?)">
+        <Keyboard size={16} aria-hidden="true" />
+      </button>
+    </nav>
+  );
+}
+
 function ReadNote({ sheet }: { sheet: GradingSheet }) {
   const e = sheet.evaluation;
   const text = e?.publishedAt
     ? `Đã công bố ngày ${formatDay(e.publishedAt)}.`
     : e?.status === 'FINAL'
-      ? `${e.graderName ?? 'Người chấm'} đã chấm xong${e.approvedByName && e.approvedByName !== e.graderName ? `, ${e.approvedByName} duyệt` : ''}. Kết quả chờ công bố.`
+      ? `${e.approvedByName && e.approvedByName !== e.graderName ? `${e.approvedByName} đã duyệt. ` : ''}Kết quả chờ công bố, nhân viên chưa thấy.`
       : e?.status === 'AWAITING_APPROVAL'
         ? 'Phiếu chấm đang chờ người phụ trách duyệt.'
         : sheet.externalReviewerName && sheet.isHandler
@@ -325,7 +468,6 @@ function Approve({ sheet }: { sheet: GradingSheet }) {
   const sendBack = useReturnEvaluation(sheet.person.assignmentId);
   return (
     <div className="pas-gradesheet__foot">
-      <p className="pas-muted">{e.graderName ?? 'Người chấm'} chấm xong ngày {formatDay(e.evaluatedAt)}.</p>
       <div className="pas-actions">
         <button type="button" className="pas-btn pas-btn--ghost" disabled={approve.isPending} onClick={() => setReturning(true)}><Undo2 size={15} aria-hidden="true" />Gửi lại để sửa</button>
         <button
