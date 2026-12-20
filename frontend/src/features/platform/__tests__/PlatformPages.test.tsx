@@ -49,6 +49,7 @@ const catalog = vi.hoisted(() => ({
   archiveDomain: vi.fn(),
   getVersions: vi.fn(),
   createDraft: vi.fn(),
+  discardDraft: vi.fn(),
   getVersion: vi.fn(),
   getPublishCheck: vi.fn(),
   publishVersion: vi.fn(),
@@ -57,6 +58,7 @@ const catalog = vi.hoisted(() => ({
   getCourse: vi.fn(),
   updateCourse: vi.fn(),
   removeCourse: vi.fn(),
+  restoreCourse: vi.fn(),
   updateFinal: vi.fn(),
   addModule: vi.fn(),
   updateModule: vi.fn(),
@@ -363,7 +365,7 @@ describe('Platform Admin console (v2)', () => {
     renderAt('/platform/dashboard');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Toàn cảnh nền tảng hôm nay.' })).toBeInTheDocument();
-    expect((await screen.findByText('Đang dùng')).nextElementSibling).toHaveTextContent('v3');
+    expect((await screen.findByText('Đang dùng')).nextElementSibling).toHaveTextContent('Phiên bản 3');
     expect(screen.getByText('1 khóa mới, 2 khóa đã sửa')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Xem bản nháp' })).toHaveAttribute('href', '/platform/versions/4');
     // four numbers with their trend: no revenue last month to compare with, trials of companies and of people
@@ -436,7 +438,7 @@ describe('Platform Admin console (v2)', () => {
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Chuẩn năng lực số TT02' })).toBeInTheDocument();
     expect(await screen.findByRole('heading', { level: 3, name: 'Khai thác dữ liệu và thông tin' })).toBeInTheDocument();
-    expect(screen.getByText('1 khóa trong v3 · +1 khóa mới (nháp)')).toBeInTheDocument();
+    expect(screen.getByText('1 khóa trong phiên bản 3 · +1 khóa mới (nháp)')).toBeInTheDocument();
     expect(screen.getByRole('link', { name: /AI1-F/ })).toHaveAttribute('href', '/platform/versions/4/courses/c-AI1-F');
     expect(screen.getByRole('button', { name: 'Thêm lĩnh vực' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Thêm khung/ })).not.toBeInTheDocument();
@@ -474,7 +476,7 @@ describe('Platform Admin console (v2)', () => {
     renderAt('/platform/frameworks');
 
     fireEvent.click(await screen.findByRole('button', { name: 'Xóa Khai thác dữ liệu và thông tin' }));
-    expect(screen.getByRole('alert')).toHaveTextContent('Lĩnh vực có 2 khóa học (gồm 1 khóa mới trong bản nháp v4) nên không xóa được.');
+    expect(screen.getByRole('alert')).toHaveTextContent('Lĩnh vực có 2 khóa học (gồm 1 khóa mới trong bản nháp phiên bản 3.1) nên không xóa được.');
     expect(screen.queryByRole('button', { name: 'Xóa lĩnh vực' })).not.toBeInTheDocument();
     expect(catalog.archiveDomain).not.toHaveBeenCalled();
   });
@@ -504,11 +506,42 @@ describe('Platform Admin console (v2)', () => {
   it('PA-03 keeps the current anchor visible and opens the working draft by default', async () => {
     renderAt('/platform/versions');
 
-    expect(await screen.findByText('Phiên bản v3')).toBeInTheDocument();
-    expect(await screen.findByRole('heading', { level: 2, name: 'Khóa học trong v4' })).toBeInTheDocument();
-    expect(screen.getByText('Sao chép từ v3. 1 khóa mới, 0 khóa đã sửa.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Công bố v4' })).toBeInTheDocument();
+    expect(await screen.findByText('Phiên bản 3')).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Khóa học trong phiên bản 3.1' })).toBeInTheDocument();
+    expect(screen.getByText('Sao chép từ phiên bản 3. 1 khóa mới, 0 khóa đã sửa.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Công bố phiên bản 3.1' })).toBeInTheDocument();
     expect(screen.getAllByRole('button', { name: 'Sửa' })).toHaveLength(3);
+  });
+
+  it('PA-03 shows a course only priced anew apart from content changes, and PA-12 lists the new prices', async () => {
+    const draft = { ...versionSummary(4, 'DRAFT'), newCount: 0, editedCount: 0, priceChangedCount: 1 };
+    catalog.getVersions.mockResolvedValue({ ...versions, items: [draft, versionSummary(3, 'CURRENT')] });
+    catalog.getVersion.mockImplementation(async (no: number) => ({
+      version: no === 4 ? draft : versionSummary(3, 'CURRENT'),
+      editable: no === 4,
+      courses: [row('A1-F', 1), { ...row('A1-I', 2), price: 450000, priceChanged: no === 4, previousPrice: no === 4 ? 399000 : null }],
+    }));
+    catalog.getPublishCheck.mockResolvedValue({
+      versionNo: 4, publishAsVersionNo: 4, basedOnVersionNo: 3, currentVersionNo: 3, canPublish: true, changedCount: 0, items: [],
+      priceChanges: [{ courseId: 'c-A1-I', code: 'A1-I', title: 'Khóa A1-I', fromPrice: 399000, toPrice: 450000, fromSalesStatus: 'OPEN', toSalesStatus: 'OPEN' }],
+    });
+    renderAt('/platform/versions/4');
+
+    expect(await screen.findByText('Sao chép từ phiên bản 3. 0 khóa mới, 0 khóa đã sửa, 1 khóa đổi giá.')).toBeInTheDocument();
+    const priced = screen.getByText('A1-I').closest('tr')!;
+    expect(within(priced).getByText('Đổi giá')).toBeInTheDocument();
+    expect(within(priced).queryByText('Giữ nguyên')).not.toBeInTheDocument();
+    expect(within(priced).getByLabelText(/Giá cũ/)).toBeInTheDocument();
+    expect(within(screen.getByText('A1-F').closest('tr')!).getByText('Giữ nguyên')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(/Chỉ khóa đã thay đổi/));
+    expect(screen.queryByText('A1-F')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Công bố phiên bản 3.1' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Công bố phiên bản 3.1' });
+    expect(await within(dialog).findByText('Đổi giá (1)')).toBeInTheDocument();
+    expect(within(dialog).getByText(/người học không phải học lại/)).toBeInTheDocument();
+    expect(within(dialog).getByText('Không có khóa nào được thêm hay sửa nội dung.')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Công bố thành phiên bản 4' })).toBeEnabled();
   });
 
   it('PA-12 blocks publishing a draft while the publish check has blocking items', async () => {
@@ -520,14 +553,161 @@ describe('Platform Admin console (v2)', () => {
     });
     renderAt('/platform/versions/4');
 
-    expect(await screen.findByRole('heading', { level: 2, name: 'Khóa học trong v4' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 2, name: 'Khóa học trong phiên bản 3.1' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Bỏ AI1-F khỏi bản nháp' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Công bố v4' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Công bố phiên bản 3.1' }));
 
-    const dialog = await screen.findByRole('dialog', { name: 'Công bố phiên bản v4' });
+    const dialog = await screen.findByRole('dialog', { name: 'Công bố phiên bản 3.1' });
     expect(await within(dialog).findByText(/Mô đun 1: chưa có nội dung./)).toBeInTheDocument();
-    expect(within(dialog).getByRole('button', { name: 'Xác nhận công bố v4' })).toBeDisabled();
+    expect(within(dialog).getByRole('button', { name: 'Công bố thành phiên bản 4' })).toBeDisabled();
     expect(catalog.publishVersion).not.toHaveBeenCalled();
+  });
+
+  it('PA-03 lists every open draft and deletes one after confirming', async () => {
+    const twoDrafts: CatalogVersionsOutput = {
+      items: [
+        { ...versionSummary(5, 'DRAFT'), basedOnVersionNo: 3, releaseNote: 'Sửa lỗi chính tả' },
+        versionSummary(4, 'DRAFT'),
+        versionSummary(3, 'CURRENT'),
+        versionSummary(2, 'RETIRED'),
+      ],
+      currentVersionNo: 3,
+      draftVersionNo: 5,
+      draftVersionNos: [5, 4],
+    };
+    const deleted = new Set<number>();
+    catalog.getVersions.mockImplementation(async () => {
+      if (!deleted.size) return twoDrafts;
+      await new Promise((resolve) => setTimeout(resolve, 40)); // a real reload takes a moment: the page re-renders meanwhile
+      return { ...versions, draftVersionNos: [4] };
+    });
+    catalog.getVersion.mockImplementation(async (no: number) => {
+      // Like the server: a deleted draft is gone (404), so a refetch of the page being left fails.
+      if (deleted.has(no)) throw new Error(`Không tìm thấy phiên bản v${no}`);
+      const summary = twoDrafts.items.find((v) => v.versionNo === no)!;
+      return { version: summary, editable: summary.status === 'DRAFT', courses: [row('A1-F', 1), row('AI1-F', 1, 'NEW')] };
+    });
+    catalog.discardDraft.mockImplementation(async (no: number) => {
+      deleted.add(no);
+      return { ...versions, draftVersionNos: [4] };
+    });
+    renderAt('/platform/versions/5');
+
+    expect(await screen.findByRole('heading', { level: 2, name: 'Khóa học trong phiên bản 3.2' })).toBeInTheDocument();
+    const list = screen.getByRole('navigation', { name: 'Các phiên bản' });
+    expect(within(list).getByText('Bản nháp (2)')).toBeInTheDocument();
+    expect(within(list).getByText('Phiên bản 3.1')).toBeInTheDocument();
+    expect(screen.getAllByText('“Sửa lỗi chính tả”').length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: 'Tạo bản nháp mới' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa phiên bản 3.2' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Xóa phiên bản 3.2?' });
+    expect(within(dialog).getByText(/1 khóa mới, 0 khóa đã sửa/)).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Giữ bản nháp' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(catalog.discardDraft).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Xóa phiên bản 3.2' }));
+    fireEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Xóa phiên bản 3.2' }));
+    await waitFor(() => expect(catalog.discardDraft).toHaveBeenCalledWith(5));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Khóa học trong phiên bản 3' })).toBeInTheDocument();
+  });
+
+  it('PA-03 creates another draft while one is open, with a note', async () => {
+    catalog.createDraft.mockResolvedValue({ ...versionDetail(4), version: { ...versionSummary(5, 'DRAFT'), basedOnVersionNo: 3 } });
+    catalog.getVersion.mockImplementation(async (no: number) =>
+      no === 5 ? { ...versionDetail(4), version: { ...versionSummary(5, 'DRAFT'), basedOnVersionNo: 3 } } : versionDetail(no),
+    );
+    renderAt('/platform/versions/4');
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Tạo bản nháp mới' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Tạo bản nháp mới' });
+    expect(within(dialog).getByText(/Đang mở 1 bản nháp: phiên bản 3.1/)).toBeInTheDocument();
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Sửa lỗi gấp M1-F' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Tạo phiên bản 3.2' }));
+
+    await waitFor(() => expect(catalog.createDraft).toHaveBeenCalledWith('Sửa lỗi gấp M1-F'));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Khóa học trong phiên bản 3.2' })).toBeInTheDocument();
+  });
+
+  it('PA-12 tells how a draft copied from an older version is merged when published', async () => {
+    catalog.getPublishCheck.mockResolvedValue({
+      versionNo: 4,
+      publishAsVersionNo: 6,
+      basedOnVersionNo: 2,
+      currentVersionNo: 3,
+      fromCurrent: [{ courseId: 'c-A1-I', code: 'A1-I', title: 'Khóa A1-I' }],
+      conflicts: [{ courseId: 'c-A1-F', code: 'A1-F', title: 'Khóa A1-F' }],
+      canPublish: true,
+      changedCount: 2,
+      items: [],
+    });
+    let published = false;
+    catalog.publishVersion.mockImplementation(async () => {
+      published = true;
+      return { ...versionDetail(3), version: { ...versionSummary(6, 'CURRENT') } };
+    });
+    catalog.getVersions.mockImplementation(async () => {
+      if (!published) {
+        return {
+          ...versions,
+          items: [{ ...versionSummary(4, 'DRAFT'), basedOnVersionNo: 2 }, versionSummary(3, 'CURRENT'), versionSummary(2, 'RETIRED')],
+        };
+      }
+      await new Promise((resolve) => setTimeout(resolve, 40)); // a real reload takes a moment: the page re-renders meanwhile
+      return { items: [versionSummary(6, 'CURRENT'), versionSummary(3, 'RETIRED'), versionSummary(2, 'RETIRED')], currentVersionNo: 6 };
+    });
+    catalog.getVersion.mockImplementation(async (no: number) => {
+      // Published as v6, the draft no longer exists as v4 (404 like the server).
+      if (no === 4 && published) throw new Error('Không tìm thấy phiên bản v4');
+      if (no === 4) return { ...versionDetail(4), version: { ...versionSummary(4, 'DRAFT'), basedOnVersionNo: 2 } };
+      if (no === 6) return { ...versionDetail(3), version: versionSummary(6, 'CURRENT') };
+      return versionDetail(3);
+    });
+    renderAt('/platform/versions/4');
+
+    expect(await screen.findByText('Phiên bản 3 đã được công bố sau khi tạo bản nháp này.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Công bố phiên bản 2.2' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Công bố phiên bản 2.2' });
+    expect(await within(dialog).findByRole('button', { name: 'Công bố thành phiên bản 6' })).toBeInTheDocument();
+    expect(within(dialog).getByText('A1-I')).toBeInTheDocument();
+    expect(within(dialog).getByText(/1 khóa đã sửa ở cả hai bản/)).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Công bố thành phiên bản 6' }));
+    await waitFor(() => expect(catalog.publishVersion).toHaveBeenCalledWith(4, undefined, false));
+    expect(await screen.findByRole('heading', { level: 2, name: 'Khóa học trong phiên bản 6' })).toBeInTheDocument();
+  });
+
+  it('PA-04 undoes and redoes an edit of a draft course', async () => {
+    const before = courseDetail(4, { contentStamp: 's-0' });
+    const renamed = courseDetail(4, {
+      contentStamp: 's-1',
+      modules: [{ ...before.modules[0]!, title: 'Viết câu lệnh tốt' }],
+    });
+    catalog.getCourse.mockResolvedValue(before);
+    catalog.updateModule.mockResolvedValue(renamed);
+    catalog.restoreCourse.mockImplementation(async (_v: number, _c: string, body: { course: { modules: { title: string }[] } }) =>
+      body.course.modules[0]!.title === 'Viết câu lệnh' ? courseDetail(4, { contentStamp: 's-0' }) : { ...renamed, contentStamp: 's-2' },
+    );
+    renderAt('/platform/versions/4/courses/c-AI1-F?s=0');
+
+    const name = await screen.findByRole('textbox', { name: /Tên mô đun/ });
+    expect(screen.getByRole('button', { name: 'Hoàn tác' })).toBeDisabled();
+    fireEvent.change(name, { target: { value: 'Viết câu lệnh tốt' } });
+    fireEvent.blur(name);
+    await waitFor(() => expect(catalog.updateModule).toHaveBeenCalled());
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Hoàn tác: Đổi tên mô đun 01' }));
+    await waitFor(() => expect(catalog.restoreCourse).toHaveBeenCalledTimes(1));
+    const [versionNo, courseId, body] = catalog.restoreCourse.mock.calls[0]!;
+    expect([versionNo, courseId]).toEqual([4, 'c-AI1-F']);
+    expect(body).toMatchObject({ expectedStamp: 's-1', course: { modules: [{ moduleId: 'm-1', title: 'Viết câu lệnh' }] } });
+    await waitFor(() => expect(screen.getByRole('textbox', { name: /Tên mô đun/ })).toHaveValue('Viết câu lệnh'));
+
+    fireEvent.keyDown(window, { key: 'y', ctrlKey: true });
+    await waitFor(() => expect(catalog.restoreCourse).toHaveBeenCalledTimes(2));
+    expect(catalog.restoreCourse.mock.calls[1]![2]).toMatchObject({ expectedStamp: 's-0', course: { modules: [{ title: 'Viết câu lệnh tốt' }] } });
+    await waitFor(() => expect(screen.getByRole('textbox', { name: /Tên mô đun/ })).toHaveValue('Viết câu lệnh tốt'));
   });
 
   it('PA-04 adds a content block with the "+" of an empty module', async () => {
@@ -562,10 +742,10 @@ describe('Platform Admin console (v2)', () => {
     catalog.getCourse.mockImplementation(async (no: number) => courseDetail(no));
     renderAt('/platform/versions/3/courses/c-AI1-F');
 
-    expect(await screen.findByText(/Bản công bố chính thức v3 \(chế độ chỉ xem\)/)).toBeInTheDocument();
+    expect(await screen.findByText(/Bản công bố chính thức phiên bản 3 \(chế độ chỉ xem\)/)).toBeInTheDocument();
     expect(screen.getAllByText('Miễn phí').length).toBeGreaterThan(0);
     expect(screen.queryByRole('button', { name: 'Thêm mô đun' })).not.toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('button', { name: 'Chuyển sang bản nháp v4' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Chuyển sang phiên bản 3.1' }));
 
     expect(await screen.findByText('Khối và mô đun tự lưu')).toBeInTheDocument();
     expect(catalog.getCourse).toHaveBeenLastCalledWith(4, 'c-AI1-F');
@@ -689,7 +869,7 @@ describe('Platform Admin console (v2)', () => {
 
     const input = await screen.findByRole('spinbutton', { name: 'Giá bản nháp của A1-I' });
     expect(screen.queryByRole('spinbutton', { name: 'Giá bản nháp của A1-F' })).not.toBeInTheDocument();
-    const save = screen.getByRole('button', { name: 'Lưu vào bản nháp v4' });
+    const save = screen.getByRole('button', { name: 'Lưu vào phiên bản 3.1' });
     expect(save).toBeDisabled();
     fireEvent.change(input, { target: { value: '520000' } });
     // Pausing the sale of one course is hidden (levels are learnt in order); the status is sent back unchanged.
@@ -697,6 +877,41 @@ describe('Platform Admin console (v2)', () => {
     fireEvent.click(save);
 
     await waitFor(() => expect(catalog.updatePrices).toHaveBeenCalledWith(4, [{ courseId: 'c-A1-I', price: 520000, salesStatus: 'OPEN' }]));
+  });
+
+  it('PA-09 edits the prices of the draft picked when several are open', async () => {
+    const second = { ...versionSummary(5, 'DRAFT'), basedOnVersionNo: 3 };
+    const first = { ...versionSummary(4, 'DRAFT'), basedOnVersionNo: 3 };
+    catalog.getVersions.mockResolvedValue({
+      items: [second, first, versionSummary(3, 'CURRENT')],
+      currentVersionNo: 3, draftVersionNo: 5, draftVersionNos: [5, 4],
+    });
+    catalog.getVersion.mockImplementation(async (no: number) => ({
+      version: no === 5 ? second : first,
+      editable: true,
+      courses: [row('A1-F', 1), { ...row('A1-I', 2), price: no === 5 ? 450000 : 399000 }],
+    }));
+    catalog.updatePrices.mockResolvedValue(versionDetail(4));
+    renderAt('/platform/commerce');
+
+    // The newest draft first, with its own prices (not the ones the commerce list carries).
+    const picker = await screen.findByRole('combobox', { name: /Sửa giá trong/ });
+    expect(picker).toHaveDisplayValue('Phiên bản 3.2');
+    expect(await screen.findByRole('spinbutton', { name: 'Giá bản nháp của A1-I' })).toHaveValue(450000);
+
+    fireEvent.change(picker, { target: { value: '4' } });
+    expect(await screen.findByRole('button', { name: 'Lưu vào phiên bản 3.1' })).toBeDisabled();
+    const input = screen.getByRole('spinbutton', { name: 'Giá bản nháp của A1-I' });
+    expect(input).toHaveValue(399000);
+    // A paid course costs at least 1 000 ₫: under it nothing is saved and the bar says why.
+    fireEvent.change(input, { target: { value: '0' } });
+    expect(screen.getByRole('button', { name: 'Lưu vào phiên bản 3.1' })).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('Khóa Trung cấp và Nâng cao cần có giá từ 1.000 ₫ trở lên.');
+    expect(input).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.change(input, { target: { value: '420000' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu vào phiên bản 3.1' }));
+
+    await waitFor(() => expect(catalog.updatePrices).toHaveBeenCalledWith(4, [{ courseId: 'c-A1-I', price: 420000, salesStatus: 'OPEN' }]));
   });
 
   it('SHR-01 is the Platform Admin profile, opened from the header', async () => {

@@ -38,7 +38,7 @@ public class GetPlatformOverviewUseCase : IUseCase<GetPlatformOverviewUseCaseInp
         var versions = await _context.PlatformCatalogVersions.AsNoTracking()
             .Where(v => v.Status != Statuses.PlatformCatalogVersion.Retired).ToListAsync();
         var current = versions.FirstOrDefault(v => v.Status == Statuses.PlatformCatalogVersion.Current);
-        var draft = versions.FirstOrDefault(v => v.Status == Statuses.PlatformCatalogVersion.Draft);
+        var draft = versions.Where(v => v.Status == Statuses.PlatformCatalogVersion.Draft).MaxBy(v => v.VersionNo); // the newest open draft
         var draftChanges = draft == null
             ? new List<string>()
             : await _context.PlatformCatalogCourses.AsNoTracking()

@@ -23,7 +23,7 @@ public class PlatformCourseContentReader
     public async Task<PlatformCatalogCourseDetail> ReadAsync(int versionNo, Guid courseId)
     {
         var version = await _context.PlatformCatalogVersions.AsNoTracking().FirstOrDefaultAsync(v => v.VersionNo == versionNo)
-                      ?? throw new NotFoundException($"Không tìm thấy phiên bản v{versionNo}.");
+                      ?? throw new NotFoundException("Không tìm thấy phiên bản này (có thể đã bị xóa).");
         var row = await (
                       from catalogCourse in _context.PlatformCatalogCourses.AsNoTracking()
                       join course in _context.PlatformCourses on catalogCourse.CourseId equals course.Id
@@ -55,12 +55,14 @@ public class PlatformCourseContentReader
         var finalCriteria = Criteria(c.FinalCriteria);
         return new PlatformCatalogCourseDetail
         {
+            VersionId = version.Id,
             VersionNo = version.VersionNo,
             VersionStatus = version.Status,
             Editable = editable,
             CourseId = c.CourseId,
             Code = row.Code,
             CodeEditable = editable && row.PublishedAt == null,
+            ContentStamp = PlatformCourseFingerprint.Of(c, new PlatformCourseFingerprint.Content(modules, blocks, items, questions, options)),
             ChangeKind = c.ChangeKind,
             FrameworkId = row.Framework.Id,
             FrameworkName = row.Framework.Name,

@@ -6,8 +6,9 @@ using Microsoft.EntityFrameworkCore;
 namespace DigiTalent.Application.UseCases.Platform.Catalog;
 
 /// <summary>
-/// What must be fixed before a draft version is published (BLOCK) and what is advised (WARN). Only courses added or
-/// edited in the draft are checked; unchanged courses were checked when their version was published.
+/// What must be fixed before a draft version is published (BLOCK) and what is advised (WARN). Only courses whose
+/// content differs from the version in use are checked (after the merge with what was published since the draft was
+/// created, see <see cref="PlatformDraftMerge"/>); the others were checked when their version was published.
 /// </summary>
 public class PlatformPublishChecker
 {
@@ -20,20 +21,44 @@ public class PlatformPublishChecker
         _sanitizer = sanitizer;
     }
 
-    public async Task<PlatformPublishCheck> CheckAsync(PlatformCatalogVersion version)
+    public async Task<PlatformPublishCheck> CheckAsync(PlatformCatalogVersion version, PlatformDraftMerge.Plan? plan = null)
     {
-        var check = new PlatformPublishCheck { VersionNo = version.VersionNo };
+        plan ??= await PlatformDraftMerge.PlanAsync(_context, version);
+        var check = new PlatformPublishCheck
+        {
+            VersionNo = version.VersionNo,
+            PublishAsVersionNo = plan.PublishAsVersionNo,
+            BasedOnVersionNo = plan.Base?.VersionNo,
+            CurrentVersionNo = plan.Current?.VersionNo,
+        };
+        var changedIds = plan.Changed.ToList();
         var changed = await (
                 from catalogCourse in _context.PlatformCatalogCourses.AsNoTracking()
                 join course in _context.PlatformCourses on catalogCourse.CourseId equals course.Id
-                where catalogCourse.VersionId == version.Id && catalogCourse.ChangeKind != PlatformCatalog.ChangeKind.Unchanged
+                where catalogCourse.VersionId == version.Id && changedIds.Contains(catalogCourse.CourseId)
                 orderby course.Code
                 select new { CatalogCourse = catalogCourse, course.Code })
             .ToListAsync();
         check.ChangedCount = changed.Count;
-        if (changed.Count == 0)
+        check.FromCurrent = await RefsAsync(plan.Current?.Id, plan.FromCurrent.Concat(plan.AddedFromCurrent).ToList());
+        check.Conflicts = await RefsAsync(version.Id, plan.Conflicts);
+        check.PriceConflicts = await RefsAsync(version.Id, plan.SaleConflicts);
+        var priced = await RefsAsync(version.Id, plan.PriceChanges.Keys.ToList());
+        check.PriceChanges = priced.Select(c => new PlatformPublishPriceChange
         {
-            check.Items.Add(new PlatformPublishCheckItem { Level = PlatformPublishCheck.Block, Message = "Bản nháp chưa có khóa nào được thêm hay sửa." });
+            CourseId = c.CourseId,
+            Code = c.Code,
+            Title = c.Title,
+            FromPrice = plan.PriceChanges[c.CourseId].From.Price,
+            ToPrice = plan.PriceChanges[c.CourseId].To.Price,
+            FromSalesStatus = plan.PriceChanges[c.CourseId].From.SalesStatus,
+            ToSalesStatus = plan.PriceChanges[c.CourseId].To.SalesStatus,
+        }).ToList();
+
+        // A draft that only changes prices may be published: its courses stay UNCHANGED for organizations.
+        if (changed.Count == 0 && check.PriceChanges.Count == 0)
+        {
+            check.Items.Add(new PlatformPublishCheckItem { Level = PlatformPublishCheck.Block, Message = "Bản nháp chưa có khóa nào được thêm, sửa hay đổi giá." });
         }
 
         var courseIds = changed.Select(c => c.CatalogCourse.Id).ToList();
@@ -114,5 +139,19 @@ public class PlatformPublishChecker
 
         check.CanPublish = check.Items.All(i => i.Level != PlatformPublishCheck.Block);
         return check;
+    }
+
+    /// <summary>Code and title of some courses as a version has them (for the merge notes of the publish check).</summary>
+    private async Task<List<PlatformPublishCourseRef>> RefsAsync(Guid? versionId, IReadOnlyCollection<Guid> courseIds)
+    {
+        if (versionId == null || courseIds.Count == 0) return new List<PlatformPublishCourseRef>();
+        var ids = courseIds.ToList();
+        return await (
+                from catalogCourse in _context.PlatformCatalogCourses.AsNoTracking()
+                join course in _context.PlatformCourses on catalogCourse.CourseId equals course.Id
+                where catalogCourse.VersionId == versionId && ids.Contains(catalogCourse.CourseId)
+                orderby course.Code
+                select new PlatformPublishCourseRef { CourseId = course.Id, Code = course.Code, Title = catalogCourse.Title })
+            .ToListAsync();
     }
 }

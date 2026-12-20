@@ -4665,11 +4665,6 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_platform_catalog_versions_status")
                         .HasFilter("status = 'CURRENT'");
 
-                    b.HasIndex(new[] { "Status" }, "ux_platform_catalog_versions_draft")
-                        .IsUnique()
-                        .HasDatabaseName("ix_platform_catalog_versions_status1")
-                        .HasFilter("status = 'DRAFT'");
-
                     b.ToTable("platform_catalog_versions", null, t =>
                         {
                             t.HasCheckConstraint("ck_platform_catalog_versions_published", "status = 'DRAFT' OR published_at IS NOT NULL");

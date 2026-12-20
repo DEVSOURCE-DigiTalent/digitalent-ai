@@ -178,8 +178,9 @@ public class PlatformCatalogTests
         copy.Modules.Select(m => m.ModuleId).Should().NotIntersectWith(inUse.Modules.Select(m => m.ModuleId), "bản nháp có bản sao riêng");
         copy.Modules[0].Questions[0].BlockId.Should().Be(copy.Modules[0].Blocks[0].BlockId, "câu hỏi gắn với khối trong bản sao");
 
-        var again = () => world.CreateDraftAsync();
-        await again.Should().ThrowAsync<ConflictException>();
+        var second = await world.CreateDraftAsync();
+        second.Version.VersionNo.Should().Be(3, "nhiều bản nháp được mở cùng lúc");
+        second.Version.BasedOnVersionNo.Should().Be(1, "mỗi bản nháp chép từ bản đang dùng");
 
         var editPublished = () => new UpdatePlatformCourseModuleUseCase(world.Context, world.Editor, world.Reader).ExecuteAsync(
             new UpdatePlatformCourseModuleUseCaseInput { VersionNo = 1, CourseId = courseId, ModuleId = inUse.Modules[0].ModuleId, Title = "Đổi tên" });
@@ -319,7 +320,7 @@ public class PlatformCatalogTests
 
         // Complete the new course: info, final, one module with a text block and two questions.
         var course = created.CourseId;
-        await new UpdatePlatformCatalogCourseUseCase(context, world.Editor, world.Reader).ExecuteAsync(new UpdatePlatformCatalogCourseUseCaseInput
+        await new UpdatePlatformCatalogCourseUseCase(context, world.Editor, world.Reader, world.Audit).ExecuteAsync(new UpdatePlatformCatalogCourseUseCaseInput
         {
             VersionNo = 2, CourseId = course, Title = created.Title, DomainId = created.DomainId, Level = 1, Price = 150_000,
             SalesStatus = Statuses.PlatformCourseSales.Open, Outcome = "Viết được câu lệnh có vai trò, bối cảnh và tiêu chí kiểm tra cho việc thật.",
@@ -350,14 +351,14 @@ public class PlatformCatalogTests
         // Edit a published course too: its new price reaches the mirror only when the draft is published.
         var a1i = await world.CourseIdAsync("M1-I");
         var a1iDraft = await world.CourseAsync(2, a1i);
-        var renamePublished = () => new UpdatePlatformCatalogCourseUseCase(context, world.Editor, world.Reader).ExecuteAsync(new UpdatePlatformCatalogCourseUseCaseInput
+        var renamePublished = () => new UpdatePlatformCatalogCourseUseCase(context, world.Editor, world.Reader, world.Audit).ExecuteAsync(new UpdatePlatformCatalogCourseUseCaseInput
         {
             VersionNo = 2, CourseId = a1i, Code = "M1-I-NEW", Title = a1iDraft.Title, Outcome = a1iDraft.Outcome, DomainId = a1iDraft.DomainId,
             Level = 2, Price = 450_000, SalesStatus = Statuses.PlatformCourseSales.Open,
         });
         (await renamePublished.Should().ThrowAsync<BadRequestException>()).Which.Errors.Single().Code.Should().Be("CODE_LOCKED", "mã khóa đã công bố không đổi được");
         context.ChangeTracker.Clear();
-        await new UpdatePlatformCatalogCourseUseCase(context, world.Editor, world.Reader).ExecuteAsync(new UpdatePlatformCatalogCourseUseCaseInput
+        await new UpdatePlatformCatalogCourseUseCase(context, world.Editor, world.Reader, world.Audit).ExecuteAsync(new UpdatePlatformCatalogCourseUseCaseInput
         {
             VersionNo = 2, CourseId = a1i, Title = a1iDraft.Title, Outcome = a1iDraft.Outcome, DomainId = a1iDraft.DomainId,
             Level = 2, Price = 450_000, SalesStatus = Statuses.PlatformCourseSales.Open,
@@ -366,7 +367,8 @@ public class PlatformCatalogTests
 
         var ready = await world.CheckAsync(2);
         ready.CanPublish.Should().BeTrue(string.Join(" | ", ready.Items.Select(i => i.Message)));
-        ready.ChangedCount.Should().Be(2);
+        ready.ChangedCount.Should().Be(1, "AI1-F là khóa mới; M1-I chỉ đổi giá, không phải sửa nội dung");
+        ready.PriceChanges.Should().ContainSingle(c => c.Code == "M1-I" && c.ToPrice == 450_000);
         ready.Items.Should().Contain(i => i.Level == PlatformPublishCheck.Warn && i.Message.Contains("nên có 6 câu"));
 
         context.ChangeTracker.Clear();
@@ -491,21 +493,32 @@ public class PlatformCatalogTests
 
         await world.CreateDraftAsync();
         var draft = await prices.ExecuteAsync(input);
-        draft.Courses.Single(c => c.Code == "M1-I").Should().Match<PlatformCatalogCourseRow>(c => c.Price == 520_000 && c.ChangeKind == PlatformCatalog.ChangeKind.Edited);
-        draft.Courses.Single(c => c.Code == "M1-F").Should().Match<PlatformCatalogCourseRow>(c => c.Price == 0 && c.ChangeKind == PlatformCatalog.ChangeKind.Unchanged);
-        draft.Courses.Single(c => c.Code == "M1-A").SalesStatus.Should().Be(Statuses.PlatformCourseSales.Paused);
+        // A price is not content: the course stays UNCHANGED (organizations are asked nothing), flagged as priced anew.
+        draft.Courses.Single(c => c.Code == "M1-I").Should().Match<PlatformCatalogCourseRow>(c =>
+            c.Price == 520_000 && c.ChangeKind == PlatformCatalog.ChangeKind.Unchanged && c.PriceChanged && c.PreviousPrice != null && c.PreviousPrice != 520_000);
+        draft.Courses.Single(c => c.Code == "M1-F").Should().Match<PlatformCatalogCourseRow>(c => c.Price == 0 && c.ChangeKind == PlatformCatalog.ChangeKind.Unchanged && !c.PriceChanged);
+        draft.Courses.Single(c => c.Code == "M1-A").Should().Match<PlatformCatalogCourseRow>(c => c.SalesStatus == Statuses.PlatformCourseSales.Paused && c.PriceChanged);
+        draft.Version.Should().Match<PlatformCatalogVersionSummary>(v => v.PriceChangedCount == 2 && v.EditedCount == 0 && v.NewCount == 0);
 
         // The version in use keeps its prices; the price list shows both
         var listed = await PlatformCatalogReader.ReadCoursesAsync(world.Context);
         listed.Single(c => c.Code == "M1-I").Should().Match<PlatformCourseItem>(c => c.Price != 520_000 && c.DraftPrice == 520_000);
         listed.Single(c => c.Code == "M1-A").DraftSalesStatus.Should().Be(Statuses.PlatformCourseSales.Paused);
 
-        (await world.CheckAsync(2)).CanPublish.Should().BeTrue();
+        // A draft that only changes prices may be published; the check lists the new prices apart from content changes.
+        var check = await world.CheckAsync(2);
+        check.CanPublish.Should().BeTrue(string.Join(" | ", check.Items.Select(i => i.Message)));
+        check.ChangedCount.Should().Be(0);
+        check.PriceChanges.Select(c => c.Code).Should().BeEquivalentTo(new[] { "M1-I", "M1-A" });
+        check.PriceChanges.Single(c => c.Code == "M1-I").ToPrice.Should().Be(520_000);
+
         await world.PublishAsync(2, "Giá mới");
         var after = await PlatformCatalogReader.ReadCoursesAsync(world.Context);
         after.Single(c => c.Code == "M1-I").Price.Should().Be(520_000);
         after.Single(c => c.Code == "M1-A").SalesStatus.Should().Be(Statuses.PlatformCourseSales.Paused);
         after.Single(c => c.Code == "M1-I").DraftPrice.Should().BeNull();
+        // Nothing for organizations to update: no new course revision, so nobody learns again for a new price.
+        (await new PlatformCatalogApplier(world.Context).PlanAsync(1, 2)).Should().BeEmpty();
 
         new UpdatePlatformCatalogPricesUseCaseValidator().Validate(new UpdatePlatformCatalogPricesUseCaseInput { VersionNo = 3 }).IsValid.Should().BeFalse();
     }

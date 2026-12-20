@@ -8,8 +8,12 @@ import {
   CATEGORIES, COMPETENCIES, COURSES,
   referenceLevel, type ReferencePositionCode, type CatalogCourse, type CatalogCompetency,
 } from '../catalog';
-import { badRequest, matchesSearch, notFound, paginate, pageRequest } from '../http';
+import { HttpError, badRequest, conflict, matchesSearch, notFound, paginate, pageRequest } from '../http';
 import { route as baseRoute } from '../router';
+
+/** Lowest price of a paid course (VND), as the server's PlatformCatalog.MinPaidPrice. */
+const MIN_PAID_PRICE = 1000;
+const PAID_PRICE_TOO_LOW = 'Khóa Trung cấp và Nâng cao cần có giá từ 1.000 ₫ trở lên.';
 import { ROLES } from '../../../../lib/roles';
 import { PERMISSIONS } from '../../../../hooks/use-permission';
 
@@ -41,6 +45,8 @@ import type {
   CourseInfoInput,
   QuestionInput,
   BlockInput,
+  CourseSnapshot,
+  PlatformAsset,
 } from '../../../platform-catalog.service';
 
 // In-memory / mock store state for platform modifications
@@ -1165,7 +1171,7 @@ route('PUT', '/platform/frameworks/:id/draft', (context) => {
     draftCourseCount: null,
     hasDraft: false,
     currentCatalogVersionNo: catalogStore.currentVersionNo,
-    draftCatalogVersionNo: catalogStore.draftVersionNo,
+    draftCatalogVersionNo: newestDraft(),
     domains: CATEGORIES.map((cat, idx) => ({
       id: cat.id,
       code: cat.code,
@@ -1209,7 +1215,7 @@ route('POST', '/platform/frameworks/:id/publish', (context) => {
     draftCourseCount: null,
     hasDraft: false,
     currentCatalogVersionNo: catalogStore.currentVersionNo,
-    draftCatalogVersionNo: catalogStore.draftVersionNo,
+    draftCatalogVersionNo: newestDraft(),
     domains: CATEGORIES.map((cat, idx) => ({
       id: cat.id,
       code: cat.code,
@@ -1254,7 +1260,7 @@ route('POST', '/platform/frameworks/:id/domains', (context) => {
     draftCourseCount: null,
     hasDraft: false,
     currentCatalogVersionNo: catalogStore.currentVersionNo,
-    draftCatalogVersionNo: catalogStore.draftVersionNo,
+    draftCatalogVersionNo: newestDraft(),
     domains: [
       ...CATEGORIES.map((cat, idx) => ({
         id: cat.id,
@@ -1305,7 +1311,7 @@ route('PUT', '/platform/frameworks/:id/domains/:domainId', (context) => {
     draftCourseCount: null,
     hasDraft: false,
     currentCatalogVersionNo: catalogStore.currentVersionNo,
-    draftCatalogVersionNo: catalogStore.draftVersionNo,
+    draftCatalogVersionNo: newestDraft(),
     domains: CATEGORIES.map((cat, idx) => ({
       id: cat.id,
       code: cat.code,
@@ -1342,7 +1348,7 @@ route('DELETE', '/platform/frameworks/:id/domains/:domainId', (context) => {
     draftCourseCount: null,
     hasDraft: false,
     currentCatalogVersionNo: catalogStore.currentVersionNo,
-    draftCatalogVersionNo: catalogStore.draftVersionNo,
+    draftCatalogVersionNo: newestDraft(),
     domains: CATEGORIES.slice(0, 5).map((cat, idx) => ({
       id: cat.id,
       code: cat.code,
@@ -1597,7 +1603,8 @@ route('GET', '/platform/commerce', () => {
 // ── PLT-03 & PLT-04: Catalog Versions & Course Builder Mock Store ──
 interface CatalogStoreState {
   currentVersionNo: number;
-  draftVersionNo: number | null;
+  /** Open drafts (several may be open at once, like on the server). */
+  draftVersionNos: number[];
   versions: Map<number, CatalogVersionSummary>;
   courseRowsByVersion: Map<number, CatalogCourseRow[]>;
   courseDetails: Map<string, CatalogCourseDetail>;
@@ -1704,12 +1711,107 @@ interface CatalogStoreState {
 
       return {
         currentVersionNo: 5,
-        draftVersionNo: null,
+        draftVersionNos: [],
         versions,
         courseRowsByVersion,
         courseDetails: new Map<string, CatalogCourseDetail>(),
       };
     })();
+
+    /** The newest open draft, or null. */
+    function newestDraft(): number | null {
+      return catalogStore.draftVersionNos.length > 0 ? Math.max(...catalogStore.draftVersionNos) : null;
+    }
+
+    const isOpenDraft = (versionNo: number) => catalogStore.draftVersionNos.includes(versionNo);
+
+    /** Rows and counts of a draft follow what its courses say (course routes only change the course). */
+    function syncDraft(versionNo: number) {
+      const summary = catalogStore.versions.get(versionNo);
+      const rows = catalogStore.courseRowsByVersion.get(versionNo);
+      if (!summary || !rows || summary.status !== 'DRAFT') return;
+      for (const row of rows) {
+        const detail = catalogStore.courseDetails.get(`${versionNo}-${row.courseId}`);
+        if (detail) {
+          row.changeKind = detail.changeKind;
+          row.moduleCount = detail.modules.length;
+          row.questionCount = detail.modules.reduce((sum, m) => sum + m.questions.length, 0);
+        }
+      }
+      // A new price is not content: counted apart from NEW / EDITED, against the version the draft was copied from.
+      const copied = new Map((catalogStore.courseRowsByVersion.get(summary.basedOnVersionNo ?? -1) ?? []).map((r) => [r.courseId, r]));
+      for (const row of rows) {
+        const was = copied.get(row.courseId);
+        row.priceChanged = was != null && (was.price !== row.price || was.salesStatus !== row.salesStatus);
+        row.previousPrice = row.priceChanged && was && was.price !== row.price ? was.price : null;
+      }
+      summary.courseCount = rows.length;
+      summary.newCount = rows.filter((r) => r.changeKind === 'NEW').length;
+      summary.editedCount = rows.filter((r) => r.changeKind === 'EDITED').length;
+      summary.priceChangedCount = rows.filter((r) => r.priceChanged).length;
+    }
+
+    /**
+     * A version keeps its id when its number changes (renumberVersion moves the same summary object), as on the server:
+     * an open page follows a moved draft by it.
+     */
+    function withVersionId<T extends { versionId?: string }>(summary: T | undefined): T | undefined {
+      if (summary && !summary.versionId) summary.versionId = `cv-${Math.random().toString(36).slice(2, 10)}`;
+      return summary;
+    }
+
+    function versionsOutput() {
+      catalogStore.draftVersionNos.forEach(syncDraft);
+      const items = Array.from(catalogStore.versions.values()).sort((a, b) => b.versionNo - a.versionNo);
+      items.forEach(withVersionId);
+      return {
+        items,
+        currentVersionNo: catalogStore.currentVersionNo,
+        draftVersionNo: newestDraft(),
+        draftVersionNos: [...catalogStore.draftVersionNos].sort((a, b) => b - a),
+      };
+    }
+
+    /** Moves everything kept for a version to another number (a draft published after a later one). */
+    function renumberVersion(from: number, to: number) {
+      const summary = catalogStore.versions.get(from);
+      if (summary) {
+        catalogStore.versions.delete(from);
+        summary.versionNo = to;
+        catalogStore.versions.set(to, summary);
+      }
+      const rows = catalogStore.courseRowsByVersion.get(from);
+      if (rows) {
+        catalogStore.courseRowsByVersion.delete(from);
+        catalogStore.courseRowsByVersion.set(to, rows);
+      }
+      for (const [key, detail] of [...catalogStore.courseDetails.entries()]) {
+        if (!key.startsWith(`${from}-`)) continue;
+        catalogStore.courseDetails.delete(key);
+        detail.versionNo = to;
+        catalogStore.courseDetails.set(`${to}-${key.slice(String(from).length + 1)}`, detail);
+      }
+    }
+
+    /** A content fingerprint, so undo / redo can tell a course changed elsewhere (the server hashes the same fields). */
+    function stampOf(detail: CatalogCourseDetail): string {
+      const text = JSON.stringify([
+        detail.code, detail.title, detail.outcome, detail.domainId, detail.level, detail.price, detail.salesStatus, detail.final,
+        detail.modules.map((m) => [m.title, m.quizTitle, m.blocks.map((b) => [b.type, b.bodyHtml, b.asset?.assetId, b.caption, b.altText,
+          b.items.map((i) => [i.asset.assetId, i.caption])]), m.questions.map((q) => [q.text, q.explanation, q.blockId, q.isFinalQuiz ?? false, q.options.map((o) => [o.text, o.isCorrect])])]),
+      ]);
+      let hash = 5381;
+      for (let i = 0; i < text.length; i++) hash = ((hash << 5) + hash + text.charCodeAt(i)) | 0;
+      return (hash >>> 0).toString(16);
+    }
+
+    /** The stamp follows the course as routes change it in place. */
+    function withStamp(detail: CatalogCourseDetail): CatalogCourseDetail {
+      if (!Object.getOwnPropertyDescriptor(detail, 'contentStamp')?.get) {
+        Object.defineProperty(detail, 'contentStamp', { get: () => stampOf(detail), enumerable: true, configurable: true });
+      }
+      return detail;
+    }
 
     function getCoursesForVersion(versionNo: number): CatalogCourseRow[] {
       let rows = catalogStore.courseRowsByVersion.get(versionNo);
@@ -1722,17 +1824,19 @@ interface CatalogStoreState {
 
     function getOrCreateCourseDetail(versionNo: number, courseId: string): CatalogCourseDetail {
       const key = `${versionNo}-${courseId}`;
-      const isDraft = versionNo === catalogStore.draftVersionNo;
+      const isDraft = isOpenDraft(versionNo);
       const versionStatus: CatalogVersionStatus = isDraft
         ? 'DRAFT'
         : versionNo === catalogStore.currentVersionNo
           ? 'CURRENT'
           : 'RETIRED';
 
+      const versionId = withVersionId(catalogStore.versions.get(versionNo))?.versionId;
       const existing = catalogStore.courseDetails.get(key);
       if (existing) {
         existing.versionStatus = versionStatus;
         existing.editable = isDraft;
+        existing.versionId = versionId;
         return existing;
       }
 
@@ -1786,7 +1890,7 @@ interface CatalogStoreState {
         courseId,
         code,
         codeEditable: isDraft,
-        changeKind: isDraft ? 'NEW' : 'UNCHANGED',
+        changeKind: isDraft ? (getCoursesForVersion(versionNo).find((r) => r.courseId === courseId)?.changeKind ?? 'UNCHANGED') : 'UNCHANGED',
         frameworkId: 'fw-standard',
         frameworkName: 'Khung chuẩn năng lực số doanh nghiệp',
         domainId: course ? course.categoryId : 'cat-1',
@@ -1809,42 +1913,29 @@ interface CatalogStoreState {
         modules,
       };
 
-      catalogStore.courseDetails.set(key, detail);
+      detail.versionId = versionId;
+      catalogStore.courseDetails.set(key, withStamp(detail));
       return detail;
     }
 
-    route('GET', '/platform/catalog/versions', () => {
-      const items = Array.from(catalogStore.versions.values()).sort((a, b) => b.versionNo - a.versionNo);
-      return {
-        items,
-        currentVersionNo: catalogStore.currentVersionNo,
-        draftVersionNo: catalogStore.draftVersionNo,
-      };
-    });
+    route('GET', '/platform/catalog/versions', () => versionsOutput());
 
-    route('POST', '/platform/catalog/versions', () => {
-      if (catalogStore.draftVersionNo !== null) {
-        const draft = catalogStore.versions.get(catalogStore.draftVersionNo);
-        if (draft) {
-          return {
-            version: draft,
-            editable: true,
-            courses: getCoursesForVersion(catalogStore.draftVersionNo),
-          };
-        }
-      }
-
-      const nextNo = catalogStore.currentVersionNo + 1;
-      catalogStore.draftVersionNo = nextNo;
+    /** Always a new draft, copied from the version in use; the drafts already open stay. */
+    route('POST', '/platform/catalog/versions', (context) => {
+      const body = (context.body ?? {}) as { note?: string | null };
+      const nextNo = Math.max(0, ...catalogStore.versions.keys()) + 1;
+      catalogStore.draftVersionNos.push(nextNo);
+      const note = typeof body.note === 'string' && body.note.trim() ? body.note.trim() : null;
       const draftSummary: CatalogVersionSummary = {
         versionNo: nextNo,
         status: 'DRAFT',
         basedOnVersionNo: catalogStore.currentVersionNo,
-        releaseNote: '',
+        releaseNote: note,
         createdAt: new Date().toISOString(),
         publishedAt: null,
         publishedByEmail: null,
-        courseCount: 18,
+        createdByEmail: context.session?.email ?? null,
+        courseCount: getCoursesForVersion(catalogStore.currentVersionNo).length,
         frameworkCount: 1,
         newCount: 0,
         editedCount: 0,
@@ -1865,40 +1956,29 @@ interface CatalogStoreState {
       };
     }, { message: 'Đã tạo bản nháp mới.' });
 
- route('DELETE', '/platform/catalog/versions/:versionNo', (context) => {
-  const vNo = Number(context.params.versionNo);
-  if (catalogStore.draftVersionNo === vNo) {
-    catalogStore.draftVersionNo = null;
-    catalogStore.versions.delete(vNo);
-    catalogStore.courseRowsByVersion.delete(vNo);
-  }
-  const items = Array.from(catalogStore.versions.values()).sort((a, b) => b.versionNo - a.versionNo);
-  return {
-    items,
-    currentVersionNo: catalogStore.currentVersionNo,
-    draftVersionNo: catalogStore.draftVersionNo,
-  };
-}, { message: 'Đã hủy bản nháp.' });
-
-   route('GET', '/platform/catalog/versions/:versionNo', (context) => {
-      const vNo = Number(context.params.versionNo) || catalogStore.currentVersionNo;
-      let summary = catalogStore.versions.get(vNo);
-      if (!summary) {
-        summary = {
-          versionNo: vNo,
-          status: vNo === catalogStore.draftVersionNo ? 'DRAFT' : vNo === catalogStore.currentVersionNo ? 'CURRENT' : 'RETIRED',
-          basedOnVersionNo: vNo > 1 ? vNo - 1 : null,
-          releaseNote: `Phiên bản v${vNo}.`,
-          createdAt: '2026-01-01T00:00:00Z',
-          publishedAt: '2026-01-02T00:00:00Z',
-          publishedByEmail: 'admin@digitalent.ai',
-          courseCount: 18,
-          frameworkCount: 1,
-          newCount: 0,
-          editedCount: 0,
-        };
-        catalogStore.versions.set(vNo, summary);
+    route('DELETE', '/platform/catalog/versions/:versionNo', (context) => {
+      const vNo = Number(context.params.versionNo);
+      if (!isOpenDraft(vNo)) {
+        throw catalogStore.versions.has(vNo)
+          ? conflict(`Phiên bản ${vNo} đã công bố, không xóa được.`)
+          : notFound(`Không tìm thấy bản nháp này (có thể đã bị xóa).`);
       }
+      catalogStore.draftVersionNos = catalogStore.draftVersionNos.filter((no) => no !== vNo);
+      catalogStore.versions.delete(vNo);
+      catalogStore.courseRowsByVersion.delete(vNo);
+      for (const key of [...catalogStore.courseDetails.keys()]) {
+        if (key.startsWith(`${vNo}-`)) catalogStore.courseDetails.delete(key);
+      }
+      return versionsOutput();
+    }, { message: 'Đã xóa bản nháp.' });
+
+    route('GET', '/platform/catalog/versions/:versionNo', (context) => {
+      const vNo = Number(context.params.versionNo) || catalogStore.currentVersionNo;
+      const summary = catalogStore.versions.get(vNo);
+      // A deleted draft (or a number never used) is not made up again.
+      if (!summary) throw notFound(`Không tìm thấy phiên bản này (có thể đã bị xóa).`);
+      withVersionId(summary);
+      syncDraft(vNo);
       const courses = getCoursesForVersion(vNo);
       return {
         version: summary,
@@ -1907,43 +1987,80 @@ interface CatalogStoreState {
       };
     });
 
+    /** The number a draft gets once published: always the next published number (1, 2, 3… with no gap). */
+    function publishNumber(_vNo: number): number {
+      const published = [...catalogStore.versions.values()].filter((v) => v.status !== 'DRAFT').map((v) => v.versionNo);
+      return (published.length > 0 ? Math.max(...published) : 0) + 1;
+    }
+
     route('POST', '/platform/catalog/versions/:versionNo/publish', (context) => {
       const vNo = Number(context.params.versionNo);
       const body = context.body as { releaseNote?: string } | undefined;
       const summary = catalogStore.versions.get(vNo);
-      if (!summary) throw notFound(`Không tìm thấy phiên bản v${vNo}.`);
+      if (!summary) throw notFound(`Không tìm thấy phiên bản này (có thể đã bị xóa).`);
+      if (!isOpenDraft(vNo)) throw conflict(`Phiên bản này đã công bố hoặc bản nháp vừa đổi số, nên thay đổi chưa được lưu. Hãy sửa lại trong bản nháp.`);
 
       const oldCurrent = catalogStore.versions.get(catalogStore.currentVersionNo);
       if (oldCurrent && oldCurrent.versionNo !== vNo) {
         oldCurrent.status = 'RETIRED';
       }
 
+      catalogStore.draftVersionNos = catalogStore.draftVersionNos.filter((no) => no !== vNo);
+      const publishAs = publishNumber(vNo);
+      if (publishAs !== vNo) {
+        // A draft holding that number moves to a free one first; drafts are named by their place, not their number.
+        const holder = catalogStore.versions.get(publishAs);
+        if (holder) {
+          const free = Math.max(...catalogStore.versions.keys()) + 1;
+          renumberVersion(publishAs, free);
+          catalogStore.draftVersionNos = catalogStore.draftVersionNos.map((no) => (no === publishAs ? free : no));
+        }
+        renumberVersion(vNo, publishAs);
+      }
+
+      // The draft keeps the version it was copied from: its name ("1.2") and the others' depend on it.
       summary.status = 'CURRENT';
       summary.publishedAt = new Date().toISOString();
       summary.publishedByEmail = context.session?.email || 'admin@digitalent.ai';
-      if (body?.releaseNote) {
-        summary.releaseNote = body.releaseNote;
-      }
-      catalogStore.currentVersionNo = vNo;
-      if (catalogStore.draftVersionNo === vNo) {
-        catalogStore.draftVersionNo = null;
-      }
+      summary.releaseNote = body?.releaseNote?.trim() ? body.releaseNote.trim() : null;
+      catalogStore.currentVersionNo = publishAs;
 
       return {
         version: summary,
         editable: false,
-        courses: getCoursesForVersion(vNo),
+        courses: getCoursesForVersion(publishAs),
       };
     }, { message: 'Đã công bố phiên bản danh mục.' });
 
     route('GET', '/platform/catalog/versions/:versionNo/publish-check', (context) => {
       const vNo = Number(context.params.versionNo);
+      const summary = catalogStore.versions.get(vNo);
+      if (!summary || !isOpenDraft(vNo)) throw conflict(`Phiên bản này đã công bố hoặc bản nháp vừa đổi số, nên thay đổi chưa được lưu. Hãy sửa lại trong bản nháp.`);
       const check: PublishCheck = {
         versionNo: vNo,
+        publishAsVersionNo: publishNumber(vNo),
+        basedOnVersionNo: summary.basedOnVersionNo,
+        currentVersionNo: catalogStore.currentVersionNo,
+        // The mock keeps no per-course history: nothing is merged, the draft is published as it is.
+        fromCurrent: [],
+        conflicts: [],
+        priceConflicts: [],
+        priceChanges: [],
         canPublish: true,
-        changedCount: 0,
+        changedCount: getCoursesForVersion(vNo).filter((c) => c.changeKind !== 'UNCHANGED').length,
         items: [],
       };
+      // Prices that change once published, against the version in use (a new price is not content).
+      const inUse = new Map(getCoursesForVersion(catalogStore.currentVersionNo).map((r) => [r.courseId, r]));
+      for (const row of getCoursesForVersion(vNo)) {
+        const was = inUse.get(row.courseId);
+        if (was && (was.price !== row.price || was.salesStatus !== row.salesStatus)) {
+          check.priceChanges!.push({
+            courseId: row.courseId, code: row.code, title: row.title,
+            fromPrice: was.price, toPrice: row.price, fromSalesStatus: was.salesStatus, toSalesStatus: row.salesStatus,
+          });
+        }
+      }
       return check;
     });
 
@@ -1951,6 +2068,11 @@ interface CatalogStoreState {
       const vNo = Number(context.params.versionNo);
       const body = context.body as { items: { courseId: string; price: number; salesStatus: CatalogSalesStatus }[] };
       const courses = getCoursesForVersion(vNo);
+      const tooLow = (body.items ?? []).find((item) => {
+        const c = courses.find((row) => row.courseId === item.courseId);
+        return c && c.level > 1 && !(item.price >= MIN_PAID_PRICE);
+      });
+      if (tooLow) throw badRequest(PAID_PRICE_TOO_LOW, 'PAID_COURSE_PRICE_TOO_LOW');
       for (const item of body.items ?? []) {
         const c = courses.find((row) => row.courseId === item.courseId);
         if (c) {
@@ -1958,9 +2080,15 @@ interface CatalogStoreState {
             c.price = item.price;
           }
           c.salesStatus = item.salesStatus;
-          c.changeKind = 'EDITED';
+          // A price is not content: the course keeps its NEW / EDITED / UNCHANGED.
+          const detail = catalogStore.courseDetails.get(`${vNo}-${c.courseId}`);
+          if (detail) {
+            detail.price = c.price;
+            detail.salesStatus = c.salesStatus;
+          }
         }
       }
+      syncDraft(vNo);
       const summary = catalogStore.versions.get(vNo)!;
       return {
         version: summary,
@@ -1980,6 +2108,11 @@ interface CatalogStoreState {
       const { courseId } = context.params;
       const detail = getOrCreateCourseDetail(vNo, courseId);
       const body = context.body as Partial<CourseInfoInput>;
+      const contentBefore = [detail.title, detail.outcome, detail.domainId, detail.level].join('|');
+      // Like the server: a paid course costs at least 1 000 ₫ (checked before anything is written).
+      if (body.price !== undefined && (body.level ?? detail.level) > 1 && !(body.price >= MIN_PAID_PRICE)) {
+        throw badRequest(PAID_PRICE_TOO_LOW, 'PAID_COURSE_PRICE_TOO_LOW');
+      }
 
       if (body.title !== undefined) detail.title = body.title;
       if (body.outcome !== undefined) detail.outcome = body.outcome;
@@ -1998,7 +2131,10 @@ interface CatalogStoreState {
       }
       if (body.salesStatus !== undefined) detail.salesStatus = body.salesStatus;
       if (body.code !== undefined && detail.codeEditable) detail.code = body.code;
-      detail.changeKind = 'EDITED';
+      // Only content (title, outcome, domain, level) makes the course EDITED; a new price alone does not.
+      if (detail.changeKind === 'UNCHANGED' && contentBefore !== [detail.title, detail.outcome, detail.domainId, detail.level].join('|')) {
+        detail.changeKind = 'EDITED';
+      }
 
       const rows = getCoursesForVersion(vNo);
       const row = rows.find((r) => r.courseId === courseId);
@@ -2011,11 +2147,92 @@ interface CatalogStoreState {
         row.price = detail.price;
         row.salesStatus = detail.salesStatus;
         row.code = detail.code;
-        row.changeKind = 'EDITED';
+        row.changeKind = detail.changeKind;
       }
+      syncDraft(vNo);
 
       return detail;
     }, { message: 'Đã lưu thông tin khóa học.' });
+
+    /** Undo / redo of the course builder: the course becomes the state sent back, ids kept. */
+    route('PUT', '/platform/catalog/versions/:versionNo/courses/:courseId/content', (context) => {
+      const vNo = Number(context.params.versionNo);
+      const { courseId } = context.params;
+      if (!isOpenDraft(vNo)) throw conflict(`Phiên bản này đã công bố hoặc bản nháp vừa đổi số, nên thay đổi chưa được lưu. Hãy sửa lại trong bản nháp.`);
+      const detail = getOrCreateCourseDetail(vNo, courseId);
+      const body = context.body as { expectedStamp?: string; course?: CourseSnapshot };
+      if (body.expectedStamp && body.expectedStamp !== detail.contentStamp) {
+        throw new HttpError(409, 'Khóa học vừa được sửa ở nơi khác nên không hoàn tác được. Hãy tải lại trang.', [
+          { field: 'course', message: 'COURSE_CHANGED' },
+        ]);
+      }
+      const snapshot = body.course;
+      if (!snapshot) throw badRequest('Thiếu nội dung khóa học.', 'SNAPSHOT_INVALID', 'course');
+
+      const assets = new Map<string, PlatformAsset>();
+      for (const known of catalogStore.courseDetails.values()) {
+        for (const m of known.modules) {
+          for (const b of m.blocks) {
+            if (b.asset) assets.set(b.asset.assetId, b.asset);
+            for (const item of b.items) assets.set(item.asset.assetId, item.asset);
+          }
+        }
+      }
+
+      if (detail.codeEditable && snapshot.code) detail.code = snapshot.code;
+      detail.title = snapshot.title;
+      detail.outcome = snapshot.outcome ?? '';
+      detail.domainId = snapshot.domainId;
+      detail.domainName = CATEGORIES.find((c) => c.id === snapshot.domainId)?.name ?? detail.domainName;
+      detail.level = snapshot.level;
+      detail.levelName = levelLabel(snapshot.level);
+      detail.price = snapshot.level === 1 ? 0 : snapshot.price;
+      detail.salesStatus = snapshot.salesStatus;
+      detail.final = { title: snapshot.final.title, promptHtml: snapshot.final.promptHtml ?? '', criteria: [...snapshot.final.criteria] };
+      detail.modules = snapshot.modules.map((m, index): CatalogModule => ({
+        moduleId: m.moduleId,
+        index,
+        title: m.title,
+        quizTitle: m.quizTitle ?? '',
+        blocks: m.blocks.map((b, i): CatalogBlock => ({
+          blockId: b.blockId,
+          index: i,
+          type: b.type,
+          bodyHtml: b.bodyHtml,
+          asset: b.assetId ? assets.get(b.assetId) ?? null : null,
+          caption: b.caption,
+          altText: b.altText,
+          items: b.items.flatMap((item, k) => {
+            const asset = assets.get(item.assetId);
+            return asset ? [{ itemId: `itm-${b.blockId}-${k}`, asset, caption: item.caption }] : [];
+          }),
+        })),
+        questions: m.questions.map((q, i): CatalogQuestion => ({
+          questionId: q.questionId,
+          index: i,
+          text: q.text,
+          explanation: q.explanation,
+          blockId: q.blockId,
+          isFinalQuiz: q.isFinalQuiz,
+          options: q.options.map((o, k) => ({ optionId: `opt-${q.questionId}-${k}`, text: o.text, isCorrect: o.isCorrect })),
+        })),
+      }));
+
+      // Back to the copy it started from: nothing left to publish for this course.
+      const basedOn = catalogStore.versions.get(vNo)?.basedOnVersionNo;
+      if (detail.changeKind !== 'NEW') {
+        detail.changeKind = basedOn != null && stampOf(detail) === stampOf(getOrCreateCourseDetail(basedOn, courseId)) ? 'UNCHANGED' : 'EDITED';
+      }
+      const row = getCoursesForVersion(vNo).find((r) => r.courseId === courseId);
+      if (row) {
+        Object.assign(row, {
+          code: detail.code, title: detail.title, domainId: detail.domainId, domainName: detail.domainName,
+          level: detail.level, levelName: detail.levelName, price: detail.price, salesStatus: detail.salesStatus,
+        });
+      }
+      syncDraft(vNo);
+      return detail;
+    }, { message: 'Đã khôi phục khóa học.' });
 
     route('POST', '/platform/catalog/versions/:versionNo/courses', (context) => {
       const vNo = Number(context.params.versionNo);
@@ -2045,7 +2262,7 @@ interface CatalogStoreState {
         modules: [],
       };
 
-      catalogStore.courseDetails.set(`${vNo}-${courseId}`, detail);
+      catalogStore.courseDetails.set(`${vNo}-${courseId}`, withStamp(detail));
 
       const rows = getCoursesForVersion(vNo);
       rows.push({

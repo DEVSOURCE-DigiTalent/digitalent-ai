@@ -97,6 +97,23 @@ public class CoursePaymentTests : IDisposable
         Create().ExecuteAsync(new CreateCoursePaymentUseCaseInput { CourseIds = { CourseId("M1-A") }, BuyerName = "Nguyễn An", Note = "HD-1" });
 
     [Fact]
+    public async Task Create_RefusesACoursePausedForSale_AndAnAdvancedCourseThatWouldBringOne()
+    {
+        var intermediate = _context.PlatformCourses.Single(c => c.Code == "M1-I");
+        intermediate.PublishedAt = DateTimeOffset.UtcNow;
+        intermediate.SalesStatus = Statuses.PlatformCourseSales.Paused;
+        _context.SaveChanges();
+
+        var alone = () => Create().ExecuteAsync(new CreateCoursePaymentUseCaseInput { CourseIds = { CourseId("M1-I") }, BuyerName = "Nguyễn An" });
+        (await alone.Should().ThrowAsync<BadRequestException>()).Which.Errors.Single().Code.Should().Be("COURSE_SALES_PAUSED");
+        var bundled = BuyAdvancedAsync;
+        (await bundled.Should().ThrowAsync<BadRequestException>()).Which.Message.Should().Contain("cần mua kèm");
+
+        _context.CoursePayments.Should().BeEmpty();
+        _gateway.Verify(g => g.CreatePaymentLinkAsync(It.IsAny<PayOSPaymentRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
     public async Task Create_WithPayOS_WaitsForTheMoneyAndOpensNothing()
     {
         var payment = await BuyAdvancedAsync();

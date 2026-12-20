@@ -3,8 +3,9 @@ using DigiTalent.Domain.Common;
 namespace DigiTalent.Domain.Entities;
 
 /// <summary>
-/// Table platform_catalog_versions: one version of the whole curriculum. At most one DRAFT (being edited) and one
-/// CURRENT (the version organizations use — the "anchor"); published versions become RETIRED when replaced.
+/// Table platform_catalog_versions: one version of the whole curriculum. Any number of DRAFTs (each one a piece of work,
+/// copied from the version in use; schema v3.17) and one CURRENT (the version organizations use — the "anchor");
+/// published versions become RETIRED when replaced.
 /// </summary>
 public class PlatformCatalogVersion : BaseEntity
 {

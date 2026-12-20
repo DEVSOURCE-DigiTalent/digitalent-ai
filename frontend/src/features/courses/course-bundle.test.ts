@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { boughtWithCode, byPurchaseOrder, leavingWith, withBoughtWith } from './course-bundle';
+import { boughtWithCode, byPurchaseOrder, leavingWith, onSaleOnly, withBoughtWith } from './course-bundle';
 
 type Course = { code: string; owned?: boolean };
 const catalog: Course[] = [
@@ -38,5 +38,18 @@ describe('An Advanced course is bought with the Intermediate course of its domai
 
   it('orders a purchase by domain, then level', () => {
     expect(['M2-A', 'M1-A', 'M2-I', 'DRAFT-1', 'M1-I'].sort(byPurchaseOrder)).toEqual(['M1-I', 'M1-A', 'M2-I', 'M2-A', 'DRAFT-1']);
+  });
+});
+
+describe('A course paused for sale cannot be bought', () => {
+  it('drops the paused course and an Advanced course that would bring a paused Intermediate one', () => {
+    const pick = [{ code: 'M1-I', salesPaused: true }, { code: 'M1-A' }, { code: 'M2-I' }];
+    const { kept, paused } = onSaleOnly(pick);
+    expect(kept.map((c) => c.code)).toEqual(['M2-I']);
+    expect(paused.map((c) => c.code)).toEqual(['M1-I', 'M1-A']);
+  });
+
+  it('keeps an Advanced course whose Intermediate course is owned (not in the pick)', () => {
+    expect(onSaleOnly([{ code: 'M3-A' }]).kept).toHaveLength(1);
   });
 });

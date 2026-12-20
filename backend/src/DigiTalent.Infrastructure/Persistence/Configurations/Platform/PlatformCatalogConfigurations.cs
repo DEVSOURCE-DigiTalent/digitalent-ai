@@ -192,8 +192,7 @@ public class PlatformCatalogVersionConfiguration : IEntityTypeConfiguration<Plat
         builder.HasKey(v => v.Id);
         builder.HasIndex(v => v.VersionNo).IsUnique();
         builder.Property(v => v.Status).IsRequired().HasMaxLength(20);
-        // At most one draft and one version in use (the anchor).
-        builder.HasIndex(v => v.Status, "ux_platform_catalog_versions_draft").IsUnique().HasFilter("status = 'DRAFT'");
+        // One version in use (the anchor); any number of drafts (v3.17).
         builder.HasIndex(v => v.Status, "ux_platform_catalog_versions_current").IsUnique().HasFilter("status = 'CURRENT'");
         builder.Property(v => v.ReleaseNote).HasMaxLength(1000);
         builder.HasOne<PlatformCatalogVersion>().WithMany().HasForeignKey(v => v.BasedOnVersionId);

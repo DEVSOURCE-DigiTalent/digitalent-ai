@@ -15,6 +15,7 @@ import type { FrameworkDetail, FrameworkDomain } from '@/services/platform-catal
 import { Footer, LoadError } from '../components/pulse-ui';
 import { LEVEL_NAMES, errorMessage, formatDate, formatDateTime } from '../components/pulse-format';
 import { PlatformFrameworkSkeleton } from './PlatformFrameworkSkeleton';
+import { useVersionNames } from './lib/use-version-names';
 import { translateUi, useUiLanguage } from '@/lib/i18n';
 import {
   Database,
@@ -107,6 +108,7 @@ interface FrameworkViewProps {
 
 function FrameworkView({ framework: f, overviewData: ov, isRefreshing, onRefresh }: FrameworkViewProps) {
   useUiLanguage();
+  const nameOf = useVersionNames();
   const { can } = usePermission();
   const canManage = can(PERMISSIONS.PLATFORM_CATALOG_MANAGE);
   const publish = usePublishFramework(f.id);
@@ -227,7 +229,7 @@ function FrameworkView({ framework: f, overviewData: ov, isRefreshing, onRefresh
           <span className="pa-status-dot is-live" aria-hidden="true" />
           <span className="pa-ov-version-label">{translateUi('Phiên bản khóa học đang dùng')}</span>
           <strong className="pa-ov-version-val">
-            v{currentCatalogVersion}
+            {`Phiên bản ${currentCatalogVersion}`}
           </strong>
           <span className="pa-ov-version-meta">
             {totalCourses} khóa học{publishedDate ? ` · Công bố ${formatDate(publishedDate)}` : ''}
@@ -241,7 +243,7 @@ function FrameworkView({ framework: f, overviewData: ov, isRefreshing, onRefresh
             <>
               <span className="pa-status-dot is-amber" style={{ background: '#d97706' }} aria-hidden="true" />
               <span className="pa-ov-version-label">{translateUi('Bản nháp khóa học')}</span>
-              <strong className="pa-ov-version-val">v{draftCatalogVersion}</strong>
+              <strong className="pa-ov-version-val">{`Phiên bản ${nameOf(draftCatalogVersion)}`}</strong>
               <span className="pa-ov-version-meta">
                 {draftNewCourseCount > 0
                   ? `+${draftNewCourseCount} khóa mới trong nháp`
@@ -295,7 +297,7 @@ function FrameworkView({ framework: f, overviewData: ov, isRefreshing, onRefresh
           </div>
           <div className="pa-ov-kpi-val">{totalCourses}</div>
           <div className="pa-ov-kpi-sub">
-            {`${byLevel1} Cơ bản · ${byLevel2} Trung cấp · ${byLevel3} Nâng cao (v${currentCatalogVersion})`}
+            {`${byLevel1} Cơ bản · ${byLevel2} Trung cấp · ${byLevel3} Nâng cao (phiên bản ${currentCatalogVersion})`}
           </div>
         </div>
 
@@ -537,6 +539,7 @@ function DomainRow({
   draftNo,
 }: DomainRowProps) {
   useUiLanguage();
+  const nameOf = useVersionNames();
   const [mode, setMode] = useState<'view' | 'edit' | 'delete'>('view');
   const archive = useArchiveDomain(frameworkId);
   const draftDiffers = d.draftDescription !== d.publishedDescription;
@@ -557,7 +560,7 @@ function DomainRow({
   const Icon = theme.icon;
 
   const blockedReason = totalDomainCourses > 0
-    ? `Lĩnh vực có ${totalDomainCourses} khóa học${d.draftNewCourses.length ? ` (gồm ${d.draftNewCourses.length} khóa mới trong bản nháp v${draftNo})` : ''} nên không xóa được.${d.courses.length ? ' Khóa đã công bố được doanh nghiệp sử dụng nên luôn được giữ lại.' : ' Bỏ các khóa mới khỏi bản nháp trước.'}`
+    ? `Lĩnh vực có ${totalDomainCourses} khóa học${d.draftNewCourses.length ? ` (gồm ${d.draftNewCourses.length} khóa mới trong bản nháp phiên bản ${nameOf(draftNo)})` : ''} nên không xóa được.${d.courses.length ? ' Khóa đã công bố được doanh nghiệp sử dụng nên luôn được giữ lại.' : ' Bỏ các khóa mới khỏi bản nháp trước.'}`
     : onlyOne
       ? 'Khung cần ít nhất một lĩnh vực.'
       : null;
@@ -683,7 +686,7 @@ function DomainRow({
       <div className="pa-fw-domain-right">
         <div className="pa-fw-courses-header">
           <span>
-            {d.courses.length} khóa trong v{currentNo ?? ''}
+            {d.courses.length} khóa trong {`phiên bản ${currentNo ?? '—'}`}
             {d.draftNewCourses.length ? translateUi(` · +${d.draftNewCourses.length} khóa mới (nháp)`) : ''}
           </span>
         </div>

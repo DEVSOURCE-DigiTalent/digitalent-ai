@@ -37,6 +37,7 @@ import { RevenueColumnCard } from './components/OverviewCharts';
 import { IdleBuyersCard, TrialFunnelCard } from './components/OverviewInsights';
 import { CustomerLeaders } from './components/OverviewLeaders';
 import { monthChange, overviewActions, type OverviewAction } from './lib/overview-actions';
+import { useVersionNames } from './lib/use-version-names';
 
 type FeedTab = 'orgs' | 'audit';
 
@@ -48,6 +49,7 @@ type FeedTab = 'orgs' | 'audit';
  */
 export function PlatformOverviewPage() {
   useUiLanguage();
+  const nameOf = useVersionNames();
   const overview = usePlatformOverview();
   const commerce = usePlatformCommerce({ pageIndex: 1, pageSize: 100 });
   const coursesQuery = usePlatformCourses();
@@ -127,7 +129,7 @@ export function PlatformOverviewPage() {
               <span className="pa-status-dot is-live" aria-hidden="true" />
               <span className="pa-ov-version-label">Đang dùng</span>
               <strong className="pa-ov-version-val">
-                {data.currentVersionNo ? `v${data.currentVersionNo}` : 'Chưa có'}
+                {data.currentVersionNo ? `Phiên bản ${data.currentVersionNo}` : 'Chưa có'}
               </strong>
               <span className="pa-ov-version-meta">
                 {currentCourseCount} khóa học · {data.domainCount} lĩnh vực · Công bố {formatDate(data.currentVersionPublishedAt)}
@@ -141,7 +143,7 @@ export function PlatformOverviewPage() {
                 <>
                   <span className="pa-status-dot is-info" aria-hidden="true" />
                   <span className="pa-ov-version-label">Bản nháp</span>
-                  <strong className="pa-ov-version-val">v{data.draftVersionNo}</strong>
+                  <strong className="pa-ov-version-val">{`Phiên bản ${nameOf(data.draftVersionNo)}`}</strong>
                   <span className="pa-ov-version-meta">
                     {translateUi(`${data.draftNewCourseCount} khóa mới, ${data.draftEditedCourseCount} khóa đã sửa`)}
                   </span>
