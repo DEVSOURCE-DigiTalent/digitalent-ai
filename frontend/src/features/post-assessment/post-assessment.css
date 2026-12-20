@@ -90,14 +90,49 @@ html[data-theme='dark'] .pas-link { color: var(--po-accent-strong); }
 .pas-pill--warn { background: var(--pas-warn-bg); color: var(--pas-warn); }
 .pas-pill--bad { background: var(--pas-bad-bg); color: var(--pas-bad); }
 
-/* ── "Cần xử lý" (OW-48): a warm band, one line per item, "Xử lý" on the right ── */
-.pas-attn { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--pas-warn-line); border-radius: 14px; background: linear-gradient(90deg, var(--pas-warn-bg), var(--po-surface, #fff) 75%); }
+/* ── "Cần xử lý" (OW-48): a warm band, one row per item in aligned columns, a "Xử lý" button on the right; kind chips and
+   a scrolling list once there are many ── */
+.pas-attn { display: grid; gap: 10px; padding: 12px 14px; border: 1px solid var(--pas-warn-line); border-radius: 14px; background: linear-gradient(90deg, var(--pas-warn-bg), var(--po-surface, #fff) 75%); container: pas-attn / inline-size; }
+.pas-attn__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
 .pas-attn h2 { margin: 0; color: var(--pas-warn); font-size: 12px; font-weight: 850; letter-spacing: .06em; text-transform: uppercase; }
-.pas-attn ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
-.pas-attn li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: 13.5px; }
-.pas-attn li strong { font-weight: 800; }
-.pas-attn li .pas-muted { font-size: 12.5px; }
-.pas-attn li a { margin-left: auto; }
+.pas-attn__kinds { display: flex; flex-wrap: wrap; gap: 6px; }
+.pas-attn__kind { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; padding: 0 10px; border: 1px solid var(--pas-warn-line); border-radius: 999px; background: var(--po-surface, #fff); color: var(--po-muted, #5b6b7f); font-size: 12.5px; font-weight: 750; cursor: pointer; transition: border-color var(--pas-dur-1), background-color var(--pas-dur-1), color var(--pas-dur-1); }
+.pas-attn__kind:hover { border-color: var(--pas-warn); color: var(--po-ink, #17243f); }
+.pas-attn__kind[aria-pressed='true'] { border-color: var(--pas-warn); background: var(--pas-warn-bg); color: var(--pas-warn); }
+.pas-attn__kind:focus-visible { outline: 2px solid var(--pas-warn); outline-offset: 2px; }
+.pas-attn__count { min-width: 18px; padding: 0 5px; border-radius: 999px; background: var(--po-soft, #eef3f6); color: inherit; font-size: 11.5px; font-weight: 800; font-variant-numeric: tabular-nums; text-align: center; }
+.pas-attn__kind[aria-pressed='true'] .pas-attn__count { background: var(--pas-warn); color: var(--pas-on-tone, #fff); }
+
+/* every row shares the list's columns (subgrid), so departments, problems and campaigns line up however many rows there are */
+.pas-attn__list { display: grid; grid-template-columns: 16px fit-content(220px) fit-content(340px) minmax(0, 1fr) auto; column-gap: 14px; margin: 0; padding: 0; list-style: none; font-size: 13.5px; }
+.pas-attn__list > li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding: 5px 0; }
+.pas-attn__list > li + li { border-top: 1px solid var(--pas-warn-line); }
+.pas-attn__icon { color: var(--pas-warn); }
+.pas-attn__dept { min-width: 0; font-weight: 800; overflow-wrap: anywhere; }
+.pas-attn__why { min-width: 0; }
+.pas-attn__why small { font-size: 12.5px; white-space: nowrap; }
+.pas-attn__camp { min-width: 0; overflow: hidden; font-size: 12.5px; text-overflow: ellipsis; white-space: nowrap; }
+/* opened with many items: the list scrolls inside the band (room for the focus ring on the right) */
+.pas-attn__list.is-scroll { max-height: min(380px, 55vh); padding-right: 6px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--pas-warn-line) transparent; }
+.pas-attn__list.is-scroll:not([data-end='true']) { mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); }
+
+.pas-attn__go { gap: 5px; border: 1px solid var(--pas-warn-line); background: var(--po-surface, #fff); color: var(--po-ink, #17243f); }
+.pas-attn__go svg { transition: transform var(--pas-dur-1) var(--pas-ease-out); }
+.pas-attn__go:hover { border-color: var(--pas-warn); background: var(--pas-warn-bg); color: var(--pas-warn); }
+.pas-attn__go:hover svg { transform: translateX(2px); }
+@media (prefers-reduced-motion: reduce) { .pas-attn__go svg { transition: none; } .pas-attn__go:hover svg { transform: none; } }
+
+/* narrow band: department, problem and campaign stack beside the icon, the button stays on the right */
+@container pas-attn (max-width: 640px) {
+  .pas-attn__list { grid-template-columns: minmax(0, 1fr); }
+  .pas-attn__list > li { grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: 10px; row-gap: 2px; padding: 8px 0; }
+  .pas-attn__icon { grid-column: 1; grid-row: 1; align-self: start; margin-top: 2px; }
+  .pas-attn__dept { grid-column: 2; grid-row: 1; }
+  .pas-attn__why { grid-column: 2; grid-row: 2; }
+  /* no hover title on a phone: a long campaign name gets two lines */
+  .pas-attn__camp { grid-column: 2; grid-row: 3; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; }
+  .pas-attn__go { grid-column: 3; grid-row: 1 / span 3; }
+}
 .pas-attn__more { justify-self: start; padding: 2px 0; border: 0; background: none; color: var(--pas-warn); font-size: 13px; font-weight: 800; cursor: pointer; }
 .pas-attn__more:hover { text-decoration: underline; text-underline-offset: 3px; }
 .pas-attn__more:focus-visible { outline: 2px solid var(--pas-warn); outline-offset: 2px; border-radius: 4px; }

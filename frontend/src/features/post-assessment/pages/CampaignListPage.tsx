@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ChevronLeft, ChevronRight, ClipboardCheck, Plus, Search } from 'lucide-react';
+import { AlertTriangle, ArrowRight, ChevronLeft, ChevronRight, ClipboardCheck, Plus, Search } from 'lucide-react';
 import { PageLoading } from '@/components/shared/LoadingState';
 import { PERMISSIONS, usePermission } from '@/hooks/use-permission';
 import { usePostAssessmentCampaigns } from '@/hooks/use-post-assessments';
-import type { CampaignListItem } from '@/services/post-assessment.service';
+import type { AttentionItem, CampaignListItem } from '@/services/post-assessment.service';
 import { CampaignStatusPill, LoadError, Pill } from '../components/parts';
 import {
+  ATTENTION_KIND_LABEL,
+  attentionKindOf,
+  attentionKinds,
+  type AttentionKind,
   dueLabel,
   FLAG_LABEL,
   formatDay,
@@ -24,6 +28,8 @@ import '../post-assessment.css';
 const PAGE_SIZE = 10;
 /** "Cần xử lý" shows its first items (no head first, then the oldest due date — the server's order) and folds the rest. */
 const ATTENTION_PREVIEW = 4;
+/** Opened, a longer list scrolls inside the strip so the campaigns stay close under it. */
+const ATTENTION_SCROLL_AFTER = 8;
 
 /**
  * OW-48 "Đánh giá sau học": the owner's campaigns and what needs the owner now (a department without a head, a task still
@@ -39,7 +45,6 @@ export function CampaignListPage() {
   const search = (params.get('q') ?? '').slice(0, LIMITS.name);
   const page = pageFromAddress(params.get('page'));
   const [text, setText] = useState(search);
-  const [allAttention, setAllAttention] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -100,7 +105,6 @@ export function CampaignListPage() {
       <header className="pas-head">
         <div>
           <h1>Đánh giá sau học</h1>
-          <p>Xem nhân viên áp dụng được gì vào công việc sau khi học xong khóa. Mỗi đợt giao cho trưởng phòng một nhiệm vụ đánh giá người của bộ phận mình.</p>
         </div>
         {canManage && (
           <div className="pas-actions">
@@ -109,30 +113,7 @@ export function CampaignListPage() {
         )}
       </header>
 
-      {attention.length > 0 && (
-        <section className="pas-attn" aria-labelledby="pas-attn-title">
-          <h2 id="pas-attn-title">Cần xử lý · {attention.length}</h2>
-          <ul id="pas-attn-list">
-            {(allAttention ? attention : attention.slice(0, ATTENTION_PREVIEW)).map((item) => (
-              <li key={`${item.taskId}-${item.reason}`}>
-                <AlertTriangle size={15} aria-hidden="true" color="currentColor" />
-                <strong>{item.departmentName}</strong>
-                <span>{item.blockedHeadName ? `Tài khoản của ${item.blockedHeadName} bị khóa` : FLAG_LABEL[item.reason]}</span>
-                <span className="pas-muted">
-                  {item.campaignName}{item.reason === 'ASSIGN_OVERDUE' ? ` · hạn giao ${formatDay(item.assignDueAt)} (${dueLabel(item.assignDueAt)})` : ''}
-                </span>
-                {/* the campaign page scrolls to the department's row and makes it blink */}
-                <Link className="pas-link" to={`${POST_ASSESSMENT_PATHS.campaign(item.campaignId)}#task-${item.taskId}`}>Xử lý</Link>
-              </li>
-            ))}
-          </ul>
-          {attention.length > ATTENTION_PREVIEW && (
-            <button type="button" className="pas-attn__more" aria-expanded={allAttention} aria-controls="pas-attn-list" onClick={() => setAllAttention((v) => !v)}>
-              {allAttention ? 'Thu gọn' : `Xem thêm ${attention.length - ATTENTION_PREVIEW} việc`}
-            </button>
-          )}
-        </section>
-      )}
+      {attention.length > 0 && <AttentionStrip items={attention} />}
 
       <div className="pas-filters" role="group" aria-label="Lọc theo trạng thái">
         {visibleStatusFilters(counts, status).map((f) => (
@@ -190,6 +171,84 @@ export function CampaignListPage() {
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * "Cần xử lý": one row per item in aligned columns (department · what is wrong · campaign · "Xử lý"). With more than
+ * ATTENTION_PREVIEW items the strip folds the rest, and when they are of several kinds, chips narrow it to one kind;
+ * opened, a long list scrolls inside the strip.
+ */
+function AttentionStrip({ items }: { items: AttentionItem[] }) {
+  const [expanded, setExpanded] = useState(false);
+  const [picked, setPicked] = useState<AttentionKind | null>(null);
+  const kinds = attentionKinds(items);
+  // the kind picked may be gone after a refresh (its last item handled): show everything again
+  const kind = picked && kinds.some((k) => k.kind === picked) ? picked : null;
+  const inKind = kind ? items.filter((item) => attentionKindOf(item) === kind) : items;
+  const shown = expanded ? inKind : inKind.slice(0, ATTENTION_PREVIEW);
+  const hidden = inKind.length - ATTENTION_PREVIEW;
+  const scrolls = expanded && inKind.length > ATTENTION_SCROLL_AFTER;
+
+  return (
+    <section className="pas-attn" aria-labelledby="pas-attn-title">
+      <div className="pas-attn__head">
+        <h2 id="pas-attn-title">Cần xử lý · {items.length}</h2>
+        {items.length > ATTENTION_PREVIEW && kinds.length > 1 && (
+          <div className="pas-attn__kinds" role="group" aria-label="Lọc việc cần xử lý">
+            <button type="button" className="pas-attn__kind" aria-pressed={kind === null} onClick={() => setPicked(null)}>
+              Tất cả <span className="pas-attn__count">{items.length}</span>
+            </button>
+            {kinds.map((k) => (
+              <button key={k.kind} type="button" className="pas-attn__kind" aria-pressed={kind === k.kind} onClick={() => setPicked(k.kind)}>
+                {ATTENTION_KIND_LABEL[k.kind]} <span className="pas-attn__count">{k.count}</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {/* keyed by kind so a long list starts at its top again */}
+      <ul
+        key={kind ?? 'all'}
+        id="pas-attn-list"
+        className={`pas-attn__list${scrolls ? ' is-scroll' : ''}`}
+        // the bottom edge fades while rows are left below (data-end set without a re-render)
+        onScroll={scrolls ? (event) => {
+          const list = event.currentTarget;
+          list.dataset.end = String(list.scrollTop + list.clientHeight >= list.scrollHeight - 2);
+        } : undefined}
+      >
+        {shown.map((item) => {
+          const rowId = `pas-attn-${item.taskId}-${item.reason}`;
+          return (
+            <li key={rowId}>
+              <AlertTriangle className="pas-attn__icon" size={15} aria-hidden="true" color="currentColor" />
+              <strong id={`${rowId}-d`} className="pas-attn__dept">{item.departmentName}</strong>
+              <span id={`${rowId}-r`} className="pas-attn__why">
+                {item.blockedHeadName ? `Tài khoản của ${item.blockedHeadName} bị khóa` : FLAG_LABEL[item.reason]}
+                {item.reason === 'ASSIGN_OVERDUE' && (
+                  <small className="pas-muted"> · hạn {formatDay(item.assignDueAt)} ({dueLabel(item.assignDueAt)})</small>
+                )}
+              </span>
+              <span id={`${rowId}-c`} className="pas-attn__camp pas-muted" title={item.campaignName}>{item.campaignName}</span>
+              {/* the campaign page scrolls to the department's row and makes it blink */}
+              <Link
+                className="pas-btn pas-btn--small pas-attn__go"
+                to={`${POST_ASSESSMENT_PATHS.campaign(item.campaignId)}#task-${item.taskId}`}
+                aria-describedby={`${rowId}-d ${rowId}-r ${rowId}-c`}
+              >
+                Xử lý<ArrowRight size={14} aria-hidden="true" />
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      {hidden > 0 && (
+        <button type="button" className="pas-attn__more" aria-expanded={expanded} aria-controls="pas-attn-list" onClick={() => setExpanded((v) => !v)}>
+          {expanded ? 'Thu gọn' : `Xem thêm ${hidden} việc`}
+        </button>
+      )}
+    </section>
   );
 }
 

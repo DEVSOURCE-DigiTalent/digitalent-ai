@@ -36,6 +36,34 @@ export const FLAG_LABEL: Record<TaskFlag, string> = {
   ASSIGN_OVERDUE: 'Quá hạn giao bài',
 };
 
+/**
+ * OW-48 "Cần xử lý" sorts its items into what the owner has to do: choose a head, step in for a locked head, or chase a
+ * task still not handed out after its due date. A NO_MANAGER item naming a head is a locked account, not a missing one.
+ */
+export type AttentionKind = 'NO_MANAGER' | 'LOCKED_HEAD' | 'ASSIGN_OVERDUE';
+
+export const ATTENTION_KIND_LABEL: Record<AttentionKind, string> = {
+  NO_MANAGER: 'Chưa có trưởng phòng',
+  LOCKED_HEAD: 'Trưởng phòng bị khóa',
+  ASSIGN_OVERDUE: 'Quá hạn giao bài',
+};
+
+const ATTENTION_KIND_ORDER: AttentionKind[] = ['NO_MANAGER', 'LOCKED_HEAD', 'ASSIGN_OVERDUE'];
+
+export function attentionKindOf(item: { reason: TaskFlag; blockedHeadName?: string | null }): AttentionKind {
+  return item.reason === 'NO_MANAGER' && item.blockedHeadName ? 'LOCKED_HEAD' : item.reason;
+}
+
+/** The kinds present, in a fixed order, with how many items each has. */
+export function attentionKinds(items: { reason: TaskFlag; blockedHeadName?: string | null }[]): { kind: AttentionKind; count: number }[] {
+  const counts = new Map<AttentionKind, number>();
+  for (const item of items) {
+    const kind = attentionKindOf(item);
+    counts.set(kind, (counts.get(kind) ?? 0) + 1);
+  }
+  return ATTENTION_KIND_ORDER.filter((kind) => counts.has(kind)).map((kind) => ({ kind, count: counts.get(kind)! }));
+}
+
 export const LEVELS = [
   { value: 1, label: 'Cơ bản' },
   { value: 2, label: 'Trung cấp' },
