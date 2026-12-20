@@ -6,6 +6,7 @@ import { Modal } from '@/components/shared';
 import { PageLoading } from '@/components/shared/LoadingState';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { useCourseQuestions, usePaperPage, usePaperSaver, type PaperSaver } from '@/hooks/use-assessment-paper';
+import { usePostAssessmentTask } from '@/hooks/use-post-assessments';
 import { assessmentPaperService, type NewPaper, type Paper, type PaperPage, type PaperSection, type SectionContent, type SectionKind } from '@/services/assessment-paper.service';
 import { PULSE_TOKENS } from '@/features/organization/owner-theme';
 import { AnswerControl, BlockCard, BlockIcon, BlockMenu, QuestionKey } from '../components/blocks';
@@ -13,10 +14,11 @@ import { CourseQuestionPicker } from '../components/CourseQuestionPicker';
 import { LoadError } from '../components/parts';
 import { useFlip } from '../components/relay/use-flip';
 import { PaperStart } from '../components/PaperStart';
+import { StartContext } from '../components/StartContext';
 import { SectionEditor, type Update } from '../components/SectionEditor';
 import { ANSWER_MODE_LABEL, answerModeOf, BLOCKS, blockInfo, contentOf, emptyDraft, PAPER_LIMITS, type AnswerDraft } from '../lib/paper';
 import { errorCode, errorText } from '../lib/post-assessment';
-import { deskOf, POST_ASSESSMENT_PATHS, taskHome } from '../lib/paths';
+import { deskOf, POST_ASSESSMENT_PATHS, taskHome, type Desk } from '../lib/paths';
 import '../post-assessment.css';
 import '../post-assessment-paper.css';
 import '../post-assessment-relay.css';
@@ -41,16 +43,18 @@ export function PaperBuilderPage() {
         </>
       ) : (
         // A new paper (start over) or the end of editing starts from what the server has.
-        <Builder key={`${data.paper?.id ?? 'none'}:${data.canEdit}`} taskId={taskId!} page={data} back={back} reload={refetch} />
+        <Builder key={`${data.paper?.id ?? 'none'}:${data.canEdit}`} taskId={taskId!} page={data} desk={desk} back={back} reload={refetch} />
       )}
     </div>
   );
 }
 
-function Builder({ taskId, page, back, reload }: { taskId: string; page: PaperPage; back: string; reload: () => Promise<unknown> }) {
+function Builder({ taskId, page, desk, back, reload }: { taskId: string; page: PaperPage; desk: Desk; back: string; reload: () => Promise<unknown> }) {
   const saver = usePaperSaver(taskId);
   const [starting, setStarting] = useState(false);
   const { paper } = page;
+  // who the paper is for and by when: only whoever runs the task reads it (R&D or a mentor helping does not)
+  const task = usePostAssessmentTask(!paper && (desk === 'OWNER' || desk === 'MANAGER') ? taskId : undefined);
   const backLink = <Link className="pas-back" to={back}><ArrowLeft size={15} aria-hidden="true" />{page.taskTitle} · {page.campaignName}</Link>;
 
   const start = async (input: NewPaper) => {
@@ -70,7 +74,14 @@ function Builder({ taskId, page, back, reload }: { taskId: string; page: PaperPa
       <>
         {backLink}
         <header className="pas-head"><div><h1>Soạn bài đánh giá</h1></div></header>
-        {page.canEdit ? <PaperStart taskId={taskId} busy={starting} onStart={start} /> : <p className="pas-lock"><Lock size={15} aria-hidden="true" />Chưa có bài đánh giá.</p>}
+        <div className="pas-startwrap">
+          <div className="pas-startpage">
+            {page.canEdit
+              ? <PaperStart taskId={taskId} busy={starting} onStart={start} campaignName={page.campaignName} />
+              : <p className="pas-lock"><Lock size={15} aria-hidden="true" />Chưa có bài đánh giá.</p>}
+            <StartContext page={page} detail={task.data} />
+          </div>
+        </div>
       </>
     );
   }
@@ -335,7 +346,7 @@ function Editor({ taskId, page, paper, back, backLink, saver, reload }: {
         />
       )}
       <Modal open={restarting} onClose={() => !busy && setRestarting(false)} size="lg" title="Làm lại từ bài khác" description="Các khối đang có sẽ được thay bằng bài bạn chọn.">
-        <PaperStart taskId={taskId} busy={busy} onStart={(input) => void restart(input)} />
+        <PaperStart taskId={taskId} busy={busy} onStart={(input) => void restart(input)} campaignName={page.campaignName} />
       </Modal>
     </>
   );

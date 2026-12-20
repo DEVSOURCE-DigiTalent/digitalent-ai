@@ -5,25 +5,27 @@ import { PageLoading } from '@/components/shared/LoadingState';
 import { useMyPostAssessmentTasks } from '@/hooks/use-post-assessments';
 import { useGradingQueue } from '@/hooks/use-assessment-grading';
 import { GradingQueueList } from '../components/GradingQueueList';
-import { FlagPills, LoadError, TaskStatusPill } from '../components/parts';
-import { DueRing } from '../components/relay/DueRing';
-import { StageStrip } from '../components/relay/StageStrip';
+import { FlagPills, LoadError } from '../components/parts';
+import { DueChip, StageBar, StateTag } from '../components/desk/DeskParts';
 import { useTabIndicator } from '../components/relay/use-tab-indicator';
 import { formatDay } from '../lib/post-assessment';
 import { POST_ASSESSMENT_PATHS } from '../lib/paths';
-import { stageCounts } from '../lib/relay';
+import { scheduleOf, stageCounts } from '../lib/relay';
+import { taskDue, taskStateOf } from '../lib/desk';
 import { deskHeadline, deskTasks, type DeskTask } from '../lib/task-flow';
 import { PULSE_TOKENS } from '@/features/organization/owner-theme';
 import '../post-assessment.css';
 import '../post-assessment-grading.css';
 import '../post-assessment-relay.css';
+import '../post-assessment-desk.css';
 
 const ACTION_LABEL = { ASSIGN: 'Giao bài', GRADE: 'Chấm bài', VIEW: 'Xem' } as const;
 
 /**
- * MG-15 "Đánh giá sau học" for a department head (plan §5.5): one sentence saying what waits, then the tasks of the
- * campaigns the owner opened for the department(s) they head now, the nearest deadline first (ring, campaign and
- * department, people by stage, one button), and "Bài cần chấm": every paper handed in that they grade or approve (G4).
+ * MG-15 "Đánh giá sau học" for a department head: one sentence saying what waits, then the tasks of the campaigns the
+ * owner opened for the department(s) they head now, the nearest deadline first (campaign and department, the date that
+ * matters, the state in words, the people on one bar with its legend, one button), and "Bài cần chấm": every paper
+ * handed in that they grade or approve (G4).
  */
 export function ManagerTasksPage() {
   const { data, isLoading, isError, error } = useMyPostAssessmentTasks();
@@ -40,7 +42,7 @@ export function ManagerTasksPage() {
   const showTabs = tasks.length > 0 || toGrade > 0;
 
   return (
-    <div className="po-owner pas-page pas-page--narrow" style={PULSE_TOKENS}>
+    <div className="po-owner pas-page pas-page--narrow pad-page" style={PULSE_TOKENS}>
       <header className="pas-head">
         <div>
           <h1>Đánh giá sau học</h1>
@@ -72,39 +74,38 @@ export function ManagerTasksPage() {
           <p>Khi chủ doanh nghiệp mở một đợt đánh giá có bộ phận của bạn, nhiệm vụ sẽ hiện ở đây và bạn nhận được thông báo.</p>
         </div>
       ) : (
-        <div className="pas-desk-wrap">
-          <ul id="pas-panel-tasks" role="tabpanel" aria-labelledby="pas-tab-tasks" className="pas-desk">
-            {tasks.map((t) => <TaskRow key={t.item.task.id} desk={t} />)}
-          </ul>
-        </div>
+        <ul id="pas-panel-tasks" role="tabpanel" aria-labelledby="pas-tab-tasks" className="pad-tasks">
+          {tasks.map((t) => <TaskRow key={t.item.task.id} desk={t} />)}
+        </ul>
       )}
     </div>
   );
 }
 
 function TaskRow({ desk }: { desk: DeskTask }) {
-  const { item, due, action } = desk;
+  const { item, action } = desk;
   const { task } = item;
   const to = POST_ASSESSMENT_PATHS.managerTask(task.id);
-  const ended = !due;
+  const schedule = scheduleOf(item);
+  const counts = stageCounts(task);
+  const live = item.campaignStatus === 'OPEN' && task.status !== 'PUBLISHED';
+  const state = taskStateOf(task, schedule.assignDueDate);
   return (
-    <li className={`pas-desk__row${ended ? ' is-ended' : ''}`}>
-      <div className="pas-desk__due">
-        {due ? <DueRing due={due} /> : (
-          <span className="pas-desk__ended"><CircleCheck size={16} aria-hidden="true" />
-            {task.status === 'PUBLISHED' ? `Công bố ${formatDay(task.publishedAt)}` : 'Đã khép lại'}
-          </span>
-        )}
-      </div>
-      <div className="pas-desk__main">
-        <div className="pas-desk__title">
+    <li className={`pad-task${live ? '' : ' is-ended'}`}>
+      <div className="pad-task__main">
+        <h3>
           <Link to={to}>{item.campaignName}</Link>
           {!item.campaignName.toLocaleLowerCase('vi').includes(task.title.toLocaleLowerCase('vi')) && <span>{task.title}</span>}
-          {task.status !== 'ASSIGNED' && task.status !== 'OPEN' && <TaskStatusPill status={task.status} />}
+        </h3>
+        <div className="pad-task__meta">
+          {live
+            ? <DueChip schedule={schedule} status={item.campaignStatus} due={taskDue(schedule, counts.waiting > 0)} />
+            : <span className="pad-due"><CircleCheck size={14} aria-hidden="true" />{task.status === 'PUBLISHED' ? `Công bố ${formatDay(task.publishedAt)}` : 'Đã khép lại'}</span>}
+          {live && <StateTag label={state.label} tone={state.tone} />}
           <FlagPills flags={task.flags} />
         </div>
-        <StageStrip counts={stageCounts(task)} subject={task.title} />
       </div>
+      <StageBar counts={counts} subject={task.title} legend />
       <Link className={`pas-btn ${action === 'VIEW' ? 'pas-btn--ghost' : 'pas-btn--primary'}`} to={to} aria-label={`${ACTION_LABEL[action]}: ${item.campaignName}`}>
         {ACTION_LABEL[action]} <ArrowRight size={15} aria-hidden="true" />
       </Link>

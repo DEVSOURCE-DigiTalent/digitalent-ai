@@ -308,38 +308,131 @@ fieldset:disabled .pas-option:hover { border-color: var(--po-line, #e0e8ee); }
 .pas-picker__list span { display: grid; gap: 3px; min-width: 0; }
 .pas-picker__list small { color: var(--po-muted, #5b6b7f); font-size: 12px; }
 
-/* How a paper starts */
-.pas-start { display: grid; gap: 14px; }
-.pas-start .pas-card__head h2 { margin: 0; font-size: 16px; font-weight: 800; }
-.pas-start { container-type: inline-size; }
-/* 5 ready papers + "Bài trống": 3 + 3, one row of 6 on a wide container, 2 then 1 on small ones */
+/* How a paper starts: the choices, and beside them who the paper is for (SHR-08 before the first block) */
+.pas-startwrap { max-width: 1320px; container-type: inline-size; }
+.pas-startpage { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 20px 28px; align-items: start; }
+@container (max-width: 900px) { .pas-startpage { grid-template-columns: minmax(0, 1fr); } }
+
+.pas-start { display: grid; gap: 14px; container-type: inline-size; }
+.pas-start > h2 { margin: 0; font-size: 16px; font-weight: 800; }
+/* 5 ready papers + "Bài trống": 3 + 3, then 2 and 1 on small containers (the dialog too) */
 .pas-presetcards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
-@container (min-width: 1180px) { .pas-presetcards { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
-@container (max-width: 700px) { .pas-presetcards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container (max-width: 430px) { .pas-presetcards { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 640px) { .pas-presetcards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .pas-presetcards > li { display: grid; }
-.pas-presetcards .pas-presetcards__blank { align-content: center; justify-items: center; border-style: dashed; background: transparent; color: var(--po-muted, #5b6b7f); text-align: center; }
-.pas-presetcards .pas-presetcards__blank b { color: var(--po-ink, #17243f); }
 .pas-presetcards button {
-  display: grid; align-content: start; gap: 8px; width: 100%; height: 100%; padding: 16px 18px; border: 1px solid var(--po-line, #e0e8ee);
-  border-radius: 16px; background: var(--po-surface, #fff); color: var(--po-ink, #17243f); font: inherit; text-align: left; cursor: pointer;
-  transition: border-color .15s, box-shadow .15s, transform .15s;
+  display: grid; grid-template-rows: auto auto 1fr; align-content: start; gap: 8px; width: 100%; height: 100%; padding: 10px 10px 16px;
+  border: 1px solid var(--po-line, #e0e8ee); border-radius: 16px; background: var(--po-surface, #fff); color: var(--po-ink, #17243f);
+  font: inherit; text-align: left; cursor: pointer;
+  transition: border-color var(--pas-dur-1, 120ms) ease, box-shadow var(--pas-dur-2, 220ms) ease, transform var(--pas-dur-2, 220ms) var(--pas-ease-out, ease-out);
 }
-.pas-presetcards b { font-size: 15px; font-weight: 800; }
-.pas-presetcards small { color: var(--po-muted, #5b6b7f); font-size: 13px; line-height: 1.45; }
-.pas-presetcards .pas-kinds--named { margin-top: 4px; }
+.pas-presetcards__title { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; padding: 4px 6px 0; }
+.pas-presetcards b { font-size: 15px; font-weight: 800; line-height: 1.3; }
+.pas-presetcards small { padding: 0 6px; color: var(--po-muted, #5b6b7f); font-size: 13px; line-height: 1.45; }
 .pas-presetcards button:hover:not(:disabled) { border-color: var(--po-accent, #137b84); box-shadow: 0 10px 24px rgba(23, 36, 63, .08); transform: translateY(-2px); }
-.pas-presetcards button:disabled, .pas-copies button:disabled { opacity: .55; cursor: wait; }
+.pas-presetcards .pas-presetcards__blank { border-style: dashed; background: transparent; }
+.pas-presetcards button:disabled, .pas-copies button:disabled { cursor: wait; }
+.pas-presetcards button:disabled:not([aria-busy='true']), .pas-copies button:disabled:not([aria-busy='true']) { opacity: .55; }
 .pas-presetcards button:focus-visible, .pas-copies button:focus-visible { outline: 2px solid var(--po-accent, #137b84); outline-offset: 2px; }
-.pas-copies { display: grid; gap: 6px; max-height: 320px; margin: 0; padding: 0; overflow: auto; list-style: none; }
+
+/* the paper a card makes, in miniature: its blocks in order */
+.pas-pthumb {
+  display: grid; align-content: start; gap: 6px; min-height: 102px; margin: 0; padding: 10px; border-radius: 11px;
+  background: var(--po-canvas, #f4f7f9); list-style: none;
+}
+.pas-pthumb li {
+  display: flex; align-items: center; gap: 8px; min-width: 0; padding: 5px 10px 5px 6px; border: 1px solid var(--po-line, #e0e8ee);
+  border-radius: 9px; background: var(--po-surface, #fff); color: var(--po-ink, #17243f); font-size: 12.5px; font-weight: 750;
+}
+.pas-pthumb i { width: 14px; color: var(--po-muted, #5b6b7f); font-size: 11px; font-style: normal; font-weight: 800; text-align: center; font-variant-numeric: tabular-nums; }
+.pas-pthumb--blank { place-items: center; align-content: center; border: 1.5px dashed var(--po-line, #e0e8ee); background: transparent; }
+.pas-pthumb--blank > span { display: inline-flex; align-items: center; gap: 6px; color: var(--po-muted, #5b6b7f); font-size: 12.5px; font-weight: 750; }
+.pas-presetcards__blank:hover:not(:disabled) .pas-pthumb--blank { border-color: var(--po-accent, #137b84); }
+.pas-presetcards__blank:hover:not(:disabled) .pas-pthumb--blank > span { color: var(--po-accent, #137b84); }
+
+/* phones: one card per line, the blocks as a column of icons beside the name */
+@container (max-width: 520px) {
+  .pas-presetcards { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .pas-presetcards button { grid-template-columns: auto minmax(0, 1fr); grid-template-rows: auto 1fr; gap: 3px 12px; padding: 12px; }
+  .pas-pthumb { grid-row: 1 / span 2; align-content: center; gap: 4px; min-height: 0; padding: 6px; }
+  .pas-pthumb li { padding: 0; border: 0; background: transparent; font-size: 0; }
+  .pas-pthumb i { display: none; }
+  .pas-pthumb--blank { width: 38px; padding: 6px 0; }
+  .pas-pthumb--blank > span { font-size: 0; }
+  .pas-presetcards__title, .pas-presetcards small { padding: 0; }
+}
+
+/* an arrow on the card under the pointer (always on touch), a spinner on the one being made */
+.pas-go {
+  flex: none; margin-top: 2px; color: var(--po-accent, #137b84); opacity: 0; transform: translateX(-4px);
+  transition: opacity var(--pas-dur-1, 120ms) ease, transform var(--pas-dur-2, 220ms) var(--pas-ease-out, ease-out);
+}
+button:hover:not(:disabled) > * > .pas-go, button:hover:not(:disabled) > .pas-go, button:focus-visible .pas-go, .pas-go.pas-spin { opacity: 1; transform: none; }
+@media (hover: none) { .pas-go { opacity: 1; transform: none; } }
+
+/* earlier papers to copy, the same campaign first */
+.pas-copysec { display: grid; gap: 10px; margin-top: 8px; }
+.pas-copysec h3 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 15px; font-weight: 800; }
+.pas-copysec h3 .pas-count {
+  display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 999px;
+  background: var(--po-soft, #eef3f6); color: var(--po-ink, #17243f); font-size: 12px; font-variant-numeric: tabular-nums;
+}
+.pas-copysec > .pas-linkbtn { justify-self: start; }
+.pas-copies { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+@container (max-width: 640px) { .pas-copies { grid-template-columns: minmax(0, 1fr); } }
+.pas-copies > li { display: grid; }
 .pas-copies button {
   display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 1px solid var(--po-line, #e0e8ee); border-radius: 12px;
-  background: var(--po-raised, #f8fbfc); color: var(--po-ink, #17243f); font: inherit; text-align: left; cursor: pointer;
+  background: var(--po-surface, #fff); color: var(--po-ink, #17243f); font: inherit; text-align: left; cursor: pointer;
+  transition: border-color var(--pas-dur-1, 120ms) ease;
 }
 .pas-copies button:hover:not(:disabled) { border-color: var(--po-accent, #137b84); }
-.pas-copies button > span:last-child { display: grid; gap: 2px; min-width: 0; }
+.pas-copies button > span:not(.pas-kinds) { display: grid; flex: 1; gap: 2px; min-width: 0; }
 .pas-copies b { overflow: hidden; font-size: 13.5px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
-.pas-copies small { color: var(--po-muted, #5b6b7f); font-size: 12px; }
+.pas-copies small { overflow: hidden; color: var(--po-muted, #5b6b7f); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+.pas-copies__same {
+  flex: none; padding: 2px 8px; border-radius: 999px; background: var(--pas-info-bg, #e8f0fd); color: var(--pas-info, #2557b8);
+  font-size: 11.5px; font-style: normal; font-weight: 800;
+}
+
+/* who the paper is for */
+.pas-startctx {
+  position: sticky; top: 76px; display: grid; gap: 14px; padding: 18px; border: 1px solid var(--po-line, #e0e8ee); border-radius: 16px;
+  background: var(--po-surface, #fff); color: var(--po-ink, #17243f);
+}
+@container (max-width: 900px) { .pas-startctx { position: static; } }
+.pas-startctx h2 { margin: 0; font-size: 15px; font-weight: 800; }
+.pas-startctx__people { display: flex; align-items: center; gap: 10px; }
+.pas-startctx__people b { font-size: 13.5px; font-weight: 800; }
+.pas-startctx__none { margin: 0; color: var(--po-muted, #5b6b7f); font-size: 13px; }
+.pas-faces { display: flex; margin: 0; padding: 0; list-style: none; }
+.pas-faces li {
+  display: grid; place-items: center; width: 30px; height: 30px; margin-left: -7px; border: 2px solid var(--po-surface, #fff); border-radius: 50%;
+  background: var(--po-soft, #e8f4f3); color: var(--po-accent-strong, #0f5f66); font-size: 11px; font-weight: 800;
+}
+.pas-faces li:first-child { margin-left: 0; }
+.pas-faces li.pas-faces__more { background: var(--po-canvas, #f4f7f9); color: var(--po-muted, #5b6b7f); }
+.pas-startctx__part { display: grid; gap: 7px; padding-top: 14px; border-top: 1px solid var(--po-line, #e0e8ee); }
+.pas-startctx__part h3 { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--po-muted, #5b6b7f); font-size: 12.5px; font-weight: 800; }
+.pas-startctx__part > .pas-linkbtn { justify-self: start; padding: 0; }
+.pas-startctx__objective { margin: 0; font-size: 13.5px; line-height: 1.5; overflow-wrap: anywhere; }
+.pas-startctx__objective.is-clamped { display: -webkit-box; overflow: hidden; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+.pas-startctx__courses { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.pas-startctx__courses li { display: flex; align-items: baseline; gap: 10px; min-width: 0; padding: 3px 0; font-size: 13px; }
+.pas-startctx__courses span { display: -webkit-box; flex: 1; min-width: 0; overflow: hidden; font-weight: 650; line-height: 1.4; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.pas-startctx__courses em { flex: none; color: var(--po-muted, #5b6b7f); font-size: 12px; font-style: normal; font-weight: 750; }
+.pas-startctx__dates { display: grid; gap: 7px; margin: 0; padding: 0; list-style: none; }
+.pas-startctx__dates li { display: flex; align-items: baseline; gap: 10px; font-size: 13px; }
+.pas-startctx__dates span { min-width: 62px; color: var(--po-muted, #5b6b7f); }
+.pas-startctx__dates b { font-weight: 800; font-variant-numeric: tabular-nums; }
+.pas-startctx__dates li.is-key b { font-size: 14px; }
+.pas-startctx__dates em { margin-left: auto; color: var(--po-muted, #5b6b7f); font-size: 12px; font-style: normal; font-weight: 800; }
+.pas-startctx__dates em[data-tone='warn'] { color: var(--pas-warn, #b54708); }
+.pas-startctx__dates em[data-tone='bad'] { color: var(--pas-bad, #b42318); }
+
+@media (prefers-reduced-motion: reduce) {
+  .pas-presetcards button, .pas-go { transition: none; }
+  .pas-presetcards button:hover:not(:disabled) { transform: none; }
+}
 
 /* "Xem như nhân viên" */
 .pas-previewbar {

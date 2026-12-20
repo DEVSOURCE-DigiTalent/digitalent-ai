@@ -7,6 +7,7 @@ import type {
   DocumentType,
   MyPaper,
   AssessmentFile,
+  PaperCopySource,
   PaperQuestion,
   PaperSection,
   PaperSettings,
@@ -375,3 +376,9 @@ export const seenKey = (userId: string | undefined, assignmentId: string) => `dt
 /** The one action on a ticket. */
 export const ticketAction = (paper: Pick<MyPaper, 'status' | 'overdue'>) =>
   !isPending(paper.status) || paper.overdue ? 'Xem' : paper.status === 'IN_PROGRESS' ? 'Làm tiếp' : 'Làm bài';
+
+/** Earlier papers to copy: the other departments of the same campaign first, each group in the server's order (latest first). */
+export function sameCampaignFirst(copies: PaperCopySource[], campaignName?: string): PaperCopySource[] {
+  if (!campaignName) return copies;
+  return [...copies.filter((c) => c.campaignName === campaignName), ...copies.filter((c) => c.campaignName !== campaignName)];
+}

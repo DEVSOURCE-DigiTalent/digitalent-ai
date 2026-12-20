@@ -117,11 +117,14 @@ describe('Đánh giá sau học — owner', () => {
     expect(within(sales as HTMLElement).getByRole('img', { name: /^Kinh doanh: \d+ chưa có bài$/ })).toBeInTheDocument();
     expect(within(sales as HTMLElement).queryByRole('link', { name: 'Xem' })).not.toBeInTheDocument();
 
-    // the scope in one card: who is assessed and how the papers are graded, no course list on the campaign
-    const scope = screen.getByRole('region', { name: 'Phạm vi' });
-    expect(within(scope).getByText('Học xong đủ khóa của vị trí mình')).toBeInTheDocument();
+    // the scope in one line under the title: who is assessed and how the papers are graded, no course list
+    const scope = screen.getByRole('list', { name: 'Phạm vi' });
+    expect(within(scope).getByText('học xong đủ khóa của vị trí mình')).toBeInTheDocument();
     expect(within(scope).getByText('Đạt / Chưa đạt kèm nhận xét')).toBeInTheDocument();
-    expect(scope.querySelector('.pas-scope-courses')).toBeNull();
+    expect(document.querySelector('.pas-scope-courses')).toBeNull();
+    // the campaign at a glance: its phases and its people step by step
+    expect(screen.getByRole('img', { name: /^Đang ở giai đoạn giao bài, còn \d+ ngày\./ })).toBeInTheDocument();
+    expect(screen.getByRole('list', { name: 'Số người theo bước' })).toHaveTextContent(/^Đủ điều kiện\d+người/);
   });
 
   it('goes step by step: a step ahead cannot be opened, and the review lists what opening still needs', async () => {
@@ -265,7 +268,7 @@ describe('Đánh giá sau học — owner', () => {
     expect(screen.getByRole('button', { name: 'Mở đợt' })).toBeDisabled();
   });
 
-  it('lists the campaigns as rows of the relay board with status counts, 10 per page, a whole row opening its campaign', async () => {
+  it('lists the campaigns as cards with status counts, 10 per page, a whole card opening its campaign', async () => {
     await openedCampaign('Đợt đang chạy');
     const today = todayInVietnam();
     for (let i = 1; i <= 11; i += 1) {
@@ -286,11 +289,12 @@ describe('Đánh giá sau học — owner', () => {
     const cards = within(list).getAllByRole('listitem').filter((item) => item.parentElement === list);
     expect(cards).toHaveLength(10);
     expect(cards[0]).toHaveTextContent('Đợt đang chạy');
+    expect(cards[0]).toHaveTextContent('1 bộ phận'); // and its name under it
     expect(cards[0]).toHaveTextContent(/Hạn giao bài \d{2}\/\d{2}\/\d{4} · còn 7 ngày/);
-    expect(within(cards[0]!).getByRole('img', { name: 'Đã qua 1/4 mốc' })).toBeInTheDocument();
+    expect(within(cards[0]!).getByRole('list', { name: 'Đã qua 1/4 mốc' })).toBeInTheDocument();
     expect(cards[0]).toHaveTextContent('Đã giao bài 0/2'); // its department + "Các trưởng phòng"
-    expect(within(cards[1]!).queryByRole('img', { name: /mốc/ })).not.toBeInTheDocument(); // a draft has no dates passed yet
-    expect(within(cards[1]!).getByRole('img', { name: /^Lịch dự kiến từ / })).toBeInTheDocument();
+    expect(within(cards[1]!).queryByRole('list', { name: /mốc/ })).not.toBeInTheDocument(); // a draft has no dates passed yet
+    expect(cards[1]).toHaveTextContent('Chưa chọn bộ phận');
     const pager = screen.getByRole('navigation', { name: 'Phân trang' });
     expect(pager).toHaveTextContent('1–10 trong 12 đợt');
 
@@ -302,11 +306,11 @@ describe('Đánh giá sau học — owner', () => {
     expect(await screen.findByText('1–10 trong 11 đợt')).toBeInTheDocument();
 
     const draft = within(screen.getByRole('list', { name: 'Các đợt đánh giá' })).getAllByRole('listitem')[0]!;
-    fireEvent.click(draft.querySelector('.pas-rrow__meta')!);
+    fireEvent.click(draft.querySelector('.pas-ccard__meta')!);
     expect(await screen.findByRole('heading', { level: 1, name: /^Nháp \d+$/ })).toBeInTheDocument();
   });
 
-  it('folds "Cần xử lý" after its first 4 items', async () => {
+  it('folds "Cần xử lý" after its first 4 items, each leading to its department on the campaign page', async () => {
     const items = Array.from({ length: 6 }, (_, i) => ({
       campaignId: `c-${i}`, campaignName: `Đợt ${i + 1}`, taskId: `t-${i}`, departmentId: `d-${i}`,
       departmentName: `Phòng ${i + 1}`, reason: 'NO_MANAGER' as const, assignDueAt: new Date().toISOString(),
@@ -318,6 +322,9 @@ describe('Đánh giá sau học — owner', () => {
     renderAt(path('OW-48'));
     const strip = await screen.findByRole('region', { name: 'Cần xử lý · 6' });
     expect(within(strip).getAllByRole('listitem')).toHaveLength(4);
+    const first = within(strip).getAllByRole('listitem')[0]!;
+    expect(first).toHaveTextContent(/Phòng 1.*Chưa có trưởng phòng.*Đợt 1/);
+    expect(within(first).getByRole('link', { name: 'Xử lý' }).getAttribute('href')).toMatch(/\/c-0#task-t-0$/);
     fireEvent.click(within(strip).getByRole('button', { name: 'Xem thêm 2 việc' }));
     expect(within(strip).getAllByRole('listitem')).toHaveLength(6);
     expect(within(strip).getByRole('button', { name: 'Thu gọn' })).toHaveAttribute('aria-expanded', 'true');
@@ -343,7 +350,11 @@ describe('Đánh giá sau học — department head', () => {
     // step 1 first: no paper yet, so the people are listed but nothing can be handed out
     expect(screen.getByRole('link', { name: 'Soạn bài' })).toHaveAttribute('href', expect.stringMatching(/^\/enterprise\/assessment-papers\//));
     expect(screen.getByRole('heading', { name: 'Người làm bài' })).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'Chưa có bài' })).toBeInTheDocument();
+    const people = screen.getByRole('table');
+    const waiting = within(people).getAllByRole('checkbox', { name: /^Chọn / });
+    expect(waiting.length).toBeGreaterThan(0);
+    waiting.forEach((box) => expect(box).toBeChecked()); // everybody without a paper is ticked
+    expect(within(people).getAllByText('Chưa có bài').length).toBe(waiting.length);
     expect(screen.getByText('Cần soạn bài trước.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Giao bài cho \d+ người$/ })).toBeDisabled();
     expect(within(screen.getByRole('list', { name: 'Các bước giao bài' })).getByText('Soạn bài').closest('li')).toHaveAttribute('aria-current', 'step');

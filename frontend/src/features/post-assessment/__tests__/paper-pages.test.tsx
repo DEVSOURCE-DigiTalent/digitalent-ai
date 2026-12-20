@@ -76,7 +76,14 @@ describe('Bài đánh giá — trưởng phòng', () => {
     const view = renderAt(POST_ASSESSMENT_PATHS.paper(taskId));
 
     expect(await screen.findByRole('heading', { name: 'Soạn bài đánh giá' })).toBeInTheDocument();
-    fireEvent.click(await screen.findByRole('button', { name: /Sản phẩm công việc thật/ }));
+    // beside the choices: who the paper is for and by when it must be handed out
+    const context = screen.getByRole('complementary', { name: /^Bài cho / });
+    expect(await within(context).findByText(/^\d+ người làm bài$/)).toBeInTheDocument();
+    expect(within(context).getByText('Giao bài')).toBeInTheDocument();
+    // each ready-made paper names the blocks it brings
+    const preset = await screen.findByRole('button', { name: /Sản phẩm công việc thật/ });
+    expect(within(preset).getByRole('list', { name: 'Các khối' })).toHaveTextContent(/Nộp file.*Tự luận/);
+    fireEvent.click(preset);
 
     // the preset is complete at once: two blocks, no score sheet to fill (v3.20), the campaign's objective beside them
     const outline = await screen.findByRole('complementary', { name: 'Các khối của bài' });
@@ -105,11 +112,11 @@ describe('Bài đánh giá — trưởng phòng', () => {
     expect(dialog).toHaveTextContent('Bài sẽ khóa, không sửa được nữa.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Giao bài' }));
 
-    // handed out: the people move to "Đang làm" and the paper is locked
+    // handed out: everybody's paper reads "Chưa mở bài" and the paper is locked
     expect(await screen.findByText('Đã giao')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Người làm bài' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Xem bài' })).toBeInTheDocument();
-    expect(screen.getAllByText('Chưa làm').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('Chưa mở bài').length).toBeGreaterThan(0);
   });
 
   it('does not take the "(Viết …)" line of a preset as a prompt', async () => {

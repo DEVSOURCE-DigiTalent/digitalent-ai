@@ -7,29 +7,30 @@ import type { TaskDetail } from '@/services/post-assessment.service';
 import { FlagPills, LoadError, ScopeCard, TaskStatusPill } from '../components/parts';
 import { PaperCard } from '../components/TaskAssign';
 import { SkipButton, SupportPanel } from '../components/TaskResults';
-import { PeopleFlow } from '../components/PeopleFlow';
-import { NextStepCard, RoadSteps } from '../components/TaskNext';
-import { DueRing } from '../components/relay/DueRing';
+import { NextStepCard } from '../components/TaskNext';
+import { DueChip } from '../components/desk/DeskParts';
+import { PeopleTable } from '../components/desk/PeopleTable';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { PERMISSIONS, usePermission } from '@/hooks/use-permission';
 import { ReportPanel } from '../components/ReportPanel';
-import { formatDay, todayInVietnam } from '../lib/post-assessment';
+import { stepCaptions, taskDue } from '../lib/desk';
+import { formatDay } from '../lib/post-assessment';
 import { deskOf, POST_ASSESSMENT_PATHS } from '../lib/paths';
-import { nextDue, scheduleOf } from '../lib/relay';
-import { taskStepOf } from '../lib/task-flow';
+import { scheduleOf } from '../lib/relay';
+import { flowOf, taskStepOf } from '../lib/task-flow';
 import { PULSE_TOKENS } from '@/features/organization/owner-theme';
 import '../post-assessment.css';
 import '../post-assessment-paper.css';
 import '../post-assessment-grading.css';
+import '../post-assessment-desk.css';
 
 const STEPS = ['Soạn bài', 'Giao bài', 'Theo dõi', 'Chấm & công bố'];
 
 /**
- * MG-17 "Giao bài đánh giá" (a head's task) and OW-52 (the owner's "Các trưởng phòng" task or one taken over), relay layout
- * (plan §5.4): "Việc tiếp theo" (one sentence, one button), the people in four columns Chưa có bài → Đang làm → Đã nộp →
- * Đã chấm (picked and handed the paper in place, results turned over at the publication), the paper in one strip; beside
- * them the campaign's dates, the scope, the help asked from R&D or a DigiTalent mentor (G5) and "Không giao bài". A head also gets the tab "Báo cáo" (`?tab=report`, G6): the campaign's charts for their
- * departments; the owner reads the whole company's on OW-51.
+ * MG-17 "Giao bài đánh giá" (a head's task) and OW-52 (the owner's "Các trưởng phòng" task or one taken over): the four
+ * steps across the page, each with what is done and by when; "Việc tiếp theo" (one sentence, one button); the people in one
+ * table, ticked and handed the paper from the bar under it; the paper in one strip. Beside them the scope, the help asked
+ * from R&D or a DigiTalent mentor (G5) and "Không giao bài". A head also gets the tab "Báo cáo" (`?tab=report`, G6).
  */
 export function AssessmentTaskPage() {
   const { id: campaignId, taskId } = useParams();
@@ -54,10 +55,8 @@ function TaskView({ detail, back, ownerView }: { detail: TaskDetail; back: { to:
   const { task, campaign } = detail;
   // The back link already names the campaign when it leads there (OW-52); from MG-15 it does not.
   const showCampaign = back.label !== campaign.name;
-  const step = taskStepOf(detail);
   const desk = deskOf(useCurrentUser((s) => s.user?.roles));
   const started = task.status === 'OPEN' || task.status === 'ASSIGNED' || task.status === 'PUBLISHED';
-  const due = campaign.status === 'OPEN' && task.status !== 'PUBLISHED' ? nextDue(scheduleOf(campaign), todayInVietnam()) : null;
   const { can } = usePermission();
   const [params, setParams] = useSearchParams();
   const [reveal, setReveal] = useState(false);
@@ -65,30 +64,25 @@ function TaskView({ detail, back, ownerView }: { detail: TaskDetail; back: { to:
   const tab = hasReport && params.get('tab') === 'report' ? 'report' : 'task';
 
   return (
-    <div className="po-owner pas-page" style={PULSE_TOKENS}>
-      {/* One compact block: back link, then title · status · next deadline with the steps on the same row */}
-      <header className="pas-taskhead">
-        <Link className="pas-back" to={back.to}><ArrowLeft size={15} aria-hidden="true" />{back.label}</Link>
-        <div className="pas-taskhead__row">
-          <div className="pas-taskhead__title">
+    <div className="po-owner pas-page pad-page" style={PULSE_TOKENS}>
+      <Link className="pas-back" to={back.to}><ArrowLeft size={15} aria-hidden="true" />{back.label}</Link>
+      <header className="pad-title">
+        <div className="pad-title__main">
+          <div className="pad-title__row">
             <h1>{task.title}</h1>
             <TaskStatusPill status={task.status} />
             <FlagPills flags={task.flags} />
-            {showCampaign && <span className="pas-taskhead__meta">{campaign.name}</span>}
-            {due && <DueRing due={due} compact />}
           </div>
-          {started && (
-            <ol className="pas-tsteps" aria-label="Các bước giao bài">
-              {STEPS.map((label, index) => (
-                <li key={label} aria-current={index === step ? 'step' : undefined} className={index < step ? 'is-done' : undefined}>
-                  <span className="pas-tsteps__num">{index < step ? <Check size={12} aria-hidden="true" /> : index + 1}</span>
-                  <span className="pas-tsteps__label">{label}</span>
-                </li>
-              ))}
-            </ol>
-          )}
+          {showCampaign && <p className="pad-title__sub pas-taskhead__meta">{campaign.name}</p>}
         </div>
+        {task.status !== 'PUBLISHED' && (
+          <div className="pad-title__side">
+            <DueChip schedule={scheduleOf(campaign)} status={campaign.status} due={taskDue(scheduleOf(campaign), flowOf(detail).waiting.length > 0)} />
+          </div>
+        )}
       </header>
+
+      {started && <StepBar detail={detail} />}
 
       {hasReport && (
         <div className="pas-tabs" role="tablist" aria-label="Nhiệm vụ đánh giá">
@@ -122,11 +116,10 @@ function TaskView({ detail, back, ownerView }: { detail: TaskDetail; back: { to:
           <div className="pas-split pas-split--task">
             <div className="pas-stack">
               <NextStepCard detail={detail} onPublished={() => setReveal(true)} />
-              {task.status !== 'SKIPPED' && task.status !== 'CANCELLED' && <PeopleFlow detail={detail} reveal={reveal} />}
+              {task.status !== 'SKIPPED' && task.status !== 'CANCELLED' && <PeopleTable detail={detail} reveal={reveal} />}
               <PaperCard detail={detail} />
             </div>
             <aside className="pas-stack pas-side" aria-label="Thông tin của đợt">
-              <RoadSteps campaign={campaign} />
               <ScopeCard objective={campaign.objective} courses={campaign.courses} />
               <SupportPanel detail={detail} desk={desk} />
               {detail.canSkip && (
@@ -136,6 +129,25 @@ function TaskView({ detail, back, ownerView }: { detail: TaskDetail; back: { to:
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** The four steps of a task across the page, each saying what is done and by when (`stepCaptions`). */
+function StepBar({ detail }: { detail: TaskDetail }) {
+  const step = taskStepOf(detail);
+  const captions = stepCaptions(detail);
+  return (
+    <div className="pad-stepwrap">
+    <ol className="pad-steps" aria-label="Các bước giao bài">
+      {STEPS.map((label, index) => (
+        <li key={label} aria-current={index === step ? 'step' : undefined} className={index < step ? 'is-done' : undefined}>
+          <span className="pad-steps__num" aria-hidden="true">{index < step ? <Check size={14} /> : index + 1}</span>
+          <span className="pad-steps__label">{label}{index < step && <span className="sr-only"> (đã xong)</span>}</span>
+          <span className="pad-steps__caption">{captions[index]}</span>
+        </li>
+      ))}
+    </ol>
     </div>
   );
 }

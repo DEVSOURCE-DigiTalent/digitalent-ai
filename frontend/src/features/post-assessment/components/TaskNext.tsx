@@ -1,20 +1,16 @@
-import type { CSSProperties } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowRight, Check, Hourglass } from 'lucide-react';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import type { TaskDetail } from '@/services/post-assessment.service';
 import { deskOf, gradingPath, POST_ASSESSMENT_PATHS } from '../lib/paths';
-import { formatDay, todayInVietnam } from '../lib/post-assessment';
-import { roadStops, scheduleOf } from '../lib/relay';
 import { nextStepOf } from '../lib/task-flow';
 import { PublishButton } from './TaskResults';
 import '../post-assessment-relay.css';
 
-/** Moves the eye (and the keyboard) to the assign bar under "Chưa có bài". */
+/** Moves the eye (and the keyboard) to the assign bar under the people table. */
 function goToAssign() {
-  const flow = document.getElementById('pas-flow');
-  flow?.scrollIntoView({ block: 'start', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
-  flow?.querySelector<HTMLButtonElement>('.pas-flow__switch button')?.click();
+  const bar = document.getElementById('pas-due')?.closest('.pad-assign') ?? document.getElementById('pas-flow');
+  bar?.scrollIntoView({ block: 'center', behavior: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   window.setTimeout(() => document.getElementById('pas-due')?.focus({ preventScroll: true }), 0);
 }
 
@@ -53,31 +49,6 @@ export function NextStepCard({ detail, onPublished }: { detail: TaskDetail; onPu
           {action}
         </div>
       )}
-    </section>
-  );
-}
-
-/** The campaign's four dates down a line for the side column, each phase filled up to today. */
-export function RoadSteps({ campaign }: { campaign: TaskDetail['campaign'] }) {
-  const stops = roadStops(scheduleOf(campaign), todayInVietnam());
-  const live = campaign.status === 'OPEN';
-  return (
-    <section className="pas-card pas-roadsteps" aria-labelledby="pas-roadsteps-title">
-      <h2 id="pas-roadsteps-title">Các mốc</h2>
-      <ol>
-        {stops.map((stop) => (
-          <li
-            key={stop.key}
-            className={`${stop.reached ? 'is-reached' : ''}${live && stop.next ? ' is-next' : ''}`}
-            style={stop.fill === null ? undefined : { '--fill': live ? stop.fill : stop.reached ? 1 : 0 } as CSSProperties}
-            aria-current={live && stop.next ? 'step' : undefined}
-          >
-            <span className="pas-roadsteps__dot" aria-hidden="true" />
-            <span className="pas-roadsteps__label">{stop.label}</span>
-            <strong>{formatDay(stop.day)}</strong>
-          </li>
-        ))}
-      </ol>
     </section>
   );
 }

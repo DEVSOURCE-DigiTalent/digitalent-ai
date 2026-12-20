@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import type { Assignment, PaperQuestion, PaperSection } from '@/services/assessment-paper.service';
+import type { Assignment, PaperCopySource, PaperQuestion, PaperSection } from '@/services/assessment-paper.service';
 import {
   answersToSend, assignmentState, documentRule, draftKey, dueRange, emptyDraft, equipmentFor, fileProblem,
   formatBytes, formatDuration, hasPlaceholder, materialRule, missingIn, orderAssignments, paperDue, progressOf,
-  questionProblem, readDraft, reopenRange, taskStep, writeDraft,
+  questionProblem, readDraft, reopenRange, sameCampaignFirst, taskStep, writeDraft,
 } from '../lib/paper';
 
 const question = (over: Partial<PaperQuestion> = {}): PaperQuestion => ({
@@ -151,5 +151,20 @@ describe('doing it', () => {
     expect(paperDue({ status: 'ASSIGNED', overdue: false, dueAt: '2026-12-18T16:59:59Z' }, now).text).toBe('Hạn nộp: hôm nay');
     expect(paperDue({ status: 'ASSIGNED', overdue: false, dueAt: '2026-12-19T16:59:59Z' }, now).text).toBe('Hạn nộp: ngày mai');
     expect(paperDue({ status: 'IN_PROGRESS', overdue: false, dueAt: '2026-12-28T16:59:59Z' }, now)).toEqual({ text: 'Còn 10 ngày', tone: 'neutral' });
+  });
+});
+
+describe('sameCampaignFirst', () => {
+  const copy = (id: string, campaignName: string): PaperCopySource => ({
+    id, title: id, campaignName, departmentName: 'Sale', sectionKinds: ['ESSAY'], updatedAt: '2026-12-18T00:00:00Z',
+  });
+  const copies = [copy('a', 'Đợt cũ'), copy('b', 'Đợt này'), copy('c', 'Đợt cũ'), copy('d', 'Đợt này')];
+
+  it('lists the papers of the same campaign first, each group keeping the latest-first order', () => {
+    expect(sameCampaignFirst(copies, 'Đợt này').map((c) => c.id)).toEqual(['b', 'd', 'a', 'c']);
+  });
+
+  it('keeps the server order without a campaign', () => {
+    expect(sameCampaignFirst(copies).map((c) => c.id)).toEqual(['a', 'b', 'c', 'd']);
   });
 });
