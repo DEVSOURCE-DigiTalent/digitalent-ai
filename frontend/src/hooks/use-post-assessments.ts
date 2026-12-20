@@ -1,9 +1,10 @@
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   postAssessmentService,
   type CampaignDetail,
   type CampaignForm,
   type CampaignListQuery,
+  type TaskDetail,
 } from '@/services/post-assessment.service';
 
 export const POST_ASSESSMENT_KEYS = {
@@ -60,6 +61,21 @@ export function usePostAssessmentTask(taskId: string | undefined) {
     queryKey: POST_ASSESSMENT_KEYS.task(taskId ?? ''),
     queryFn: () => postAssessmentService.task(taskId!),
     enabled: Boolean(taskId),
+  });
+}
+
+/** MG-15: the detail of several tasks at once (same cache as MG-17), keyed by task id; a task still loading is missing. */
+export function usePostAssessmentTaskDetails(taskIds: string[]) {
+  return useQueries({
+    queries: taskIds.map((taskId) => ({
+      queryKey: POST_ASSESSMENT_KEYS.task(taskId),
+      queryFn: () => postAssessmentService.task(taskId),
+    })),
+    combine: (results) => {
+      const byId: Record<string, TaskDetail> = {};
+      results.forEach((r, i) => { if (r.data) byId[taskIds[i]!] = r.data; });
+      return byId;
+    },
   });
 }
 

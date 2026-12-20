@@ -192,6 +192,9 @@ export function paperStateOf(a: Assignment): { label: string; tone: Tone } {
   return gradeState(a) ?? { label: 'Đã nộp', tone: 'info' };
 }
 
+/** The four steps of a task (OW-52 / MG-17 page, MG-15 cards). */
+export const TASK_STEPS = ['Soạn bài', 'Giao bài', 'Theo dõi', 'Chấm & công bố'];
+
 /** The line under each step of a task (OW-52 / MG-17 stepper): what is done and by when. */
 export function stepCaptions(detail: Pick<TaskDetail, 'paper' | 'assignments' | 'eligible' | 'campaign'> & { task: Pick<TaskSummary, 'status' | 'publishedAt'> }): string[] {
   const flow = flowOf(detail);

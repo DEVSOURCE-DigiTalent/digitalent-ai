@@ -208,6 +208,15 @@ html[data-theme='dark'] .pas-link { color: var(--po-accent-strong); }
 /* the number stays; a finished step adds a small check, a step to fix a small "!" */
 .pas-wstep__badge { position: absolute; right: -5px; bottom: -4px; display: grid; place-items: center; width: 15px; height: 15px; border: 2px solid var(--po-surface, #fff); border-radius: 50%; background: var(--po-accent, #137b84); color: var(--pas-on-accent, #fff); font-size: 9px; font-weight: 900; line-height: 1; }
 .pas-wstep.is-problem .pas-wstep__badge { background: var(--pas-bad); }
+/* the same bar on a task page (OW-52 / MG-17, `TaskSteps`): steps are not buttons and say under their name what is done */
+.pas-wsteps--task { padding: 8px 16px 8px 8px; }
+.pas-wstep__body { display: inline-flex; flex: 0 1 auto; align-items: center; gap: 10px; min-width: 0; min-height: 40px; padding: 5px 16px 5px 5px; border-radius: 999px; color: var(--po-muted, #5b6b7f); font-size: 13.5px; font-weight: 800; }
+.pas-wstep.is-done .pas-wstep__body { color: var(--po-ink, #17243f); }
+.pas-wstep.is-current .pas-wstep__body { background: var(--po-soft, #eef3f6); color: var(--po-ink, #17243f); }
+.pas-wstep__text { display: grid; gap: 1px; min-width: 0; }
+.pas-wstep__text .pas-wstep__label { white-space: nowrap; }
+.pas-wstep__caption { color: var(--po-muted, #5b6b7f); font-size: 12px; font-weight: 600; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.pas-wstep.is-current .pas-wstep__caption { color: var(--po-ink, #17243f); }
 /* the labels need about 720 px of bar: narrower (a phone, or the sidebar open on a small screen) keeps only the current one */
 @media (max-width: 760px) { .pas-wsteps { padding: 5px 8px 5px 5px; } }
 @container (max-width: 730px) {
@@ -222,6 +231,9 @@ html[data-theme='dark'] .pas-link { color: var(--po-accent-strong); }
   .pas-wstep__line svg { width: 14px; height: 14px; }
   .pas-wstep__line::before { margin-right: -7px; }
   .pas-wstep:not(.is-current) .pas-wstep__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .pas-wstep__body { gap: 6px; padding: 2px; }
+  .pas-wstep.is-current .pas-wstep__body { padding-right: 12px; }
+  .pas-wstep:not(.is-current) .pas-wstep__caption { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 @media (prefers-reduced-motion: reduce) {
   .pas-wstep button, .pas-wstep__dot { transition: none; }

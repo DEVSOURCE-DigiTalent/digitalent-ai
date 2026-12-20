@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Check, Info } from 'lucide-react';
+import { ArrowLeft, Info } from 'lucide-react';
 import { PageLoading } from '@/components/shared/LoadingState';
 import { usePostAssessmentTask } from '@/hooks/use-post-assessments';
 import type { TaskDetail } from '@/services/post-assessment.service';
@@ -10,21 +10,20 @@ import { SkipButton, SupportPanel } from '../components/TaskResults';
 import { NextStepCard } from '../components/TaskNext';
 import { DueChip } from '../components/desk/DeskParts';
 import { PeopleTable } from '../components/desk/PeopleTable';
+import { TaskSteps } from '../components/desk/TaskSteps';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { PERMISSIONS, usePermission } from '@/hooks/use-permission';
 import { ReportPanel } from '../components/ReportPanel';
-import { stepCaptions, taskDue } from '../lib/desk';
+import { taskDue } from '../lib/desk';
 import { formatDay } from '../lib/post-assessment';
 import { deskOf, POST_ASSESSMENT_PATHS } from '../lib/paths';
 import { scheduleOf } from '../lib/relay';
-import { flowOf, taskStepOf } from '../lib/task-flow';
+import { flowOf } from '../lib/task-flow';
 import { PULSE_TOKENS } from '@/features/organization/owner-theme';
 import '../post-assessment.css';
 import '../post-assessment-paper.css';
 import '../post-assessment-grading.css';
 import '../post-assessment-desk.css';
-
-const STEPS = ['Soạn bài', 'Giao bài', 'Theo dõi', 'Chấm & công bố'];
 
 /**
  * MG-17 "Giao bài đánh giá" (a head's task) and OW-52 (the owner's "Các trưởng phòng" task or one taken over): the four
@@ -82,7 +81,7 @@ function TaskView({ detail, back, ownerView }: { detail: TaskDetail; back: { to:
         )}
       </header>
 
-      {started && <StepBar detail={detail} />}
+      {started && <TaskSteps detail={detail} />}
 
       {hasReport && (
         <div className="pas-tabs" role="tablist" aria-label="Nhiệm vụ đánh giá">
@@ -129,25 +128,6 @@ function TaskView({ detail, back, ownerView }: { detail: TaskDetail; back: { to:
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-/** The four steps of a task across the page, each saying what is done and by when (`stepCaptions`). */
-function StepBar({ detail }: { detail: TaskDetail }) {
-  const step = taskStepOf(detail);
-  const captions = stepCaptions(detail);
-  return (
-    <div className="pad-stepwrap">
-    <ol className="pad-steps" aria-label="Các bước giao bài">
-      {STEPS.map((label, index) => (
-        <li key={label} aria-current={index === step ? 'step' : undefined} className={index < step ? 'is-done' : undefined}>
-          <span className="pad-steps__num" aria-hidden="true">{index < step ? <Check size={14} /> : index + 1}</span>
-          <span className="pad-steps__label">{label}{index < step && <span className="sr-only"> (đã xong)</span>}</span>
-          <span className="pad-steps__caption">{captions[index]}</span>
-        </li>
-      ))}
-    </ol>
     </div>
   );
 }

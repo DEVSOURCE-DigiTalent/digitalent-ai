@@ -450,7 +450,25 @@ describe('Đánh giá sau học — department head', () => {
 
     renderAt(path('MG-15'));
     expect(await screen.findByRole('link', { name: 'Đợt Kinh doanh' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('link', { name: /Giao bài/ }));
+    // the card: four bars filled by their own share with counts, the next step in one sentence, its button straight to the paper
+    const progress = await screen.findByRole('list', { name: 'Tiến độ nhiệm vụ' });
+    expect(within(progress).getByRole('progressbar', { name: 'Soạn bài' })).toHaveAttribute('aria-valuenow', '0');
+    expect(within(progress).getByText('Soạn bài').closest('li')).toHaveAttribute('aria-current', 'step');
+    expect(within(progress).getByText('Chưa soạn')).toBeInTheDocument();
+    expect(within(progress).getByText(/^0\/\d+ người có bài$/)).toBeInTheDocument();
+    expect(screen.getByText(/^Soạn bài để giao cho \d+ người\.$/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Soạn bài: Đợt Kinh doanh' })).toHaveAttribute('href', expect.stringMatching(/^\/enterprise\/assessment-papers\//));
+    // no date on the card: the right column says them
+    expect(progress.closest('li')).not.toHaveTextContent(/\d{2}\/\d{2}/);
+    // the right column: the deadlines ahead and who is where
+    const rail = screen.getByRole('complementary', { name: 'Lịch hạn và người làm bài' });
+    expect(within(rail).getByRole('heading', { name: 'Lịch hạn' })).toBeInTheDocument();
+    expect(within(rail).getByText('Hạn giao bài')).toBeInTheDocument();
+    expect(within(rail).getAllByText('Chưa có bài').length).toBeGreaterThan(0);
+    // one task, nothing ended: no filter chips, no pages
+    expect(screen.queryByRole('group', { name: 'Lọc nhiệm vụ' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('navigation', { name: 'Phân trang' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('link', { name: 'Đợt Kinh doanh' }));
 
     expect(await screen.findByRole('heading', { name: 'Kinh doanh' })).toBeInTheDocument();
     // step 1 first: no paper yet, so the people are listed but nothing can be handed out
@@ -473,6 +491,48 @@ describe('Đánh giá sau học — department head', () => {
     const scope = screen.getByRole('region', { name: 'Phạm vi' });
     expect(within(scope).getByText(/Dùng dữ liệu khách hàng trong công việc\./)).toBeInTheDocument();
     expect(within(scope).getByText('Đạt / Chưa đạt kèm nhận xét')).toBeInTheDocument();
+  });
+
+  it('pages the head\'s tasks ten at a time, keeps the ended ones apart and searches them', async () => {
+    signInAsMock(MOCK_EMAILS.manager);
+    const day = (offset: number) => `${addDays(todayInVietnam(), offset)}T16:59:59Z`;
+    const task = (id: string, name: string, over: Record<string, unknown> = {}, campaign: Record<string, unknown> = {}) => ({
+      task: {
+        id, campaignId: `c-${id}`, kind: 'DEPARTMENT', title: 'Kinh doanh', status: 'OPEN', flags: [], eligibleCount: 2,
+        assignedCount: 0, submittedCount: 0, handledByOwner: false, handler: { kind: 'MANAGER', name: 'Phạm Thị Quản Lý' }, ...over,
+      },
+      campaignName: name, campaignStatus: 'OPEN', objective: '',
+      startsAt: day(-3), assignDueAt: day(5), submitDueAt: day(15), reviewDueAt: day(25),
+      ...campaign,
+    });
+    const live = Array.from({ length: 12 }, (_, i) => task(`l${i}`, `Đợt số ${String(i + 1).padStart(2, '0')}`));
+    const ended = [
+      task('e1', 'Kỹ năng số quý ba', { status: 'PUBLISHED', assignedCount: 3, submittedCount: 3, gradedCount: 3, publishedAt: '2026-10-02T03:00:00Z' }, { campaignStatus: 'CLOSED' }),
+      task('e2', 'Dữ liệu khách hàng', { status: 'SKIPPED' }, { campaignStatus: 'CLOSED' }),
+    ];
+    vi.spyOn(postAssessmentService, 'myTasks').mockResolvedValue([...live, ...ended] as never);
+    vi.spyOn(postAssessmentService, 'task').mockReturnValue(new Promise(() => {}));
+
+    renderAt(path('MG-15'));
+    const list = await screen.findByRole('list', { name: 'Nhiệm vụ đang chạy' });
+    expect(within(list).getAllByRole('listitem')).toHaveLength(10);
+    const pager = screen.getByRole('navigation', { name: 'Phân trang' });
+    expect(pager).toHaveTextContent('1–10 trong 12 nhiệm vụ');
+    fireEvent.click(within(pager).getByRole('button', { name: 'Trang 2' }));
+    expect(within(screen.getByRole('list', { name: 'Nhiệm vụ đang chạy' })).getAllByRole('listitem')).toHaveLength(2);
+
+    const filters = screen.getByRole('group', { name: 'Lọc nhiệm vụ' });
+    fireEvent.click(within(filters).getByRole('button', { name: 'Đã khép lại 2' }));
+    const done = screen.getByRole('list', { name: 'Nhiệm vụ đã khép lại' });
+    // latest first: the skipped task's campaign ends after the publication of the other one
+    expect(within(done).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      expect.stringMatching(/Dữ liệu khách hàng.*Không giao bài.*Không có bài nào/),
+      expect.stringMatching(/Kỹ năng số quý ba.*Công bố 02\/10\/2026.*3\/3 bài đã chấm/),
+    ]);
+    expect(screen.queryByRole('navigation', { name: 'Phân trang' })).not.toBeInTheDocument();
+
+    fireEvent.change(within(filters).getByRole('searchbox'), { target: { value: 'ky nang' } });
+    await waitFor(() => expect(within(screen.getByRole('list', { name: 'Nhiệm vụ đã khép lại' })).getAllByRole('listitem')).toHaveLength(1));
   });
 
   it('says why the page is closed instead of a generic failure (trial without a course)', async () => {
