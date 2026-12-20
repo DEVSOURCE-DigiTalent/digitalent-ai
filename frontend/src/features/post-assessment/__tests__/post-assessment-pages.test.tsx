@@ -7,7 +7,7 @@ import apiClient from '@/services/api-client';
 import { resetMockDb } from '@/services/mock/mock-store';
 import { mockAdapter } from '@/services/mock/server/mock-adapter';
 import { findEnterpriseScreen } from '@/lib/screens/enterprise';
-import { postAssessmentService } from '@/services/post-assessment.service';
+import { postAssessmentService, type AttentionItem } from '@/services/post-assessment.service';
 import { WORK_PAGES } from '@/app/routes/enterprise-pages/work';
 import { MOCK_EMAILS, signInAsMock, signOut } from '@/test/session';
 import { AssessmentTaskPage } from '../pages/AssessmentTaskPage';
@@ -117,29 +117,85 @@ describe('Đánh giá sau học — owner', () => {
     expect(within(sales as HTMLElement).getByRole('img', { name: /^Kinh doanh: \d+ chưa có bài$/ })).toBeInTheDocument();
     expect(within(sales as HTMLElement).queryByRole('link', { name: 'Xem' })).not.toBeInTheDocument();
 
-    // the scope in one line under the title: who is assessed and how the papers are graded, no course list
+    // the scope in one line under the title: what only this campaign has — its departments and its period with its length;
+    // who is assessed and how papers are graded are the same for every campaign, so not repeated; no course list
     const scope = screen.getByRole('list', { name: 'Phạm vi' });
-    expect(within(scope).getByText('học xong đủ khóa của vị trí mình')).toBeInTheDocument();
-    expect(within(scope).getByText('Đạt / Chưa đạt kèm nhận xét')).toBeInTheDocument();
+    expect(scope).toHaveTextContent(/1 bộ phận· Kinh doanh/);
+    expect(scope).toHaveTextContent(/\d{2}\/\d{2}\/\d{4} – \d{2}\/\d{2}\/\d{4}· \d+ ngày/);
+    expect(within(scope).queryByText(/Đạt \/ Chưa đạt|học xong đủ khóa/)).not.toBeInTheDocument();
     expect(document.querySelector('.pas-scope-courses')).toBeNull();
     // the campaign at a glance: its phases and its people step by step
     expect(screen.getByRole('img', { name: /^Đang ở giai đoạn giao bài, còn \d+ ngày\./ })).toBeInTheDocument();
     expect(screen.getByRole('list', { name: 'Số người theo bước' })).toHaveTextContent(/^Đủ điều kiện\d+người/);
   });
 
-  it('goes step by step: a step ahead cannot be opened, and the review lists what opening still needs', async () => {
+  it('goes step by step: a step ahead cannot be opened, and "Tiếp" waits until the step is filled in', async () => {
+    const create = vi.spyOn(postAssessmentService, 'create');
     renderAt(path('OW-49'));
     const steps = await screen.findByRole('list', { name: 'Các bước' });
     expect(within(steps).getByRole('button', { name: /Xem lại/ })).toBeDisabled();
     expect(within(steps).getByRole('button', { name: /Đối tượng/ })).toBeDisabled();
-    for (let i = 0; i < 3; i += 1) fireEvent.click(screen.getByRole('button', { name: /Tiếp/ }));
-    expect(await screen.findByText('Còn thiếu 2 mục để mở đợt')).toBeInTheDocument();
-    // passing the steps does not tick the ones still missing something
-    expect(within(steps).queryByRole('button', { name: /Đối tượng.*đã xong/ })).not.toBeInTheDocument();
-    expect(within(steps).getByRole('button', { name: /Thời gian.*đã xong/ })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Lưu và mở đợt' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Mục tiêu của đợt: đến bước Thông tin' }));
-    expect(await screen.findByLabelText('Mục tiêu')).toBeInTheDocument();
+    const name = screen.getByLabelText('Tên đợt');
+    const objective = screen.getByLabelText('Mục tiêu');
+    expect(name).toHaveAttribute('aria-required', 'true');
+    expect(objective).toHaveAttribute('aria-required', 'true');
+    expect(screen.queryByText('Nhập tên đợt.')).not.toBeInTheDocument(); // nothing said before the owner tries
+
+    // an empty step 1: it stays, says what is missing under each field and puts the cursor on the first one
+    fireEvent.click(screen.getByRole('button', { name: /Tiếp/ }));
+    expect(await screen.findByText('Nhập tên đợt.')).toBeInTheDocument();
+    expect(screen.getByText('Nhập mục tiêu của đợt.')).toBeInTheDocument();
+    expect(name).toHaveAttribute('aria-invalid', 'true');
+    expect(name).toHaveAccessibleDescription('Nhập tên đợt.');
+    await waitFor(() => expect(name).toHaveFocus());
+    expect(within(steps).getByRole('button', { name: /Thông tin.*cần sửa/ })).toHaveAttribute('aria-current', 'step');
+    expect(within(steps).getByRole('button', { name: /Đối tượng/ })).toBeDisabled();
+
+    // a name that is only spaces or signs is no name; once named, the empty objective still holds the step
+    fireEvent.change(name, { target: { value: ' ... ' } });
+    fireEvent.click(screen.getByRole('button', { name: /Tiếp/ }));
+    expect(screen.getByText('Nhập tên đợt.')).toBeInTheDocument();
+    fireEvent.change(name, { target: { value: 'Áp dụng sau học quý I' } });
+    expect(screen.queryByText('Nhập tên đợt.')).not.toBeInTheDocument(); // goes away as soon as it is filled in
+    fireEvent.click(screen.getByRole('button', { name: /Tiếp/ }));
+    await waitFor(() => expect(objective).toHaveFocus());
+    expect(objective).toHaveAccessibleDescription('Nhập mục tiêu của đợt. Trưởng phòng đọc mục tiêu này khi giao bài.');
+    fireEvent.change(objective, { target: { value: 'Nhân viên dùng được dữ liệu khách hàng.' } });
+    fireEvent.click(screen.getByRole('button', { name: /Tiếp/ }));
+
+    // step 2 without a department: it stays there too, the red line replaces the hint
+    expect(await screen.findByRole('heading', { name: 'Bộ phận tham gia' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Tiếp/ }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Chọn ít nhất một bộ phận tham gia.');
+    expect(screen.queryByText('Chọn bộ phận tham gia.')).not.toBeInTheDocument();
+    const firstDepartment = screen.getAllByRole('checkbox')[0]!;
+    await waitFor(() => expect(firstDepartment).toHaveFocus());
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Kinh doanh' }));
+    expect(screen.queryByText('Chọn ít nhất một bộ phận tham gia.')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Tiếp/ }));
+    expect(await screen.findByLabelText('Bắt đầu')).toBeInTheDocument();
+
+    // back to step 1 and the name cleared: the stepper cannot jump over it either
+    fireEvent.click(within(steps).getByRole('button', { name: /Thông tin/ }));
+    fireEvent.change(await screen.findByLabelText('Tên đợt'), { target: { value: '' } });
+    fireEvent.click(within(steps).getByRole('button', { name: /Thời gian/ }));
+    expect(await screen.findByText('Nhập tên đợt.')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Bắt đầu')).not.toBeInTheDocument();
+    expect(create).not.toHaveBeenCalled();
+  });
+
+  it('lets a saved draft use the stepper but not skip an empty step, and still saves it as a draft', async () => {
+    const draft = await postAssessmentService.create({
+      name: 'Nháp chưa mục tiêu', objective: '', departmentIds: [],
+      startDate: todayInVietnam(), assignDueDate: addDays(todayInVietnam(), 7), submitDueDate: addDays(todayInVietnam(), 21), reviewDueDate: addDays(todayInVietnam(), 30),
+    });
+    renderAt(`/enterprise/post-assessments/${draft.id}/edit`);
+    // a saved draft may use the stepper, but not to skip a step still empty
+    fireEvent.click(await screen.findByRole('button', { name: /Xem lại/ }));
+    expect(await screen.findByText('Nhập mục tiêu của đợt.')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Xem lại' })).not.toBeInTheDocument();
+    // "Lưu bản nháp" stays free: a draft is saved without an objective
+    expect(screen.getByRole('button', { name: 'Lưu bản nháp' })).toBeEnabled();
   });
 
   it('keeps the start of an opened campaign, deadlines still editable', async () => {
@@ -158,9 +214,14 @@ describe('Đánh giá sau học — owner', () => {
     renderAt(`/enterprise/post-assessments/${campaign.id}/edit`);
     fireEvent.click(await screen.findByRole('button', { name: /Đối tượng/ }));
     fireEvent.click(await screen.findByRole('checkbox', { name: /Kinh doanh/ }));
+    // the review cannot be reached without a department: the step says why where it is fixed
     fireEvent.click(screen.getByRole('button', { name: /Xem lại/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Lưu thay đổi' }));
-    expect(await screen.findByText('Đợt đã mở cần ít nhất một bộ phận tham gia.')).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Đợt đã mở cần ít nhất một bộ phận tham gia.');
+    expect(screen.getByRole('heading', { name: 'Bộ phận tham gia' })).toBeInTheDocument();
+    // saving anyway: the list of problems at the top says it too, nothing is sent
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu thay đổi' }));
+    await waitFor(() => expect(screen.getAllByRole('alert')).toHaveLength(2));
+    screen.getAllByRole('alert').forEach((alert) => expect(alert).toHaveTextContent('Đợt đã mở cần ít nhất một bộ phận tham gia.'));
     expect(update).not.toHaveBeenCalled();
   });
 
@@ -328,6 +389,51 @@ describe('Đánh giá sau học — owner', () => {
     fireEvent.click(within(strip).getByRole('button', { name: 'Xem thêm 2 việc' }));
     expect(within(strip).getAllByRole('listitem')).toHaveLength(6);
     expect(within(strip).getByRole('button', { name: 'Thu gọn' })).toHaveAttribute('aria-expanded', 'true');
+    // one kind only: no kind chips; 6 rows opened stay in the band without scrolling
+    expect(within(strip).queryByRole('group', { name: 'Lọc việc cần xử lý' })).not.toBeInTheDocument();
+    expect(within(strip).getByRole('list')).not.toHaveClass('is-scroll');
+  });
+
+  it('narrows a long "Cần xử lý" to one kind and scrolls it inside the band once opened', async () => {
+    const day = new Date().toISOString();
+    const item = (i: number, over: Partial<AttentionItem>): AttentionItem => ({
+      campaignId: `c-${i}`, campaignName: `Đợt ${i + 1}`, taskId: `t-${i}`, departmentId: `d-${i}`,
+      departmentName: `Phòng ${i + 1}`, reason: 'NO_MANAGER', assignDueAt: day, ...over,
+    });
+    const items = [
+      ...Array.from({ length: 9 }, (_, i) => item(i, {})),
+      item(9, { blockedHeadName: 'Lê An' }),
+      ...Array.from({ length: 3 }, (_, i) => item(10 + i, { reason: 'ASSIGN_OVERDUE' })),
+    ];
+    vi.spyOn(postAssessmentService, 'list').mockResolvedValue({
+      campaigns: { items: [], pageIndex: 1, pageSize: 10, totalItems: 0, totalPages: 0 },
+      needsAttention: items,
+    });
+    renderAt(path('OW-48'));
+    const strip = await screen.findByRole('region', { name: 'Cần xử lý · 13' });
+    const kinds = within(strip).getByRole('group', { name: 'Lọc việc cần xử lý' });
+    expect(within(kinds).getAllByRole('button').map((b) => b.textContent))
+      .toEqual(['Tất cả 13', 'Chưa có trưởng phòng 9', 'Trưởng phòng bị khóa 1', 'Quá hạn giao bài 3']);
+    expect(within(kinds).getByRole('button', { name: 'Tất cả 13' })).toHaveAttribute('aria-pressed', 'true');
+
+    // "Xử lý" is a button-looking link that says which row it handles
+    const go = within(strip).getAllByRole('link', { name: 'Xử lý' })[0]!;
+    expect(go).toHaveClass('pas-btn');
+    expect(go).toHaveAccessibleDescription(/Phòng 1.*Chưa có trưởng phòng.*Đợt 1/);
+
+    fireEvent.click(within(strip).getByRole('button', { name: 'Xem thêm 9 việc' }));
+    expect(within(strip).getAllByRole('listitem')).toHaveLength(13);
+    expect(within(strip).getByRole('list')).toHaveClass('is-scroll');
+
+    fireEvent.click(within(kinds).getByRole('button', { name: 'Quá hạn giao bài 3' }));
+    const rows = within(strip).getAllByRole('listitem');
+    expect(rows).toHaveLength(3);
+    rows.forEach((row) => expect(row).toHaveTextContent(/Quá hạn giao bài · hạn \d{2}\/\d{2}\/\d{4}/));
+    expect(within(strip).getByRole('list')).not.toHaveClass('is-scroll');
+    expect(within(strip).queryByRole('button', { name: /Xem thêm|Thu gọn/ })).not.toBeInTheDocument();
+
+    fireEvent.click(within(kinds).getByRole('button', { name: 'Trưởng phòng bị khóa 1' }));
+    expect(within(strip).getByRole('listitem')).toHaveTextContent('Tài khoản của Lê An bị khóa');
   });
 
   it('sends the old practical task address to Đánh giá sau học', async () => {

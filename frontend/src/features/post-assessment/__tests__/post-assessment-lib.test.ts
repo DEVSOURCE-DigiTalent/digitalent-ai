@@ -3,6 +3,10 @@ import {
   assignProgress,
   addDays,
   applySchedulePreset,
+  attentionKindOf,
+  attentionKinds,
+  balancedColumns,
+  blockedStep,
   dueLabel,
   emptyForm,
   errorText,
@@ -24,6 +28,7 @@ import {
   reasonReady,
   staleReferences,
   statusFromAddress,
+  stepGaps,
   taskLane,
   taskLanes,
   todayInVietnam,
@@ -50,6 +55,25 @@ describe('Vietnam calendar days', () => {
     expect(dueLabel('2026-12-15T16:59:59Z', now)).toBe('còn 7 ngày');
     expect(dueLabel('2026-12-08T16:59:59Z', now)).toBe('hạn hôm nay');
     expect(dueLabel('2026-12-06T16:59:59Z', now)).toBe('quá 2 ngày');
+  });
+});
+
+describe('"Cần xử lý" kinds (OW-48)', () => {
+  it('tells a locked head from a missing one and counts each kind in a fixed order', () => {
+    expect(attentionKindOf({ reason: 'NO_MANAGER' })).toBe('NO_MANAGER');
+    expect(attentionKindOf({ reason: 'NO_MANAGER', blockedHeadName: 'An' })).toBe('LOCKED_HEAD');
+    expect(attentionKindOf({ reason: 'ASSIGN_OVERDUE', blockedHeadName: null })).toBe('ASSIGN_OVERDUE');
+    expect(attentionKinds([
+      { reason: 'ASSIGN_OVERDUE' },
+      { reason: 'NO_MANAGER', blockedHeadName: 'An' },
+      { reason: 'ASSIGN_OVERDUE' },
+      { reason: 'NO_MANAGER' },
+    ])).toEqual([
+      { kind: 'NO_MANAGER', count: 1 },
+      { kind: 'LOCKED_HEAD', count: 1 },
+      { kind: 'ASSIGN_OVERDUE', count: 2 },
+    ]);
+    expect(attentionKinds([])).toEqual([]);
   });
 });
 
@@ -181,6 +205,55 @@ describe('wizard steps', () => {
     const form = { ...emptyForm('2026-12-08'), objective: 'Dùng dữ liệu.' }; // no name
     expect(wizardStepState('info', formProblems(form), [], false)).toBe('todo');
     expect(wizardStepState('info', formProblems(form), [], true)).toBe('problem');
+  });
+});
+
+describe('department tiles (step 2)', () => {
+  it('evens out the rows: one column fewer when the last row is fuller', () => {
+    const where4 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => balancedColumns(n, 4));
+    // 6 → 3 + 3, 5 → 3 + 2, 9 → 3 × 3; 7 → 4 + 3 and 10 → 4 + 4 + 2 keep 4; 1–2 tiles keep their usual width
+    expect(where4).toEqual([4, 4, 3, 4, 3, 3, 4, 4, 3, 4]);
+    expect([1, 2, 3, 4, 5, 6].map((n) => balancedColumns(n, 3))).toEqual([3, 2, 3, 2, 3, 3]);
+    expect([1, 3, 5].map((n) => balancedColumns(n, 2))).toEqual([2, 2, 2]);
+    expect(balancedColumns(6, 1)).toBe(1);
+    expect(balancedColumns(0, 0)).toBe(1);
+  });
+});
+
+describe('going past a step ("Tiếp")', () => {
+  const filled = { ...emptyForm('2026-12-08'), name: 'Đợt 1', objective: 'Dùng dữ liệu khách hàng.', departmentIds: ['d1'] };
+  const gaps = (step: WizardStep, form: typeof filled) => stepGaps(step, form, formProblems(form, undefined, '2026-12-08'))
+    .map((g) => `${g.field}: ${g.message}`);
+
+  it('asks step 1 for a name and an objective with words, step 2 for a department', () => {
+    expect(gaps('info', { ...filled, name: '  ', objective: '…' })).toEqual(['name: Nhập tên đợt.', 'objective: Nhập mục tiêu của đợt.']);
+    expect(gaps('info', filled)).toEqual([]);
+    expect(gaps('scope', { ...filled, departmentIds: [] })).toEqual(['departmentIds: Chọn ít nhất một bộ phận tham gia.']);
+    expect(gaps('scope', filled)).toEqual([]);
+    expect(gaps('review', { ...filled, name: '' })).toEqual([]);
+  });
+
+  it('asks step 3 for dates in order, not for what only opening needs', () => {
+    expect(gaps('schedule', { ...filled, submitDueDate: filled.assignDueDate })).toEqual([
+      'dates: Các mốc phải theo thứ tự: bắt đầu < hạn giao bài < hạn nộp < hạn chấm.',
+    ]);
+    // an assign due date already behind stops the opening (review step), not the way to it
+    const late = { ...filled, startDate: '2026-11-01', assignDueDate: '2026-11-05' };
+    expect(stepGaps('schedule', late, formProblems(late, undefined, '2026-12-08'))).toEqual([]);
+  });
+
+  it('keeps one message per field: a save problem wins over the content one', () => {
+    const opened = { ...filled, objective: '' };
+    expect(stepGaps('info', opened, formProblems(opened, opened, '2026-12-08')).map((g) => g.message)).toEqual(['Đợt đã mở cần có mục tiêu.']);
+  });
+
+  it('stops on the first step on the way that is not filled in, never when going back', () => {
+    const noDepartment = { ...filled, departmentIds: [] };
+    const problems = formProblems(noDepartment, undefined, '2026-12-08');
+    expect(blockedStep('info', 'review', noDepartment, problems)).toBe('scope');
+    expect(blockedStep('info', 'scope', noDepartment, problems)).toBeNull();
+    expect(blockedStep('review', 'info', noDepartment, problems)).toBeNull();
+    expect(blockedStep('info', 'review', filled, formProblems(filled, undefined, '2026-12-08'))).toBeNull();
   });
 });
 
