@@ -19,8 +19,11 @@
 .pad-objective { margin: 0; color: var(--po-ink, #17243f); font-size: 14.5px; line-height: 1.55; white-space: pre-line; }
 .pad-objective.is-folded { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 .pad-facts { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; padding: 0; list-style: none; color: var(--po-muted, #5f6e88); font-size: 13px; }
-.pad-facts li { display: inline-flex; align-items: center; gap: 6px; }
-.pad-facts b { color: var(--po-ink, #17243f); font-weight: 750; }
+.pad-facts li { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
+.pad-facts li > svg { flex: none; }
+.pad-facts b { flex: none; color: var(--po-ink, #17243f); font-weight: 750; }
+/* the first department names: one line, cut with "…" when long (every department is a row below) */
+.pad-facts__names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ── Next date chip ── */
 .pad-due { display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 11px; border-radius: 999px; background: var(--po-soft, #e8f6f4); color: var(--po-ink, #17243f); font-size: 13px; font-weight: 750; font-variant-numeric: tabular-nums; white-space: nowrap; }

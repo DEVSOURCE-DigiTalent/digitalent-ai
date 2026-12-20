@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft, CalendarRange, CheckCircle2, Info, Pencil, Users } from 'lucide-react';
+import { ArrowLeft, Building2, CalendarRange, Info, Pencil } from 'lucide-react';
 import { Modal } from '@/components/shared';
 import { PageLoading } from '@/components/shared/LoadingState';
 import { PERMISSIONS, usePermission } from '@/hooks/use-permission';
@@ -19,6 +19,7 @@ import { ReportPanel } from '../components/ReportPanel';
 import { phaseToneOf, sumStages } from '../lib/desk';
 import {
   assignProgress,
+  daysBetween,
   daysUntil,
   dueLabel,
   errorText,
@@ -111,11 +112,7 @@ function CampaignView({ campaign }: { campaign: CampaignDetail }) {
             <CampaignStatusPill status={campaign.status} />
           </div>
           {campaign.objective && <Objective text={campaign.objective} />}
-          <ul className="pad-facts" aria-label="Phạm vi">
-            <li><Users size={14} aria-hidden="true" />Người được đánh giá: <b>học xong đủ khóa của vị trí mình</b></li>
-            <li><CheckCircle2 size={14} aria-hidden="true" />Cách chấm: <b>Đạt / Chưa đạt kèm nhận xét</b></li>
-            <li><CalendarRange size={14} aria-hidden="true" /><b>{formatDay(campaign.startDate)} – {formatDay(campaign.reviewDueDate)}</b></li>
-          </ul>
+          <ScopeFacts campaign={campaign} />
         </div>
         {campaign.canManage && (
           <div className="pad-title__side">
@@ -231,6 +228,41 @@ function CampaignView({ campaign }: { campaign: CampaignDetail }) {
         <p style={{ margin: 0, fontSize: 14 }}>{campaign.name}</p>
       </Modal>
     </div>
+  );
+}
+
+/** Department names named in the header before "+N". */
+const HEADER_DEPARTMENTS = 4;
+
+/**
+ * Under the objective, what only this campaign has: its departments (the first names, "+N" for the rest — every one is a
+ * row below) and its period with the year and its length (the phase bar below shows the four dates without the year).
+ * Who is assessed and how papers are graded are the same for every campaign since v3.20 / v3.21, so they are not repeated.
+ */
+function ScopeFacts({ campaign }: { campaign: CampaignDetail }) {
+  const names = campaign.departments.map((d) => d.name);
+  const rest = names.length - HEADER_DEPARTMENTS;
+  const days = daysBetween(campaign.startDate, campaign.reviewDueDate);
+  return (
+    <ul className="pad-facts" aria-label="Phạm vi">
+      <li title={names.length > HEADER_DEPARTMENTS ? names.join(', ') : undefined}>
+        <Building2 size={14} aria-hidden="true" />
+        {names.length === 0 ? <span>Chưa chọn bộ phận</span> : (
+          <>
+            <b>{names.length} bộ phận</b>
+            <span className="pad-facts__names">
+              · {names.slice(0, HEADER_DEPARTMENTS).join(', ')}
+              {rest > 0 && <><span aria-hidden="true"> +{rest}</span><span className="sr-only"> và {rest} bộ phận khác</span></>}
+            </span>
+          </>
+        )}
+      </li>
+      <li>
+        <CalendarRange size={14} aria-hidden="true" />
+        <b>{formatDay(campaign.startDate)} – {formatDay(campaign.reviewDueDate)}</b>
+        {days > 0 && <span>· {days} ngày</span>}
+      </li>
+    </ul>
   );
 }
 
