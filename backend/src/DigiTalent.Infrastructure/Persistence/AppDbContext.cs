@@ -173,7 +173,6 @@ public class AppDbContext : DbContext, IApplicationDbContext
 
     // Đánh giá sau học (canonical v3.17)
     public DbSet<PostAssessmentCampaign> PostAssessmentCampaigns => Set<PostAssessmentCampaign>();
-    public DbSet<PostAssessmentCampaignCourse> PostAssessmentCampaignCourses => Set<PostAssessmentCampaignCourse>();
     public DbSet<PostAssessmentCampaignDepartment> PostAssessmentCampaignDepartments => Set<PostAssessmentCampaignDepartment>();
     public DbSet<PostAssessmentManagerTask> PostAssessmentManagerTasks => Set<PostAssessmentManagerTask>();
     public DbSet<PaperSection> PaperSections => Set<PaperSection>();

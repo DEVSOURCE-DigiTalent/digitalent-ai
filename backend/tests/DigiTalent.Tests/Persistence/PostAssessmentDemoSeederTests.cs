@@ -1,5 +1,6 @@
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.UseCases.PostAssessment;
+using DigiTalent.Application.UseCases.Pulse;
 using DigiTalent.Domain.Constants.Authorization;
 using DigiTalent.Infrastructure.Persistence;
 using DigiTalent.Infrastructure.Persistence.Seed;
@@ -51,28 +52,16 @@ public class PostAssessmentDemoSeederTests
         var org = (await context.Organizations.SingleAsync()).Id;
         var departments = await context.Departments.Where(d => d.OrganizationId == org)
             .ToDictionaryAsync(d => d.Name, d => d.Id);
+        var eligibility = new PostAssessmentEligibility(context, new PostAssessmentCatalog(context, new PulseCatalogReader(context)));
 
-        var pools = await new PostAssessmentEligibility(context).ComputeAsync(org, new[] { "M6-F" }, null,
-            new[] { departments["Sale"], departments["Kế toán"] });
+        var pools = await eligibility.ComputeAsync(org, new[] { departments["Sale"], departments["Kế toán"] });
 
-        pools.Departments[departments["Sale"]].Eligible.Select(p => p.FullName)
-            .Should().BeEquivalentTo("Nguyễn Hoàng Nam", "Đỗ Quốc Bảo");
-        pools.Departments[departments["Sale"]].NotCompletedCount.Should().Be(2, "Phạm Thu Trang and Vũ Ngọc Ánh");
+        var sale = pools.Departments[departments["Sale"]];
+        sale.Eligible.Select(p => p.FullName).Should().BeEquivalentTo("Nguyễn Hoàng Nam", "Đỗ Quốc Bảo");
+        sale.NotCompletedCount.Should().Be(2, "Phạm Thu Trang is half-way, Vũ Ngọc Ánh is still learning");
+        sale.Eligible.Should().OnlyContain(p => p.Completed.Count > 1, "a sales position needs more than one course");
         pools.Departments[departments["Kế toán"]].HeadUserId.Should().BeNull();
-        pools.Departments[departments["Kế toán"]].Eligible.Select(p => p.FullName).Should().Equal("Lý Văn Phúc");
+        pools.Departments[departments["Kế toán"]].Eligible.Select(p => p.FullName).Should().BeEquivalentTo("Đặng Thị Hương", "Lý Văn Phúc");
         pools.Managers.Select(p => p.FullName).Should().Equal("Trần Minh Khoa");
-    }
-
-    [Fact]
-    public async Task CompletedFromLeavesOutOlderCompletions()
-    {
-        using var context = await SeededTwiceAsync();
-        var org = (await context.Organizations.SingleAsync()).Id;
-        var sale = (await context.Departments.SingleAsync(d => d.Name == "Sale")).Id;
-        var from = DateOnly.FromDateTime(DateTime.UtcNow.AddDays(-20));
-
-        var pools = await new PostAssessmentEligibility(context).ComputeAsync(org, new[] { "M2-F" }, from, new[] { sale });
-
-        pools.Departments[sale].Eligible.Select(p => p.FullName).Should().Equal("Phạm Thu Trang");
     }
 }

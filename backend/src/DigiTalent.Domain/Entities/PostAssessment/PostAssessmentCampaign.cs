@@ -4,10 +4,11 @@ using DigiTalent.Domain.Constants;
 namespace DigiTalent.Domain.Entities;
 
 /// <summary>
-/// Table post_assessment_campaigns (schema v3.17): a "đợt đánh giá sau học" of one organization. The owner names it,
-/// picks the courses (canonical codes), the departments taking part and four dates; opening it gives every
-/// department head a task (<see cref="PostAssessmentManagerTask"/>). Dates are stored as instants: the start at 00:00 and
-/// every due date at 23:59:59 Vietnam time of the chosen day.
+/// Table post_assessment_campaigns (schema v3.17, v3.21): a "đợt đánh giá sau học" of one organization. The owner names
+/// it, picks the departments taking part and four dates; opening it gives every department head a task
+/// (<see cref="PostAssessmentManagerTask"/>). Who is assessed is not chosen course by course since v3.21: everyone in the
+/// departments who completed every course their position requires. Dates are stored as instants: the start at 00:00
+/// and every due date at 23:59:59 Vietnam time of the chosen day.
 /// </summary>
 public class PostAssessmentCampaign : BaseEntity
 {
@@ -17,9 +18,6 @@ public class PostAssessmentCampaign : BaseEntity
 
     /// <summary><see cref="Statuses.PostAssessmentCampaign"/>.</summary>
     public string Status { get; set; } = Statuses.PostAssessmentCampaign.Draft;
-
-    /// <summary>Only people who completed a course of the campaign on or after this day count; null = any time.</summary>
-    public DateOnly? CompletedFrom { get; set; }
 
     /// <summary>The heads receive their task.</summary>
     public DateTimeOffset StartsAt { get; set; }
@@ -37,24 +35,8 @@ public class PostAssessmentCampaign : BaseEntity
     public DateTimeOffset? CancelledAt { get; set; }
     public string? CancelReason { get; set; }
 
-    public List<PostAssessmentCampaignCourse> Courses { get; set; } = new();
     public List<PostAssessmentCampaignDepartment> Departments { get; set; } = new();
     public List<PostAssessmentManagerTask> Tasks { get; set; } = new();
-}
-
-/// <summary>
-/// Table post_assessment_campaign_courses (schema v3.17): a course of the campaign by canonical code — every revision of
-/// the code counts. Domain and tier are copied from the catalog so the campaign reads without it.
-/// </summary>
-public class PostAssessmentCampaignCourse
-{
-    public Guid CampaignId { get; set; }
-    /// <summary>Canonical code, e.g. "M3-I".</summary>
-    public string CourseCode { get; set; } = string.Empty;
-    /// <summary>Domain (competency_categories) of the course in this organization.</summary>
-    public Guid CategoryId { get; set; }
-    /// <summary>1 Cơ bản, 2 Trung cấp, 3 Nâng cao.</summary>
-    public short Tier { get; set; }
 }
 
 /// <summary>Table post_assessment_campaign_departments (schema v3.17): a department taking part.</summary>

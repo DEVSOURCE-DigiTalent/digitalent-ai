@@ -152,7 +152,7 @@ public class PostAssessmentReportBuilder
     }
 
     /// <summary>The report and the campaign as its reader sees it (the export writes both).</summary>
-    public async Task<(PostAssessmentReportDto Report, PostAssessmentCampaignDetailDto Campaign, Dictionary<Guid, List<PostAssessmentCompletion>> Completed)>
+    public async Task<(PostAssessmentReportDto Report, PostAssessmentCampaignDetailDto Campaign, Dictionary<Guid, List<PostAssessmentCompletionDto>> Completed)>
         BuildAsync(PostAssessmentReportFilter filter)
     {
         var organizationId = await _access.OrganizationAsync();
@@ -169,11 +169,13 @@ public class PostAssessmentReportBuilder
 
         // The pools (who may be assessed) also give each person's completed courses.
         var departmentIds = tasks.Where(t => t.DepartmentId != null).Select(t => t.DepartmentId!.Value).Distinct().ToList();
-        var campaignRow = await _context.PostAssessmentCampaigns.AsNoTracking().Include(c => c.Courses).FirstAsync(c => c.Id == campaign.Id);
-        var pools = await _eligibility.ComputeAsync(organizationId, campaignRow.Courses.Select(c => c.CourseCode).ToList(),
-            campaignRow.CompletedFrom, departmentIds);
+        var pools = await _eligibility.ComputeAsync(organizationId, departmentIds);
         var poolPeople = pools.Departments.Values.SelectMany(d => d.Eligible).Concat(pools.Managers).ToList();
-        var completed = poolPeople.GroupBy(p => p.EmployeeId).ToDictionary(g => g.Key, g => g.First().Completed);
+        var courseTitles = (await _reader.CoursesOfAsync(organizationId, poolPeople))
+            .ToDictionary(c => c.Code, c => c.Title, StringComparer.OrdinalIgnoreCase);
+        var completed = poolPeople.GroupBy(p => p.EmployeeId).ToDictionary(g => g.Key, g => g.First().Completed
+            .Select(c => new PostAssessmentCompletionDto { Code = c.Code, Title = courseTitles.GetValueOrDefault(c.Code) ?? c.Code, CompletedAt = c.CompletedAt })
+            .ToList());
 
         var everyone = employeeIds.Concat(poolPeople.Select(p => p.EmployeeId)).Distinct().ToList();
         var placements = (await EffectiveJobPositions.Resolve(_context, _context.Employees.AsNoTracking().Where(e => everyone.Contains(e.Id)))

@@ -31,7 +31,6 @@ public class PostAssessmentCampaignConfiguration : IEntityTypeConfiguration<Post
         builder.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId);
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedByUserId);
 
-        builder.HasMany(x => x.Courses).WithOne().HasForeignKey(x => x.CampaignId);
         builder.HasMany(x => x.Departments).WithOne().HasForeignKey(x => x.CampaignId);
         builder.HasMany(x => x.Tasks).WithOne().HasForeignKey(x => x.CampaignId);
 
@@ -39,22 +38,6 @@ public class PostAssessmentCampaignConfiguration : IEntityTypeConfiguration<Post
             .HasDatabaseName("ix_post_assessment_campaigns_organization_status");
         builder.HasIndex(x => new { x.Status, x.StartsAt })
             .HasDatabaseName("ix_post_assessment_campaigns_status_starts_at");
-    }
-}
-
-/// <summary>post_assessment_campaign_courses — canonical v3.17.</summary>
-public class PostAssessmentCampaignCourseConfiguration : IEntityTypeConfiguration<PostAssessmentCampaignCourse>
-{
-    public void Configure(EntityTypeBuilder<PostAssessmentCampaignCourse> builder)
-    {
-        builder.ToTable("post_assessment_campaign_courses", table =>
-        {
-            table.HasCheckConstraint("ck_post_assessment_campaign_courses_tier", "tier BETWEEN 1 AND 3");
-        });
-        builder.HasKey(x => new { x.CampaignId, x.CourseCode });
-
-        builder.Property(x => x.CourseCode).IsRequired().HasMaxLength(20);
-        builder.HasOne<CompetencyCategory>().WithMany().HasForeignKey(x => x.CategoryId);
     }
 }
 

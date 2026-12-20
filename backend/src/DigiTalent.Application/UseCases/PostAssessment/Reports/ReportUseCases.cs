@@ -109,9 +109,8 @@ public static class ReportWorkbook
         verdict == null ? string.Empty : verdict == PostAssessments.Verdict.Passed ? "Đạt" : "Chưa đạt";
 
     public static List<WorkbookSheet> Sheets(PostAssessmentReportDto report, PostAssessmentCampaignDetailDto campaign,
-        IReadOnlyDictionary<Guid, List<PostAssessmentCompletion>> completed, string? exporter)
+        IReadOnlyDictionary<Guid, List<PostAssessmentCompletionDto>> completed, string? exporter)
     {
-        var courseTitles = campaign.Courses.ToDictionary(c => c.Code, c => c.Title, StringComparer.OrdinalIgnoreCase);
         var people = report.People;
 
         var filters = new List<string>();
@@ -130,8 +129,7 @@ public static class ReportWorkbook
         {
             Row("Tên đợt", campaign.Name),
             Row("Mục tiêu", campaign.Objective),
-            Row("Khóa học áp dụng", string.Join("\n", campaign.Courses.Select(c => c.Title))),
-            Row("Hoàn thành từ", campaign.CompletedFrom?.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture) ?? "Không giới hạn"),
+            Row("Người được đánh giá", "Người đã học xong đủ khóa của vị trí mình"),
             Row("Bộ phận tham gia", string.Join("\n", departments)),
             Row("Bắt đầu", campaign.StartDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)),
             Row("Hạn giao bài", campaign.AssignDueDate.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)),
@@ -154,16 +152,16 @@ public static class ReportWorkbook
         var results = new WorkbookSheet(PeopleSheet,
             new[]
             {
-                "Mã NV", "Họ tên", "Bộ phận", "Vị trí", "Khóa đã hoàn thành (tên – ngày)", "Bài đánh giá", "Người giao", "Người chấm", "Người duyệt",
+                "Mã NV", "Họ tên", "Bộ phận", "Vị trí", "Khóa của vị trí đã học xong (tên – ngày)", "Bài đánh giá", "Người giao", "Người chấm", "Người duyệt",
                 "Hạn nộp", "Mở lại đến", "Ngày nộp", "Trạng thái", "Kết quả", "Nhận xét", "Ngày công bố",
             },
             people.Select(person =>
             {
-                var courses = completed.GetValueOrDefault(person.EmployeeId) ?? new List<PostAssessmentCompletion>();
+                var courses = completed.GetValueOrDefault(person.EmployeeId) ?? new List<PostAssessmentCompletionDto>();
                 return (IReadOnlyList<object?>)new object?[]
                 {
                     person.EmployeeCode, person.FullName, person.DepartmentName, person.PositionName,
-                    string.Join("\n", courses.Select(c => $"{courseTitles.GetValueOrDefault(c.Code) ?? c.Code} – {Day(c.CompletedAt)}")),
+                    string.Join("\n", courses.Select(c => $"{c.Title} – {Day(c.CompletedAt)}")),
                     person.PaperTitle, person.AssignedByName, person.GradedByName, person.ApprovedByName,
                     Day(person.DueAt), Day(person.ReopenedUntil), Day(person.SubmittedAt), StageLabel(person),
                     VerdictLabel(person.Verdict), person.Feedback, Day(person.PublishedAt),

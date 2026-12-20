@@ -107,9 +107,9 @@ public sealed class PostAssessmentCampaignListItemDto
     public DateTimeOffset AssignDueAt { get; init; }
     public DateTimeOffset SubmitDueAt { get; init; }
     public DateTimeOffset ReviewDueAt { get; init; }
-    public int CourseCount { get; init; }
     public int DepartmentCount { get; init; }
-    public List<string> DomainNames { get; init; } = new();
+    /// <summary>Names of the departments taking part, A to Z.</summary>
+    public List<string> DepartmentNames { get; init; } = new();
     public PostAssessmentTaskCountsDto Tasks { get; init; } = new();
     public int AttentionCount { get; init; }
     public DateTimeOffset? OpenedAt { get; init; }
@@ -138,7 +138,6 @@ public sealed class PostAssessmentCampaignDetailDto
     public string Name { get; init; } = string.Empty;
     public string Objective { get; init; } = string.Empty;
     public string Status { get; init; } = string.Empty;
-    public DateOnly? CompletedFrom { get; init; }
     public DateOnly StartDate { get; init; }
     public DateOnly AssignDueDate { get; init; }
     public DateOnly SubmitDueDate { get; init; }
@@ -153,15 +152,14 @@ public sealed class PostAssessmentCampaignDetailDto
     public string? CancelReason { get; init; }
     public DateTimeOffset CreatedAt { get; init; }
     public DateTimeOffset UpdatedAt { get; init; }
-    public List<PostAssessmentCourseDto> Courses { get; init; } = new();
     public List<PostAssessmentDepartmentDto> Departments { get; init; } = new();
     public List<PostAssessmentTaskSummaryDto> Tasks { get; init; } = new();
-    /// <summary>Heads who completed a course: the people of the owner's "Các trưởng phòng" task.</summary>
+    /// <summary>Heads who finished the courses of their position: the people of the owner's "Các trưởng phòng" task.</summary>
     public int ManagersEligibleCount { get; init; }
     public int ManagersNotCompletedCount { get; init; }
     /// <summary>The caller may change the campaign (owner).</summary>
     public bool CanManage { get; init; }
-    /// <summary>Opened: courses, "completed from" and start day are locked; deadlines only move later.</summary>
+    /// <summary>Opened: the start day is locked; deadlines only move later.</summary>
     public bool FieldsLocked { get; init; }
     public bool CanEdit { get; init; }
     public bool CanOpen { get; init; }

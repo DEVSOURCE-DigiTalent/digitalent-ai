@@ -14,9 +14,6 @@ public class PostAssessmentCampaignFormInput
 {
     public string Name { get; set; } = string.Empty;
     public string? Objective { get; set; }
-    /// <summary>Canonical course codes (an "A" alias is accepted).</summary>
-    public List<string> CourseCodes { get; set; } = new();
-    public DateOnly? CompletedFrom { get; set; }
     public List<Guid> DepartmentIds { get; set; } = new();
     public DateOnly StartDate { get; set; }
     public DateOnly AssignDueDate { get; set; }
@@ -61,16 +58,11 @@ public class PostAssessmentCampaignFormValidator : AbstractValidator<PostAssessm
         RuleFor(x => x.Objective).MaximumLength(PostAssessments.ObjectiveMaxLength)
             .WithMessage($"Mục tiêu tối đa {PostAssessments.ObjectiveMaxLength} ký tự.")
             .Must(PostAssessmentText.IsStorable).WithMessage(PostAssessmentText.InvalidCharacterMessage);
-        RuleFor(x => x.CourseCodes).Cascade(CascadeMode.Stop)
-            .NotNull().WithMessage("Danh sách khóa học không hợp lệ.")
-            .Must(c => c.Count <= PostAssessments.MaxCourses).WithMessage($"Tối đa {PostAssessments.MaxCourses} khóa học.");
-        RuleForEach(x => x.CourseCodes).NotEmpty().WithMessage("Mã khóa học không hợp lệ.");
         RuleFor(x => x.DepartmentIds).NotNull().WithMessage("Danh sách bộ phận không hợp lệ.");
         RuleFor(x => x.StartDate).Must(IsRealDay).WithMessage(DayInvalidMessage);
         RuleFor(x => x.AssignDueDate).Must(IsRealDay).WithMessage(DayInvalidMessage);
         RuleFor(x => x.SubmitDueDate).Must(IsRealDay).WithMessage(DayInvalidMessage);
         RuleFor(x => x.ReviewDueDate).Must(IsRealDay).WithMessage(DayInvalidMessage);
-        RuleFor(x => x.CompletedFrom).Must(d => d == null || IsRealDay(d.Value)).WithMessage(DayInvalidMessage);
     }
 }
 
@@ -79,8 +71,6 @@ public sealed class PostAssessmentCampaignValues
 {
     public string Name { get; init; } = string.Empty;
     public string Objective { get; init; } = string.Empty;
-    public List<PostAssessmentCourseRef> Courses { get; init; } = new();
-    public DateOnly? CompletedFrom { get; init; }
     public List<Guid> DepartmentIds { get; init; } = new();
     public DateTimeOffset StartsAt { get; init; }
     public DateTimeOffset AssignDueAt { get; init; }
@@ -89,16 +79,15 @@ public sealed class PostAssessmentCampaignValues
 }
 
 /// <summary>
-/// Server rules of the campaign form (spec §6.1, §8 R1–R4): date order, courses the organization owns, departments of the
-/// organization. What may change once the campaign is opened. No criteria nor pass mark since v3.20 (spec §22): a paper
-/// is graded Đạt / Chưa đạt with a comment.
+/// Server rules of the campaign form (spec §6.1, §8 R1–R4): date order, departments of the organization. What may change
+/// once the campaign is opened. No criteria nor pass mark since v3.20 (spec §22): a paper is graded Đạt / Chưa đạt with a
+/// comment. No courses since v3.21 (spec §23): who is assessed follows each person's position.
 /// </summary>
 public class PostAssessmentCampaignForm
 {
     public const string DatesInvalidMessage =
         "Các mốc phải theo thứ tự: ngày bắt đầu < hạn giao bài < hạn nộp < hạn chấm.";
-    public const string FieldLockedMessage =
-        "Đợt đã mở: không đổi được khóa học, ngày hoàn thành hay ngày bắt đầu.";
+    public const string FieldLockedMessage = "Đợt đã mở: không đổi được ngày bắt đầu.";
     public const string DeadlineEarlierMessage = "Đợt đã mở: các hạn chỉ được lùi về sau.";
     public const string LateDepartmentMessage =
         "Hạn giao bài đã qua: lùi hạn giao bài trước khi thêm bộ phận, để trưởng phòng còn thời gian giao bài.";
@@ -106,12 +95,10 @@ public class PostAssessmentCampaignForm
     public const string OpenedNeedsDepartmentMessage = "Đợt đã mở cần ít nhất một bộ phận tham gia.";
 
     private readonly IApplicationDbContext _context;
-    private readonly PostAssessmentCatalog _catalog;
 
-    public PostAssessmentCampaignForm(IApplicationDbContext context, PostAssessmentCatalog catalog)
+    public PostAssessmentCampaignForm(IApplicationDbContext context)
     {
         _context = context;
-        _catalog = catalog;
     }
 
     /// <param name="keptDepartmentIds">Departments already in the campaign: they may stay after being archived.</param>
@@ -123,29 +110,6 @@ public class PostAssessmentCampaignForm
         {
             throw new BadRequestException(DatesInvalidMessage, "dates", "CAMPAIGN_DATES_INVALID");
         }
-        if (input.CompletedFrom is { } from && from > input.StartDate)
-        {
-            throw new BadRequestException("Ngày học xong khóa không được sau ngày bắt đầu đợt.", "completedFrom",
-                "CAMPAIGN_DATES_INVALID");
-        }
-
-        var catalog = (await _catalog.CoursesAsync(organizationId)).ToDictionary(c => c.Code, StringComparer.OrdinalIgnoreCase);
-        var courses = new List<PostAssessmentCourseRef>();
-        foreach (var code in input.CourseCodes.Select(CourseCodes.Canonical).Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            if (!catalog.TryGetValue(code, out var course))
-            {
-                throw new BadRequestException($"Không có khóa học {code} trong chương trình của doanh nghiệp.", "courseCodes",
-                    "COURSE_INVALID");
-            }
-            if (!course.Owned)
-            {
-                throw new BadRequestException($"Doanh nghiệp chưa mua khóa “{course.Title}”, chưa ai học xong được.", "courseCodes",
-                    "COURSE_NOT_OWNED");
-            }
-            courses.Add(course);
-        }
-
         var departmentIds = input.DepartmentIds.Distinct().ToList();
         var kept = keptDepartmentIds?.ToHashSet() ?? new HashSet<Guid>();
         var known = await _context.Departments.AsNoTracking()
@@ -163,8 +127,6 @@ public class PostAssessmentCampaignForm
         {
             Name = input.Name.Trim(),
             Objective = input.Objective?.Trim() ?? string.Empty,
-            Courses = courses,
-            CompletedFrom = input.CompletedFrom,
             DepartmentIds = departmentIds,
             StartsAt = PostAssessmentCalendar.StartOf(input.StartDate),
             AssignDueAt = PostAssessmentCalendar.EndOf(input.AssignDueDate),
@@ -205,30 +167,10 @@ public class PostAssessmentCampaignForm
     {
         campaign.Name = values.Name;
         campaign.Objective = values.Objective;
-        campaign.CompletedFrom = values.CompletedFrom;
         campaign.StartsAt = values.StartsAt;
         campaign.AssignDueAt = values.AssignDueAt;
         campaign.SubmitDueAt = values.SubmitDueAt;
         campaign.ReviewDueAt = values.ReviewDueAt;
-
-        foreach (var course in campaign.Courses.Where(c => values.Courses.All(v => !v.Code.Equals(c.CourseCode, StringComparison.OrdinalIgnoreCase))).ToList())
-        {
-            campaign.Courses.Remove(course);
-            _context.PostAssessmentCampaignCourses.Remove(course);
-        }
-        foreach (var course in values.Courses.Where(v => campaign.Courses.All(c => !c.CourseCode.Equals(v.Code, StringComparison.OrdinalIgnoreCase))))
-        {
-            var row = new PostAssessmentCampaignCourse
-            {
-                CampaignId = campaign.Id,
-                CourseCode = course.Code,
-                CategoryId = course.CategoryId,
-                Tier = (short)course.Tier,
-            };
-            campaign.Courses.Add(row);
-            _context.PostAssessmentCampaignCourses.Add(row);
-        }
-
         ApplyDepartments(campaign, values.DepartmentIds);
     }
 
@@ -257,9 +199,7 @@ public class PostAssessmentCampaignForm
     /// </summary>
     public void ApplyOpened(PostAssessmentCampaign campaign, PostAssessmentCampaignValues values, DateTimeOffset now)
     {
-        var sameCourses = campaign.Courses.Select(c => c.CourseCode.ToUpperInvariant()).ToHashSet()
-            .SetEquals(values.Courses.Select(c => c.Code.ToUpperInvariant()));
-        if (!sameCourses || campaign.CompletedFrom != values.CompletedFrom || campaign.StartsAt != values.StartsAt)
+        if (campaign.StartsAt != values.StartsAt)
         {
             throw new ConflictException(FieldLockedMessage, "campaign", "CAMPAIGN_FIELD_LOCKED");
         }

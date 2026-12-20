@@ -103,11 +103,10 @@ public class PostAssessmentAccess
         return headUserId != null && headUserId == _currentUser.UserId;
     }
 
-    /// <summary>A campaign of the organization with its courses, departments and tasks (owner side) → 404.</summary>
+    /// <summary>A campaign of the organization with its departments and tasks (owner side) → 404.</summary>
     public async Task<PostAssessmentCampaign> CampaignForUpdateAsync(Guid organizationId, Guid campaignId)
     {
         return await _context.PostAssessmentCampaigns
-                   .Include(c => c.Courses)
                    .Include(c => c.Departments)
                    .Include(c => c.Tasks)
                    .AsSplitQuery()

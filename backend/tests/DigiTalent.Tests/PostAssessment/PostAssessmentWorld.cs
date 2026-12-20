@@ -23,9 +23,10 @@ internal sealed class Clock : TimeProvider
 }
 
 /// <summary>
-/// Sales (head Minh): An completed M1-F through its old "A1-F" revision, Bình is learning, Chi completed too long ago for a
-/// campaign starting a month back, Oanh is the owner. Ops (head Lan, no course): Dũng completed, then the course got
-/// new content and the enrollment was cancelled — it still counts. Kho has no head. Hà left (inactive).
+/// Everyone holds the position "Chuyên viên", which requires M1-F only (Cơ bản of domain 1). Sales (head Minh): An completed
+/// M1-F through its old "A1-F" revision, Bình is learning, Chi completed it two months ago, Oanh is the owner. Ops (head
+/// Lan, no course): Dũng completed, then the course got new content and the enrollment was cancelled — it still counts.
+/// Kho has no head. Hà left (inactive).
 /// </summary>
 internal sealed class World
 {
@@ -44,6 +45,7 @@ internal sealed class World
     public Department Sales = null!, Ops = null!, Kho = null!;
     public Employee Minh = null!, Lan = null!, An = null!, Binh = null!, Chi = null!, Dung = null!, Oanh = null!, Ha = null!;
     public CompetencyEntity Search = null!, Evaluate = null!;
+    public JobPosition Staff = null!;
 
     // 10:00 in Vietnam on 10/12/2026.
     public static readonly DateTimeOffset Now = new(2026, 12, 10, 3, 0, 0, TimeSpan.Zero);
@@ -54,6 +56,11 @@ internal sealed class World
         Db = new AppDbContext(Options);
         var ownerRole = new Role { Code = Roles.Owner, Name = "Owner" };
         Db.Roles.Add(ownerRole);
+        var data = new CompetencyCategory { OrganizationId = Org, Code = "TT02_D1", Name = "1. Khai thác dữ liệu và thông tin", SortOrder = 1 };
+        Search = new CompetencyEntity { CategoryId = data.Id, Code = "TT02-1.1", Name = "Tìm kiếm", Status = Statuses.Competency.Active };
+        Evaluate = new CompetencyEntity { CategoryId = data.Id, Code = "TT02-1.2", Name = "Đánh giá", Status = Statuses.Competency.Active };
+        Db.AddRange(data, Search, Evaluate);
+        Staff = Position("STAFF", "Chuyên viên", level: 1);
         Sales = Department("SALES", "Kinh doanh");
         Ops = Department("OPS", "Vận hành");
         Kho = Department("KHO", "Kho");
@@ -68,11 +75,6 @@ internal sealed class World
         Sales.ManagerEmployeeId = Minh.Id;
         Ops.ManagerEmployeeId = Lan.Id;
         Db.UserRoles.Add(new UserRole { UserId = Oanh.UserId!.Value, RoleId = ownerRole.Id });
-
-        var data = new CompetencyCategory { OrganizationId = Org, Code = "TT02_D1", Name = "1. Khai thác dữ liệu và thông tin", SortOrder = 1 };
-        Search = new CompetencyEntity { CategoryId = data.Id, Code = "TT02-1.1", Name = "Tìm kiếm", Status = Statuses.Competency.Active };
-        Evaluate = new CompetencyEntity { CategoryId = data.Id, Code = "TT02-1.2", Name = "Đánh giá", Status = Statuses.Competency.Active };
-        Db.AddRange(data, Search, Evaluate);
 
         var oldBasic = Course("A1-F", 1, Statuses.Course.Archived);
         var basic = Course("M1-F", 2, Statuses.Course.Published);
@@ -95,13 +97,28 @@ internal sealed class World
         return department;
     }
 
+    /// <summary>A position outside the 5 standard ones whose active standard asks domain 1 at <paramref name="level"/>.</summary>
+    public JobPosition Position(string code, string name, int level)
+    {
+        var position = new JobPosition { OrganizationId = Org, Code = code, Name = name };
+        var set = new PositionRequirementSet
+        {
+            JobPositionId = position.Id, VersionNo = 1, Status = Statuses.PositionRequirementSet.Active, CreatedByUserId = Guid.NewGuid(),
+        };
+        Db.AddRange(position, set, new PositionRequirementItem
+        {
+            RequirementSetId = set.Id, CompetencyId = Search.Id, RequiredLevel = level, WeightPercent = 100,
+        });
+        return position;
+    }
+
     public Employee Person(string name, Department department, string status = Statuses.Employee.Active)
     {
         var user = new User { OrganizationId = Org, Email = $"{Guid.NewGuid():N}@x.vn", DisplayName = name };
         var employee = new Employee
         {
             OrganizationId = Org, UserId = user.Id, DepartmentId = department.Id, FullName = name,
-            EmployeeCode = name.ToUpperInvariant(), Status = status,
+            EmployeeCode = name.ToUpperInvariant(), Status = status, JobPositionId = Staff.Id,
         };
         Db.AddRange(user, employee);
         return employee;
@@ -182,9 +199,9 @@ internal sealed class World
 
     public PostAssessmentAccess Access() => new(Db, User.Object);
     public PostAssessmentCatalog Catalog() => new(Db, new PulseCatalogReader(Db));
-    public PostAssessmentEligibility Eligibility() => new(Db);
+    public PostAssessmentEligibility Eligibility() => new(Db, Catalog());
     public PostAssessmentTasks Tasks() => new(Db, Sender.Object, AfterCommit.Object);
-    public PostAssessmentCampaignForm CampaignForm() => new(Db, Catalog());
+    public PostAssessmentCampaignForm CampaignForm() => new(Db);
     public PostAssessmentCampaignReader Reader() => new(Db, Access(), Catalog(), Eligibility(), Tasks(), Assignments(), Clock);
 
     public CreatePostAssessmentCampaignUseCase Create() => new(Db, User.Object, Access(), CampaignForm(), Reader(), Audit.Object);
@@ -193,13 +210,13 @@ internal sealed class World
     public CancelPostAssessmentCampaignUseCase Cancel() => new(Db, Access(), Tasks(), Reader(), Assignments(), Audit.Object, Clock);
     public SetPostAssessmentTaskHandlerUseCase Handler() => new(Db, Access(), Tasks(), Reader(), Audit.Object);
     public GetPostAssessmentCampaignUseCase Get() => new(Access(), Reader());
-    public GetPostAssessmentCampaignsUseCase List() => new(Db, Access(), Catalog(), Eligibility(), Tasks(), Clock);
+    public GetPostAssessmentCampaignsUseCase List() => new(Db, Access(), Eligibility(), Tasks(), Clock);
     public PostAssessmentScheduler Scheduler() => new(Db, Tasks(), Clock, NullLogger<PostAssessmentScheduler>.Instance);
     public ArchivePostAssessmentCampaignUseCase Archive() => new(Db, Access(), Audit.Object);
     public GetMyPostAssessmentTasksUseCase Mine() =>
-        new(Db, Access(), Catalog(), Eligibility(), Tasks(), Assignments(), Clock);
+        new(Db, Access(), Eligibility(), Tasks(), Assignments(), Clock);
     public GetPostAssessmentTaskUseCase Task() =>
-        new(Db, Access(), Catalog(), Eligibility(), Tasks(), Reader(), Assignments(), Papers(), SupportDesk(), Clock);
+        new(Db, Access(), Eligibility(), Tasks(), Reader(), Assignments(), Papers(), SupportDesk(), Clock);
 
     // ----- Papers, assignments, answers (G2, G3) -----
 
@@ -288,7 +305,6 @@ internal sealed class World
     {
         Name = _forms++ == 0 ? "Áp dụng dữ liệu sau khóa Cơ bản" : $"Áp dụng dữ liệu sau khóa Cơ bản · {_forms}",
         Objective = "Xem nhân viên dùng được kỹ năng tìm kiếm trong việc thật.",
-        CourseCodes = new() { "M1-F" },
         DepartmentIds = departments.Select(d => d.Id).ToList(),
         StartDate = Today,
         AssignDueDate = Today.AddDays(7),
@@ -304,7 +320,7 @@ internal sealed class World
         var input = new UpdatePostAssessmentCampaignUseCaseInput
         {
             CampaignId = campaignId, Name = Db.PostAssessmentCampaigns.AsNoTracking().Single(c => c.Id == campaignId).Name,
-            Objective = form.Objective, CourseCodes = form.CourseCodes,
+            Objective = form.Objective,
             DepartmentIds = form.DepartmentIds, StartDate = form.StartDate, AssignDueDate = form.AssignDueDate,
             SubmitDueDate = form.SubmitDueDate, ReviewDueDate = form.ReviewDueDate,
         };

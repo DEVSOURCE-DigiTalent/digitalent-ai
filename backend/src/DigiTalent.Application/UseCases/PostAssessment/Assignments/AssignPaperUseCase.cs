@@ -146,17 +146,13 @@ public class AssignPaperUseCase : IUseCase<AssignPaperUseCaseInput, AssignPaperU
             throw new ConflictException($"Đã có bài trong đợt này: {NamesOf(given)}.", "employeeIds", "DUPLICATE_ASSIGNMENT");
         }
 
-        var codes = await _context.PostAssessmentCampaignCourses.AsNoTracking()
-            .Where(c => c.CampaignId == work.Campaign.Id)
-            .Select(c => c.CourseCode)
-            .ToListAsync();
         var departmentIds = work.Task.DepartmentId is { } departmentId
             ? new List<Guid> { departmentId }
             : await _context.PostAssessmentCampaignDepartments.AsNoTracking()
                 .Where(d => d.CampaignId == work.Campaign.Id)
                 .Select(d => d.DepartmentId)
                 .ToListAsync();
-        var pools = await _eligibility.ComputeAsync(organizationId, codes, work.Campaign.CompletedFrom, departmentIds);
+        var pools = await _eligibility.ComputeAsync(organizationId, departmentIds);
         var eligible = (work.Task.DepartmentId is { } id
                 ? pools.Departments.GetValueOrDefault(id)?.Eligible ?? new List<PostAssessmentPerson>()
                 : pools.Managers)
@@ -173,7 +169,7 @@ public class AssignPaperUseCase : IUseCase<AssignPaperUseCaseInput, AssignPaperU
             .ToList();
         throw outside.Count > 0
             ? new BadRequestException($"Không thuộc bộ phận này: {NamesOf(outside)}.", "employeeIds", "EMPLOYEE_NOT_IN_DEPARTMENT")
-            : new BadRequestException($"Chưa học xong khóa của đợt hoặc tài khoản không đăng nhập được: {NamesOf(refused)}.",
+            : new BadRequestException($"Chưa học xong đủ khóa của vị trí hoặc tài khoản không đăng nhập được: {NamesOf(refused)}.",
                 "employeeIds", "COURSE_NOT_COMPLETED");
     }
 }

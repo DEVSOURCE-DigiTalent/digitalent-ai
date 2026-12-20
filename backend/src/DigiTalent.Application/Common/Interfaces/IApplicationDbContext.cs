@@ -153,7 +153,6 @@ public interface IApplicationDbContext
 
     // Đánh giá sau học (canonical v3.17)
     DbSet<PostAssessmentCampaign> PostAssessmentCampaigns { get; }
-    DbSet<PostAssessmentCampaignCourse> PostAssessmentCampaignCourses { get; }
     DbSet<PostAssessmentCampaignDepartment> PostAssessmentCampaignDepartments { get; }
     DbSet<PostAssessmentManagerTask> PostAssessmentManagerTasks { get; }
     DbSet<PaperSection> PaperSections { get; }

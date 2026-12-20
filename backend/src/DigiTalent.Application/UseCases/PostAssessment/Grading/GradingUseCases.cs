@@ -500,7 +500,10 @@ public class RequestAiReviewUseCase : IUseCase<RequestAiReviewUseCaseInput, Grad
             .Where(t => t.Id == work.Assignment.TaskTemplateId)
             .Select(t => new { t.Title, Instructions = t.Description })
             .FirstOrDefaultAsync();
-        var courses = await _campaigns.CoursesAsync(work.OrganizationId, work.Campaign);
+        // What this person learned for their position; the task's courses when they are no longer counted (moved, path changed).
+        var people = await _campaigns.PeopleOfAsync(work.OrganizationId, work.Task);
+        var own = people.Where(p => p.EmployeeId == work.Assignment.EmployeeId).ToList();
+        var courses = await _campaigns.CoursesOfAsync(work.OrganizationId, own.Count > 0 ? own : people);
 
         var blocks = sections.Select((section, index) =>
         {

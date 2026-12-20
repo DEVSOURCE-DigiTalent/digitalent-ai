@@ -30,17 +30,26 @@ public class PostAssessmentCampaignTests
     private static readonly DateOnly Today = World.Today;
 
     [Fact]
-    public async Task Eligibility_AtLeastOneCourse_AnyRevision_CancelledCompletionCounts_OwnersOutHeadsApart()
+    public async Task Eligibility_EveryCourseOfThePosition_AnyRevision_CancelledCompletionCounts_OwnersOutHeadsApart()
     {
         var world = new World();
+        var lead = world.Position("LEAD", "Trưởng nhóm", level: 2); // M1-F then M1-I
+        var phong = world.Person("Phong", world.Sales);
+        phong.JobPositionId = lead.Id;
+        var tuan = world.Person("Tuấn", world.Sales);
+        tuan.JobPositionId = null;
+        var m1f = world.Db.Courses.Single(c => c.Code == "M1-F");
+        world.Db.Enrollments.AddRange(
+            new Enrollment { EmployeeId = phong.Id, CourseId = m1f.Id, Status = Statuses.Enrollment.Completed, CompletedAt = Now.AddDays(-1) },
+            new Enrollment { EmployeeId = tuan.Id, CourseId = m1f.Id, Status = Statuses.Enrollment.Completed, CompletedAt = Now.AddDays(-1) });
+        world.Db.SaveChanges();
 
-        var pools = await world.Eligibility().ComputeAsync(world.Org, new[] { "M1-F" }, Today.AddDays(-30),
-            new[] { world.Sales.Id, world.Ops.Id });
+        var pools = await world.Eligibility().ComputeAsync(world.Org, new[] { world.Sales.Id, world.Ops.Id });
 
         var sales = pools.Departments[world.Sales.Id];
-        sales.Eligible.Select(p => p.FullName).Should().Equal("An");
-        sales.Eligible[0].Completed.Should().ContainSingle(c => c.Code == "M1-F", "the A1-F revision is the same course");
-        sales.NotCompletedCount.Should().Be(2, "Bình is still learning and Chi completed before the campaign's date");
+        sales.Eligible.Select(p => p.FullName).Should().BeEquivalentTo("An", "Chi");
+        sales.Eligible.Single(p => p.FullName == "An").Completed.Should().ContainSingle(c => c.Code == "M1-F", "the A1-F revision is the same course");
+        sales.NotCompletedCount.Should().Be(3, "Bình is still learning, Phong's position also needs M1-I, Tuấn has no position");
         sales.HeadsElsewhereCount.Should().Be(1, "Minh heads Sales: the owner assesses him");
         pools.Departments[world.Ops.Id].Eligible.Select(p => p.FullName).Should().Equal("Dũng");
         pools.Managers.Select(p => p.FullName).Should().Equal("Minh");
@@ -122,9 +131,6 @@ public class PostAssessmentCampaignTests
         }
 
         (await CodeOf(f => f.SubmitDueDate = f.AssignDueDate)).Should().Be("CAMPAIGN_DATES_INVALID");
-        (await CodeOf(f => f.CompletedFrom = f.StartDate.AddDays(1))).Should().Be("CAMPAIGN_DATES_INVALID");
-        (await CodeOf(f => f.CourseCodes = new() { "M1-I" })).Should().Be("COURSE_NOT_OWNED");
-        (await CodeOf(f => f.CourseCodes = new() { "M9-F" })).Should().Be("COURSE_INVALID");
         (await CodeOf(f => f.DepartmentIds = new() { Guid.NewGuid() })).Should().Be("DEPARTMENT_INVALID");
 
         var empty = await world.Create().ExecuteAsync(world.Form());
@@ -134,7 +140,7 @@ public class PostAssessmentCampaignTests
     }
 
     [Fact]
-    public async Task AnOpenedCampaign_KeepsItsCoursesAndStart_DeadlinesOnlyLater_DepartmentsMayJoin()
+    public async Task AnOpenedCampaign_KeepsItsStart_DeadlinesOnlyLater_DepartmentsMayJoin()
     {
         var world = new World();
         var campaign = await world.OpenedAsync(world.Sales);
@@ -142,7 +148,7 @@ public class PostAssessmentCampaignTests
         UpdatePostAssessmentCampaignUseCaseInput Edit(Action<UpdatePostAssessmentCampaignUseCaseInput> change) =>
             world.Edit(campaign.Id, change, world.Sales);
 
-        var locked = () => world.Update().ExecuteAsync(Edit(f => f.CompletedFrom = Today.AddDays(-5)));
+        var locked = () => world.Update().ExecuteAsync(Edit(f => f.StartDate = Today.AddDays(1)));
         (await locked.Should().ThrowAsync<ConflictException>()).Which.Code.Should().Be("CAMPAIGN_FIELD_LOCKED");
         var earlier = () => world.Update().ExecuteAsync(Edit(f => f.SubmitDueDate = f.SubmitDueDate.AddDays(-1)));
         (await earlier.Should().ThrowAsync<BadRequestException>()).Which.Errors.Single().Code.Should().Be("CAMPAIGN_DATES_INVALID");
@@ -201,7 +207,7 @@ public class PostAssessmentCampaignTests
         refused.Message.Should().Contain("Kho");
 
         var later = await world.Update().ExecuteAsync(world.Edit(running.Id, f => f.ReviewDueDate = f.ReviewDueDate.AddDays(3), world.Sales));
-        later.ReviewDueDate.Should().Be(Today.AddDays(34), "its courses are locked, its deadlines are not");
+        later.ReviewDueDate.Should().Be(Today.AddDays(34), "its start is locked, its deadlines are not");
     }
 
     [Fact]
@@ -336,16 +342,11 @@ public class PostAssessmentCampaignTests
 
         Valid(_ => { }).Should().BeTrue();
         Valid(f => f.StartDate = default).Should().BeFalse("an omitted date arrives as 0001-01-01, before any Vietnam instant");
-        Valid(f => f.CompletedFrom = default(DateOnly)).Should().BeFalse("saved, it would break every read of the campaign");
         Valid(f => f.ReviewDueDate = DateOnly.MaxValue).Should().BeFalse();
-        Valid(f => f.CourseCodes = null!).Should().BeFalse();
-        Valid(f => f.CourseCodes.Add(null!)).Should().BeFalse();
-        Valid(f => f.CourseCodes.Add(" ")).Should().BeFalse();
         Valid(f => f.DepartmentIds = null!).Should().BeFalse();
 
         var preview = new PreviewPostAssessmentEligibilityUseCaseValidator();
         preview.Validate(new PreviewPostAssessmentEligibilityUseCaseInput()).IsValid.Should().BeTrue();
-        preview.Validate(new PreviewPostAssessmentEligibilityUseCaseInput { CompletedFrom = DateOnly.MinValue }).IsValid.Should().BeFalse();
         preview.Validate(new PreviewPostAssessmentEligibilityUseCaseInput { DepartmentIds = null! }).IsValid.Should().BeFalse();
     }
 

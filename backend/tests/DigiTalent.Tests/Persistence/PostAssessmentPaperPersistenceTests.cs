@@ -78,7 +78,7 @@ public class PostAssessmentPaperPersistenceTests
         private PaperReader Papers => new(_db, new AssessmentFileUrlSigner(new JwtSettings { SigningKey = "test-key-for-signed-links-0123456789" }, _clock));
         private PaperEditor Editor => new(_db, Access, Tasks, Papers, new PostAssessmentSupportScope(_db));
         private AssessmentFiles Files => new(_storage, NullLogger<AssessmentFiles>.Instance);
-        private PostAssessmentEligibility Eligibility => new(_db);
+        private PostAssessmentEligibility Eligibility => new(_db, new PostAssessmentCatalog(_db, new PulseCatalogReader(_db)));
         private PostAssessmentAssignments Assignments => new(_db, Tasks, Mock.Of<INotificationSender>(), Mock.Of<IAfterCommitQueue>(), _clock);
         private PostAssessmentCampaignReader Reader =>
             new(_db, Access, new PostAssessmentCatalog(_db, new PulseCatalogReader(_db)), Eligibility, Tasks, Assignments, _clock);
@@ -137,11 +137,18 @@ public class PostAssessmentPaperPersistenceTests
             var owner = new User { OrganizationId = organization.Id, Email = $"{Guid.NewGuid():N}@pp.test", DisplayName = "Chủ", PasswordHash = "x" };
             var anUser = new User { OrganizationId = organization.Id, Email = $"{Guid.NewGuid():N}@pp.test", DisplayName = "An", PasswordHash = "x" };
             var sales = new Department { OrganizationId = organization.Id, Code = "SALES", Name = "Kinh doanh" };
-            var an = new Employee { OrganizationId = organization.Id, UserId = anUser.Id, DepartmentId = sales.Id, FullName = "An", EmployeeCode = "AN" };
+            var staff = new JobPosition { OrganizationId = organization.Id, Code = "STAFF", Name = "Chuyên viên" };
+            var an = new Employee { OrganizationId = organization.Id, UserId = anUser.Id, DepartmentId = sales.Id, FullName = "An", EmployeeCode = "AN", JobPositionId = staff.Id };
             var domain = new CompetencyCategory { OrganizationId = organization.Id, Code = "TT02_D1", Name = "1. Dữ liệu", SortOrder = 1 };
             var search = new CompetencyEntity { CategoryId = domain.Id, Code = Code("K"), Name = "Tìm kiếm", Status = Statuses.Competency.Active };
             var course = new Course { OrganizationId = organization.Id, Code = "M1-F", VersionNo = 1, Title = "Dữ liệu cơ bản", Status = Statuses.Course.Published, CreatedByUserId = owner.Id };
-            db.AddRange(organization, owner, anUser, sales, an, domain, search, course);
+            db.AddRange(organization, owner, anUser, sales, staff, an, domain, search, course);
+            // The position asks domain 1 at Cơ bản: its only course is M1-F, which An completed.
+            var standard = new PositionRequirementSet
+            {
+                JobPositionId = staff.Id, VersionNo = 1, Status = Statuses.PositionRequirementSet.Active, CreatedByUserId = owner.Id,
+            };
+            db.AddRange(standard, new PositionRequirementItem { RequirementSetId = standard.Id, CompetencyId = search.Id, RequiredLevel = 1, WeightPercent = 100 });
             db.Add(new CourseCompetency { CourseId = course.Id, CompetencyId = search.Id, TargetLevel = 1, CoverageType = Statuses.CourseCoverageType.Primary });
             db.Add(new Enrollment { EmployeeId = an.Id, CourseId = course.Id, Status = Statuses.Enrollment.Completed, CompletedAt = DateTimeOffset.UtcNow.AddDays(-3) });
             var start = DateTimeOffset.UtcNow.AddDays(-1);
@@ -151,7 +158,6 @@ public class PostAssessmentPaperPersistenceTests
                 CreatedByUserId = owner.Id, StartsAt = start, AssignDueAt = start.AddDays(7), SubmitDueAt = start.AddDays(21),
                 ReviewDueAt = start.AddDays(30), OpenedAt = start,
             };
-            campaign.Courses.Add(new PostAssessmentCampaignCourse { CourseCode = "M1-F", CategoryId = domain.Id, Tier = 1 });
             campaign.Departments.Add(new PostAssessmentCampaignDepartment { DepartmentId = sales.Id });
             var task = new PostAssessmentManagerTask
             {

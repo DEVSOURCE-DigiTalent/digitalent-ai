@@ -181,7 +181,6 @@ public static class PostAssessments
     public const int ObjectiveMaxLength = 4000;
     public const int ReasonMinLength = 10;
     public const int ReasonMaxLength = 500;
-    public const int MaxCourses = 18;
 
     public const int MaxSections = 20;
     public const int MaxQuestions = 100;

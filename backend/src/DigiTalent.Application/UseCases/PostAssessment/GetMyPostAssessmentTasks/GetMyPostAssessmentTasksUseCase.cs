@@ -18,7 +18,7 @@ public sealed class PostAssessmentMyTaskDto
     public DateTimeOffset AssignDueAt { get; init; }
     public DateTimeOffset SubmitDueAt { get; init; }
     public DateTimeOffset ReviewDueAt { get; init; }
-    public List<string> DomainNames { get; init; } = new();
+    public string Objective { get; init; } = string.Empty;
 }
 
 /// <summary>
@@ -29,18 +29,16 @@ public class GetMyPostAssessmentTasksUseCase : IUseCase<GetMyPostAssessmentTasks
 {
     private readonly IApplicationDbContext _context;
     private readonly PostAssessmentAccess _access;
-    private readonly PostAssessmentCatalog _catalog;
     private readonly PostAssessmentEligibility _eligibility;
     private readonly PostAssessmentTasks _tasks;
     private readonly PostAssessmentAssignments _assignments;
     private readonly TimeProvider _clock;
 
-    public GetMyPostAssessmentTasksUseCase(IApplicationDbContext context, PostAssessmentAccess access, PostAssessmentCatalog catalog,
+    public GetMyPostAssessmentTasksUseCase(IApplicationDbContext context, PostAssessmentAccess access,
         PostAssessmentEligibility eligibility, PostAssessmentTasks tasks, PostAssessmentAssignments assignments, TimeProvider clock)
     {
         _context = context;
         _access = access;
-        _catalog = catalog;
         _eligibility = eligibility;
         _tasks = tasks;
         _assignments = assignments;
@@ -67,12 +65,10 @@ public class GetMyPostAssessmentTasksUseCase : IUseCase<GetMyPostAssessmentTasks
 
         var campaignIds = tasks.Select(t => t.CampaignId).Distinct().ToList();
         var campaigns = await _context.PostAssessmentCampaigns.AsNoTracking()
-            .Include(c => c.Courses)
             .Include(c => c.Departments)
             .AsSplitQuery()
             .Where(c => campaignIds.Contains(c.Id) && c.Status != Statuses.PostAssessmentCampaign.Archived)
             .ToDictionaryAsync(c => c.Id);
-        var domains = (await _catalog.DomainsAsync(organizationId)).ToDictionary(d => d.CategoryId);
         var heads = await _tasks.HeadUsersAsync(organizationId,
             tasks.Where(t => t.DepartmentId != null).Select(t => t.DepartmentId!.Value).ToList());
         var counts = await _assignments.CountsAsync(tasks.Select(t => t.Id).ToList());
@@ -85,8 +81,7 @@ public class GetMyPostAssessmentTasksUseCase : IUseCase<GetMyPostAssessmentTasks
             {
                 continue;
             }
-            var pools = await _eligibility.ComputeAsync(organizationId, campaign.Courses.Select(c => c.CourseCode).ToList(),
-                campaign.CompletedFrom,
+            var pools = await _eligibility.ComputeAsync(organizationId,
                 task.DepartmentId is { } departmentId ? new[] { departmentId } : campaign.Departments.Select(d => d.DepartmentId).ToArray());
             result.Add(new PostAssessmentMyTaskDto
             {
@@ -97,12 +92,7 @@ public class GetMyPostAssessmentTasksUseCase : IUseCase<GetMyPostAssessmentTasks
                 AssignDueAt = campaign.AssignDueAt,
                 SubmitDueAt = campaign.SubmitDueAt,
                 ReviewDueAt = campaign.ReviewDueAt,
-                DomainNames = campaign.Courses.Select(c => domains.GetValueOrDefault(c.CategoryId))
-                    .OfType<PostAssessmentDomainRef>()
-                    .DistinctBy(d => d.CategoryId)
-                    .OrderBy(d => d.Number)
-                    .Select(d => d.Name)
-                    .ToList(),
+                Objective = campaign.Objective,
             });
         }
 

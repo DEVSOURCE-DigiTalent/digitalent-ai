@@ -51,7 +51,6 @@ public class PostAssessmentPersistenceTests
             await PostgresTestDatabase.MigrateAsync(context);
             f = await SeedAsync(context);
             campaign = Campaign(f, Statuses.PostAssessmentCampaign.Open);
-            campaign.Courses.Add(new PostAssessmentCampaignCourse { CourseCode = "M1-F", CategoryId = f.CategoryId, Tier = 1 });
             campaign.Departments.Add(new PostAssessmentCampaignDepartment { DepartmentId = f.DepartmentId });
             campaign.Tasks.Add(new PostAssessmentManagerTask
             {
@@ -70,10 +69,9 @@ public class PostAssessmentPersistenceTests
         await using (var verify = PostgresTestDatabase.CreateContext())
         {
             var stored = await verify.PostAssessmentCampaigns.AsNoTracking()
-                .Include(c => c.Courses).Include(c => c.Tasks)
+                .Include(c => c.Tasks)
                 .SingleAsync(c => c.Id == campaign.Id);
             stored.Tasks.Should().HaveCount(2);
-            stored.Courses.Single().CourseCode.Should().Be("M1-F");
         }
 
         var broken = new Action<PostAssessmentCampaign>[]

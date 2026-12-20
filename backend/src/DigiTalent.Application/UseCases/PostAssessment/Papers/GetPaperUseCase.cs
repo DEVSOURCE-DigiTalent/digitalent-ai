@@ -22,12 +22,13 @@ public sealed class GetPaperUseCaseOutput
     /// <summary>What the company wants to see after the courses: the paper is written for it.</summary>
     public string CampaignObjective { get; init; } = string.Empty;
     public string TaskTitle { get; init; } = string.Empty;
+    /// <summary>The courses the people of the task finished for their positions.</summary>
     public List<PostAssessmentCourseDto> Courses { get; init; } = new();
     /// <summary>The caller runs the task and the campaign is running.</summary>
     public bool CanEdit { get; init; }
 }
 
-/// <summary>SHR-08: the paper of a task with the campaign's objective and courses. Whoever sees the task may read it.</summary>
+/// <summary>SHR-08: the paper of a task with the campaign's objective and what its people learned. Whoever sees the task may read it.</summary>
 public class GetPaperUseCase : IUseCase<GetPaperUseCaseInput, GetPaperUseCaseOutput>
 {
     private readonly IApplicationDbContext _context;
@@ -54,9 +55,8 @@ public class GetPaperUseCase : IUseCase<GetPaperUseCaseInput, GetPaperUseCaseOut
         var task = await _editor.ReachableTaskAsync(organizationId, input.TaskId);
         await _editor.EnsureNotOwnPaperAsync(task.Id);
         var campaign = await _context.PostAssessmentCampaigns.AsNoTracking()
-            .Include(c => c.Courses)
             .FirstAsync(c => c.Id == task.CampaignId);
-        var courses = await _campaigns.CoursesAsync(organizationId, campaign);
+        var courses = await _campaigns.TaskCoursesAsync(organizationId, task);
         var canEdit = campaign.Status == Statuses.PostAssessmentCampaign.Open
                       && task.Status is Statuses.PostAssessmentTask.Open or Statuses.PostAssessmentTask.Assigned
                       && await _editor.HandlesAsync(organizationId, task);
@@ -187,7 +187,7 @@ public sealed class PaperCourseQuestionsDto
 }
 
 /// <summary>
-/// The review questions of the campaign's courses, to copy into a block. Never the questions kept for the course final;
+/// The review questions of the courses the task's people finished for their positions, to copy into a block. Never the questions kept for the course final;
 /// and a head who has not completed a course does not get its answers — they still have its entry test to take.
 /// </summary>
 public class GetPaperCourseQuestionsUseCase : IUseCase<GetPaperCourseQuestionsUseCaseInput, List<PaperCourseQuestionsDto>>
@@ -196,16 +196,17 @@ public class GetPaperCourseQuestionsUseCase : IUseCase<GetPaperCourseQuestionsUs
     private readonly ICurrentUser _currentUser;
     private readonly PostAssessmentAccess _access;
     private readonly PulseCatalogReader _catalog;
-
+    private readonly PostAssessmentCampaignReader _campaigns;
     private readonly PaperEditor _editor;
 
     public GetPaperCourseQuestionsUseCase(IApplicationDbContext context, ICurrentUser currentUser, PostAssessmentAccess access,
-        PulseCatalogReader catalog, PaperEditor editor)
+        PulseCatalogReader catalog, PostAssessmentCampaignReader campaigns, PaperEditor editor)
     {
         _context = context;
         _currentUser = currentUser;
         _access = access;
         _catalog = catalog;
+        _campaigns = campaigns;
         _editor = editor;
     }
 
@@ -213,10 +214,9 @@ public class GetPaperCourseQuestionsUseCase : IUseCase<GetPaperCourseQuestionsUs
     {
         var organizationId = await _editor.OrganizationForAsync(input.TaskId);
         var task = await _editor.ReachableTaskAsync(organizationId, input.TaskId);
-        var codes = (await _context.PostAssessmentCampaignCourses.AsNoTracking()
-            .Where(c => c.CampaignId == task.CampaignId)
-            .Select(c => c.CourseCode)
-            .ToListAsync()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var codes = (await _campaigns.TaskCoursesAsync(organizationId, task))
+            .Select(c => c.Code)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
         var courses = (await _catalog.LoadAsync(organizationId))
             .Select(c => new { Id = c.CourseId, c.Title, Code = CourseCodes.Canonical(c.Code) })
             .Where(c => codes.Contains(c.Code))

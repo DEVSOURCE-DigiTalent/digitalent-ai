@@ -29,17 +29,15 @@ public class GetPostAssessmentCampaignsUseCase : IUseCase<GetPostAssessmentCampa
 {
     private readonly IApplicationDbContext _context;
     private readonly PostAssessmentAccess _access;
-    private readonly PostAssessmentCatalog _catalog;
     private readonly PostAssessmentEligibility _eligibility;
     private readonly PostAssessmentTasks _tasks;
     private readonly TimeProvider _clock;
 
-    public GetPostAssessmentCampaignsUseCase(IApplicationDbContext context, PostAssessmentAccess access, PostAssessmentCatalog catalog,
+    public GetPostAssessmentCampaignsUseCase(IApplicationDbContext context, PostAssessmentAccess access,
         PostAssessmentEligibility eligibility, PostAssessmentTasks tasks, TimeProvider clock)
     {
         _context = context;
         _access = access;
-        _catalog = catalog;
         _eligibility = eligibility;
         _tasks = tasks;
         _clock = clock;
@@ -86,7 +84,6 @@ public class GetPostAssessmentCampaignsUseCase : IUseCase<GetPostAssessmentCampa
         var pageIndex = Math.Max(input.PageIndex, 1);
         var total = await query.CountAsync();
         var campaigns = await query
-            .Include(c => c.Courses)
             .Include(c => c.Departments)
             .Include(c => c.Tasks)
             .AsSplitQuery()
@@ -98,12 +95,14 @@ public class GetPostAssessmentCampaignsUseCase : IUseCase<GetPostAssessmentCampa
             .ToListAsync();
 
         var visibleIds = owner ? null : (await visibleTasks.Select(t => t.Id).ToListAsync()).ToHashSet();
-        var domains = (await _catalog.DomainsAsync(organizationId)).ToDictionary(d => d.CategoryId);
+        var listedDepartmentIds = campaigns.SelectMany(c => c.Departments).Select(d => d.DepartmentId).Distinct().ToList();
+        var departmentNames = await _context.Departments.AsNoTracking()
+            .Where(d => listedDepartmentIds.Contains(d.Id))
+            .ToDictionaryAsync(d => d.Id, d => d.Name);
         var now = _clock.GetUtcNow();
 
         var running = owner
             ? await _context.PostAssessmentCampaigns.AsNoTracking()
-                .Include(c => c.Courses)
                 .Include(c => c.Departments)
                 .Include(c => c.Tasks)
                 .AsSplitQuery()
@@ -118,8 +117,7 @@ public class GetPostAssessmentCampaignsUseCase : IUseCase<GetPostAssessmentCampa
         var latePools = new Dictionary<Guid, PostAssessmentPools>();
         foreach (var late in running.Where(c => now > c.AssignDueAt))
         {
-            latePools[late.Id] = await _eligibility.ComputeAsync(organizationId, late.Courses.Select(c => c.CourseCode).ToList(),
-                late.CompletedFrom, late.Departments.Select(d => d.DepartmentId).ToList());
+            latePools[late.Id] = await _eligibility.ComputeAsync(organizationId, late.Departments.Select(d => d.DepartmentId).ToList());
         }
         List<string> FlagsOf(Domain.Entities.PostAssessmentCampaign campaign, Domain.Entities.PostAssessmentManagerTask task) =>
             PostAssessmentCampaignReader.TaskSummary(campaign, task, heads, latePools.GetValueOrDefault(campaign.Id), now).Flags;
@@ -137,13 +135,10 @@ public class GetPostAssessmentCampaignsUseCase : IUseCase<GetPostAssessmentCampa
                 AssignDueAt = c.AssignDueAt,
                 SubmitDueAt = c.SubmitDueAt,
                 ReviewDueAt = c.ReviewDueAt,
-                CourseCount = c.Courses.Count,
                 DepartmentCount = c.Departments.Count,
-                DomainNames = c.Courses.Select(course => domains.GetValueOrDefault(course.CategoryId))
-                    .OfType<PostAssessmentDomainRef>()
-                    .DistinctBy(d => d.CategoryId)
-                    .OrderBy(d => d.Number)
-                    .Select(d => d.Name)
+                DepartmentNames = c.Departments.Select(d => departmentNames.GetValueOrDefault(d.DepartmentId))
+                    .OfType<string>()
+                    .OrderBy(name => name, StringComparer.CurrentCulture)
                     .ToList(),
                 Tasks = new PostAssessmentTaskCountsDto
                 {

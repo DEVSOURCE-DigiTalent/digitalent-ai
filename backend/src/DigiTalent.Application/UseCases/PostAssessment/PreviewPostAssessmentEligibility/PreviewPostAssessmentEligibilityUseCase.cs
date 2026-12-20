@@ -1,12 +1,9 @@
-using DigiTalent.Application.Common;
 using DigiTalent.Application.Common.UseCases;
 
 namespace DigiTalent.Application.UseCases.PostAssessment;
 
 public class PreviewPostAssessmentEligibilityUseCaseInput
 {
-    public List<string> CourseCodes { get; set; } = new();
-    public DateOnly? CompletedFrom { get; set; }
     public List<Guid> DepartmentIds { get; set; } = new();
 }
 
@@ -18,7 +15,7 @@ public sealed class PreviewPostAssessmentEligibilityUseCaseOutput
     public int TotalEligible { get; init; }
 }
 
-/// <summary>OW-49 step 2: who each department's task would cover with these courses / date (heads counted apart).</summary>
+/// <summary>OW-49 step 2: who each department's task would cover: people who finished their position's courses (heads counted apart).</summary>
 public class PreviewPostAssessmentEligibilityUseCase
     : IUseCase<PreviewPostAssessmentEligibilityUseCaseInput, PreviewPostAssessmentEligibilityUseCaseOutput>
 {
@@ -34,8 +31,7 @@ public class PreviewPostAssessmentEligibilityUseCase
     public async Task<PreviewPostAssessmentEligibilityUseCaseOutput> ExecuteAsync(PreviewPostAssessmentEligibilityUseCaseInput input)
     {
         var organizationId = await _access.OrganizationAsync();
-        var codes = input.CourseCodes.Select(CourseCodes.Canonical).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        var pools = await _eligibility.ComputeAsync(organizationId, codes, input.CompletedFrom, input.DepartmentIds.Distinct().ToList());
+        var pools = await _eligibility.ComputeAsync(organizationId, input.DepartmentIds.Distinct().ToList());
         var departments = pools.Departments.Values
             .Select(PostAssessmentCampaignReader.DepartmentDto)
             .OrderBy(d => d.Name, StringComparer.CurrentCulture)

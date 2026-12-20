@@ -74,7 +74,6 @@ public class PostAssessmentReminders
     {
         var until = now.AddDays(PostAssessments.ReminderDays);
         var campaigns = await _context.PostAssessmentCampaigns.AsNoTracking()
-            .Include(c => c.Courses)
             .Include(c => c.Departments)
             .Include(c => c.Tasks)
             .AsSplitQuery()
@@ -88,8 +87,8 @@ public class PostAssessmentReminders
                 .Where(t => t.Status == Statuses.PostAssessmentTask.Open && t.OpenedAt < WindowStart(campaign.AssignDueAt))
                 .ToList();
             var told = await ToldAsync(open.Select(t => t.Id).ToList(), cancellationToken);
-            var pools = await _eligibility.ComputeAsync(campaign.OrganizationId, campaign.Courses.Select(c => c.CourseCode).ToList(),
-                campaign.CompletedFrom, campaign.Departments.Select(d => d.DepartmentId).ToList());
+            var pools = await _eligibility.ComputeAsync(campaign.OrganizationId,
+                campaign.Departments.Select(d => d.DepartmentId).ToList());
             foreach (var task in open)
             {
                 var people = task.DepartmentId is { } id ? pools.Departments.GetValueOrDefault(id)?.Eligible.Count ?? 0 : pools.Managers.Count;

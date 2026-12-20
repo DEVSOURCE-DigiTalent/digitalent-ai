@@ -5868,10 +5868,6 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("closed_at");
 
-                    b.Property<DateOnly?>("CompletedFrom")
-                        .HasColumnType("date")
-                        .HasColumnName("completed_from");
-
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -5942,37 +5938,6 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_post_assessment_campaigns_opened", "status NOT IN ('SCHEDULED','OPEN','CLOSED') OR opened_at IS NOT NULL");
 
                             t.HasCheckConstraint("ck_post_assessment_campaigns_status", "status IN ('DRAFT','SCHEDULED','OPEN','CLOSED','CANCELLED','ARCHIVED')");
-                        });
-                });
-
-            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCampaignCourse", b =>
-                {
-                    b.Property<Guid>("CampaignId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("campaign_id");
-
-                    b.Property<string>("CourseCode")
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("course_code");
-
-                    b.Property<Guid>("CategoryId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("category_id");
-
-                    b.Property<short>("Tier")
-                        .HasColumnType("smallint")
-                        .HasColumnName("tier");
-
-                    b.HasKey("CampaignId", "CourseCode")
-                        .HasName("pk_post_assessment_campaign_courses");
-
-                    b.HasIndex("CategoryId")
-                        .HasDatabaseName("ix_post_assessment_campaign_courses_category_id");
-
-                    b.ToTable("post_assessment_campaign_courses", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_post_assessment_campaign_courses_tier", "tier BETWEEN 1 AND 3");
                         });
                 });
 
@@ -10994,23 +10959,6 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_post_assessment_campaigns_organizations_organization_id");
                 });
 
-            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCampaignCourse", b =>
-                {
-                    b.HasOne("DigiTalent.Domain.Entities.PostAssessmentCampaign", null)
-                        .WithMany("Courses")
-                        .HasForeignKey("CampaignId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_post_assessment_campaign_courses_post_assessment_campaigns_");
-
-                    b.HasOne("DigiTalent.Domain.Entities.CompetencyCategory", null)
-                        .WithMany()
-                        .HasForeignKey("CategoryId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired()
-                        .HasConstraintName("fk_post_assessment_campaign_courses_competency_categories_cate");
-                });
-
             modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCampaignDepartment", b =>
                 {
                     b.HasOne("DigiTalent.Domain.Entities.PostAssessmentCampaign", null)
@@ -11930,8 +11878,6 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCampaign", b =>
                 {
-                    b.Navigation("Courses");
-
                     b.Navigation("Departments");
 
                     b.Navigation("Tasks");

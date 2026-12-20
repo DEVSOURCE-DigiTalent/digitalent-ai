@@ -78,11 +78,11 @@ public class PostAssessmentConcurrencyTests
         private PostAssessmentAccess Access => new(_db, _user);
         private PostAssessmentCatalog Catalog => new(_db, new PulseCatalogReader(_db));
         private PostAssessmentTasks Tasks => new(_db, Mock.Of<INotificationSender>(), Mock.Of<IAfterCommitQueue>());
-        private PostAssessmentCampaignForm Form => new(_db, Catalog);
+        private PostAssessmentCampaignForm Form => new(_db);
         private PostAssessmentAssignments Assignments =>
             new(_db, Tasks, Mock.Of<INotificationSender>(), Mock.Of<IAfterCommitQueue>(), _clock);
         private PostAssessmentCampaignReader Reader =>
-            new(_db, Access, Catalog, new PostAssessmentEligibility(_db), Tasks, Assignments, _clock);
+            new(_db, Access, Catalog, new PostAssessmentEligibility(_db, Catalog), Tasks, Assignments, _clock);
 
         public Task<PostAssessmentCampaignDetailDto> Create(CreatePostAssessmentCampaignUseCaseInput input) =>
             new CreatePostAssessmentCampaignUseCase(_db, _user, Access, Form, Reader, _audit).ExecuteAsync(input);
@@ -131,7 +131,7 @@ public class PostAssessmentConcurrencyTests
 
         public CreatePostAssessmentCampaignUseCaseInput Form(string name, int startInDays = 0, params Guid[] departments) => new()
         {
-            Name = name, Objective = "Dùng được trong việc thật.", CourseCodes = new() { "M1-F" },
+            Name = name, Objective = "Dùng được trong việc thật.",
             DepartmentIds = (departments.Length == 0 ? new[] { SalesId } : departments).ToList(),
             StartDate = Today.AddDays(startInDays), AssignDueDate = Today.AddDays(7), SubmitDueDate = Today.AddDays(21),
             ReviewDueDate = Today.AddDays(31),
@@ -142,7 +142,7 @@ public class PostAssessmentConcurrencyTests
             var form = Form(from.Name, 0, departments);
             return new UpdatePostAssessmentCampaignUseCaseInput
             {
-                CampaignId = from.Id, Name = form.Name, Objective = objective, CourseCodes = form.CourseCodes,
+                CampaignId = from.Id, Name = form.Name, Objective = objective,
                 DepartmentIds = form.DepartmentIds, StartDate = from.StartDate, AssignDueDate = from.AssignDueDate,
                 SubmitDueDate = from.SubmitDueDate, ReviewDueDate = from.ReviewDueDate, ExpectedUpdatedAt = from.UpdatedAt,
             };

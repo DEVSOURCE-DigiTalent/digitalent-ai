@@ -34,7 +34,6 @@ public class PostAssessmentCampaignReader
     public async Task<PostAssessmentCampaignDetailDto> DetailAsync(Guid organizationId, Guid campaignId)
     {
         var campaign = await _context.PostAssessmentCampaigns.AsNoTracking()
-                           .Include(c => c.Courses)
                            .Include(c => c.Departments)
                            .Include(c => c.Tasks)
                            .AsSplitQuery()
@@ -51,15 +50,11 @@ public class PostAssessmentCampaignReader
             throw new NotFoundException(PostAssessmentAccess.CampaignNotFoundMessage);
         }
 
-        var courses = (await _catalog.CoursesAsync(organizationId)).ToDictionary(c => c.Code, StringComparer.OrdinalIgnoreCase);
-        var domains = (await _catalog.DomainsAsync(organizationId)).ToDictionary(d => d.CategoryId);
-
         var departmentIds = campaign.Departments.Select(d => d.DepartmentId)
             .Concat(campaign.Tasks.Where(t => t.DepartmentId != null).Select(t => t.DepartmentId!.Value))
             .Distinct()
             .ToList();
-        var pools = await _eligibility.ComputeAsync(organizationId,
-            campaign.Courses.Select(c => c.CourseCode).ToList(), campaign.CompletedFrom, departmentIds);
+        var pools = await _eligibility.ComputeAsync(organizationId, departmentIds);
         var heads = await _tasks.HeadUsersAsync(organizationId, departmentIds);
         var counts = await _assignments.CountsAsync(campaign.Tasks.Select(t => t.Id).ToList());
         var now = _clock.GetUtcNow();
@@ -80,7 +75,6 @@ public class PostAssessmentCampaignReader
             Name = campaign.Name,
             Objective = campaign.Objective,
             Status = campaign.Status,
-            CompletedFrom = campaign.CompletedFrom,
             StartDate = PostAssessmentCalendar.DayOf(campaign.StartsAt),
             AssignDueDate = PostAssessmentCalendar.DayOf(campaign.AssignDueAt),
             SubmitDueDate = PostAssessmentCalendar.DayOf(campaign.SubmitDueAt),
@@ -95,10 +89,6 @@ public class PostAssessmentCampaignReader
             CancelReason = campaign.CancelReason,
             CreatedAt = campaign.CreatedAt,
             UpdatedAt = campaign.UpdatedAt,
-            Courses = campaign.Courses
-                .Select(c => CourseDto(c.CourseCode, c.CategoryId, c.Tier, courses, domains))
-                .OrderBy(c => c.DomainNumber).ThenBy(c => c.Tier)
-                .ToList(),
             Departments = owner
                 ? campaign.Departments
                     .Select(d => pools.Departments.GetValueOrDefault(d.DepartmentId))
@@ -120,13 +110,42 @@ public class PostAssessmentCampaignReader
         };
     }
 
-    /// <summary>The campaign's courses as the pages show them.</summary>
-    public async Task<List<PostAssessmentCourseDto>> CoursesAsync(Guid organizationId, PostAssessmentCampaign campaign)
+    /// <summary>Who a task may assess now: the department's people, or the heads for "Các trưởng phòng".</summary>
+    public async Task<List<PostAssessmentPerson>> PeopleOfAsync(Guid organizationId, PostAssessmentManagerTask task)
     {
+        var departmentIds = task.DepartmentId is { } departmentId
+            ? new List<Guid> { departmentId }
+            : await _context.PostAssessmentCampaignDepartments.AsNoTracking()
+                .Where(d => d.CampaignId == task.CampaignId)
+                .Select(d => d.DepartmentId)
+                .ToListAsync();
+        var pools = await _eligibility.ComputeAsync(organizationId, departmentIds);
+        return task.Kind == PostAssessments.TaskKind.Managers
+            ? pools.Managers
+            : pools.Departments.GetValueOrDefault(task.DepartmentId ?? Guid.Empty)?.Eligible ?? new List<PostAssessmentPerson>();
+    }
+
+    /// <summary>The courses the people of a task finished for their positions.</summary>
+    public async Task<List<PostAssessmentCourseDto>> TaskCoursesAsync(Guid organizationId, PostAssessmentManagerTask task) =>
+        await CoursesOfAsync(organizationId, await PeopleOfAsync(organizationId, task));
+
+    /// <summary>
+    /// The courses the given people finished for their positions (one list, each course once), as the pages show them:
+    /// what a paper may build on and what the AI is told the person learned.
+    /// </summary>
+    public async Task<List<PostAssessmentCourseDto>> CoursesOfAsync(Guid organizationId, IEnumerable<PostAssessmentPerson> people)
+    {
+        var codes = people.SelectMany(p => p.Completed).Select(c => c.Code).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (codes.Count == 0)
+        {
+            return new List<PostAssessmentCourseDto>();
+        }
         var courses = (await _catalog.CoursesAsync(organizationId)).ToDictionary(c => c.Code, StringComparer.OrdinalIgnoreCase);
         var domains = (await _catalog.DomainsAsync(organizationId)).ToDictionary(d => d.CategoryId);
-        return campaign.Courses
-            .Select(c => CourseDto(c.CourseCode, c.CategoryId, c.Tier, courses, domains))
+        return codes
+            .Select(code => courses.GetValueOrDefault(code))
+            .OfType<PostAssessmentCourseRef>()
+            .Select(c => CourseDto(c.Code, c.CategoryId, c.Tier, courses, domains))
             .OrderBy(c => c.DomainNumber).ThenBy(c => c.Tier)
             .ToList();
     }

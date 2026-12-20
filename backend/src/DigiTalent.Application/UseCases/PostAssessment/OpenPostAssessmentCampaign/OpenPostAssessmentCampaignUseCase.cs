@@ -57,10 +57,6 @@ public class OpenPostAssessmentCampaignUseCase : IUseCase<OpenPostAssessmentCamp
         {
             throw new BadRequestException("Nhập mục tiêu của đợt trước khi mở.", "objective", "CAMPAIGN_INCOMPLETE");
         }
-        if (campaign.Courses.Count == 0)
-        {
-            throw new BadRequestException("Chọn ít nhất một khóa học.", "courseCodes", "CAMPAIGN_INCOMPLETE");
-        }
         if (campaign.Departments.Count == 0)
         {
             throw new BadRequestException("Chọn ít nhất một bộ phận tham gia.", "departmentIds", "CAMPAIGN_INCOMPLETE");
