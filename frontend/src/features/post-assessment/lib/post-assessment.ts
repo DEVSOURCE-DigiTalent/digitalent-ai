@@ -324,6 +324,35 @@ export function formProblems(form: CampaignForm, opened?: SavedCampaign, today: 
   return problems;
 }
 
+/**
+ * What a step still needs before the wizard goes past it ("Tiếp", or a later step in the stepper): what stops a save on
+ * that step, and the content it must have — a name and an objective, at least one department. Opening conditions that are
+ * not content (an archived department still in a draft, an assign due date already behind) are left to the review step.
+ */
+export function stepGaps(step: WizardStep, form: CampaignForm, problems: FormProblem[]): FormProblem[] {
+  const gaps = problems.filter((p) => p.step === step);
+  const need = (field: string, message: string) => {
+    if (!gaps.some((g) => g.field === field)) gaps.push({ step, field, message });
+  };
+  if (step === 'info') {
+    if (!hasWords(form.name)) need('name', 'Nhập tên đợt.');
+    if (!hasWords(form.objective)) need('objective', 'Nhập mục tiêu của đợt.');
+  }
+  if (step === 'scope' && form.departmentIds.length === 0) need('departmentIds', 'Chọn ít nhất một bộ phận tham gia.');
+  return gaps;
+}
+
+/** Going from `from` to a later step `to`: the first step on the way that still has a gap, or null when the way is clear. */
+export function blockedStep(from: WizardStep, to: WizardStep, form: CampaignForm, problems: FormProblem[]): WizardStep | null {
+  const start = WIZARD_STEPS.findIndex((s) => s.id === from);
+  const end = WIZARD_STEPS.findIndex((s) => s.id === to);
+  for (let i = start; i < end; i += 1) {
+    const id = WIZARD_STEPS[i]!.id;
+    if (stepGaps(id, form, problems).length > 0) return id;
+  }
+  return null;
+}
+
 export type WizardStepState = 'done' | 'todo' | 'problem';
 
 /**
@@ -340,6 +369,18 @@ export function wizardStepState(
   const passed = step === 'review' ? false : index < WIZARD_STEPS.findIndex((s) => s.id === reached);
   if (!passed) return 'todo';
   return [...problems, ...missing].some((item) => item.step === step) ? 'todo' : 'done';
+}
+
+/**
+ * Columns for `count` tiles when `maxColumns` fit side by side: one column fewer when that leaves the last row fuller
+ * (6 tiles where 4 fit → 3 + 3, not 4 + 2), so the grid reads as a block. A list shorter than one row keeps every column
+ * (its tiles stay their usual width, left-aligned); a tie keeps the wider grid.
+ */
+export function balancedColumns(count: number, maxColumns: number): number {
+  const max = Math.max(1, Math.floor(maxColumns));
+  if (max <= 2 || count < max - 1) return max;
+  const empty = (columns: number) => (columns - (count % columns)) % columns;
+  return empty(max - 1) < empty(max) ? max - 1 : max;
 }
 
 /**

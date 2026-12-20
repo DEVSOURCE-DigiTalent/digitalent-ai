@@ -24,7 +24,7 @@ interface Props {
 
 /**
  * Step 4 "Xem lại": what opening still needs (each item a button to its step) or "Sẵn sàng mở đợt", then one block per
- * step — the campaign, who is assessed (departments with their head and count), the dates on a short line —
+ * step — the campaign, who is assessed (departments with their head and count, no total line), the dates down a line —
  * each with "Sửa" back to its step.
  */
 export function ReviewStep({ form, options, detail, isDraft, onEdit }: Props) {
@@ -95,19 +95,6 @@ export function ReviewStep({ form, options, detail, isDraft, onEdit }: Props) {
       <div className="pas-rv-grid">
         <section className="pas-card pas-rv" aria-labelledby="pas-rv-scope">
           <BlockHead step="scope" id="pas-rv-scope" onEdit={onEdit} />
-          <p className="pas-rv__total" aria-live="polite">
-            {departments.length === 0 ? <span className="pas-muted">Chưa biết ai được đánh giá</span>
-              : preview.data ? (
-                <>
-                  <strong>{preview.data.totalEligible}</strong>
-                  <span>người học xong đủ khóa của vị trí</span>
-                  {preview.data.managersEligibleCount > 0 && (
-                    <span className="pas-muted">gồm {preview.data.managersEligibleCount} trưởng phòng do bạn đánh giá</span>
-                  )}
-                </>
-              ) : <span className="pas-muted">Đang đếm…</span>}
-          </p>
-
           <h4 className="pas-rv__label">Bộ phận{departments.length > 0 ? ` · ${departments.length}` : ''}</h4>
           {departments.length === 0 ? <p className="pas-rv__none">Chưa chọn bộ phận</p> : (
             <ul className="pas-rv-depts">

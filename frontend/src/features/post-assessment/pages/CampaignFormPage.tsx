@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import { ArrowLeft, ArrowRight, Check, ChevronRight, Lock } from 'lucide-react';
@@ -18,6 +18,7 @@ import { ScheduleStep } from '../components/ScheduleStep';
 import { ScopeStep } from '../components/ScopeStep';
 import { OpenMoment, type MomentDepartment } from '../components/relay/OpenMoment';
 import {
+  blockedStep,
   emptyForm,
   errorCode,
   errorText,
@@ -29,6 +30,7 @@ import {
   missingItems,
   openWarnings,
   staleReferences,
+  stepGaps,
   todayInVietnam,
   WIZARD_STEPS,
   wizardStepState,
@@ -39,9 +41,19 @@ import { PULSE_TOKENS } from '@/features/organization/owner-theme';
 import '../post-assessment.css';
 
 /**
- * OW-49 "Tạo đợt đánh giá" / OW-50 "Sửa đợt đánh giá": 4 steps (Thông tin → Khóa & đối tượng → Thời gian →
- * Xem lại). A draft changes freely; once opened only the name, objective, departments and later deadlines change.
+ * OW-49 "Tạo đợt đánh giá" / OW-50 "Sửa đợt đánh giá": 4 steps (Thông tin → Đối tượng → Thời gian → Xem lại). A draft
+ * changes freely; once opened only the name, objective, departments and later deadlines change. The wizard goes past a
+ * step only once it is filled in (`stepGaps`): "Tiếp" or a later step stops on the first step still missing something,
+ * says what under its fields and puts the cursor there. Going back, and "Lưu bản nháp", are always allowed.
  */
+
+/** Where the cursor goes for a field the wizard asks for. */
+const FIELD_FOCUS: Record<string, string> = {
+  name: '#pas-name',
+  objective: '#pas-objective',
+  departmentIds: '.pas-dtiles input:not(:disabled)',
+  dates: '.pas-plan input:not(:disabled)',
+};
 export function CampaignFormPage() {
   const { id } = useParams();
   const options = usePostAssessmentFormOptions();
@@ -85,6 +97,10 @@ function CampaignWizard({ options, detail, onReload }: { options: FormOptions; d
     setReached((current) => (indexOf(next) > indexOf(current) ? next : current));
   };
   const [showProblems, setShowProblems] = useState(false);
+  // steps the owner tried to go past: what they still miss shows under their fields, and goes away once filled in
+  const [checked, setChecked] = useState<WizardStep[]>([]);
+  const [focusField, setFocusField] = useState<{ field: string; at: number } | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   // "Mở đợt": the heads light up one after another, then the campaign page (≤ 700 ms, skipped under reduced motion)
   const [moment, setMoment] = useState<{ id: string; name: string; departments: MomentDepartment[] } | null>(null);
@@ -99,6 +115,26 @@ function CampaignWizard({ options, detail, onReload }: { options: FormOptions; d
   const problems = formProblems(form, locked && detail ? formFromDetail(detail) : undefined);
   const missing = isDraft ? missingItems(form, todayInVietnam(), staleReferences(form, detail)) : [];
   const stepIndex = WIZARD_STEPS.findIndex((s) => s.id === step);
+  const gaps = checked.flatMap((s) => stepGaps(s, form, problems));
+
+  // the step shown may have just changed: the field exists once this render is on screen
+  useEffect(() => {
+    if (!focusField) return;
+    const selector = FIELD_FOCUS[focusField.field];
+    if (selector) rootRef.current?.querySelector<HTMLElement>(selector)?.focus();
+  }, [focusField]);
+
+  /** Back always; forward only past steps that are filled in, else stop on the first one missing something. */
+  const goTo = (target: WizardStep) => {
+    const blocked = indexOf(target) > stepIndex ? blockedStep(step, target, form, problems) : null;
+    if (!blocked) {
+      setStep(target);
+      return;
+    }
+    setChecked((current) => (current.includes(blocked) ? current : [...current, blocked]));
+    setStep(blocked);
+    setFocusField({ field: stepGaps(blocked, form, problems)[0]!.field, at: Date.now() });
+  };
 
   const persist = async (): Promise<CampaignDetail | null> => {
     if (problems.length > 0) {
@@ -153,23 +189,24 @@ function CampaignWizard({ options, detail, onReload }: { options: FormOptions; d
   const back = detail
     ? { to: POST_ASSESSMENT_PATHS.campaign(detail.id), label: detail.name }
     : { to: POST_ASSESSMENT_PATHS.list, label: 'Đánh giá sau học' };
-  const fieldProblem = (field: string) => (showProblems ? problems.find((p) => p.field === field)?.message : undefined);
+  const fieldProblem = (field: string) => (showProblems ? problems.find((p) => p.field === field)?.message : undefined)
+    ?? gaps.find((g) => g.field === field)?.message;
+  const nameProblem = fieldProblem('name');
+  const objectiveProblem = fieldProblem('objective');
 
   return (
-    <div className="po-owner pas-page" style={PULSE_TOKENS}>
+    <div className="po-owner pas-page" style={PULSE_TOKENS} ref={rootRef}>
       <Link className="pas-back" to={back.to}><ArrowLeft size={15} aria-hidden="true" />{back.label}</Link>
       <header className="pas-head">
         <div>
           <h1>{detail ? 'Sửa đợt đánh giá' : 'Tạo đợt đánh giá'}</h1>
-          <p>{locked
-            ? 'Đợt đã mở: đổi được tên, mục tiêu, bộ phận tham gia và lùi các hạn.'
-            : 'Lưu nháp lúc nào cũng được. Trưởng phòng chỉ nhận nhiệm vụ khi bạn mở đợt.'}</p>
+          {locked && <p>Đợt đã mở: đổi được tên, mục tiêu, bộ phận tham gia và lùi các hạn.</p>}
         </div>
       </header>
 
       <ol className="pas-wsteps" aria-label="Các bước">
         {WIZARD_STEPS.map((s, index) => {
-          const state = wizardStepState(s.id, problems, missing, showProblems, reached);
+          const state = gaps.some((g) => g.step === s.id) ? 'problem' : wizardStepState(s.id, problems, missing, showProblems, reached);
           const current = s.id === step;
           const reachedIndex = indexOf(reached);
           // the connector after this step: travelled (solid), the way on from the furthest step (moving dashes), or ahead
@@ -181,7 +218,7 @@ function CampaignWizard({ options, detail, onReload }: { options: FormOptions; d
                 aria-current={current ? 'step' : undefined}
                 disabled={index > reachedIndex}
                 title={index > reachedIndex ? 'Làm xong bước trước rồi bấm Tiếp' : undefined}
-                onClick={() => setStep(s.id)}
+                onClick={() => goTo(s.id)}
               >
                 <span className="pas-wstep__dot" aria-hidden="true">
                   {index + 1}
@@ -209,38 +246,42 @@ function CampaignWizard({ options, detail, onReload }: { options: FormOptions; d
       {step === 'info' && (
         <section className="pas-card" aria-label="Thông tin">
           <div className="pas-field">
-            <label htmlFor="pas-name">Tên đợt</label>
+            <label htmlFor="pas-name" className="pas-label--required">Tên đợt</label>
             <input
               id="pas-name"
               className="pas-input"
               maxLength={LIMITS.name}
               value={form.name}
-              aria-invalid={Boolean(fieldProblem('name'))}
+              aria-required="true"
+              aria-invalid={Boolean(nameProblem) || undefined}
+              aria-describedby={nameProblem ? 'pas-name-error' : undefined}
               placeholder="Ví dụ: Áp dụng phân tích dữ liệu quý I"
               onChange={(e) => patch({ name: e.target.value })}
             />
-            {fieldProblem('name') && <span className="pas-error">{fieldProblem('name')}</span>}
+            {nameProblem && <span id="pas-name-error" className="pas-error">{nameProblem}</span>}
           </div>
           <div className="pas-field">
-            <label htmlFor="pas-objective">Mục tiêu</label>
+            <label htmlFor="pas-objective" className="pas-label--required">Mục tiêu</label>
             <textarea
               id="pas-objective"
               className="pas-textarea"
               style={{ minHeight: 120 }}
               maxLength={LIMITS.objective}
               value={form.objective}
-              aria-invalid={Boolean(fieldProblem('objective')) || undefined}
+              aria-required="true"
+              aria-invalid={Boolean(objectiveProblem) || undefined}
+              aria-describedby={objectiveProblem ? 'pas-objective-error pas-objective-hint' : 'pas-objective-hint'}
               placeholder="Doanh nghiệp muốn thấy nhân viên làm được gì trong công việc sau khi học."
               onChange={(e) => patch({ objective: e.target.value })}
             />
-            {fieldProblem('objective') && <span className="pas-error">{fieldProblem('objective')}</span>}
-            <small>Cần có trước khi mở đợt. Trưởng phòng đọc mục tiêu này khi giao bài.</small>
+            {objectiveProblem && <span id="pas-objective-error" className="pas-error">{objectiveProblem}</span>}
+            <small id="pas-objective-hint">Trưởng phòng đọc mục tiêu này khi giao bài.</small>
           </div>
         </section>
       )}
 
       {step === 'scope' && (
-        <ScopeStep form={form} options={options} keptDepartments={detail?.departments ?? []} onChange={patch} />
+        <ScopeStep form={form} options={options} keptDepartments={detail?.departments ?? []} problem={fieldProblem('departmentIds')} onChange={patch} />
       )}
 
       {step === 'schedule' && (
@@ -268,7 +309,7 @@ function CampaignWizard({ options, detail, onReload }: { options: FormOptions; d
             {save.isPending ? 'Đang lưu…' : isDraft ? 'Lưu bản nháp' : 'Lưu thay đổi'}
           </button>
           {stepIndex < WIZARD_STEPS.length - 1 ? (
-            <button type="button" className="pas-btn pas-btn--primary" onClick={() => setStep(WIZARD_STEPS[stepIndex + 1]!.id)}>
+            <button type="button" className="pas-btn pas-btn--primary" onClick={() => goTo(WIZARD_STEPS[stepIndex + 1]!.id)}>
               Tiếp <ArrowRight size={15} aria-hidden="true" />
             </button>
           ) : isDraft && (

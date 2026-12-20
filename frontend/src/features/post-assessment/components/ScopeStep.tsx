@@ -1,15 +1,24 @@
-import { useId, useMemo } from 'react';
-import { Check, GraduationCap } from 'lucide-react';
+import { useId, useMemo, type CSSProperties } from 'react';
+import { Check } from 'lucide-react';
 import { useEligibilityPreview } from '@/hooks/use-post-assessments';
 import type { CampaignDepartment, CampaignForm, FormOptions } from '@/services/post-assessment.service';
 import { personInitials } from '@/lib/utils';
-import { noHeadLabel } from '../lib/post-assessment';
+import { balancedColumns, noHeadLabel } from '../lib/post-assessment';
+
+/** Columns of the department tiles for 2, 3 and 4 tiles fitting a row (`.pas-dtiles` picks one by width). */
+const tileColumns = (count: number) => ({
+  '--pas-dcols-2': balancedColumns(count, 2),
+  '--pas-dcols-3': balancedColumns(count, 3),
+  '--pas-dcols-4': balancedColumns(count, 4),
+}) as CSSProperties;
 
 interface Props {
   form: CampaignForm;
   options: FormOptions;
   /** Departments already in the campaign (an archived one may stay but cannot be added again). */
   keptDepartments: CampaignDepartment[];
+  /** What the wizard asks for on this step (no department yet, or a save problem). */
+  problem?: string;
   onChange: (patch: Partial<CampaignForm>) => void;
 }
 
@@ -17,7 +26,7 @@ interface Props {
  * Step 2 "Đối tượng" (v3.21): no courses to pick. The owner picks the departments; in each one, whoever finished every
  * course their position requires is assessed. A tile shows its head and "x/y học xong" from the eligibility preview.
  */
-export function ScopeStep({ form, options, keptDepartments, onChange }: Props) {
+export function ScopeStep({ form, options, keptDepartments, problem, onChange }: Props) {
   const baseId = useId();
   const departments = useMemo(() => {
     const list = options.departments.map((d) => ({ id: d.id, name: d.name, headName: d.headName ?? null, hasActiveHead: d.hasActiveHead, archived: false }));
@@ -57,13 +66,9 @@ export function ScopeStep({ form, options, keptDepartments, onChange }: Props) {
         </div>
       </div>
 
-      <p className="pas-rule">
-        <span className="pas-rule__icon" aria-hidden="true"><GraduationCap size={16} /></span>
-        <span>Ai học xong đủ khóa của vị trí mình sẽ được đánh giá. Mỗi bộ phận là một việc của trưởng phòng.</span>
-      </p>
-
       {departments.length === 0 ? <p className="pas-muted">Doanh nghiệp chưa có bộ phận nào.</p> : (
-        <ul className="pas-dtiles">
+        // the stylesheet picks how many columns fit (container width); each count is evened out here, 6 → 3 + 3
+        <ul className={`pas-dtiles${problem ? ' is-invalid' : ''}`} style={tileColumns(departments.length)}>
           {departments.map((d) => {
             const count = counts.get(d.id);
             const checked = form.departmentIds.includes(d.id);
@@ -80,7 +85,8 @@ export function ScopeStep({ form, options, keptDepartments, onChange }: Props) {
                     checked={checked}
                     disabled={d.archived && !checked}
                     aria-labelledby={nameId}
-                    aria-describedby={metaId}
+                    aria-describedby={problem ? `${metaId} ${baseId}-error` : metaId}
+                    aria-invalid={problem ? true : undefined}
                     onChange={() => toggle(d.id)}
                   />
                   <span className="pas-box" aria-hidden="true">{checked && <Check size={12} strokeWidth={3} />}</span>
@@ -111,7 +117,10 @@ export function ScopeStep({ form, options, keptDepartments, onChange }: Props) {
         </ul>
       )}
 
-      <p className="pas-total" aria-live="polite">
+      {problem && <p id={`${baseId}-error`} className="pas-inline-error" role="alert">{problem}</p>}
+
+      {/* nothing chosen and the red line already asks for it: no empty total under it */}
+      {!(problem && form.departmentIds.length === 0) && <p className="pas-total" aria-live="polite">
         {form.departmentIds.length === 0 ? <span className="pas-muted">Chọn bộ phận tham gia.</span>
           : chosen.data ? (
             <>
@@ -122,7 +131,7 @@ export function ScopeStep({ form, options, keptDepartments, onChange }: Props) {
               )}
             </>
           ) : <span className="pas-muted">Đang đếm…</span>}
-      </p>
+      </p>}
     </section>
   );
 }

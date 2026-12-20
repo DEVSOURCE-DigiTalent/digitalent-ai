@@ -72,10 +72,8 @@ export function ScheduleStep({ form, locked, minDates, problem, onChange }: Prop
                 max="2100-12-31"
                 disabled={locked && isStart}
                 invalid={Boolean(datesProblem)}
-                describedBy={isStart && !locked ? 'pas-start-hint' : undefined}
                 onChange={(day) => onChange(isStart ? moveStart(form, day) : { [stop.key]: day })}
               />
-              {isStart && !locked && <small id="pas-start-hint">Các hạn dời theo</small>}
             </li>
           );
         })}
