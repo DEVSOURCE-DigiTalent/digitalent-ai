@@ -1139,3 +1139,65 @@ Down của migration tạo lại các bảng và cột (rỗng), `pass_percent` 
 - Frontend: test quy tắc (`grading-lib`, `report-lib`, `paper-lib`, `post-assessment-lib`), test trang (`post-assessment-pages`, `paper-pages`, `report-pages`) và test mock API (`post-assessments-api`, `assessment-papers-api`) viết lại theo §22.
 
 Màn hình: xem CLAUDE.md
+
+## 23. Đợt không chọn khóa học (2026-12-19, schema v3.21)
+
+### 23.1 Lý do
+
+Doanh nghiệp giao bài cho nhân viên **đã học xong khóa đào tạo của vị trí mình**, để xem sau khi học họ làm việc ra sao. Chọn khóa cho từng đợt là thừa: khóa cần học đã do vị trí quyết định (Khung năng lực số). Owner chỉ chọn bộ phận.
+
+### 23.2 Schema v3.21
+
+`docs/database/DigiTalent_AI_Canonical_v3_21.sql`, migration `20261219095352_RemovePostAssessmentCampaignCourses`:
+
+- bỏ bảng `post_assessment_campaign_courses`;
+- bỏ cột `post_assessment_campaigns.completed_from`.
+
+Không chuyển dữ liệu: đợt cũ mất danh sách khóa và ngày "học xong từ". Người được đánh giá tính lại theo quy tắc mới.
+
+### 23.3 Ai được đánh giá
+
+Nhân viên đang làm việc, tài khoản đăng nhập được, thuộc bộ phận của đợt, **có vị trí** và đã học xong **mọi khóa vị trí yêu cầu** (`PostAssessmentEligibility.PositionPathsAsync`):
+
+- mỗi lĩnh vực: từ Cơ bản lên tới mức của vị trí (mức owner đặt ở Khung năng lực số, không có thì theo chuẩn vị trí; `PositionTargetsReader`);
+- khóa chưa mua vẫn tính là phải học;
+- bản khóa nào cũng được, kể cả lượt học bị hủy sau khi đã xong;
+- vị trí không yêu cầu khóa nào → không ai; người chưa có vị trí → không bao giờ được đánh giá.
+
+Trưởng phòng vào nhiệm vụ "Các trưởng phòng" theo cùng quy tắc. Owner không bao giờ bị đánh giá (Q25).
+
+### 23.4 API
+
+- `form-options` chỉ trả `departments`.
+- `eligibility-preview` nhận `{ departmentIds }`.
+- Tạo / sửa đợt không còn `courseCodes`, `completedFrom`; `COURSE_NOT_OWNED` không dùng nữa.
+- Đợt đã mở chỉ khóa ngày bắt đầu (`CAMPAIGN_FIELD_LOCKED`).
+- Danh sách đợt: `departmentNames` thay cho số khóa và lĩnh vực.
+- Chi tiết đợt không còn `courses`, `completedFrom`.
+- Nhiệm vụ (`tasks/{taskId}`): `campaign.courses` = các khóa người của nhiệm vụ đã học xong (`TaskCoursesAsync`). Dùng cho câu hỏi lấy từ khóa và gợi ý AI.
+- `tasks/mine` có thêm `objective`.
+- `COURSE_NOT_COMPLETED` đổi chữ thành "Chưa học xong đủ khóa của vị trí…".
+- File Excel, sheet Thông tin: ghi người được đánh giá là ai, không liệt kê khóa.
+
+### 23.5 Giao diện
+
+- Bước 2 của wizard đổi tên thành "Đối tượng" và chỉ còn thẻ "Bộ phận tham gia":
+  - một dòng nói ai được đánh giá;
+  - mỗi bộ phận một ô: "x/y học xong" kèm thanh tỉ lệ, "Chưa có ai" khi bộ phận không có ai để đếm.
+- Thanh bước **đi từng bước**: đợt mới chỉ mở bước kế khi bấm "Tiếp"; bước chưa tới bị khóa; chỉ đánh dấu xong bước đã đi qua.
+- Xem lại: "N người học xong đủ khóa của vị trí".
+- Thẻ Phạm vi: "Người được đánh giá: Học xong đủ khóa của vị trí mình". Trên trang nhiệm vụ thẻ này có thêm các khóa họ đã học.
+- Thẻ đợt ở OW-48: số bộ phận kèm tên.
+
+### 23.6 Mock và dữ liệu mẫu
+
+- Mock không có mức vị trí, nên "đủ khóa của vị trí" = mọi khóa được giao cho người đó (`finishedPaths`).
+- `PostAssessmentDemoSeeder` cho người cần đánh giá học xong cả lộ trình vị trí (có thể gồm khóa trả phí công ty demo chưa mua), người khác chỉ một phần.
+
+### 23.7 Kiểm thử
+
+- Backend: test PostAssessment sửa theo quy tắc mới. Phần PostgreSQL cần `DIGITALENT_TEST_POSTGRES_CONNECTION`.
+- Frontend:
+  - `post-assessment-lib`: thanh bước có `reached`, không còn lưới khóa;
+  - `post-assessment-pages`: bước Đối tượng, đi từng bước;
+  - `post-assessments-api`: form-options chỉ bộ phận, preview theo bộ phận.

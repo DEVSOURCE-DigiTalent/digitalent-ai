@@ -1150,6 +1150,8 @@ Không cần token. Link có chữ ký HMAC và hạn dùng, chỉ có trong cá
 
 Spec `docs/specs/2026-12-07-post-learning-assessment.md` §21 + §22, schema v3.19 `docs/database/DigiTalent_AI_Canonical_v3_19.sql` (migration `20261218155454_AddPostAssessmentGrading`) rồi v3.20 `docs/database/DigiTalent_AI_Canonical_v3_20.sql` (migration `20261219053520_RemovePostAssessmentCriteria`: bỏ tiêu chí, ngưỡng đạt, bảng điểm; phiếu chấm = Đạt / Chưa đạt + nhận xét). Mọi route có tiền tố `api/v1`. Mã lỗi nằm trong `errors[0].message`. Tổ chức dùng thử chưa mua khóa → 403 (`PostAssessmentAccess.TrialLockedMessage`).
 
+> **v3.21 (2026-12-19, spec §23):** đợt không còn khóa học. `form-options` chỉ trả `departments`; `eligibility-preview` nhận `{ departmentIds }`; tạo / sửa đợt bỏ `courseCodes`, `completedFrom` (`COURSE_NOT_OWNED` không dùng nữa); đợt đã mở chỉ khóa ngày bắt đầu. Người được đánh giá = học xong mọi khóa vị trí yêu cầu (Cơ bản tới mức của vị trí ở mỗi lĩnh vực, khóa chưa mua vẫn tính). `tasks/{taskId}` → `campaign.courses` = khóa người của nhiệm vụ đã học xong; danh sách đợt có `departmentNames`; `tasks/mine` có `objective`. Migration `20261219095352_RemovePostAssessmentCampaignCourses`, schema `docs/database/DigiTalent_AI_Canonical_v3_21.sql`.
+
 ### 7.1 Quyền
 
 `[HasPermission(a, b)]` = có một trong hai quyền là đủ. Mọi key nằm trong `Permissions.PostAssessment.*` (FE `PERMISSIONS` trong `hooks/use-permission.ts`).
