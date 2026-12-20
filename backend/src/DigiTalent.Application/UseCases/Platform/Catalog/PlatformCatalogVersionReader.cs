@@ -19,15 +19,17 @@ public static class PlatformCatalogVersionReader
             Items = summaries,
             CurrentVersionNo = versions.FirstOrDefault(v => v.Status == Statuses.PlatformCatalogVersion.Current)?.VersionNo,
             DraftVersionNo = versions.FirstOrDefault(v => v.Status == Statuses.PlatformCatalogVersion.Draft)?.VersionNo,
+            DraftVersionNos = versions.Where(v => v.Status == Statuses.PlatformCatalogVersion.Draft).Select(v => v.VersionNo).ToList(),
         };
     }
 
     public static async Task<PlatformCatalogVersionDetail> ReadDetailAsync(IApplicationDbContext context, int versionNo)
     {
         var version = await context.PlatformCatalogVersions.AsNoTracking().FirstOrDefaultAsync(v => v.VersionNo == versionNo)
-                      ?? throw new NotFoundException($"Không tìm thấy phiên bản v{versionNo}.");
+                      ?? throw new NotFoundException("Không tìm thấy phiên bản này (có thể đã bị xóa).");
         var summary = (await SummarizeAsync(context, new List<PlatformCatalogVersion> { version })).Single();
         var sizes = await PlatformCatalogReader.ContentSizesAsync(context, version.Id);
+        var copiedSales = await SalesOfAsync(context, version.BasedOnVersionId);
         var rows = await (
                 from catalogCourse in context.PlatformCatalogCourses.AsNoTracking()
                 join course in context.PlatformCourses on catalogCourse.CourseId equals course.Id
@@ -45,6 +47,7 @@ public static class PlatformCatalogVersionReader
             Courses = rows.Select(r =>
             {
                 var size = sizes.GetValueOrDefault(r.CatalogCourse.CourseId);
+                var copied = copiedSales.TryGetValue(r.CatalogCourse.CourseId, out var sale) ? sale : (PlatformSale?)null;
                 return new PlatformCatalogCourseRow
                 {
                     CourseId = r.CatalogCourse.CourseId,
@@ -61,10 +64,19 @@ public static class PlatformCatalogVersionReader
                     Price = r.CatalogCourse.Price,
                     SalesStatus = r.CatalogCourse.SalesStatus,
                     ChangeKind = r.CatalogCourse.ChangeKind,
+                    PreviousPrice = copied is { } before && before != new PlatformSale(r.CatalogCourse.Price, r.CatalogCourse.SalesStatus) ? before.Price : null,
+                    PriceChanged = copied is { } was && was != new PlatformSale(r.CatalogCourse.Price, r.CatalogCourse.SalesStatus),
                 };
             }).ToList(),
         };
     }
+
+    /// <summary>Price and sales status of every course of a version (none for no version), by course id.</summary>
+    private static async Task<Dictionary<Guid, PlatformSale>> SalesOfAsync(IApplicationDbContext context, Guid? versionId) =>
+        versionId is not { } id
+            ? new Dictionary<Guid, PlatformSale>()
+            : await context.PlatformCatalogCourses.AsNoTracking().Where(c => c.VersionId == id)
+                .ToDictionaryAsync(c => c.CourseId, c => new PlatformSale(c.Price, c.SalesStatus));
 
     private static async Task<List<PlatformCatalogVersionSummary>> SummarizeAsync(IApplicationDbContext context, List<PlatformCatalogVersion> versions)
     {
@@ -73,9 +85,16 @@ public static class PlatformCatalogVersionReader
                 from catalogCourse in context.PlatformCatalogCourses.AsNoTracking()
                 join domain in context.PlatformFrameworkDomains on catalogCourse.DomainId equals domain.Id
                 where ids.Contains(catalogCourse.VersionId)
-                select new { catalogCourse.VersionId, catalogCourse.ChangeKind, domain.FrameworkId })
+                select new { catalogCourse.VersionId, catalogCourse.CourseId, catalogCourse.ChangeKind, catalogCourse.Price, catalogCourse.SalesStatus, domain.FrameworkId })
             .ToListAsync();
-        var userIds = versions.Where(v => v.PublishedByUserId != null).Select(v => v.PublishedByUserId!.Value).Distinct().ToList();
+        // Prices of the versions they were copied from, to count the courses priced anew (a price is not content).
+        var baseIds = versions.Where(v => v.BasedOnVersionId != null).Select(v => v.BasedOnVersionId!.Value).Distinct().ToList();
+        var baseSales = (await context.PlatformCatalogCourses.AsNoTracking().Where(c => baseIds.Contains(c.VersionId))
+                .Select(c => new { c.VersionId, c.CourseId, c.Price, c.SalesStatus }).ToListAsync())
+            .ToDictionary(c => (c.VersionId, c.CourseId), c => new PlatformSale(c.Price, c.SalesStatus));
+        var userIds = versions.Where(v => v.PublishedByUserId != null).Select(v => v.PublishedByUserId!.Value)
+            .Concat(versions.Where(v => v.CreatedByUserId != null).Select(v => v.CreatedByUserId!.Value))
+            .Distinct().ToList();
         var emails = await context.Users.AsNoTracking().Where(u => userIds.Contains(u.Id)).ToDictionaryAsync(u => u.Id, u => u.Email);
         var numbers = await context.PlatformCatalogVersions.AsNoTracking().ToDictionaryAsync(v => v.Id, v => v.VersionNo);
         var current = await context.PlatformCatalogVersions.AsNoTracking()
@@ -93,6 +112,7 @@ public static class PlatformCatalogVersionReader
             var own = courses.Where(c => c.VersionId == v.Id).ToList();
             return new PlatformCatalogVersionSummary
             {
+                VersionId = v.Id,
                 VersionNo = v.VersionNo,
                 Status = v.Status,
                 BasedOnVersionNo = v.BasedOnVersionId is { } basedOn && numbers.TryGetValue(basedOn, out var no) ? no : null,
@@ -100,10 +120,14 @@ public static class PlatformCatalogVersionReader
                 CreatedAt = v.CreatedAt,
                 PublishedAt = v.PublishedAt,
                 PublishedByEmail = v.PublishedByUserId is { } user && emails.TryGetValue(user, out var email) ? email : null,
+                CreatedByEmail = v.CreatedByUserId is { } author && emails.TryGetValue(author, out var authorEmail) ? authorEmail : null,
                 CourseCount = own.Count,
                 FrameworkCount = own.Select(c => c.FrameworkId).Distinct().Count(),
                 NewCount = own.Count(c => c.ChangeKind == PlatformCatalog.ChangeKind.New),
                 EditedCount = own.Count(c => c.ChangeKind == PlatformCatalog.ChangeKind.Edited),
+                PriceChangedCount = v.BasedOnVersionId is { } copiedFrom
+                    ? own.Count(c => baseSales.TryGetValue((copiedFrom, c.CourseId), out var was) && was != new PlatformSale(c.Price, c.SalesStatus))
+                    : 0,
                 OrganizationCount = inUse.GetValueOrDefault(v.VersionNo),
             };
         }).ToList();

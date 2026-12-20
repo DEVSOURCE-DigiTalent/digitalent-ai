@@ -5,6 +5,7 @@ using DigiTalent.Application.UseCases.Platform.Catalog;
 using DigiTalent.Application.UseCases.Platform.Framework;
 using DigiTalent.Domain.Constants.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace DigiTalent.Api.Controllers;
 
@@ -107,14 +108,16 @@ public class PlatformCatalogController : ControllerBase
         [FromServices] IUseCase<GetPlatformCatalogVersionsUseCaseInput, PlatformCatalogVersionsOutput> useCase) =>
         Ok(ApiResponse<PlatformCatalogVersionsOutput>.Ok(await useCase.ExecuteAsync(new GetPlatformCatalogVersionsUseCaseInput())));
 
-    // POST api/v1/platform/catalog/versions — creates the draft from the version in use
+    // POST api/v1/platform/catalog/versions — body { note? } (optional): a new draft copied from the version in use;
+    // several drafts may be open at once
     [HttpPost("catalog/versions")]
     [HasPermission(Permissions.Platform.CatalogManage)]
     public async Task<ActionResult<ApiResponse<PlatformCatalogVersionDetail>>> CreateDraft(
+        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] CreatePlatformCatalogDraftUseCaseInput? input,
         [FromServices] IUseCase<CreatePlatformCatalogDraftUseCaseInput, PlatformCatalogVersionDetail> useCase) =>
-        Ok(ApiResponse<PlatformCatalogVersionDetail>.Ok(await useCase.ExecuteAsync(new CreatePlatformCatalogDraftUseCaseInput()), "Draft created."));
+        Ok(ApiResponse<PlatformCatalogVersionDetail>.Ok(await useCase.ExecuteAsync(input ?? new CreatePlatformCatalogDraftUseCaseInput()), "Draft created."));
 
-    // DELETE api/v1/platform/catalog/versions/{versionNo:int} — discards the open draft
+    // DELETE api/v1/platform/catalog/versions/{versionNo:int} — deletes one draft (published versions stay)
     [HttpDelete("catalog/versions/{versionNo:int}")]
     [HasPermission(Permissions.Platform.CatalogManage)]
     public async Task<ActionResult<ApiResponse<PlatformCatalogVersionsOutput>>> DiscardDraft(
@@ -233,6 +236,21 @@ public class PlatformCatalogController : ControllerBase
         [FromServices] IUseCase<RemovePlatformCatalogCourseUseCaseInput, PlatformCatalogVersionDetail> useCase) =>
         Ok(ApiResponse<PlatformCatalogVersionDetail>.Ok(
             await useCase.ExecuteAsync(new RemovePlatformCatalogCourseUseCaseInput { VersionNo = versionNo, CourseId = courseId }), "Course removed from the draft."));
+
+    // PUT api/v1/platform/catalog/versions/{versionNo}/courses/{courseId}/content — body { expectedStamp, course } — undo /
+    // redo of the course builder: the course of the draft goes back to a state the builder kept
+    [HttpPut("catalog/versions/{versionNo:int}/courses/{courseId:guid}/content")]
+    [HasPermission(Permissions.Platform.CatalogManage)]
+    public async Task<ActionResult<ApiResponse<PlatformCatalogCourseDetail>>> RestoreCourse(
+        int versionNo,
+        Guid courseId,
+        [FromBody] RestorePlatformCatalogCourseUseCaseInput input,
+        [FromServices] IUseCase<RestorePlatformCatalogCourseUseCaseInput, PlatformCatalogCourseDetail> useCase)
+    {
+        input.VersionNo = versionNo;
+        input.CourseId = courseId;
+        return Ok(ApiResponse<PlatformCatalogCourseDetail>.Ok(await useCase.ExecuteAsync(input), "Course restored."));
+    }
 
     // PUT api/v1/platform/catalog/versions/{versionNo}/courses/{courseId}/final — body { title, promptHtml, criteria: [] }
     [HttpPut("catalog/versions/{versionNo:int}/courses/{courseId:guid}/final")]

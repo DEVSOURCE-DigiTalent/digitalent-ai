@@ -10,7 +10,9 @@ namespace DigiTalent.Application.UseCases.Learning.Courses.CoursePayments;
 /// <summary>
 /// The paid courses an organization asks to buy, priced as the course list shows them. Basic courses are free
 /// (BASIC_COURSE_IS_FREE), a course already bought cannot be bought again (409), and an Advanced course brings the
-/// Intermediate course of its domain when the organization does not have it. Lines are lower level first.
+/// Intermediate course of its domain when the organization does not have it. A course whose sales are paused cannot be
+/// bought (COURSE_SALES_PAUSED), nor an Advanced course that would bring a paused Intermediate one. Lines are lower
+/// level first.
 /// </summary>
 public static class CourseCart
 {
@@ -49,6 +51,19 @@ public static class CourseCart
             {
                 codes[lower] = code;
             }
+        }
+
+        var paused = await CourseOwnership.PausedCodesAsync(context);
+        foreach (var (code, boughtWith) in codes)
+        {
+            if (!paused.Contains(code)) continue;
+            var title = (await ListedCourseAsync(context, code)).Title;
+            throw new BadRequestException(
+                boughtWith == null
+                    ? $"Khóa {title} đang tạm ngưng bán nên chưa mua được. Doanh nghiệp đã mua vẫn học bình thường."
+                    : $"Khóa Nâng cao {(await ListedCourseAsync(context, boughtWith)).Title} cần mua kèm khóa {title}, nhưng khóa này đang tạm ngưng bán.",
+                "courseIds",
+                CourseOwnership.SalesPausedCode);
         }
 
         var lines = new List<CoursePaymentLine>();

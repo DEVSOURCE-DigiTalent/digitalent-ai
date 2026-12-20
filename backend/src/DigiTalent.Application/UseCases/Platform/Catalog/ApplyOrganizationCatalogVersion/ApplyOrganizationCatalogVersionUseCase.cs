@@ -32,14 +32,14 @@ public class ApplyOrganizationCatalogVersionUseCase : IUseCase<ApplyOrganization
         var applier = new PlatformCatalogApplier(_context);
         var (organization, versions, _, applied) = await OrganizationCatalogVersionReader.LoadAsync(_context, applier, input.OrganizationId);
         var target = versions.FirstOrDefault(v => v.VersionNo == input.VersionNo)
-                     ?? throw new NotFoundException($"Không tìm thấy phiên bản đã công bố v{input.VersionNo}.");
+                     ?? throw new NotFoundException($"Không tìm thấy phiên bản đã công bố {input.VersionNo}.");
         if (!await applier.IsProvisionedAsync(organization.Id))
         {
             throw new BadRequestException("Tổ chức chưa có khóa học chuẩn nên chưa áp được phiên bản.", "organizationId", "ORGANIZATION_HAS_NO_COURSES");
         }
         if (target.VersionNo == applied)
         {
-            throw new BadRequestException($"Tổ chức đang dùng v{applied}.", "versionNo", "ALREADY_ON_VERSION");
+            throw new BadRequestException($"Tổ chức đang dùng phiên bản {applied}.", "versionNo", "ALREADY_ON_VERSION");
         }
 
         var reason = input.Reason?.Trim();
@@ -67,7 +67,7 @@ public class ApplyOrganizationCatalogVersionUseCase : IUseCase<ApplyOrganization
                 reason = string.IsNullOrEmpty(reason) ? null : reason,
                 courses = changes.Select(c => c.Code).ToList(),
             },
-            $"{organization.Name} · v{applied} → v{target.VersionNo}");
+            $"{organization.Name} · phiên bản {applied} → {target.VersionNo}");
 
         var output = await OrganizationCatalogVersionReader.ReadAsync(_context, organization.Id, target.VersionNo);
         output.Changes = changes; // what this apply changed (the plan from the new version to itself is empty)

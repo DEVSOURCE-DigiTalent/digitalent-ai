@@ -19,7 +19,9 @@ import { usePermission, PERMISSIONS } from '@/hooks/use-permission';
 import { platformAdminService, type PlatformCourse, type SalesStatus } from '@/services/platform-admin.service';
 import { CSV_EXPORT_LIMIT, csvFileName, downloadCsv } from '../components/csv';
 import { Box, Footer, LoadError, Loading, Pager, Pill } from '../components/pulse-ui';
-import { LEVEL_NAMES, SALES_PAUSE_ENABLED, SALES_STATUS, errorMessage, formatDateTime, formatMoney, formatNumber } from '../components/pulse-format';
+import { LEVEL_NAMES, PAID_PRICE_HINT, SALES_PAUSE_ENABLED, SALES_STATUS, errorMessage, formatDateTime, formatMoney, formatNumber, isPaidPriceValid } from '../components/pulse-format';
+import { useVersionNames } from './lib/use-version-names';
+import { versionName, versionNameOf } from './lib/version-name';
 import {
   ReceiptText,
   Building2,
@@ -39,6 +41,7 @@ import {
   ShoppingBag,
 } from 'lucide-react';
 import { DEFAULT_PAGE_SIZE } from '../components/paging';
+import './catalog-drafts.css';
 
 const CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]{1,29}$/;
 
@@ -53,6 +56,7 @@ type AugmentedPlatformCourse = PlatformCourse & { isNewInDraft?: boolean };
  */
 export function PlatformCommercePage() {
   useUiLanguage();
+  const nameOf = useVersionNames();
   const [params, setParams] = useSearchParams();
   const rawTab = params.get('tab');
   const activeTab: CommerceTab = rawTab === 'ORDERS' ? 'ORDERS' : 'PRICING';
@@ -65,20 +69,37 @@ export function PlatformCommercePage() {
   const { data, isLoading, error } = usePlatformCommerce({ pageIndex, pageSize });
   const versions = useCatalogVersions();
   const currentNo = versions.data?.currentVersionNo ?? null;
-  const draftNo = versions.data?.draftVersionNo ?? null;
+  // Several drafts may be open: prices are edited in the one picked (?version=), by default the newest.
+  const draftNos = useMemo(() => versions.data?.draftVersionNos ?? [], [versions.data?.draftVersionNos]);
+  const pickedNo = Number(params.get('version'));
+  const draftNo = draftNos.includes(pickedNo) ? pickedNo : (versions.data?.draftVersionNo ?? null);
+  const chooseDraft = (versionNo: number) => {
+    const next = new URLSearchParams(params);
+    next.set('version', String(versionNo));
+    setParams(next, { replace: true });
+  };
 
   const { can } = usePermission();
   const canManage = can(PERMISSIONS.PLATFORM_CATALOG_MANAGE);
   const createDraft = useCreateDraft();
   const discardDraft = useDiscardDraft();
 
-  // Retrieve draft version details when a draft is open
+  // The prices of the draft picked (the commerce list only carries the newest draft's prices).
   const draftVersionQuery = useCatalogVersion(draftNo ?? undefined);
-  const draftCourses = useMemo(() => draftVersionQuery.data?.courses ?? [], [draftVersionQuery.data]);
+  const draftLoaded = draftNo === null || draftVersionQuery.data?.version.versionNo === draftNo;
+  const draftCourses = useMemo(
+    () => (draftLoaded ? (draftVersionQuery.data?.courses ?? []) : []),
+    [draftLoaded, draftVersionQuery.data],
+  );
 
   // Combine published courses with any new courses added in draft
   const combinedCourses = useMemo<AugmentedPlatformCourse[]>(() => {
-    const publishedList = data?.courses ?? [];
+    const inDraft = new Map(draftCourses.map((dc) => [dc.courseId, dc]));
+    const publishedList: AugmentedPlatformCourse[] = (data?.courses ?? []).map((c) => {
+      if (!draftNo) return c;
+      const dc = inDraft.get(c.id);
+      return dc ? { ...c, draftPrice: dc.price, draftSalesStatus: dc.salesStatus } : { ...c, draftPrice: null, draftSalesStatus: null };
+    });
     if (!draftNo || !draftCourses.length) return publishedList;
 
     const existingIds = new Set(publishedList.map((c) => c.id));
@@ -114,23 +135,35 @@ export function PlatformCommercePage() {
 
   const onCreateDraft = () =>
     createDraft.mutate(undefined, {
-      onSuccess: (draft) => toast.success(`Đã tạo bản nháp v${draft.version.versionNo}. Quản trị viên hiện có thể điều chỉnh đơn giá.`),
+      onSuccess: (draft) => toast.success(`Đã tạo phiên bản ${versionName(draft.version, versions.data?.items)} (bản nháp). Quản trị viên hiện có thể điều chỉnh đơn giá.`),
       onError: (err) => toast.error(errorMessage(err)),
     });
 
   const onConfirmDiscard = () => {
     if (draftNo === null) return;
     discardDraft.mutate(draftNo, {
-      onSuccess: () => {
-        toast.success(`Đã hủy bản nháp v${draftNo}. Hệ thống đã quay lại phiên bản v${currentNo}.`);
+      onSuccess: (after) => {
+        // Several drafts may be open: prices then follow the newest one left, not the version in use.
+        const nextDraft = after.draftVersionNo;
+        toast.success(nextDraft != null
+          ? `Đã hủy phiên bản ${nameOf(draftNo)}. Bảng giá giờ theo bản nháp phiên bản ${versionNameOf(nextDraft, after.items)}.`
+          : `Đã hủy phiên bản ${nameOf(draftNo)}. Hệ thống đã quay lại phiên bản ${currentNo}.`);
         setDiscardModalOpen(false);
+        if (params.has('version')) {
+          const next = new URLSearchParams(params);
+          next.delete('version');
+          setParams(next, { replace: true });
+        }
       },
       onError: (err) => toast.error(errorMessage(err)),
     });
   };
 
   const chooseTab = (tab: CommerceTab) => {
-    setParams(tab !== 'PRICING' ? { tab } : {}, { replace: true });
+    const next = new URLSearchParams(params);
+    if (tab !== 'PRICING') next.set('tab', tab);
+    else next.delete('tab');
+    setParams(next, { replace: true });
   };
 
   // Metrics calculations
@@ -164,7 +197,7 @@ export function PlatformCommercePage() {
           csvFileName('bang-gia'),
           ['Mã khóa', 'Khóa học', 'Lĩnh vực', 'Cấp độ', 'Phiên bản', 'Giá khóa (VND)', 'Mở bán', 'Tổ chức đã mua', 'Doanh thu (VND)'],
           combinedCourses.map((c) => [
-            c.code, c.title, c.domainName, c.levelName, `v${c.versionNo}`, c.price,
+            c.code, c.title, c.domainName, c.levelName, nameOf(c.versionNo), c.price,
             SALES_STATUS[c.salesStatus]?.label ?? c.salesStatus, c.purchaseCount, c.revenue,
           ]),
         );
@@ -222,10 +255,10 @@ export function PlatformCommercePage() {
               <Link
                 className="btn btn-primary btn-small inline-flex items-center gap-1.5"
                 to={`/platform/versions/${draftNo}`}
-                title={`Mở bản nháp v${draftNo} để chỉnh sửa và công bố`}
+                title={`Mở bản nháp phiên bản ${nameOf(draftNo)} để chỉnh sửa và công bố`}
               >
                 <Edit3 size={14} aria-hidden="true" />
-                <span>Mở bản nháp v{draftNo}</span>
+                <span>{`Mở phiên bản ${nameOf(draftNo)}`}</span>
               </Link>
             </div>
           )}
@@ -311,7 +344,7 @@ export function PlatformCommercePage() {
                   {currentCourses.length} khóa
                 </span>
                 <span className="pa-org-kpi-sub">
-                  {paidCourses} có phí · {freeCourses} miễn phí{currentNo ? ` · v${currentNo}` : ''}
+                  {paidCourses} có phí · {freeCourses} miễn phí{currentNo ? ` · phiên bản ${currentNo}` : ''}
                 </span>
               </div>
             </div>
@@ -349,12 +382,15 @@ export function PlatformCommercePage() {
           </div>
 
           {/* Workstream Section 1: Biểu giá khóa học */}
-          {activeTab === 'PRICING' && (
+          {activeTab === 'PRICING' && !draftLoaded && <Loading />}
+          {activeTab === 'PRICING' && draftLoaded && (
             <PriceTable
               key={`${draftNo}-${combinedCourses.map((c) => `${c.draftPrice}${c.draftSalesStatus}`).join()}`}
               courses={combinedCourses}
               currentNo={currentNo}
               draftNo={draftNo}
+              draftNos={draftNos}
+              onChooseDraft={chooseDraft}
               onDiscardDraft={() => setDiscardModalOpen(true)}
               onCreateDraft={onCreateDraft}
               isCreatingDraft={createDraft.isPending}
@@ -553,7 +589,7 @@ export function PlatformCommercePage() {
                         <AlertTriangle size={18} />
                       </div>
                       <h2 id="discard-draft-title" className="pa-modal-title">
-                        Hủy bản nháp v{draftNo}
+                        {`Hủy phiên bản ${nameOf(draftNo)}`}
                       </h2>
                     </div>
                     <button
@@ -568,10 +604,10 @@ export function PlatformCommercePage() {
 
                   <div className="pa-modal-body">
                     <p style={{ fontSize: 13.5, color: '#334155', lineHeight: 1.5, margin: 0 }}>
-                      Bạn có chắc chắn muốn hủy bản nháp <strong>v{draftNo}</strong>?
+                      Bạn có chắc chắn muốn hủy bản nháp <strong>{`phiên bản ${nameOf(draftNo)}`}</strong>?
                     </p>
                     <p style={{ fontSize: 13, color: '#64748b', lineHeight: 1.5, marginTop: 8, marginBottom: 0 }}>
-                      Mọi điều chỉnh đơn giá và các khóa học mới thêm trong phiên bản nháp này sẽ bị xóa bỏ. Hệ thống sẽ quay về phiên bản chính thức <strong>v{currentNo}</strong> đang áp dụng.
+                      Mọi điều chỉnh đơn giá và các khóa học mới thêm trong phiên bản nháp này sẽ bị xóa bỏ. Bảng giá quay về <strong>{`phiên bản ${currentNo}`}</strong> đang áp dụng.
                     </p>
                   </div>
 
@@ -609,6 +645,8 @@ function PriceTable({
   courses,
   currentNo,
   draftNo,
+  draftNos,
+  onChooseDraft,
   onDiscardDraft,
   onCreateDraft,
   isCreatingDraft,
@@ -616,11 +654,14 @@ function PriceTable({
   courses: AugmentedPlatformCourse[];
   currentNo: number | null;
   draftNo: number | null;
+  draftNos: readonly number[];
+  onChooseDraft: (versionNo: number) => void;
   onDiscardDraft: () => void;
   onCreateDraft: () => void;
   isCreatingDraft: boolean;
 }) {
   useUiLanguage();
+  const nameOf = useVersionNames();
   const { can } = usePermission();
   const canManage = can(PERMISSIONS.PLATFORM_CATALOG_MANAGE);
   const editable = canManage && draftNo !== null;
@@ -650,7 +691,9 @@ function PriceTable({
   );
   const [edits, setEdits] = useState<Record<string, Edit>>(initial);
   const changed = courses.filter((c) => edits[c.id] && (edits[c.id]!.price !== initial[c.id]?.price || edits[c.id]!.sales !== initial[c.id]?.sales));
-  const invalid = changed.some((c) => !Number.isFinite(edits[c.id]!.price) || edits[c.id]!.price < 0);
+  // A paid course costs at least MIN_PAID_PRICE (Basic is free whatever is typed).
+  const priceInvalid = (c: AugmentedPlatformCourse) => !c.isFree && !isPaidPriceValid(edits[c.id]?.price ?? c.price);
+  const invalid = changed.some(priceInvalid);
 
   // Unique domains list for dropdown filter
   const domainsList = useMemo(() => {
@@ -713,7 +756,7 @@ function PriceTable({
     save.mutate(
       changed.map((c) => ({ courseId: c.id, price: c.isFree ? 0 : edits[c.id]!.price, salesStatus: edits[c.id]!.sales })),
       {
-        onSuccess: () => toast.success(`Đã lưu giá ${changed.length} khóa vào bản nháp v${draftNo}.`, { description: 'Doanh nghiệp vẫn thấy giá đang dùng cho tới khi công bố.' }),
+        onSuccess: () => toast.success(`Đã lưu giá ${changed.length} khóa vào phiên bản ${nameOf(draftNo)}.`, { description: 'Doanh nghiệp vẫn thấy giá đang dùng cho tới khi công bố.' }),
         onError: (err) => toast.error(errorMessage(err)),
       },
     );
@@ -731,7 +774,7 @@ function PriceTable({
     if (draftNo === null || !course.isNewInDraft) return;
     removeCourse.mutate(course.id, {
       onSuccess: () => {
-        toast.success(`Đã xóa khóa học ${course.code} khỏi bản nháp v${draftNo}.`);
+        toast.success(`Đã xóa khóa học ${course.code} khỏi phiên bản ${nameOf(draftNo)}.`);
         setConfirmDeleteId(null);
       },
       onError: (err) => toast.error(errorMessage(err)),
@@ -751,20 +794,30 @@ function PriceTable({
           </h2>
           <p className="pa-commerce-section-desc">
             {draftNo !== null
-              ? `Giá đang dùng thuộc v${currentNo}. Giá sửa ở đây lưu vào bản nháp v${draftNo} và áp dụng khi công bố.`
-              : `Giá đang dùng thuộc phiên bản v${currentNo ?? 6}. Tạo bản nháp mới để điều chỉnh đơn giá niêm yết.`}
+              ? `Giá đang dùng thuộc phiên bản ${currentNo}. Giá sửa ở đây lưu vào bản nháp phiên bản ${nameOf(draftNo)} và áp dụng khi công bố.`
+              : `Giá đang dùng thuộc phiên bản ${currentNo ?? '—'}. Tạo bản nháp mới để điều chỉnh đơn giá niêm yết.`}
           </p>
         </div>
 
         {draftNo !== null && (
-          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            {draftNos.length > 1 && (
+              <label className="pa-price-draft-pick">
+                <span>Sửa giá trong</span>
+                <select value={draftNo} onChange={(e) => onChooseDraft(Number(e.target.value))}>
+                  {draftNos.map((no) => (
+                    <option key={no} value={no}>{`Phiên bản ${nameOf(no)}`}</option>
+                  ))}
+                </select>
+              </label>
+            )}
             <Link
               className="btn btn-outline btn-small inline-flex items-center gap-1.5"
               to={`/platform/versions/${draftNo}`}
-              title={`Xem chi tiết bản nháp v${draftNo}`}
+              title={`Xem chi tiết bản nháp phiên bản ${nameOf(draftNo)}`}
             >
               <Edit3 size={13} aria-hidden="true" />
-              <span>Mở bản nháp v{draftNo}</span>
+              <span>{`Mở phiên bản ${nameOf(draftNo)}`}</span>
             </Link>
 
             {canManage && (
@@ -773,7 +826,7 @@ function PriceTable({
                 className="btn btn-outline btn-small inline-flex items-center gap-1.5"
                 style={{ color: '#dc2626', borderColor: '#fca5a5' }}
                 onClick={onDiscardDraft}
-                title={`Hủy bản nháp v${draftNo}`}
+                title={`Hủy phiên bản ${nameOf(draftNo)}`}
               >
                 <Trash2 size={13} aria-hidden="true" />
                 <span>Hủy bản nháp</span>
@@ -895,10 +948,10 @@ function PriceTable({
               <tr>
                 <th style={{ minWidth: 260 }}>Khóa học</th>
                 <th style={{ width: 130, textAlign: 'center' }}>Cấp độ</th>
-                <th style={{ width: 170, textAlign: 'right' }}>Giá v{currentNo ?? 6}</th>
+                <th style={{ width: 170, textAlign: 'right' }}>{`Giá phiên bản ${currentNo ?? '—'}`}</th>
                 {draftNo !== null && (
                   <th style={{ width: 180, textAlign: 'left', color: '#c2410c' }}>
-                    Giá v{draftNo} (nháp)
+                    {`Giá phiên bản ${nameOf(draftNo)} (nháp)`}
                   </th>
                 )}
                 {SALES_PAUSE_ENABLED && <th style={{ width: 140, textAlign: 'center' }}>Mở bán</th>}
@@ -952,7 +1005,7 @@ function PriceTable({
                                   style={{ fontSize: 12, whiteSpace: 'nowrap' }}
                                   title="Khóa của phiên bản cũ: không còn bán mới, doanh nghiệp đã mua vẫn học bình thường"
                                 >
-                                  Bản v{c.versionNo}
+                                  {`Phiên bản ${nameOf(c.versionNo)}`}
                                 </span>
                               )}
                             </div>
@@ -998,17 +1051,19 @@ function PriceTable({
                               <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                                 <input
                                   type="number"
-                                  min={0}
+                                  min={1000}
                                   step={1000}
                                   value={Number.isFinite(edit.price) ? edit.price : ''}
                                   onChange={(e) => set(c.id, { price: e.target.value === '' ? Number.NaN : Number(e.target.value) })}
                                   aria-label={translateUi(`Giá bản nháp của ${c.code}`)}
+                                  aria-invalid={priceInvalid(c) || undefined}
+                                  title={priceInvalid(c) ? PAID_PRICE_HINT : undefined}
                                   style={{
                                     width: 120,
                                     height: 32,
                                     padding: '0 8px',
                                     borderRadius: 6,
-                                    border: '1px solid #cbd5e1',
+                                    border: priceInvalid(c) ? '1px solid #dc2626' : '1px solid #cbd5e1',
                                     fontSize: 13,
                                     fontWeight: 600,
                                   }}
@@ -1145,7 +1200,9 @@ function PriceTable({
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Sparkles size={16} style={{ color: changed.length ? '#d97706' : '#64748b' }} />
             <span style={{ fontSize: 13, color: '#334155' }}>
-              {changed.length ? (
+              {invalid ? (
+                <strong role="alert" style={{ color: '#b91c1c' }}>{PAID_PRICE_HINT}</strong>
+              ) : changed.length ? (
                 <strong>{changed.length} khóa học có giá mới chưa lưu vào bản nháp.</strong>
               ) : (
                 'Chưa có thay đổi đơn giá nào.'
@@ -1171,7 +1228,7 @@ function PriceTable({
               disabled={!changed.length || invalid || save.isPending}
             >
               <Save size={15} />
-              <span>{save.isPending ? 'Đang lưu…' : `Lưu vào bản nháp v${draftNo}`}</span>
+              <span>{save.isPending ? 'Đang lưu…' : `Lưu vào phiên bản ${nameOf(draftNo)}`}</span>
             </button>
           </div>
         </div>
@@ -1279,6 +1336,7 @@ function AddCourseModal({
   onClose: () => void;
 }) {
   useUiLanguage();
+  const nameOf = useVersionNames();
   const frameworks = useFrameworks();
   const create = useCreateCatalogCourse(versionNo);
   const updatePrices = useUpdatePrices(versionNo);
@@ -1324,13 +1382,13 @@ function AddCourseModal({
               [{ courseId: course.courseId, price: form.price, salesStatus: 'OPEN' }],
               {
                 onSuccess: () => {
-                  toast.success(`Đã thêm khóa học ${course.code} vào bản nháp v${versionNo}.`);
+                  toast.success(`Đã thêm khóa học ${course.code} vào phiên bản ${nameOf(versionNo)}.`);
                   onClose();
                 },
               },
             );
           } else {
-            toast.success(`Đã thêm khóa học ${course.code} vào bản nháp v${versionNo}.`);
+            toast.success(`Đã thêm khóa học ${course.code} vào phiên bản ${nameOf(versionNo)}.`);
             onClose();
           }
         },
@@ -1368,7 +1426,7 @@ function AddCourseModal({
               <Plus size={18} />
             </div>
             <h2 id="add-course-title" className="pa-modal-title">
-              Thêm khóa học mới vào bản nháp v{versionNo}
+              {`Thêm khóa học mới vào phiên bản ${nameOf(versionNo)}`}
             </h2>
           </div>
           <button type="button" className="btn btn-ghost btn-small" onClick={onClose} aria-label="Đóng">

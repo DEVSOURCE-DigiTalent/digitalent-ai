@@ -7,12 +7,15 @@ import { usePermission, PERMISSIONS } from '@/hooks/use-permission';
 import { platformCatalogService, type CatalogCourseDetail } from '@/services/platform-catalog.service';
 import { Footer, LoadError, Loading } from '../components/pulse-ui';
 import { LEVEL_NAMES, errorMessage, formatMoney } from '../components/pulse-format';
-import type { CourseEdit } from '../builder/builder-types';
 import { CourseBuilderHeader, CourseBuilderLayout, CourseOutlineItem } from '../builder/CourseBuilderLayout';
 import { CourseInfoForm } from '../builder/CourseInfoForm';
 import { FinalEditor } from '../builder/FinalEditor';
 import { LearnerPreview } from '../builder/LearnerPreview';
 import { ModuleEditor } from '../builder/ModuleEditor';
+import { useCourseHistory } from '../builder/use-course-history';
+import { versionName, versionNameOf } from './lib/version-name';
+import { useFollowMovedDraft } from './use-follow-moved-draft';
+import './catalog-drafts.css';
 import {
   ArrowLeft,
   Eye,
@@ -21,6 +24,8 @@ import {
   SlidersHorizontal,
   GraduationCap,
   Plus,
+  Undo2,
+  Redo2,
 } from 'lucide-react';
 
 type Section = 'info' | 'final' | number;
@@ -37,6 +42,8 @@ export function PlatformCourseBuilderPage() {
   const versionNo = Number(params.versionNo);
   const courseId = params.courseId!;
   const course = useCatalogCourse(Number.isFinite(versionNo) ? versionNo : undefined, courseId);
+  // A draft moved to another number while this page was open: open it there.
+  useFollowMovedDraft(versionNo, course.data && { versionId: course.data.versionId, status: course.data.versionStatus }, Boolean(course.error));
 
   return (
     <>
@@ -56,7 +63,13 @@ function Builder({ course }: { course: CatalogCourseDetail }) {
   const editable = course.editable && canManageCatalog;
   const editCurrentWeights = course.versionStatus === 'CURRENT' && canManageCatalog && Boolean(course.finalRubric);
   const courseEdit = useCourseEdit(course.versionNo, course.courseId);
-  const edit: CourseEdit = (fn) => courseEdit.mutateAsync(fn);
+  // Every edit of a draft is recorded, so it can be undone (Hoàn tác) and done again (Làm lại).
+  const history = useCourseHistory(course, (fn) => courseEdit.mutateAsync(fn), editable);
+  const edit = history.edit;
+  const rev = history.revision;
+  // A draft is named after the version it was copied from ("1.2"); the list knows which one.
+  const versions = useCatalogVersions();
+  const versionLabel = versionNameOf(course.versionNo, versions.data?.items);
   const [preview, setPreview] = useState(false);
   const [creatingModule, setCreatingModule] = useState(false);
 
@@ -100,11 +113,11 @@ function Builder({ course }: { course: CatalogCourseDetail }) {
         status={isDraft ? (
           <span className="pa-cb-version-draft-badge">
             <Sparkles size={12} aria-hidden="true" />
-            <span>{translateUi(`Bản nháp v${course.versionNo}`)}</span>
+            <span>{translateUi(`Phiên bản ${versionLabel} · nháp`)}</span>
           </span>
         ) : (
           <span className="pa-cb-version-current-badge">
-            <span>{translateUi(`v${course.versionNo} (đang dùng)`)}</span>
+            <span>{translateUi(`Phiên bản ${versionLabel} (đang dùng)`)}</span>
           </span>
         )}
         subtitle={<>
@@ -112,13 +125,14 @@ function Builder({ course }: { course: CatalogCourseDetail }) {
               {translateUi('Khung năng lực số')} · {translateUi(course.domainName)} · {course.modules.length} {translateUi('mô đun')} · {totalQuestions} {translateUi('câu hỏi ôn tập')}
             </p>
             {editable && (
-              <div className="pa-cb-autosave-indicator" title="Khối và mô đun tự lưu sau mỗi thay đổi. Thông tin khóa học cần bấm Lưu thay đổi.">
+              <div className="pa-cb-autosave-indicator" title="Khối và mô đun tự lưu sau mỗi thay đổi. Thông tin khóa học cần bấm Lưu thay đổi. Ctrl+Z hoàn tác, Ctrl+Y làm lại.">
                 <span className="pa-cb-pulse-dot" aria-hidden="true" />
                 <span>{courseEdit.isPending ? translateUi('Đang lưu thay đổi…') : translateUi('Khối và mô đun tự lưu')}</span>
               </div>
             )}
         </>}
         actions={<>
+          {editable && <HistoryButtons history={history} />}
           <Link
             className="btn btn-outline btn-small inline-flex items-center gap-1.5"
             to={`/platform/versions/${course.versionNo}`}
@@ -186,17 +200,18 @@ function Builder({ course }: { course: CatalogCourseDetail }) {
       </>}>
           {section === 'info' && (
             <CourseInfoForm
-              key={`${course.title}|${course.domainId}|${course.level}|${course.price}|${course.salesStatus}|${course.code}|${course.outcome}`}
+              key={`${course.title}|${course.domainId}|${course.level}|${course.price}|${course.salesStatus}|${course.code}|${course.outcome}|${rev}`}
               course={course}
               editable={editable}
               edit={edit}
               onNext={() => go(0)}
               onAddModule={handleAddModule}
+              versionLabel={versionLabel}
             />
           )}
           {typeof section === 'number' && course.modules[section] && (
             <ModuleEditor
-              key={course.modules[section]!.moduleId}
+              key={`${course.modules[section]!.moduleId}:${rev}`}
               course={course}
               module={course.modules[section]!}
               editable={editable}
@@ -205,7 +220,7 @@ function Builder({ course }: { course: CatalogCourseDetail }) {
             />
           )}
           {section === 'final' && (
-            <FinalEditor key={JSON.stringify(course.final)} course={course} editable={editable} edit={edit}
+            <FinalEditor key={`${JSON.stringify(course.final)}:${rev}`} course={course} editable={editable} edit={edit}
               showWeights editCurrentWeights={editCurrentWeights} />
           )}
       </CourseBuilderLayout>
@@ -214,29 +229,62 @@ function Builder({ course }: { course: CatalogCourseDetail }) {
   );
 }
 
-/** Content edits go through the draft. The current final supports direct weight edits. */
+/** Undo / redo of the draft course: the last step is named in the tooltip; Ctrl+Z / Ctrl+Y outside a text field. */
+function HistoryButtons({ history }: { history: ReturnType<typeof useCourseHistory> }) {
+  useUiLanguage();
+  const busy = history.moving !== null;
+  return (
+    <div className="pa-cb-history" role="group" aria-label={translateUi('Hoàn tác và làm lại')}>
+      <button
+        type="button"
+        className="btn btn-outline btn-small pa-cb-history-btn"
+        onClick={history.undo}
+        disabled={!history.undoLabel || busy}
+        aria-label={history.undoLabel ? `${translateUi('Hoàn tác')}: ${history.undoLabel}` : translateUi('Hoàn tác')}
+        title={history.undoLabel ? `${translateUi('Hoàn tác')}: ${history.undoLabel} (Ctrl+Z)` : translateUi('Chưa có thay đổi nào để hoàn tác')}
+      >
+        <Undo2 size={14} aria-hidden="true" className={history.moving === 'undo' ? 'pa-cb-history-spin' : undefined} />
+        <span>{translateUi('Hoàn tác')}</span>
+        {history.undoCount > 0 && <span className="pa-cb-history-count" aria-hidden="true">{history.undoCount}</span>}
+      </button>
+      <button
+        type="button"
+        className="btn btn-outline btn-small pa-cb-history-btn"
+        onClick={history.redo}
+        disabled={!history.redoLabel || busy}
+        aria-label={history.redoLabel ? `${translateUi('Làm lại')}: ${history.redoLabel}` : translateUi('Làm lại')}
+        title={history.redoLabel ? `${translateUi('Làm lại')}: ${history.redoLabel} (Ctrl+Y)` : translateUi('Chưa có bước nào để làm lại')}
+      >
+        <Redo2 size={14} aria-hidden="true" className={history.moving === 'redo' ? 'pa-cb-history-spin' : undefined} />
+        <span>{translateUi('Làm lại')}</span>
+      </button>
+    </div>
+  );
+}
+
+/** Content edits go through a draft (several may be open). The current final supports direct weight edits. */
 function ReadOnlyBar({ course, editWeightsHere }: { course: CatalogCourseDetail; editWeightsHere: boolean }) {
   useUiLanguage();
   const navigate = useNavigate();
   const versions = useCatalogVersions();
   const createDraft = useCreateDraft();
   const { can } = usePermission();
-  const draftNo = versions.data?.draftVersionNo ?? null;
+  const drafts = versions.data
+    ? (versions.data.draftVersionNos ?? (versions.data.draftVersionNo !== null ? [versions.data.draftVersionNo] : []))
+    : [];
+  const shown = [...drafts].sort((a, b) => b - a).slice(0, 3);
   const isCurrent = course.versionStatus === 'CURRENT';
+  const nameOf = (no: number) => versionNameOf(no, versions.data?.items);
+  const where = shown.length === 1 ? ` (phiên bản ${nameOf(shown[0]!)})` : '';
 
-  const openDraft = () => {
-    if (draftNo !== null) {
-      navigate(`/platform/versions/${draftNo}/courses/${course.courseId}`);
-      return;
-    }
+  const createAndOpen = () =>
     createDraft.mutate(undefined, {
       onSuccess: (draft) => {
-        toast.success(`Đã tạo bản nháp v${draft.version.versionNo}.`);
+        toast.success(`Đã tạo phiên bản ${versionName(draft.version, versions.data?.items)}.`);
         navigate(`/platform/versions/${draft.version.versionNo}/courses/${course.courseId}`);
       },
       onError: (err) => toast.error(errorMessage(err)),
     });
-  };
 
   return (
     <div className="pa-cb-status-bar pa-cb-status-readonly">
@@ -244,23 +292,35 @@ function ReadOnlyBar({ course, editWeightsHere }: { course: CatalogCourseDetail;
         <Lock size={15} className="pa-cb-status-icon text-slate-500" aria-hidden="true" />
         <span className="pa-cb-status-text">
           {editWeightsHere
-            ? `Có thể chỉnh trọng số ngay trên v${course.versionNo}. Để sửa nội dung đề hoặc tên tiêu chí, mở bản nháp.`
+            ? `Có thể chỉnh trọng số ngay trên phiên bản ${course.versionNo}. Để sửa nội dung đề hoặc tên tiêu chí, mở bản nháp.`
             : isCurrent
-            ? `Bản công bố chính thức v${course.versionNo} (chế độ chỉ xem). Để chỉnh sửa nội dung, vui lòng chuyển sang bản nháp${draftNo !== null ? ` v${draftNo}` : ''}.`
-            : `Bản lưu trữ lịch sử v${course.versionNo} (chế độ chỉ xem). Để chỉnh sửa nội dung, vui lòng thao tác trên bản nháp${draftNo !== null ? ` v${draftNo}` : ''}.`}
+            ? `Bản công bố chính thức phiên bản ${course.versionNo} (chế độ chỉ xem). Để chỉnh sửa nội dung, vui lòng chuyển sang bản nháp${where}.`
+            : `Bản lưu trữ lịch sử phiên bản ${course.versionNo} (chế độ chỉ xem). Để chỉnh sửa nội dung, vui lòng thao tác trên bản nháp${where}.`}
         </span>
       </div>
       {can(PERMISSIONS.PLATFORM_CATALOG_MANAGE) && (
-        <button
-          type="button"
-          className="btn btn-primary btn-small inline-flex items-center gap-1.5"
-          onClick={openDraft}
-          disabled={createDraft.isPending || versions.isLoading}
-        >
-          <span>
-            {draftNo !== null ? translateUi(`Chuyển sang bản nháp v${draftNo}`) : translateUi('Tạo bản nháp mới để sửa')}
-          </span>
-        </button>
+        <div className="pa-cb-status-actions">
+          {shown.map((no, i) => (
+            <button
+              key={no}
+              type="button"
+              className={`btn ${i === 0 ? 'btn-primary' : 'btn-outline'} btn-small inline-flex items-center gap-1.5`}
+              onClick={() => navigate(`/platform/versions/${no}/courses/${course.courseId}`)}
+            >
+              <span>{translateUi(`Chuyển sang phiên bản ${nameOf(no)}`)}</span>
+            </button>
+          ))}
+          {shown.length === 0 && (
+            <button
+              type="button"
+              className="btn btn-primary btn-small inline-flex items-center gap-1.5"
+              onClick={createAndOpen}
+              disabled={createDraft.isPending || versions.isLoading}
+            >
+              <span>{createDraft.isPending ? translateUi('Đang tạo…') : translateUi('Tạo bản nháp mới để sửa')}</span>
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

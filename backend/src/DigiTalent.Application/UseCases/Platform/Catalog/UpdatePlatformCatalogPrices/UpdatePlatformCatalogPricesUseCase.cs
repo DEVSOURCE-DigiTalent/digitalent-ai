@@ -32,16 +32,21 @@ public class UpdatePlatformCatalogPricesUseCase : IUseCase<UpdatePlatformCatalog
             .ToListAsync();
         var identities = await _context.PlatformCourses.Where(c => courseIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
 
-        var changes = new List<object>();
+        var changes = new List<PlatformPriceAudit.Change>();
         foreach (var item in input.Items)
         {
             var course = courses.FirstOrDefault(c => c.CourseId == item.CourseId)
                 ?? throw new NotFoundException("Khóa học không có trong phiên bản này.");
+            if (course.Level != PlatformCatalog.MinLevel && item.Price < PlatformCatalog.MinPaidPrice)
+            {
+                var code = identities[course.CourseId].Code;
+                throw new BadRequestException($"{code}: {PlatformCatalog.PaidPriceTooLowMessage}", "price", PlatformCatalog.PaidPriceTooLowCode);
+            }
             var price = course.Level == PlatformCatalog.MinLevel ? 0 : item.Price;
             if (course.Price == price && course.SalesStatus == item.SalesStatus) continue;
 
             var identity = identities[course.CourseId];
-            changes.Add(new { code = identity.Code, from = course.Price, to = price, salesFrom = course.SalesStatus, salesTo = item.SalesStatus });
+            changes.Add(new PlatformPriceAudit.Change(identity.Code, course.Price, price, course.SalesStatus, item.SalesStatus));
             course.Price = price;
             course.SalesStatus = item.SalesStatus;
             if (identity.PublishedAt == null)
@@ -50,18 +55,14 @@ public class UpdatePlatformCatalogPricesUseCase : IUseCase<UpdatePlatformCatalog
                 identity.Price = price;
             }
 
-            PlatformCatalogEditor.MarkEdited(course);
+            // A price is not content: the course stays NEW / EDITED / UNCHANGED as its content is, so organizations are
+            // never asked to update a course (nor their employees to learn it again) for a new price.
         }
 
         if (changes.Count > 0)
         {
             await _context.SaveChangesAsync();
-            await _auditService.LogAsync(
-                "PLATFORM_CATALOG_PRICES_UPDATED",
-                "platform_catalog_versions",
-                draft.Id,
-                newValues: new { versionNo = draft.VersionNo, changes },
-                entityLabel: $"v{draft.VersionNo} · {changes.Count} khóa");
+            await PlatformPriceAudit.LogAsync(_context, _auditService, draft, changes, "PRICE_PAGE");
         }
 
         return await PlatformCatalogVersionReader.ReadDetailAsync(_context, input.VersionNo);

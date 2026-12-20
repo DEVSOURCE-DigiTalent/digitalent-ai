@@ -28,8 +28,8 @@ export function OrganizationCatalogVersionCard({ organizationId }: { organizatio
         </span>
         {data && (
           <span style={{ display: 'inline-flex', gap: 6, alignItems: 'center' }}>
-            <Pill tone="green">{translateUi(`Đang dùng v${data.versionNo}`)}</Pill>
-            {newer && <Pill tone="coral">{translateUi(`Có bản mới v${data.latestVersionNo}`)}</Pill>}
+            <Pill tone="green">{translateUi(`Đang dùng phiên bản ${data.versionNo}`)}</Pill>
+            {newer && <Pill tone="coral">{translateUi(`Có phiên bản mới ${data.latestVersionNo}`)}</Pill>}
           </span>
         )}
       </div>
@@ -46,16 +46,16 @@ export function OrganizationCatalogVersionCard({ organizationId }: { organizatio
       {data && data.provisioned && (
         <div style={{ display: 'grid', gap: 10, fontSize: 13 }}>
           <p style={{ margin: 0, color: 'var(--pa-ink-2)' }}>
-            {translateUi(`Nhân viên đang học theo v${data.versionNo}`)}
+            {translateUi(`Nhân viên đang học theo phiên bản ${data.versionNo}`)}
             {current?.publishedAt ? translateUi(` (xuất bản ${formatDate(current.publishedAt)})`) : ''}.{' '}
             <Link to={`/platform/versions/${data.versionNo}`} style={{ color: 'var(--pa-accent, #156c70)', fontWeight: 600 }}>
-              {translateUi(`Xem nội dung v${data.versionNo}`)}
+              {translateUi(`Xem nội dung phiên bản ${data.versionNo}`)}
             </Link>
           </p>
 
           {data.kept && (
             <p role="status" style={{ margin: 0, color: 'var(--pa-ink-2)', padding: '8px 10px', borderRadius: 8, background: '#fff7ed', border: '1px solid #fed7aa' }}>
-              {translateUi(`Doanh nghiệp giữ v${data.versionNo}, chưa áp dụng v${data.kept.versionNo}: `)}
+              {translateUi(`Doanh nghiệp giữ phiên bản ${data.versionNo}, chưa áp dụng phiên bản ${data.kept.versionNo}: `)}
               <strong>{data.kept.reason}</strong>
               <span style={{ color: 'var(--pa-ink-3)' }}>{` · ${[data.kept.keptBy, new Date(data.kept.keptAt).toLocaleDateString('vi-VN')].filter(Boolean).join(', ')}`}</span>
             </p>
@@ -65,8 +65,8 @@ export function OrganizationCatalogVersionCard({ organizationId }: { organizatio
             <div>
               <span style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
                 {data.changes.length > 0
-                  ? translateUi(`v${data.latestVersionNo} đổi ${data.changes.length} khóa, chờ doanh nghiệp xem và áp dụng`)
-                  : translateUi(`v${data.latestVersionNo} không đổi khóa nào của tổ chức này.`)}
+                  ? translateUi(`Phiên bản ${data.latestVersionNo} đổi ${data.changes.length} khóa, chờ doanh nghiệp xem và áp dụng`)
+                  : translateUi(`Phiên bản ${data.latestVersionNo} không đổi khóa nào của tổ chức này.`)}
               </span>
               {data.changes.length > 0 && (
                 <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }}>

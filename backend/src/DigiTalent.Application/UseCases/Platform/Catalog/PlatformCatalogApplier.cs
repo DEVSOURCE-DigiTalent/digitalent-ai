@@ -104,25 +104,52 @@ public sealed class PlatformCatalogApplier(IApplicationDbContext context)
         if (_plans.TryGetValue((fromVersionNo, toVersionNo), out var cached)) return cached;
 
         var upTo = Math.Max(fromVersionNo, toVersionNo);
+        // Only the published history counts: other open drafts may carry lower numbers than a published version (the
+        // version being published is still a draft row while it is applied, so the two ends are always kept).
         var rows = await (
                 from row in context.PlatformCatalogCourses.AsNoTracking()
                 join version in context.PlatformCatalogVersions.AsNoTracking() on row.VersionId equals version.Id
                 join course in context.PlatformCourses.AsNoTracking() on row.CourseId equals course.Id
                 where version.VersionNo <= upTo
-                select new Row(row.CourseId, course.Code, row.Title, row.Level, row.ChangeKind, version.VersionNo))
+                      && (version.Status != Statuses.PlatformCatalogVersion.Draft || version.VersionNo == fromVersionNo || version.VersionNo == toVersionNo)
+                select new Row(row.CourseId, course.Code, row.Title, row.Level, row.ChangeKind, version.VersionNo, version.Id))
             .ToListAsync();
 
-        var changes = new List<PlatformCatalogApplyChange>();
+        var candidates = new List<(List<Row> Rows, int? From)>();
         foreach (var course in rows.GroupBy(r => r.CourseId))
         {
             var list = course.ToList();
             var from = ContentVersion(list, fromVersionNo);
             var to = ContentVersion(list, toVersionNo);
             if (to == null || from == to) continue;
+            candidates.Add((list, from));
+        }
+
+        // change_kind can say EDITED for a course whose content is the same at both ends: a version published before
+        // 2026-12-20 marked a course EDITED for a new price alone, and an edit can be undone in a later version. Each
+        // version holds a whole copy of every course, so the two ends are compared by content (price left out): the
+        // same content is no update, and nobody is asked to learn it again.
+        Dictionary<Guid, string> fromPrints = new(), toPrints = new();
+        if (candidates.Any(c => c.From != null))
+        {
+            var fromId = rows.First(r => r.VersionNo == fromVersionNo).VersionId;
+            var toId = rows.First(r => r.VersionNo == toVersionNo).VersionId;
+            fromPrints = await PlatformCourseFingerprint.OfVersionAsync(context, fromId, contentOnly: true);
+            toPrints = await PlatformCourseFingerprint.OfVersionAsync(context, toId, contentOnly: true);
+        }
+
+        var changes = new List<PlatformCatalogApplyChange>();
+        foreach (var (list, from) in candidates)
+        {
+            var courseId = list[0].CourseId;
+            if (from != null && fromPrints.TryGetValue(courseId, out var before) && toPrints.TryGetValue(courseId, out var after) && before == after)
+            {
+                continue;
+            }
             var target = list.First(r => r.VersionNo == toVersionNo);
             changes.Add(new PlatformCatalogApplyChange
             {
-                CourseId = course.Key,
+                CourseId = courseId,
                 Code = target.Code,
                 Title = target.Title,
                 Level = target.Level,
@@ -173,5 +200,5 @@ public sealed class PlatformCatalogApplier(IApplicationDbContext context)
         .Distinct(StringComparer.OrdinalIgnoreCase)
         .ToList();
 
-    private sealed record Row(Guid CourseId, string Code, string Title, short Level, string ChangeKind, int VersionNo);
+    private sealed record Row(Guid CourseId, string Code, string Title, short Level, string ChangeKind, int VersionNo, Guid VersionId);
 }

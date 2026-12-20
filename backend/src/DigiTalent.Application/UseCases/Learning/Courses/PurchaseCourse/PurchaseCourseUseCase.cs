@@ -106,6 +106,13 @@ public class PurchaseCourseUseCase : IUseCase<PurchaseCourseInput, PurchaseCours
             lines.Add((await ListedCourseAsync(lowerCode), lowerCode, await CourseOwnership.PriceAsync(_context, lowerCode)));
         }
         lines.Add((platformCourse, normalizedCode, await CourseOwnership.PriceAsync(_context, course.Code)));
+        var paused = await CourseOwnership.PausedCodesAsync(_context);
+        var stopped = lines.FirstOrDefault(line => paused.Contains(line.Code));
+        if (stopped.Course != null)
+        {
+            throw new BadRequestException(
+                $"Khóa {stopped.Course.Title} đang tạm ngưng bán nên chưa mua được.", "courseId", CourseOwnership.SalesPausedCode);
+        }
         var amount = lines.Sum(line => line.Amount);
 
         var reason = string.IsNullOrWhiteSpace(input.Note) ? "Doanh nghiệp mua khóa học" : input.Note.Trim();
