@@ -26,7 +26,7 @@ const PAID_CODE = /^M[1-6]-[IA]$/;
 
 export const standardCourseCode = (domain: number, level: number) => `M${domain}-${LEVEL_SUFFIX[level - 1]}`;
 
-/** Paid standard courses the company can buy now: published in its catalog and not bought yet (canonical codes). */
+/** Paid standard courses the company can buy now: published in its catalog, on sale and not bought yet (canonical codes). */
 export function buyableCodes(items: CourseListItem[]): Set<string> {
   const owned = new Set<string>();
   const buyable = new Set<string>();
@@ -34,7 +34,7 @@ export function buyableCodes(items: CourseListItem[]): Set<string> {
     const code = courseCodeKey(item.code);
     if (!PAID_CODE.test(code)) continue;
     if (item.hasLicense || item.isPurchased) owned.add(code);
-    else if (!item.status || item.status === 'PUBLISHED') buyable.add(code);
+    else if ((!item.status || item.status === 'PUBLISHED') && !item.salesPaused) buyable.add(code);
   }
   owned.forEach((code) => buyable.delete(code));
   return buyable;

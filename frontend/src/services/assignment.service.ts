@@ -24,6 +24,8 @@ export interface CourseListItem {
   price?: number;
   /** The organization bought this paid course (once, for every employee). */
   isPurchased?: boolean;
+  /** DigiTalent paused the sale of this paid course: it cannot be bought now (bought already = learned as usual). */
+  salesPaused?: boolean;
   /** Bought, waiting for the company's review (R&D, else the owner) before employees learn it: when it was bought (ISO). */
   reviewPendingSince?: string | null;
   /** Every employee may learn it: a free Basic course or a paid course the organization bought. */
@@ -48,6 +50,8 @@ export interface CourseDetailDto {
   /** Price of the course for the whole organization (0 for Basic). */
   price?: number;
   isPurchased?: boolean;
+  /** DigiTalent paused the sale of this paid course: it cannot be bought now. */
+  salesPaused?: boolean;
   /** Bought, waiting for the company's R&D before employees learn it: the day it opens at the latest (ISO). */
   reviewPendingSince?: string | null;
   hasLicense?: boolean;

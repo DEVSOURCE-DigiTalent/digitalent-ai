@@ -1,0 +1,454 @@
+/*
+ * PA-03 / PA-12 / PA-04 · Several drafts of the course catalog: draft cards, merge notes, the create / delete dialogs
+ * (rendered on <body>, outside .pa-console, so they carry their own colours) and undo / redo of the course builder.
+ */
+
+/* ── Draft cards (sidebar) ─────────────────────────────────────────────── */
+/* "chép từ phiên bản 1 · tạo 20/12/2026" wraps as whole phrases instead of squeezing each into a column. */
+.pulse-ui.pa-console .pa-ver-card .pa-ver-card-meta {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+
+.pulse-ui.pa-console .pa-ver-card .pa-ver-card-meta > span {
+  white-space: nowrap;
+}
+
+.pulse-ui.pa-console .pa-ver-behind {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  width: fit-content;
+  margin-top: 2px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #eef2ff;
+  color: #4338ca;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* ── Draft detail ──────────────────────────────────────────────────────── */
+.pulse-ui.pa-console .pa-ver-draft-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 2px 0 0;
+  font-size: 12.5px;
+  color: var(--pa-ink-3);
+}
+
+.pulse-ui.pa-console .pa-ver-draft-note {
+  color: var(--pa-ink-2);
+  font-style: italic;
+}
+
+.pulse-ui.pa-console .main-area .btn-outline.pa-ver-delete {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  font-size: 13px;
+  color: #b42318;
+  border-color: #f3c1bb;
+}
+
+.pulse-ui.pa-console .main-area .btn-outline.pa-ver-delete:hover:not(:disabled) {
+  background: #fef3f2;
+  border-color: #e48b80;
+  color: #912018;
+}
+
+.pulse-ui.pa-console .pa-ver-merge-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 14px;
+  padding: 11px 14px;
+  border-radius: 10px;
+  background: #f5f7ff;
+  border: 1px solid #c7d2fe;
+  color: #3730a3;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.pulse-ui.pa-console .pa-ver-merge-note svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+
+.pulse-ui.pa-console .pa-ver-merge-note div {
+  display: grid;
+  gap: 2px;
+}
+
+/* ── Publish dialog: merge with what was published meanwhile ───────────── */
+.pulse-ui .pa-pub-merge {
+  display: grid;
+  gap: 6px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  background: #f5f7ff;
+  border: 1px solid #c7d2fe;
+  color: #3730a3;
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.pulse-ui .pa-pub-merge p {
+  margin: 0;
+}
+
+.pulse-ui .pa-pub-merge-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pulse-ui .pa-pub-merge-codes {
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.pulse-ui .pa-pub-merge-warn {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  color: #92400e;
+}
+
+.pulse-ui .pa-pub-merge-warn svg {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+/* ── Create / delete draft dialogs ─────────────────────────────────────── */
+.pulse-ui.pa-dd-root {
+  min-height: 0;
+  background: transparent;
+}
+
+.pulse-ui .pa-dd-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(4px);
+}
+
+.pulse-ui .pa-dd {
+  width: 100%;
+  max-width: 500px;
+  max-height: 90vh;
+  overflow-y: auto;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.12), 0 10px 10px -5px rgba(15, 23, 42, 0.05);
+  color: #0f172a;
+}
+
+.pulse-ui .pa-dd-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 18px 20px 14px 24px;
+  border-bottom: 1px solid #f1f5f9;
+}
+
+.pulse-ui .pa-dd-icon {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.pulse-ui .pa-dd-icon.is-create {
+  background: #e3f3ef;
+  color: #156c70;
+}
+
+.pulse-ui .pa-dd-icon.is-danger {
+  background: #fef3f2;
+  color: #b42318;
+}
+
+.pulse-ui .pa-dd-titles {
+  flex: 1;
+  min-width: 0;
+}
+
+.pulse-ui .pa-dd-titles h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.pulse-ui .pa-dd-titles small {
+  display: block;
+  margin-top: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12.5px;
+  color: #475569;
+}
+
+.pulse-ui .pa-dd .pa-dd-close {
+  padding: 6px;
+  border-radius: 8px;
+  color: #475569;
+}
+
+.pulse-ui .pa-dd-body {
+  display: grid;
+  gap: 12px;
+  padding: 18px 24px 4px;
+}
+
+.pulse-ui .pa-dd-form {
+  display: grid;
+  gap: 12px;
+}
+
+.pulse-ui .pa-dd-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #1e293b;
+}
+
+.pulse-ui .pa-dd-hint {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  font-size: 13px;
+  line-height: 1.45;
+  color: #475569;
+}
+
+.pulse-ui .pa-dd-field {
+  display: grid;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pulse-ui .pa-dd-field small {
+  font-weight: 400;
+  color: #64748b;
+}
+
+.pulse-ui .pa-dd-field textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 72px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  font: inherit;
+  font-weight: 400;
+  color: #0f172a;
+  background: #ffffff;
+}
+
+.pulse-ui .pa-dd-field textarea:focus-visible {
+  outline: 2px solid #156c70;
+  outline-offset: 1px;
+  border-color: #156c70;
+}
+
+.pulse-ui .pa-dd-foot {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 16px 24px 20px;
+}
+
+.pulse-ui .pa-dd .pa-dd-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pulse-ui .pa-dd .btn-primary {
+  background: #156c70;
+  border-color: #156c70;
+  box-shadow: none;
+  color: #ffffff;
+}
+
+.pulse-ui .pa-dd .btn-primary:hover:not(:disabled) {
+  background: #10585c;
+}
+
+.pulse-ui .pa-dd .btn-ghost {
+  color: #334155;
+}
+
+@media (max-width: 520px) {
+  .pulse-ui .pa-dd-foot {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+}
+
+/* ── Course builder: undo / redo ───────────────────────────────────────── */
+.pulse-ui.pa-console .pa-cb-history {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pulse-ui.pa-console .main-area .btn-outline.pa-cb-history-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pulse-ui.pa-console .main-area .btn-outline.pa-cb-history-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.pulse-ui.pa-console .pa-cb-history-count {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  background: var(--pa-accent-soft);
+  color: var(--pa-accent-solid);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.pulse-ui.pa-console .pa-cb-history-spin {
+  animation: pa-cb-history-pulse 900ms ease-in-out infinite;
+}
+
+@keyframes pa-cb-history-pulse {
+  50% { opacity: 0.35; }
+}
+
+.pulse-ui.pa-console .pa-cb-status-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse-ui.pa-console .pa-cb-history-spin {
+    animation: none;
+  }
+}
+
+/* PA-09 · pick which open draft the prices are edited in. */
+.pulse-ui.pa-console .pa-price-draft-pick {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: #475569;
+}
+.pulse-ui.pa-console .pa-price-draft-pick select {
+  height: 32px;
+  padding: 0 28px 0 10px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  background-color: #fff;
+  color: #0f172a;
+  font-size: 13px;
+  font-weight: 600;
+}
+.pulse-ui.pa-console .pa-price-draft-pick select:focus-visible {
+  outline: 2px solid #156c70;
+  outline-offset: 1px;
+}
+
+/* A course only priced anew: not a change of content (companies are asked nothing, nobody learns again). */
+.pulse-ui.pa-console .pa-ver-price-tag {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid #c7d2fe;
+  background: #eef2ff;
+  color: #3730a3;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.pulse-ui.pa-console .pa-ver-price-tag:first-child {
+  margin-left: 0;
+}
+.pulse-ui.pa-console .pa-ver-old-price {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: #94a3b8;
+}
+
+/* Publish dialog: the courses priced anew, apart from the content changes. */
+.pulse-ui .pa-pub-prices {
+  padding: 12px 14px;
+  border-radius: 10px;
+  border: 1px solid #c7d2fe;
+  background: #f5f7ff;
+}
+.pulse-ui .pa-pub-prices-title {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: #3730a3;
+}
+.pulse-ui .pa-pub-prices-note {
+  margin: 0 0 8px;
+  font-size: 12.5px;
+  color: #475569;
+}
+.pulse-ui .pa-pub-prices ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pulse-ui .pa-pub-prices li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  font-size: 13px;
+  color: #0f172a;
+}
+.pulse-ui .pa-pub-prices-course {
+  min-width: 0;
+}
+.pulse-ui .pa-pub-prices-money {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pulse-ui .pa-pub-prices-money s {
+  color: #94a3b8;
+}
+.pulse-ui .pa-pub-prices-money em {
+  font-style: normal;
+  color: #b45309;
+}

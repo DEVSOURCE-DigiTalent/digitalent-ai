@@ -83,6 +83,8 @@ export const useCatalogVersion = (versionNo: number | undefined) =>
     queryKey: catalogKeys.version(versionNo),
     queryFn: () => platformCatalogService.getVersion(versionNo!),
     enabled: versionNo != null,
+    // Read again on coming back to the tab: another admin may have published, and a draft may have changed number.
+    refetchOnWindowFocus: 'always',
   });
 
 export const usePublishCheck = (versionNo: number | undefined, enabled: boolean) =>
@@ -92,16 +94,27 @@ export const usePublishCheck = (versionNo: number | undefined, enabled: boolean)
     enabled: enabled && versionNo != null,
   });
 
+/** A new draft copied from the version in use (other open drafts are kept). */
 export function useCreateDraft() {
   const refresh = useRefreshCatalog();
-  return useMutation({ mutationFn: () => platformCatalogService.createDraft(), onSuccess: () => refresh() });
+  return useMutation({ mutationFn: (note?: string) => platformCatalogService.createDraft(note), onSuccess: () => refresh() });
 }
 
+/** Deletes a draft: its version and courses leave the cache, so nothing shows it any more. */
 export function useDiscardDraft() {
   const refresh = useRefreshCatalog();
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (versionNo: number) => platformCatalogService.discardDraft(versionNo),
-    onSuccess: () => refresh(),
+    onSuccess: (versions, versionNo) => {
+      queryClient.setQueryData(catalogKeys.versions, versions);
+      queryClient.removeQueries({ queryKey: catalogKeys.version(versionNo), exact: true });
+      queryClient.removeQueries({ queryKey: catalogKeys.publishCheck(versionNo), exact: true });
+      queryClient.removeQueries({ queryKey: catalogKeys.course(versionNo, undefined).slice(0, 4) });
+      // Not awaited: the page still shows the deleted draft, whose refetch now fails (404). Waiting would let it
+      // re-render on that error and unmount the dialog before it can move the admin to another version.
+      void refresh();
+    },
   });
 }
 
@@ -109,8 +122,10 @@ export function usePublishVersion(versionNo: number) {
   const refresh = useRefreshCatalog();
   const queryClient = useQueryClient();
   return useMutation({ mutationFn: ({ note, applyToAll }: { note?: string; applyToAll: boolean }) =>
-    platformCatalogService.publishVersion(versionNo, note, applyToAll), onSuccess: async () => {
-    await Promise.all([
+    platformCatalogService.publishVersion(versionNo, note, applyToAll), onSuccess: () => {
+    // Not awaited: a draft published under a higher number no longer exists as versionNo, so its page would
+    // re-render on the failed refetch and unmount the dialog before it opens the published version.
+    void Promise.all([
       refresh(versionNo),
       queryClient.invalidateQueries({ queryKey: ASSIGNMENTS_KEY }),
       queryClient.invalidateQueries({ queryKey: PULSE_KEYS.all }),
@@ -190,6 +205,15 @@ export function useCourseEdit(versionNo: number, courseId: string) {
         ]);
       }
       return refresh();
+    },
+    // Refused because the version is gone or no longer a draft (another admin published, and this draft may have moved to
+    // another number), or the course changed elsewhere: read it again, so the page shows what is true (and an open
+    // builder follows a moved draft).
+    onError: (err) => {
+      const status = (err as { response?: { status?: number } }).response?.status;
+      if (status !== 404 && status !== 409) return;
+      void queryClient.invalidateQueries({ queryKey: catalogKeys.course(versionNo, courseId) });
+      void queryClient.invalidateQueries({ queryKey: catalogKeys.versions });
     },
   });
 }

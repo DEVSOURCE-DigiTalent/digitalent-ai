@@ -1,5 +1,5 @@
 import { translateUi, useUiLanguage } from '@/lib/i18n';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -8,6 +8,7 @@ import {
   useCatalogVersions,
   useCreateCatalogCourse,
   useCreateDraft,
+  useDiscardDraft,
   useFramework,
   useFrameworks,
   usePublishCheck,
@@ -15,6 +16,11 @@ import {
   useRemoveCatalogCourse,
 } from '@/hooks/use-platform-catalog';
 import { usePermission, PERMISSIONS } from '@/hooks/use-permission';
+import { useDialogFocus } from '@/hooks/use-dialog-focus';
+import { followRenumberedVersions, useCourseHistoryStore } from '../builder/course-history';
+import { useFollowMovedDraft } from './use-follow-moved-draft';
+import { nextDraftName, versionName, versionNameOf } from './lib/version-name';
+import './catalog-drafts.css';
 import type { CatalogCourseRow, CatalogVersionDetail, CatalogVersionSummary, CatalogVersionsOutput } from '@/services/platform-catalog.service';
 import { Footer, LoadError, Loading, Pill } from '../components/pulse-ui';
 import { CHANGE_KIND, LEVEL_NAMES, errorMessage, formatDate, formatMoney } from '../components/pulse-format';
@@ -30,26 +36,41 @@ import {
   Sparkles,
   RefreshCw,
   Layers,
+  AlertTriangle,
+  FilePlus2,
+  GitMerge,
 } from 'lucide-react';
 
 const CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]{1,29}$/;
 
+/** Open drafts, newest first (older servers only give the newest one). */
+function draftNumbers(versions: CatalogVersionsOutput | undefined): number[] {
+  if (!versions) return [];
+  const fromItems = versions.items.filter((v) => v.status === 'DRAFT').map((v) => v.versionNo);
+  const listed = versions.draftVersionNos ?? (versions.draftVersionNo !== null ? [versions.draftVersionNo] : []);
+  return [...new Set([...listed, ...fromItems])].sort((a, b) => b - a);
+}
+
 /**
- * PA-03 / PA-12 · Phiên bản khóa học: catalog version management.
+ * PA-03 / PA-12 · Phiên bản khóa học: catalog version management. Several drafts may be open at once (each copied
+ * from the version in use, published on its own); a draft can be deleted.
  */
 export function PlatformVersionsPage() {
   useUiLanguage();
   const { versionNo: param } = useParams<{ versionNo?: string }>();
   const versions = useCatalogVersions();
-  const navigate = useNavigate();
-  const createDraft = useCreateDraft();
   const { can } = usePermission();
   const canManage = can(PERMISSIONS.PLATFORM_CATALOG_MANAGE);
+  const [creating, setCreating] = useState(false);
   const selected = param !== undefined ? Number(param) : (versions.data?.draftVersionNo ?? versions.data?.currentVersionNo ?? undefined);
   const version = useCatalogVersion(Number.isFinite(selected) ? selected : undefined);
   const data = versions.data;
-  const items = data?.items ?? [];
-  const nextNo = items.length > 0 ? Math.max(0, ...items.map((v) => v.versionNo)) + 1 : 1;
+  // A draft opened by its number and moved to another one while the page was open: open it there.
+  useFollowMovedDraft(
+    param !== undefined && selected !== undefined ? selected : Number.NaN,
+    version.data && { versionId: version.data.version.versionId, status: version.data.version.status },
+    Boolean(version.error),
+  );
 
   const handleRefresh = () => {
     void versions.refetch();
@@ -57,15 +78,6 @@ export function PlatformVersionsPage() {
       void version.refetch();
     }
   };
-
-  const onCreateDraft = () =>
-    createDraft.mutate(undefined, {
-      onSuccess: (draft) => {
-        toast.success(`Đã tạo bản nháp v${draft.version.versionNo}`, { description: `Chép toàn bộ khóa của v${draft.version.basedOnVersionNo ?? '—'}.` });
-        navigate(`/platform/versions/${draft.version.versionNo}`);
-      },
-      onError: (err) => toast.error(errorMessage(err)),
-    });
 
   return (
     <>
@@ -76,7 +88,7 @@ export function PlatformVersionsPage() {
               {translateUi('Phiên bản khóa học')}
             </h1>
             {data?.currentVersionNo && (
-              <span className="pa-rp-version-badge">v{data.currentVersionNo}</span>
+              <span className="pa-rp-version-badge">{translateUi(`Đang dùng phiên bản ${data.currentVersionNo}`)}</span>
             )}
           </div>
           <p className="pa-ov-subtitle">
@@ -96,30 +108,16 @@ export function PlatformVersionsPage() {
             <span>{versions.isFetching ? translateUi('Đang tải...') : translateUi('Làm mới')}</span>
           </button>
 
-          {data &&
-            (data.draftVersionNo !== null ? (
-              selected !== data.draftVersionNo && (
-                <Link
-                  className="btn btn-primary btn-small inline-flex items-center gap-1.5"
-                  to={`/platform/versions/${data.draftVersionNo}`}
-                >
-                  <Edit3 size={14} />
-                  <span>{translateUi(`Mở bản nháp v${data.draftVersionNo}`)}</span>
-                </Link>
-              )
-            ) : (
-              canManage && (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-small inline-flex items-center gap-1.5"
-                  onClick={onCreateDraft}
-                  disabled={createDraft.isPending}
-                >
-                  <Plus size={14} />
-                  <span>{createDraft.isPending ? translateUi('Đang tạo…') : translateUi(`Tạo phiên bản v${nextNo}`)}</span>
-                </button>
-              )
-            ))}
+          {data && canManage && data.currentVersionNo !== null && (
+            <button
+              type="button"
+              className="btn btn-primary btn-small inline-flex items-center gap-1.5"
+              onClick={() => setCreating(true)}
+            >
+              <Plus size={14} />
+              <span>{translateUi('Tạo bản nháp mới')}</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -131,10 +129,18 @@ export function PlatformVersionsPage() {
           <div className="stack pa-min0">
             {version.isLoading && <Loading />}
             {version.error && <LoadError error={version.error} />}
-            {version.data && <VersionCourses key={version.data.version.versionNo} detail={version.data} canManage={canManage} />}
+            {version.data && (
+              <VersionCourses
+                key={version.data.version.versionNo}
+                detail={version.data}
+                canManage={canManage}
+                currentVersionNo={data.currentVersionNo}
+              />
+            )}
           </div>
         </div>
       )}
+      {creating && data && <CreateDraftDialog versions={data} onClose={() => setCreating(false)} />}
       <Footer />
     </>
   );
@@ -175,13 +181,15 @@ function VersionStatus({ version, compact = false }: { version: CatalogVersionSu
 function VersionList({ versions, selected }: { versions: CatalogVersionsOutput; selected: number | undefined }) {
   useUiLanguage();
   const current = versions.items.find((v) => v.status === 'CURRENT');
-  const draft = versions.items.find((v) => v.status === 'DRAFT');
+  const drafts = versions.items.filter((v) => v.status === 'DRAFT').sort((a, b) => b.versionNo - a.versionNo);
   const archived = versions.items.filter((v) => v.status === 'RETIRED');
-  const standardIds = new Set([current?.versionNo, draft?.versionNo, ...archived.map((v) => v.versionNo)]);
+  const standardIds = new Set([current?.versionNo, ...drafts.map((v) => v.versionNo), ...archived.map((v) => v.versionNo)]);
   const others = versions.items.filter((v) => !standardIds.has(v.versionNo));
+  const currentNo = versions.currentVersionNo;
 
   const renderCard = (v: CatalogVersionSummary) => {
     const isCurrent = v.versionNo === selected;
+    const behind = v.status === 'DRAFT' && currentNo !== null && v.basedOnVersionNo !== null && v.basedOnVersionNo !== currentNo;
     return (
       <Link
         key={v.versionNo}
@@ -190,21 +198,33 @@ function VersionList({ versions, selected }: { versions: CatalogVersionsOutput; 
         aria-current={isCurrent ? 'page' : undefined}
       >
         <div className="pa-ver-card-top">
-          <span className="pa-ver-card-title">Phiên bản v{v.versionNo}</span>
+          <span className="pa-ver-card-title">{translateUi(`Phiên bản ${versionName(v, versions.items)}`)}</span>
           <VersionStatus version={v} compact={v.status === 'CURRENT'} />
         </div>
         <div className="pa-ver-card-meta">
-          <span>{v.courseCount} {translateUi("khóa")}</span>
-          <span className="pa-ver-meta-dot">·</span>
-          <span>
-            {v.status === 'DRAFT'
-              ? translateUi(`tạo ${formatDate(v.createdAt)}`)
-              : translateUi(`công bố ${formatDate(v.publishedAt)}`)}
-          </span>
+          {v.status === 'DRAFT' ? (
+            <>
+              <span>{translateUi(`chép từ phiên bản ${v.basedOnVersionNo ?? '—'}`)}</span>
+              <span className="pa-ver-meta-dot">·</span>
+              <span>{translateUi(`tạo ${formatDate(v.createdAt)}`)}</span>
+            </>
+          ) : (
+            <>
+              <span>{v.courseCount} {translateUi("khóa")}</span>
+              <span className="pa-ver-meta-dot">·</span>
+              <span>{translateUi(`công bố ${formatDate(v.publishedAt)}`)}</span>
+            </>
+          )}
         </div>
         {v.status === 'DRAFT' && (
           <div className="pa-ver-changes-tag">
-            {v.newCount} khóa mới, {v.editedCount} khóa đã sửa
+            {changeSummary(v)}
+          </div>
+        )}
+        {behind && (
+          <div className="pa-ver-behind" title={translateUi(`Phiên bản ${currentNo} được công bố sau khi tạo bản nháp này. Khi công bố, các khóa bản nháp không sửa sẽ lấy nội dung của phiên bản ${currentNo}.`)}>
+            <GitMerge size={12} aria-hidden="true" />
+            <span>{translateUi(`Sẽ gộp với phiên bản ${currentNo}`)}</span>
           </div>
         )}
         {v.status !== 'DRAFT' && (v.organizationCount ?? 0) > 0 && (
@@ -221,10 +241,12 @@ function VersionList({ versions, selected }: { versions: CatalogVersionsOutput; 
 
   return (
     <nav className="pa-ver-sidebar pa-ver-list" aria-label="Các phiên bản">
-      {draft && (
+      {drafts.length > 0 && (
         <div className="pa-ver-section">
-          <div className="pa-ver-section-label">Bản nháp</div>
-          {renderCard(draft)}
+          <div className="pa-ver-section-label">{drafts.length > 1 ? translateUi(`Bản nháp (${drafts.length})`) : translateUi('Bản nháp')}</div>
+          <div className="pa-ver-history-list">
+            {drafts.map(renderCard)}
+          </div>
         </div>
       )}
       {current && (
@@ -253,12 +275,17 @@ function VersionList({ versions, selected }: { versions: CatalogVersionsOutput; 
   );
 }
 
-function VersionCourses({ detail, canManage }: { detail: CatalogVersionDetail; canManage: boolean }) {
+function VersionCourses({ detail, canManage, currentVersionNo }: { detail: CatalogVersionDetail; canManage: boolean; currentVersionNo: number | null }) {
   useUiLanguage();
   const { version } = detail;
+  const versionItems = useCatalogVersions().data?.items;
+  const name = versionName(version, versionItems);
   const editable = detail.editable && canManage;
   const [adding, setAdding] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  // Another draft was published since this one was copied: publishing this one merges it with the version in use.
+  const behind = version.status === 'DRAFT' && currentVersionNo !== null && version.basedOnVersionNo !== null && version.basedOnVersionNo !== currentVersionNo;
   const [search, setSearch] = useState('');
   const [levelFilter, setLevelFilter] = useState<'ALL' | number>('ALL');
   const [changedOnly, setChangedOnly] = useState(false);
@@ -266,7 +293,7 @@ function VersionCourses({ detail, canManage }: { detail: CatalogVersionDetail; c
   const term = search.trim().toLowerCase();
   const rows = detail.courses.filter(
     (c) =>
-      (!changedOnly || c.changeKind !== 'UNCHANGED') &&
+      (!changedOnly || isChanged(c)) &&
       (levelFilter === 'ALL' || c.level === levelFilter) &&
       (!term || c.title.toLowerCase().includes(term) || c.code.toLowerCase().includes(term) || c.domainName.toLowerCase().includes(term)),
   );
@@ -275,7 +302,7 @@ function VersionCourses({ detail, canManage }: { detail: CatalogVersionDetail; c
   const basicCount = detail.courses.filter((c) => c.level === 1).length;
   const interCount = detail.courses.filter((c) => c.level === 2).length;
   const advCount = detail.courses.filter((c) => c.level === 3).length;
-  const changedCount = detail.courses.filter((c) => c.changeKind !== 'UNCHANGED').length;
+  const changedCount = detail.courses.filter(isChanged).length;
 
   const navigate = useNavigate();
   const remove = useRemoveCatalogCourse(detail.version.versionNo);
@@ -295,27 +322,43 @@ function VersionCourses({ detail, canManage }: { detail: CatalogVersionDetail; c
 
   const summary =
     version.status === 'DRAFT'
-      ? `Sao chép từ v${version.basedOnVersionNo ?? '—'}. ${version.newCount} khóa mới, ${version.editedCount} khóa đã sửa.`
+      ? `Sao chép từ phiên bản ${version.basedOnVersionNo ?? '—'}. ${changeSummary(version)}.`
       : version.status === 'CURRENT'
         ? 'Bản mới nhất. Tổ chức đăng ký mới nhận bản này, tổ chức khác nhận khi được áp ở hồ sơ tổ chức.'
         : 'Bản cũ (chỉ xem). Vẫn áp được cho một tổ chức ở hồ sơ tổ chức khi cần quay lại.';
 
   return (
     <>
-      {adding && <AddCourseForm versionNo={version.versionNo} onClose={() => setAdding(false)} />}
+      {adding && <AddCourseForm versionNo={version.versionNo} versionLabel={name} onClose={() => setAdding(false)} />}
       <section className="pa-ver-detail-panel" aria-labelledby="version-courses">
         <div className="pa-ver-detail-head">
           <div className="pa-ver-detail-head-left">
             <div className="pa-ver-title-row">
               <h2 id="version-courses" className="panel-title" style={{ fontSize: 17, fontWeight: 700, color: '#0f172a', margin: 0 }}>
-                Khóa học trong v{version.versionNo}
+                {translateUi(`Khóa học trong phiên bản ${name}`)}
               </h2>
               {version.status !== 'CURRENT' && <VersionStatus version={version} />}
             </div>
             <p className="panel-desc" style={{ fontSize: 13, color: '#64748b', margin: 0 }}>{summary}</p>
+            {version.status === 'DRAFT' && (version.releaseNote || version.createdByEmail) && (
+              <p className="pa-ver-draft-meta">
+                {version.releaseNote && <span className="pa-ver-draft-note">“{version.releaseNote}”</span>}
+                {version.createdByEmail && <span>{translateUi(`Tạo bởi ${version.createdByEmail}`)}</span>}
+              </p>
+            )}
           </div>
           {editable && (
             <div className="pa-ver-detail-actions">
+              <button
+                type="button"
+                className="btn btn-outline pa-ver-delete"
+                onClick={() => setDeleting(true)}
+                aria-label={translateUi(`Xóa phiên bản ${name}`)}
+                title={translateUi(`Xóa phiên bản ${name}`)}
+              >
+                <Trash2 size={15} aria-hidden="true" />
+                <span>{translateUi('Xóa')}</span>
+              </button>
               {!adding && (
                 <button
                   type="button"
@@ -334,11 +377,25 @@ function VersionCourses({ detail, canManage }: { detail: CatalogVersionDetail; c
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: 36, fontSize: 13 }}
               >
                 <Sparkles size={15} />
-                Công bố v{version.versionNo}
+                {translateUi(`Công bố phiên bản ${name}`)}
               </button>
             </div>
           )}
         </div>
+
+        {behind && (
+          <div className="pa-ver-merge-note" role="note">
+            <GitMerge size={16} aria-hidden="true" />
+            <div>
+              <strong>{translateUi(`Phiên bản ${currentVersionNo} đã được công bố sau khi tạo bản nháp này.`)}</strong>
+              <span>
+                {translateUi(
+                  `Khi công bố, khóa bản nháp chưa sửa sẽ lấy nội dung của phiên bản ${currentVersionNo}; khóa đã sửa ở cả hai bản giữ nội dung của bản nháp.`,
+                )}
+              </span>
+            </div>
+          </div>
+        )}
 
         {/* Filter toolbar */}
         <div className="pa-ver-filter-toolbar">
@@ -458,8 +515,20 @@ function VersionCourses({ detail, canManage }: { detail: CatalogVersionDetail; c
         </div>
       </section>
       {publishing && <PublishDialog detail={detail} onClose={() => setPublishing(false)} />}
+      {deleting && <DeleteDraftDialog version={version} onClose={() => setDeleting(false)} />}
     </>
   );
+}
+
+/** A course the draft changed: new or other content, or only priced anew (a price is not content). */
+function isChanged(c: CatalogCourseRow): boolean {
+  return c.changeKind !== 'UNCHANGED' || Boolean(c.priceChanged);
+}
+
+/** "1 khóa mới, 2 khóa đã sửa, 3 khóa đổi giá" (the price part only when some course is priced anew). */
+function changeSummary(v: CatalogVersionSummary): string {
+  const priced = v.priceChangedCount ?? 0;
+  return `${v.newCount} khóa mới, ${v.editedCount} khóa đã sửa${priced > 0 ? `, ${priced} khóa đổi giá` : ''}`;
 }
 
 function cleanFrameworkName(rawName: string): string {
@@ -513,10 +582,25 @@ function CourseRowItem({
         {c.questionCount}
       </td>
       <td style={{ textAlign: 'right', fontSize: 13, fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>
-        {c.level === 1 ? <span style={{ color: '#15803d' }}>{translateUi("Miễn phí")}</span> : formatMoney(c.price)}
+        {c.level === 1 ? (
+          <span style={{ color: '#15803d' }}>{translateUi("Miễn phí")}</span>
+        ) : (
+          <>
+            {c.priceChanged && c.previousPrice != null && (
+              <s className="pa-ver-old-price" aria-label={`Giá cũ ${formatMoney(c.previousPrice)}`}>{formatMoney(c.previousPrice)}</s>
+            )}
+            {formatMoney(c.price)}
+          </>
+        )}
       </td>
       <td style={{ textAlign: 'center' }}>
-        <Pill tone={kind?.tone}>{translateUi(kind?.label) ?? c.changeKind}</Pill>
+        {/* A new price is not content: a course only priced anew stays "Giữ nguyên" for companies, so it shows "Đổi giá" alone. */}
+        {!(c.changeKind === 'UNCHANGED' && c.priceChanged) && <Pill tone={kind?.tone}>{translateUi(kind?.label) ?? c.changeKind}</Pill>}
+        {c.priceChanged && (
+          <span className="pa-ver-price-tag" title="Chỉ đổi giá: doanh nghiệp không phải cập nhật, người học không phải học lại">
+            Đổi giá
+          </span>
+        )}
         {c.salesStatus === 'PAUSED' && (
           <span style={{ marginLeft: 4 }}>
             <Pill tone="coral">Tạm ngưng</Pill>
@@ -562,7 +646,7 @@ function CourseRowItem({
   );
 }
 
-function AddCourseForm({ versionNo, onClose }: { versionNo: number; onClose: () => void }) {
+function AddCourseForm({ versionNo, versionLabel, onClose }: { versionNo: number; versionLabel: string; onClose: () => void }) {
   useUiLanguage();
   const navigate = useNavigate();
   const frameworks = useFrameworks();
@@ -579,7 +663,7 @@ function AddCourseForm({ versionNo, onClose }: { versionNo: number; onClose: () 
       { code: form.code.trim().toUpperCase(), title: form.title.trim(), domainId: form.domainId, level: form.level },
       {
         onSuccess: (course) => {
-          toast.success(`Đã thêm ${course.code} vào bản nháp v${versionNo}.`, { description: 'Tiếp theo: thêm mô đun và nội dung.' });
+          toast.success(`Đã thêm ${course.code} vào phiên bản ${versionLabel}.`, { description: 'Tiếp theo: thêm mô đun và nội dung.' });
           navigate(`/platform/versions/${versionNo}/courses/${course.courseId}`);
         },
         onError: (err) => toast.error(errorMessage(err)),
@@ -591,7 +675,7 @@ function AddCourseForm({ versionNo, onClose }: { versionNo: number; onClose: () 
     <form className="surface pad" onSubmit={submit} aria-labelledby="add-course-title">
       <div className="pa-card-head">
         <h2 id="add-course-title" className="panel-title">
-          Thêm khóa học vào v{versionNo}
+          {translateUi(`Thêm khóa học vào phiên bản ${versionLabel}`)}
         </h2>
         <button type="button" className="btn btn-ghost btn-small" onClick={onClose}>{translateUi("Hủy")}</button>
       </div>
@@ -653,13 +737,23 @@ function PublishDialog({ detail, onClose }: { detail: CatalogVersionDetail; onCl
   const check = usePublishCheck(versionNo, true);
   const publish = usePublishVersion(versionNo);
   const versions = useCatalogVersions();
+  const name = versionName(detail.version, versions.data?.items);
   const navigate = useNavigate();
-  const [note, setNote] = useState('');
+  // The note written when the draft was created is kept unless changed here.
+  const [note, setNote] = useState(detail.version.releaseNote ?? '');
   // Off: organizations keep the version they learn from; the admin applies the new one per organization.
   const [applyToAll, setApplyToAll] = useState(false);
   const closeButton = useRef<HTMLButtonElement>(null);
   const changed = detail.courses.filter((c) => c.changeKind !== 'UNCHANGED');
   const currentNo = versions.data?.currentVersionNo;
+  // The number it is published under (a draft "1.2" becomes the next published number); older servers keep the
+  // draft's own number. Unknown until the check answers.
+  const publishAs = check.data ? (check.data.publishAsVersionNo ?? versionNo) : null;
+  const fromCurrent = check.data?.fromCurrent ?? [];
+  const conflicts = check.data?.conflicts ?? [];
+  const priceConflicts = check.data?.priceConflicts ?? [];
+  const priceChanges = check.data?.priceChanges ?? [];
+  const merging = check.data != null && check.data.basedOnVersionNo != null && check.data.currentVersionNo != null && check.data.basedOnVersionNo !== check.data.currentVersionNo;
 
   useEffect(() => {
     closeButton.current?.focus();
@@ -668,19 +762,30 @@ function PublishDialog({ detail, onClose }: { detail: CatalogVersionDetail; onCl
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
 
-  const onPublish = () =>
-    publish.mutate({ note: note.trim() || undefined, applyToAll }, {
-      onSuccess: () => {
-        toast.success(`Đã công bố v${versionNo}`, {
-          description: applyToAll
-            ? 'Mọi doanh nghiệp đã chuyển sang phiên bản mới.'
-            : 'Doanh nghiệp đã nhận thông báo và tự quyết định áp dụng hay giữ bản đang dùng.',
-        });
-        onClose();
-        navigate(`/platform/versions/${versionNo}`);
-      },
-      onError: (err) => toast.error(errorMessage(err)),
+  // Awaited rather than given to mutate(): mutate() drops its callbacks once the dialog unmounts, and the draft's
+  // page may re-render meanwhile (a renumbered draft no longer exists), so the admin would stay on a dead page.
+  const onPublish = async () => {
+    let published: CatalogVersionDetail;
+    const before = versions.data?.items;
+    try {
+      published = await publish.mutateAsync({ note: note.trim() || undefined, applyToAll });
+    } catch (err) {
+      toast.error(errorMessage(err));
+      return;
+    }
+    // A draft that held the number taken is moved: its undo steps follow it (matched by id once the list is read).
+    void versions.refetch().then((result) => followRenumberedVersions(before, result.data?.items));
+    const no = published.version.versionNo;
+    toast.success(name === String(no) ? `Đã công bố phiên bản ${no}` : `Đã công bố phiên bản ${name} thành phiên bản ${no}`, {
+      description: changed.length === 0
+        ? 'Chỉ đổi giá: giá mới áp dụng cho đơn mua từ bây giờ, doanh nghiệp không phải cập nhật gì.'
+        : applyToAll
+          ? 'Mọi doanh nghiệp đã chuyển sang phiên bản mới.'
+          : 'Doanh nghiệp đã nhận thông báo và tự quyết định áp dụng hay giữ bản đang dùng.',
     });
+    onClose();
+    navigate(`/platform/versions/${no}`);
+  };
 
   // Rendered on <body>: inside the console a transformed ancestor turns `position: fixed` into page-relative, so the
   // dialog sat below the fold with its buttons cut off. The .pulse-ui wrapper keeps the console button styles.
@@ -702,7 +807,7 @@ function PublishDialog({ detail, onClose }: { detail: CatalogVersionDetail; onCl
             </div>
             <div>
               <h2 id="publish-title" style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#0f172a' }}>
-                Công bố phiên bản v{versionNo}
+                {translateUi(`Công bố phiên bản ${name}`)}
               </h2>
               <small style={{ fontSize: 12, color: '#64748b' }}>Chuyển mốc neo chính thức của nền tảng</small>
             </div>
@@ -714,16 +819,54 @@ function PublishDialog({ detail, onClose }: { detail: CatalogVersionDetail; onCl
 
         <div style={{ padding: '20px 24px', display: 'grid', gap: 18 }}>
           <div style={{ padding: '12px 16px', borderRadius: 10, background: '#eff6ff', border: '1px solid #bfdbfe', fontSize: 13, color: '#1e40af' }}>
-            Sau khi công bố, mốc neo ⚓ sẽ chuyển {currentNo ? translateUi(`từ v${currentNo} `) : ''}sang <strong>v{versionNo}</strong>.{' '}
+            Sau khi công bố, mốc neo ⚓ sẽ chuyển {currentNo ? translateUi(`từ phiên bản ${currentNo} `) : ''}sang <strong>{publishAs !== null ? translateUi(`phiên bản ${publishAs}`) : translateUi('phiên bản mới')}</strong>.{' '}
             {applyToAll
               ? translateUi('Mọi doanh nghiệp chuyển sang bản này ngay, kể cả nơi đang dùng bản cũ hơn.')
               : translateUi('Mỗi doanh nghiệp nhận thông báo và tự quyết định áp dụng hay giữ bản đang dùng. Doanh nghiệp đang dùng thử và doanh nghiệp đăng ký sau nhận bản này ngay.')}{' '}
-            {translateUi('Khi một doanh nghiệp áp dụng, nhân viên học lại các khóa thay đổi từ đầu, kể cả người đã đạt; chứng nhận đã cấp vẫn giữ.')}
+            {translateUi('Khi một doanh nghiệp áp dụng, nhân viên học lại các khóa đổi nội dung từ đầu, kể cả người đã đạt; chứng nhận đã cấp vẫn giữ. Khóa chỉ đổi giá không bắt ai học lại.')}
           </div>
+
+          {merging && check.data && (
+            <div className="pa-pub-merge" role="note">
+              <div className="pa-pub-merge-head">
+                <GitMerge size={15} aria-hidden="true" />
+                <strong>
+                  {translateUi(`Gộp với phiên bản ${check.data.currentVersionNo} (công bố sau khi tạo bản nháp từ phiên bản ${check.data.basedOnVersionNo})`)}
+                </strong>
+              </div>
+              {fromCurrent.length > 0 && (
+                <p>
+                  {translateUi(`${fromCurrent.length} khóa bản nháp không đụng tới sẽ lấy nội dung của phiên bản ${check.data.currentVersionNo}:`)}{' '}
+                  <span className="pa-pub-merge-codes">{fromCurrent.map((c) => c.code).join(', ')}</span>
+                </p>
+              )}
+              {conflicts.length > 0 && (
+                <p className="pa-pub-merge-warn">
+                  <AlertTriangle size={13} aria-hidden="true" />
+                  <span>
+                    {translateUi(`${conflicts.length} khóa đã sửa ở cả hai bản, giữ nội dung của bản nháp (phần sửa ở phiên bản ${check.data.currentVersionNo} sẽ không còn):`)}{' '}
+                    <span className="pa-pub-merge-codes">{conflicts.map((c) => c.code).join(', ')}</span>
+                  </span>
+                </p>
+              )}
+              {priceConflicts.length > 0 && (
+                <p className="pa-pub-merge-warn">
+                  <AlertTriangle size={13} aria-hidden="true" />
+                  <span>
+                    {translateUi(`${priceConflicts.length} khóa đổi giá ở cả hai bản, giữ giá của bản nháp:`)}{' '}
+                    <span className="pa-pub-merge-codes">{priceConflicts.map((c) => c.code).join(', ')}</span>
+                  </span>
+                </p>
+              )}
+              {fromCurrent.length === 0 && conflicts.length === 0 && priceConflicts.length === 0 && (
+                <p>{translateUi('Không có khóa nào bị ảnh hưởng: các khóa thay đổi ở hai bản không trùng nhau.')}</p>
+              )}
+            </div>
+          )}
 
           <div>
             <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#475569', display: 'block', marginBottom: 8 }}>
-              Các khóa có thay đổi ({changed.length})
+              Các khóa đổi nội dung ({changed.length})
             </span>
             <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 8 }}>
               {changed.map((c) => (
@@ -738,9 +881,39 @@ function PublishDialog({ detail, onClose }: { detail: CatalogVersionDetail; onCl
                   </small>
                 </li>
               ))}
-              {changed.length === 0 && <li style={{ padding: '8px 12px', fontSize: 13, color: '#64748b', fontStyle: 'italic' }}>Chưa có khóa nào được thêm hay sửa.</li>}
+              {changed.length === 0 && <li style={{ padding: '8px 12px', fontSize: 13, color: '#64748b', fontStyle: 'italic' }}>Không có khóa nào được thêm hay sửa nội dung.</li>}
             </ul>
           </div>
+
+          {priceChanges.length > 0 && (
+            <div className="pa-pub-prices">
+              <span className="pa-pub-prices-title">Đổi giá ({priceChanges.length})</span>
+              <p className="pa-pub-prices-note">
+                Doanh nghiệp không phải cập nhật, người học không phải học lại. Giá mới áp dụng cho đơn mua từ lúc công bố; doanh nghiệp đã mua không trả thêm.
+              </p>
+              <ul>
+                {priceChanges.map((c) => (
+                  <li key={c.courseId}>
+                    <span className="pa-pub-prices-course">
+                      <strong>{c.code}</strong> · {translateUi(c.title)}
+                    </span>
+                    <span className="pa-pub-prices-money">
+                      {c.fromPrice !== c.toPrice ? (
+                        <>
+                          <s>{formatMoney(c.fromPrice)}</s> → <strong>{formatMoney(c.toPrice)}</strong>
+                        </>
+                      ) : (
+                        formatMoney(c.toPrice)
+                      )}
+                      {c.fromSalesStatus !== c.toSalesStatus && (
+                        <em>{c.toSalesStatus === 'PAUSED' ? ' · tạm ngưng bán' : ' · mở bán lại'}</em>
+                      )}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           <div>
             <span style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: '#475569', display: 'block', marginBottom: 8 }}>
@@ -811,7 +984,9 @@ function PublishDialog({ detail, onClose }: { detail: CatalogVersionDetail; onCl
               style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
             >
               <Anchor size={15} />
-              {publish.isPending ? 'Đang xuất bản…' : translateUi(`Xác nhận công bố v${versionNo}`)}
+              {publish.isPending
+                ? 'Đang xuất bản…'
+                : publishAs !== null ? translateUi(`Công bố thành phiên bản ${publishAs}`) : translateUi('Xác nhận công bố')}
             </button>
           </div>
         </div>
@@ -819,5 +994,167 @@ function PublishDialog({ detail, onClose }: { detail: CatalogVersionDetail; onCl
     </div>
     </div>,
     document.body,
+  );
+}
+
+/** Shell of the draft dialogs, rendered on <body> like the publish dialog (Tab stays inside, Escape closes). */
+function DraftDialog({ titleId, title, subtitle, icon, tone, onClose, children, footer }: {
+  titleId: string;
+  title: string;
+  subtitle?: string;
+  icon: ReactNode;
+  tone: 'create' | 'danger';
+  onClose: () => void;
+  children: ReactNode;
+  footer: ReactNode;
+}) {
+  useUiLanguage();
+  const panel = useRef<HTMLDivElement>(null);
+  useDialogFocus(true, panel, onClose);
+  return createPortal(
+    <div className="pulse-ui pa-dd-root">
+      <div className="pa-dd-overlay" onClick={onClose}>
+        <div ref={panel} className="pa-dd" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
+          <div className="pa-dd-head">
+            <span className={`pa-dd-icon is-${tone}`} aria-hidden="true">{icon}</span>
+            <div className="pa-dd-titles">
+              <h2 id={titleId}>{title}</h2>
+              {subtitle && <small>{subtitle}</small>}
+            </div>
+            <button type="button" className="btn btn-ghost btn-small pa-dd-close" onClick={onClose} aria-label={translateUi('Đóng')}>
+              <X size={18} aria-hidden="true" />
+            </button>
+          </div>
+          <div className="pa-dd-body">{children}</div>
+          <div className="pa-dd-foot">{footer}</div>
+        </div>
+      </div>
+    </div>,
+    document.body,
+  );
+}
+
+/** A new draft copied from the version in use; the drafts already open stay as they are. */
+function CreateDraftDialog({ versions, onClose }: { versions: CatalogVersionsOutput; onClose: () => void }) {
+  useUiLanguage();
+  const navigate = useNavigate();
+  const createDraft = useCreateDraft();
+  const [note, setNote] = useState('');
+  const open = draftNumbers(versions).map((no) => versionNameOf(no, versions.items));
+  const currentNo = versions.currentVersionNo;
+  const nextName = nextDraftName(versions.items, currentNo);
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    createDraft.mutate(note, {
+      onSuccess: (draft) => {
+        toast.success(`Đã tạo phiên bản ${versionName(draft.version, versions.items)}`, {
+          description: `Bản nháp chép toàn bộ khóa của phiên bản ${draft.version.basedOnVersionNo ?? '—'}.`,
+        });
+        onClose();
+        navigate(`/platform/versions/${draft.version.versionNo}`);
+      },
+      onError: (err) => toast.error(errorMessage(err)),
+    });
+  };
+
+  return (
+    <DraftDialog
+      titleId="create-draft-title"
+      title={translateUi('Tạo bản nháp mới')}
+      subtitle={translateUi(`Chép toàn bộ khóa học của phiên bản ${currentNo ?? '—'} (bản đang dùng)`)}
+      icon={<FilePlus2 size={18} />}
+      tone="create"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>{translateUi('Hủy')}</button>
+          <button type="submit" form="create-draft-form" className="btn btn-primary pa-dd-main" disabled={createDraft.isPending}>
+            <Plus size={15} aria-hidden="true" />
+            {createDraft.isPending ? translateUi('Đang tạo…') : translateUi(`Tạo phiên bản ${nextName}`)}
+          </button>
+        </>
+      }
+    >
+      <form id="create-draft-form" onSubmit={submit} className="pa-dd-form">
+        <p className="pa-dd-text">
+          {translateUi('Mỗi bản nháp sửa và công bố riêng, không ảnh hưởng bản đang dùng hay bản nháp khác.')}
+        </p>
+        {open.length > 0 && (
+          <p className="pa-dd-hint">
+            {translateUi(`Đang mở ${open.length} bản nháp: phiên bản ${open.join(', ')}.`)}{' '}
+            {translateUi('Bản nào công bố sau sẽ tự gộp với bản đã công bố trước.')}
+          </p>
+        )}
+        <label className="pa-dd-field">
+          <span>{translateUi('Ghi chú')} <small>{translateUi('(không bắt buộc)')}</small></span>
+          <textarea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            maxLength={1000}
+            rows={3}
+            placeholder={translateUi('VD: Sửa lỗi chính tả khóa M1-F')}
+          />
+        </label>
+      </form>
+    </DraftDialog>
+  );
+}
+
+/** Deletes a draft and everything edited in it; the version in use and the other drafts are not touched. */
+function DeleteDraftDialog({ version, onClose }: { version: CatalogVersionSummary; onClose: () => void }) {
+  useUiLanguage();
+  const navigate = useNavigate();
+  const discard = useDiscardDraft();
+  const clearHistory = useCourseHistoryStore((s) => s.clearVersion);
+  const changes = version.newCount + version.editedCount + (version.priceChangedCount ?? 0);
+  const name = versionName(version, useCatalogVersions().data?.items);
+
+  // Awaited rather than given to mutate(): mutate() drops its callbacks once the dialog unmounts, and the page of
+  // the deleted draft may re-render on its failed refetch first, leaving the admin on a version that is gone.
+  const onDelete = async () => {
+    let versions: CatalogVersionsOutput;
+    try {
+      versions = await discard.mutateAsync(version.versionNo);
+    } catch (err) {
+      toast.error(errorMessage(err));
+      return;
+    }
+    // The number of a deleted draft may be given to the next one: its undo steps must not follow.
+    clearHistory(version.versionNo);
+    toast.success(`Đã xóa phiên bản ${name}`);
+    onClose();
+    const next = versions.currentVersionNo ?? versions.draftVersionNo;
+    navigate(next != null ? `/platform/versions/${next}` : '/platform/versions', { replace: true });
+  };
+
+  return (
+    <DraftDialog
+      titleId="delete-draft-title"
+      title={translateUi(`Xóa phiên bản ${name}?`)}
+      subtitle={version.releaseNote ? `“${version.releaseNote}”` : translateUi(`Bản nháp chép từ phiên bản ${version.basedOnVersionNo ?? '—'}`)}
+      icon={<Trash2 size={18} />}
+      tone="danger"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn btn-ghost" onClick={onClose}>{translateUi('Giữ bản nháp')}</button>
+          <button type="button" className="btn pa-danger pa-dd-main" onClick={onDelete} disabled={discard.isPending}>
+            <Trash2 size={15} aria-hidden="true" />
+            {discard.isPending ? translateUi('Đang xóa…') : translateUi(`Xóa phiên bản ${name}`)}
+          </button>
+        </>
+      }
+    >
+      <p className="pa-dd-text">
+        {changes > 0
+          ? translateUi(`Mọi chỉnh sửa trong bản nháp sẽ mất: ${changeSummary(version)}.`)
+          : translateUi('Bản nháp chưa có chỉnh sửa nào.')}{' '}
+        {translateUi('Không hoàn tác được.')}
+      </p>
+      <p className="pa-dd-hint">
+        {translateUi('Bản đang dùng, các bản đã công bố và những bản nháp khác vẫn giữ nguyên. Tệp ảnh, video đã tải lên vẫn còn trong kho.')}
+      </p>
+    </DraftDialog>
   );
 }

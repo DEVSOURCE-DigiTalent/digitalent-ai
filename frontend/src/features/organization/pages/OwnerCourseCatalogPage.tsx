@@ -1,6 +1,6 @@
 import { useTrialLock } from '@/hooks/use-trial-lock';
 import { canonicalCourseCode, courseCodeKey } from '@/features/courses/course-code';
-import { leavingWith, withBoughtWith } from '@/features/courses/course-bundle';
+import { boughtWithCode, leavingWith, onSaleOnly, withBoughtWith } from '@/features/courses/course-bundle';
 import { translateUi, useUiLanguage } from '@/lib/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
@@ -152,7 +152,9 @@ export function OwnerCourseCatalogPage() {
     const codes = new Set(selectedParam.split(',').map(courseCodeKey).filter(Boolean));
     const picked = allCourses.filter((course) => codes.has(courseCodeKey(course.code)) && !isOwnedCourse(course));
     const { courses } = withBoughtWith(picked, allCourses, isOwnedCourse);
-    setCart(new Map(courses.map((course) => [canonicalCourseCode(course.code), toCartItem(course)])));
+    const { kept, paused } = onSaleOnly(courses);
+    if (paused.length > 0) toast.info(pausedNotice(paused));
+    setCart(new Map(kept.map((course) => [canonicalCourseCode(course.code), toCartItem(course)])));
   }, [selectedParam, allCourses]);
 
   useEffect(() => {
@@ -168,7 +170,8 @@ export function OwnerCourseCatalogPage() {
     (!levelFilter || courseLevel(course) === levelFilter)
     && (statusFilter === 'all' || (statusFilter === 'owned') === isOwnedCourse(course));
   const ownedCount = allCourses.filter(isOwnedCourse).length;
-  const toBuy = allCourses.filter((course) => !isOwnedCourse(course));
+  // Not owned and on sale: a course paused for sale is shown but cannot be put in the cart.
+  const toBuy = allCourses.filter((course) => !isOwnedCourse(course) && !course.salesPaused);
 
   // An Advanced course goes in (and out) with the Intermediate course of its domain when the company does not have it.
   const toggleCart = (course: CourseListItem) => {
@@ -181,13 +184,20 @@ export function OwnerCourseCatalogPage() {
       if (advanced.length > 0) toast.info(translateUi(`Đã bỏ cả ${advanced.join(', ')}: khóa Nâng cao cần khóa Trung cấp cùng lĩnh vực.`));
     } else {
       const { courses, added } = withBoughtWith([course], allCourses, (item) => isOwnedCourse(item) || next.has(canonicalCourseCode(item.code)));
+      const { paused } = onSaleOnly(courses);
+      if (paused.length > 0) {
+        toast.info(pausedNotice(paused));
+        return;
+      }
       courses.forEach((item) => next.set(canonicalCourseCode(item.code), toCartItem(item)));
       if (added.length > 0) toast.info(translateUi(`Đã thêm kèm ${added.map((item) => translateUi(item.title)).join(', ')}: khóa Nâng cao được mua cùng khóa Trung cấp của lĩnh vực.`));
     }
     setCart(next);
   };
   const addToCart = (list: CourseListItem[]) => {
-    const { courses } = withBoughtWith(list, allCourses, (item) => isOwnedCourse(item) || cart.has(canonicalCourseCode(item.code)));
+    const { courses: all } = withBoughtWith(list, allCourses, (item) => isOwnedCourse(item) || cart.has(canonicalCourseCode(item.code)));
+    const { kept: courses, paused } = onSaleOnly(all);
+    if (paused.length > 0) toast.info(pausedNotice(paused));
     setCart(new Map([...cart, ...courses.map((course) => [canonicalCourseCode(course.code), toCartItem(course)] as const)]));
   };
   const addAllToBuy = () => addToCart(toBuy);
@@ -311,10 +321,31 @@ function toCartItem(course: CourseListItem): CartItem {
 /** Bought and waiting for the company's review (R&D, else the owner): employees learn it once approved. */
 const waitsForReview = (course: CourseListItem) => isOwnedCourse(course) && Boolean(course.reviewPendingSince);
 
+/**
+ * The course that keeps this one from being bought now: itself when its sales are paused, or the Intermediate course an
+ * Advanced one would come with (same domain, not owned) when that one is paused. Undefined = can be bought.
+ */
+function pausedFor(course: CourseListItem, domainCourses: readonly CourseListItem[]): CourseListItem | undefined {
+  if (isOwnedCourse(course)) return undefined;
+  if (course.salesPaused) return course;
+  const lower = boughtWithCode(course.code);
+  const lowerCourse = lower ? domainCourses.find((item) => courseCodeKey(item.code) === lower) : undefined;
+  return lowerCourse && !isOwnedCourse(lowerCourse) && lowerCourse.salesPaused ? lowerCourse : undefined;
+}
+
+/** Toast for the courses left out of the cart because their sales are paused (or bring a paused one). */
+function pausedNotice(paused: CourseListItem[]) {
+  const names = paused.filter((course) => course.salesPaused).map((course) => translateUi(course.title));
+  const withThem = paused.filter((course) => !course.salesPaused).map((course) => translateUi(course.title));
+  return translateUi(`${names.join(', ')} đang tạm ngưng bán nên chưa mua được`)
+    + (withThem.length > 0 ? translateUi(` (kể cả ${withThem.join(', ')}, vì phải mua kèm).`) : '.');
+}
+
 function statusText(course: CourseListItem) {
   const level = courseLevel(course);
   if (level <= 1) return 'Miễn phí';
   if (waitsForReview(course)) return 'Chờ duyệt';
+  if (!isOwnedCourse(course) && course.salesPaused) return 'Tạm ngưng bán';
   return isOwnedCourse(course) ? 'Đã mua' : levelPricing(level, course.price).badge;
 }
 
@@ -501,8 +532,11 @@ function DomainSpotlight({ branches, branch, onPick, matches, referredId, cart, 
   useUiLanguage();
   const courses = branch.slots.flatMap((slot) => slotCourse(slot.courses));
   const missing = courses.filter((course) => !isOwnedCourse(course));
-  const missingTotal = missing.reduce((sum, course) => sum + levelPricing(courseLevel(course), course.price).price, 0);
-  const missingInCart = missing.length > 0 && missing.every((course) => cart.has(canonicalCourseCode(course.code)));
+  // Only what can be bought now goes in the cart: a course paused for sale (or bringing a paused one) is left out.
+  const buyable = missing.filter((course) => !pausedFor(course, courses));
+  const pausedCount = missing.length - buyable.length;
+  const missingTotal = buyable.reduce((sum, course) => sum + levelPricing(courseLevel(course), course.price).price, 0);
+  const missingInCart = buyable.length > 0 && buyable.every((course) => cart.has(canonicalCourseCode(course.code)));
   return (
     <aside className="ck-spot" data-course-domain={branch.domain} aria-label={translateUi(`Lĩnh vực ${domainNumber(branch.domain)} · ${branch.category.name}`)}>
       <div className="ck-picker" role="group" aria-label={translateUi('Chọn lĩnh vực')}>
@@ -531,7 +565,7 @@ function DomainSpotlight({ branches, branch, onPick, matches, referredId, cart, 
           }
           return slotCourses.map((course) => (
             <SpotStep key={course.id} course={course} domain={branch.domain} dim={!matches(course)} referred={course.id === referredId}
-              inCart={cart.has(canonicalCourseCode(course.code))} onToggleCart={() => onToggleCart(course)}
+              inCart={cart.has(canonicalCourseCode(course.code))} onToggleCart={() => onToggleCart(course)} pausedBy={pausedFor(course, courses)}
               suggestion={isOwnedCourse(course) ? undefined : suggested.get(courseCodeKey(course.code))} />
           ));
         })}
@@ -540,10 +574,16 @@ function DomainSpotlight({ branches, branch, onPick, matches, referredId, cart, 
       <div className="ck-spot__foot" data-full={missing.length === 0 || undefined}>
         {missing.length === 0 ? (
           <span><Check size={15} aria-hidden="true" />{translateUi('Đủ cả 3 cấp cho lĩnh vực này')}</span>
+        ) : buyable.length === 0 ? (
+          <span>{translateUi(`Còn ${missing.length} khóa, đang tạm ngưng bán`)}</span>
         ) : (
           <>
-            <span>{translateUi(`Còn ${missing.length} khóa · ${missingTotal.toLocaleString('vi-VN')} ₫ để đủ lĩnh vực`)}</span>
-            <button type="button" onClick={() => onAddMany(missing)} disabled={missingInCart}>
+            <span>
+              {pausedCount === 0
+                ? translateUi(`Còn ${missing.length} khóa · ${missingTotal.toLocaleString('vi-VN')} ₫ để đủ lĩnh vực`)
+                : translateUi(`Mua được ${buyable.length} khóa · ${missingTotal.toLocaleString('vi-VN')} ₫ · ${pausedCount} khóa đang tạm ngưng bán`)}
+            </span>
+            <button type="button" onClick={() => onAddMany(buyable)} disabled={missingInCart}>
               {missingInCart ? <><Check size={14} aria-hidden="true" />{translateUi('Đã trong giỏ')}</> : <><ShoppingCart size={14} aria-hidden="true" />{translateUi('Mua đủ lĩnh vực')}</>}
             </button>
           </>
@@ -562,7 +602,7 @@ function DomainSpotlight({ branches, branch, onPick, matches, referredId, cart, 
   );
 }
 
-function SpotStep({ course, domain, dim, referred, inCart, onToggleCart, suggestion }: {
+function SpotStep({ course, domain, dim, referred, inCart, onToggleCart, suggestion, pausedBy }: {
   course: CourseListItem;
   domain: number;
   dim: boolean;
@@ -570,6 +610,8 @@ function SpotStep({ course, domain, dim, referred, inCart, onToggleCart, suggest
   inCart: boolean;
   onToggleCart: () => void;
   suggestion?: CourseSuggestion;
+  /** The course paused for sale that keeps this one from being bought (itself, or the Intermediate course it comes with). */
+  pausedBy?: CourseListItem;
 }) {
   useUiLanguage();
   const level = courseLevel(course);
@@ -598,7 +640,11 @@ function SpotStep({ course, domain, dim, referred, inCart, onToggleCart, suggest
         </span>
         {suggestion && <SuggestionTag suggestion={suggestion} />}
       </Link>
-      {!owned && (
+      {/* Paused itself: the status line already says so. Brought with a paused course: say which. */}
+      {!owned && pausedBy && pausedBy !== course && (
+        <span className="ck-step__paused">{translateUi(`Chưa mua được: ${levelName(courseLevel(pausedBy))} đang ngưng bán`)}</span>
+      )}
+      {!owned && !pausedBy && (
         <button type="button" className="ck-step__cart" aria-pressed={inCart} onClick={onToggleCart}
           aria-label={translateUi(inCart ? `Bỏ ${code} khỏi giỏ` : `Thêm ${code} vào giỏ`)}>
           {inCart ? <><Check size={13} aria-hidden="true" />{translateUi('Trong giỏ')}</> : <><Plus size={13} aria-hidden="true" />{translateUi('Thêm vào giỏ')}</>}

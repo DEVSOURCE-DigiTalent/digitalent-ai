@@ -125,6 +125,11 @@ export function OwnerCourseDetailPage() {
     : pricing.formatted;
   const checkoutCodes = [boughtWith?.code, course.code].filter(Boolean).map((code) => canonicalCourseCode(code)).join(',');
   const checkoutPath = `/enterprise/courses/checkout?courses=${encodeURIComponent(checkoutCodes)}`;
+  // Sales paused by DigiTalent (this course, or the Intermediate course it is bought with): nothing to buy for now.
+  const salesPaused = !hasLicense && Boolean(course.salesPaused || boughtWith?.salesPaused);
+  const pausedText = course.salesPaused
+    ? 'Khóa học đang tạm ngưng bán, doanh nghiệp chưa mua được lúc này.'
+    : `Khóa Nâng cao phải mua kèm khóa “${boughtWith?.title ?? ''}”, nhưng khóa đó đang tạm ngưng bán.`;
 
   const assignedEmployees = assignmentsData?.items ?? [];
   const completedCount = assignedEmployees.filter(
@@ -158,7 +163,7 @@ export function OwnerCourseDetailPage() {
               className="inline-block size-[6px] rounded-full"
               style={{ background: 'var(--po-coral)' }}
             />
-            {isBasic ? 'Nền tảng cơ bản · Miễn phí' : hasLicense ? translateUi(waiting ? `${tierLabel} · Đã mua · chờ duyệt` : `${tierLabel} · Đã mua cho cả doanh nghiệp`) : translateUi(`${tierLabel} · Cần mua khóa học`)}
+            {isBasic ? 'Nền tảng cơ bản · Miễn phí' : hasLicense ? translateUi(waiting ? `${tierLabel} · Đã mua · chờ duyệt` : `${tierLabel} · Đã mua cho cả doanh nghiệp`) : translateUi(salesPaused ? `${tierLabel} · Tạm ngưng bán` : `${tierLabel} · Cần mua khóa học`)}
           </span>
 
           <h1>
@@ -170,7 +175,7 @@ export function OwnerCourseDetailPage() {
           </div>
 
           {/* A bought course is open to every employee: only a course not bought has an action here. */}
-          {!hasLicense && (
+          {!hasLicense && !salesPaused && (
           <div className="flex flex-wrap items-center gap-2.5 mt-6">
               <Link
                 to={checkoutPath}
@@ -256,6 +261,14 @@ export function OwnerCourseDetailPage() {
             }}
           >
             <b>{translateUi('Doanh nghiệp đã mua khóa học này.')}</b>{translateUi(" Mọi nhân viên đều học được, không giới hạn số người.")}</div>
+        ) : salesPaused ? (
+          <div
+            role="status"
+            className="rounded-[11px] border p-4 text-xs mb-4"
+            style={{ borderColor: '#cbd5e1', background: '#f8fafc', color: '#334155' }}
+          >
+            <b>{translateUi('Tạm ngưng bán.')}</b>{' '}{translateUi(pausedText)}
+          </div>
         ) : (
           <div
             className="rounded-[11px] border p-4 text-xs mb-4 flex flex-wrap items-center justify-between gap-3"
@@ -345,7 +358,7 @@ export function OwnerCourseDetailPage() {
             isBasic={isBasic}
             completedCount={completedCount}
             hasLicense={hasLicense}
-            checkoutPath={checkoutPath}
+            checkoutPath={salesPaused ? undefined : checkoutPath}
           />
         </div>
 

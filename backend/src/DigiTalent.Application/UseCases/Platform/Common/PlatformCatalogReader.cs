@@ -30,7 +30,8 @@ public static class PlatformCatalogReader
         var current = await context.PlatformCatalogVersions.AsNoTracking()
             .Where(v => v.Status == Statuses.PlatformCatalogVersion.Current).Select(v => (Guid?)v.Id).FirstOrDefaultAsync();
         var draft = await context.PlatformCatalogVersions.AsNoTracking()
-            .Where(v => v.Status == Statuses.PlatformCatalogVersion.Draft).Select(v => (Guid?)v.Id).FirstOrDefaultAsync();
+            .Where(v => v.Status == Statuses.PlatformCatalogVersion.Draft).OrderByDescending(v => v.VersionNo)
+            .Select(v => (Guid?)v.Id).FirstOrDefaultAsync(); // the newest open draft
         var sizes = current is { } currentId ? await ContentSizesAsync(context, currentId) : new Dictionary<Guid, (int, int)>();
         var draftPrices = draft is { } draftId
             ? await context.PlatformCatalogCourses.AsNoTracking().Where(c => c.VersionId == draftId)

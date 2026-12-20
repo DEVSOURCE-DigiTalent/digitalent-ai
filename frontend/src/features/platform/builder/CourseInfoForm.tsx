@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { toast } from 'sonner';
 import { useFramework, useFrameworks } from '@/hooks/use-platform-catalog';
 import { platformCatalogService, type CatalogCourseDetail } from '@/services/platform-catalog.service';
-import { LEVEL_NAMES, errorMessage, formatMoney } from '../components/pulse-format';
+import { LEVEL_NAMES, PAID_PRICE_HINT, SALES_PAUSE_ENABLED, errorMessage, formatMoney, isPaidPriceValid } from '../components/pulse-format';
 import { CourseBuilderPanel } from './CourseBuilderLayout';
 import type { CourseEdit } from './builder-types';
 import {
@@ -38,12 +38,15 @@ export function CourseInfoForm({
   edit,
   onNext,
   onAddModule,
+  versionLabel = String(course.versionNo),
 }: {
   course: CatalogCourseDetail;
   editable: boolean;
   edit: CourseEdit;
   onNext: () => void;
   onAddModule: () => void;
+  /** How the version is named on screen ("3", a draft "1.2"). */
+  versionLabel?: string;
 }) {
   useUiLanguage();
   const initial = {
@@ -65,7 +68,10 @@ export function CourseInfoForm({
 
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
   const codeValid = !course.codeEditable || CODE_PATTERN.test(form.code.trim().toUpperCase());
-  const valid = codeValid && form.title.trim().length >= 3 && Boolean(form.domainId) && form.price >= 0;
+  const priceValid = free || isPaidPriceValid(form.price);
+  const valid = codeValid && form.title.trim().length >= 3 && Boolean(form.domainId) && priceValid;
+  // Pausing a course's sale is hidden (SALES_PAUSE_ENABLED): the choice shows only to reopen a course already paused.
+  const showSales = SALES_PAUSE_ENABLED || course.salesStatus === 'PAUSED';
 
   const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((f) => ({ ...f, [key]: value }));
 
@@ -128,7 +134,7 @@ export function CourseInfoForm({
               }}
             >
               <Lock size={13} aria-hidden="true" />
-              <span>{translateUi(`Phiên bản v${course.versionNo}`)}</span>
+              <span>{translateUi(`Phiên bản ${versionLabel}`)}</span>
             </span>
           </div>
 
@@ -491,11 +497,11 @@ export function CourseInfoForm({
             <div className="pa-cb-panel-title">
               <DollarSign size={18} style={{ color: 'var(--pa-accent, #b85c24)' }} aria-hidden="true" />
               <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700, color: '#0f172a' }}>
-                {translateUi('Giá và mở bán')}
+                {translateUi(showSales ? 'Giá và mở bán' : 'Giá khóa')}
               </h2>
             </div>
             <div className="pa-cb-panel-desc">
-              {translateUi('Giá khóa (mua một lần cho cả doanh nghiệp) và trạng thái mở bán.')}
+              {translateUi(showSales ? 'Giá khóa (mua một lần cho cả doanh nghiệp) và trạng thái mở bán.' : 'Mua một lần cho cả doanh nghiệp.')}
             </div>
           </div>
         </div>
@@ -516,24 +522,33 @@ export function CourseInfoForm({
                 <input
                   id="field-price"
                   type="number"
-                  min={0}
+                  min={free ? 0 : 1000}
                   step={1000}
                   className="pa-cb-input"
                   value={free ? 0 : form.price}
                   onChange={(e) => set('price', Number(e.target.value))}
                   disabled={free}
+                  aria-invalid={!priceValid || undefined}
+                  aria-describedby="field-price-hint"
                   style={{ fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}
                 />
                 <span className="pa-cb-price-suffix">₫</span>
               </div>
-              <small style={{ fontSize: 13, color: '#475569', marginTop: 5, display: 'block' }}>
+              <small
+                id="field-price-hint"
+                role={priceValid ? undefined : 'alert'}
+                style={{ fontSize: 13, color: priceValid ? '#475569' : '#b91c1c', marginTop: 5, display: 'block' }}
+              >
                 {free
                   ? translateUi('Khóa Cơ bản luôn miễn phí.')
-                  : translateUi('Giá áp dụng khi phiên bản này được công bố.')}
+                  : !priceValid
+                    ? translateUi(PAID_PRICE_HINT)
+                    : translateUi('Giá áp dụng khi phiên bản này được công bố.')}
               </small>
             </div>
 
             {/* Cột 2: Thẻ chọn trạng thái trực quan */}
+            {showSales && (
             <div>
               <div className="pa-cb-field-label">
                 <span>{translateUi('Trạng thái mở bán')}</span>
@@ -568,6 +583,7 @@ export function CourseInfoForm({
                 </button>
               </div>
             </div>
+            )}
           </div>
         </div>
       </div>

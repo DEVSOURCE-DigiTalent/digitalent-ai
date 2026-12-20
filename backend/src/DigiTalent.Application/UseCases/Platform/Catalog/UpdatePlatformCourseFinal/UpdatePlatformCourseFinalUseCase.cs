@@ -89,13 +89,16 @@ public class UpdatePlatformCourseFinalUseCase : IUseCase<UpdatePlatformCourseFin
         currentRow.FinalCriteria = JsonSerializer.Serialize(storedCriteria);
         PlatformCatalogEditor.MarkEdited(currentRow);
 
-        // Carry the same weights into a draft that still uses the current rubric.
-        var draft = await _context.PlatformCatalogVersions.FirstOrDefaultAsync(v => v.Status == Statuses.PlatformCatalogVersion.Draft);
-        var draftRow = draft is null ? null : catalogRows.FirstOrDefault(c => c.VersionId == draft.Id);
-        if (draftRow != null && draftRow.DomainId == currentRow.DomainId && draftRow.Level == currentRow.Level
-            && PlatformCourseContentReader.Criteria(draftRow.FinalCriteria).SequenceEqual(previousCriteria))
+        // Carry the same weights into every open draft that still uses the current rubric.
+        var draftIds = await _context.PlatformCatalogVersions
+            .Where(v => v.Status == Statuses.PlatformCatalogVersion.Draft).Select(v => v.Id).ToListAsync();
+        foreach (var draftRow in catalogRows.Where(c => draftIds.Contains(c.VersionId)))
         {
-            draftRow.FinalCriteria = currentRow.FinalCriteria;
+            if (draftRow.DomainId == currentRow.DomainId && draftRow.Level == currentRow.Level
+                && PlatformCourseContentReader.Criteria(draftRow.FinalCriteria).SequenceEqual(previousCriteria))
+            {
+                draftRow.FinalCriteria = currentRow.FinalCriteria;
+            }
         }
 
         var catalogSourceIds = catalogRows.Select(c => c.Id).ToHashSet();
