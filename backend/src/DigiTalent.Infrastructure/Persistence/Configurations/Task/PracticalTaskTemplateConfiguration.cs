@@ -1,3 +1,4 @@
+using DigiTalent.Domain.Constants;
 using DigiTalent.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -15,6 +16,9 @@ public class PracticalTaskTemplateConfiguration : IEntityTypeConfiguration<Pract
         {
             table.HasCheckConstraint("ck_practical_task_templates_source_type", "source_type IN ('MANUAL','AI_DRAFT')");
             table.HasCheckConstraint("ck_practical_task_templates_status", "status IN ('DRAFT','ACTIVE','ARCHIVED')");
+            table.HasCheckConstraint("ck_practical_task_templates_kind", "kind IN ('COURSE_FINAL','PRACTICAL','POST_ASSESSMENT')");
+            table.HasCheckConstraint("ck_practical_task_templates_manager_task",
+                "(kind = 'POST_ASSESSMENT') = (manager_task_id IS NOT NULL)");
         });
         builder.HasKey(x => x.Id);
 
@@ -28,5 +32,13 @@ public class PracticalTaskTemplateConfiguration : IEntityTypeConfiguration<Pract
         builder.HasOne<Organization>().WithMany().HasForeignKey(x => x.OrganizationId);
         builder.HasOne<Course>().WithMany().HasForeignKey(x => x.RelatedCourseId);
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedByUserId);
+
+        // Đánh giá sau học (v3.20): mỗi nhiệm vụ nhiều nhất một bài đang dùng.
+        builder.Property(x => x.Kind).IsRequired().HasMaxLength(20).HasDefaultValue(PostAssessments.PaperKind.Practical);
+        builder.HasOne<PostAssessmentManagerTask>().WithMany().HasForeignKey(x => x.ManagerTaskId);
+        builder.HasOne<PracticalTaskTemplate>().WithMany().HasForeignKey(x => x.CopiedFromTemplateId);
+        builder.HasIndex(x => x.ManagerTaskId).IsUnique()
+            .HasFilter("manager_task_id IS NOT NULL AND status <> 'ARCHIVED'")
+            .HasDatabaseName("ux_practical_task_templates_manager_task");
     }
 }

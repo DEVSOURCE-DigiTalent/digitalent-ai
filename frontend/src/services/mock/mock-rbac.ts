@@ -45,6 +45,12 @@ const EMPLOYEE = [
 const MANAGER = [
   ...SELF_SERVICE,
   P.ASSISTANT_CHAT,
+  P.POST_ASSESSMENT_CAMPAIGN_READ,
+  P.POST_ASSESSMENT_TASK_MANAGE,
+  P.POST_ASSESSMENT_PAPER_MANAGE,
+  P.POST_ASSESSMENT_GRADE,
+  P.POST_ASSESSMENT_SUPPORT_REQUEST,
+  P.POST_ASSESSMENT_REPORT_READ,
   P.DIGITAL_NEWS_READ,
   P.DEPARTMENT_READ,
   P.EMPLOYEE_READ,
@@ -185,6 +191,14 @@ const OWNER = [
   // Báo cáo hành vi khi làm bài cuối khóa (trong Khoảng trống năng lực OW-21)
   P.BEHAVIOR_REPORT_READ,
   P.BEHAVIOR_REPORT_ANALYZE,
+  // Đánh giá sau học
+  P.POST_ASSESSMENT_CAMPAIGN_MANAGE,
+  P.POST_ASSESSMENT_CAMPAIGN_READ,
+  P.POST_ASSESSMENT_TASK_MANAGE,
+  P.POST_ASSESSMENT_PAPER_MANAGE,
+  P.POST_ASSESSMENT_GRADE,
+  P.POST_ASSESSMENT_SUPPORT_REQUEST,
+  P.POST_ASSESSMENT_REPORT_READ,
 ];
 
 /** Personal workspace users: the employee capabilities, without any organization data (nor the enterprise news page). */
@@ -196,6 +210,7 @@ const MATRIX: Record<Role, string[]> = {
     'rnd.course.manage', 'account.view_own', 'account.update_own_profile', 'account.change_own_password',
     P.NOTIFICATION_READ_OWN, P.NOTIFICATION_MARK_READ, P.SIGNALR_CONNECT,
     P.DIGITAL_NEWS_READ, P.DIGITAL_NEWS_REFRESH,
+    P.POST_ASSESSMENT_SUPPORT_HANDLE, P.POST_ASSESSMENT_PAPER_MANAGE, P.POST_ASSESSMENT_GRADE,
   ],
   [ROLES.MANAGER]: MANAGER,
   [ROLES.EMPLOYEE]: EMPLOYEE,
@@ -210,9 +225,10 @@ const MATRIX: Record<Role, string[]> = {
     'platform.commerce.read',
     'platform.trial.manage',
     'audit_log.read_system',
+    P.PLATFORM_ASSESSMENT_SUPPORT_MANAGE,
   ],
-  // Mentor chấm bài dùng thử doanh nghiệp (chưa có màn hình mock)
-  [ROLES.MENTOR]: ['trial.review'],
+  // Mentor: chấm bài dùng thử doanh nghiệp; soạn / chấm bài đánh giá sau học khi được phân công (G5)
+  [ROLES.MENTOR]: ['trial.review', P.POST_ASSESSMENT_SUPPORT_HANDLE, P.POST_ASSESSMENT_PAPER_MANAGE, P.POST_ASSESSMENT_GRADE],
 };
 
 /** Permissions for a role set. */

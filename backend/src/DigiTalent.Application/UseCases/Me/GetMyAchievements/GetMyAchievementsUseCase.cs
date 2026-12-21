@@ -57,7 +57,7 @@ public class GetMyAchievementsUseCase : IUseCase<GetMyAchievementsUseCaseInput, 
                 from evaluation in _context.TaskEvaluations.AsNoTracking()
                 join submission in _context.TaskSubmissions.AsNoTracking() on evaluation.TaskSubmissionId equals submission.Id
                 join assignment in _context.TaskAssignments.AsNoTracking() on submission.TaskAssignmentId equals assignment.Id
-                where assignment.EmployeeId == employee.Id && evaluation.Verdict == Statuses.TaskVerdict.Passed
+                where assignment.EmployeeId == employee.Id && assignment.ManagerTaskId == null && evaluation.Verdict == Statuses.TaskVerdict.Passed
                 select new { assignment.TitleSnapshot, evaluation.OverallScore, evaluation.EvaluatedAt })
             .ToListAsync();
 

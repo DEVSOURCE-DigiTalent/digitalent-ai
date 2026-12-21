@@ -8,6 +8,7 @@ using DigiTalent.Application.UseCases.Organization.Research;
 using DigiTalent.Domain.Constants;
 using DigiTalent.Domain.Constants.Authorization;
 using DigiTalent.Domain.Entities;
+using DigiTalent.Domain.Events;
 using Microsoft.EntityFrameworkCore;
 
 namespace DigiTalent.Application.UseCases.Organization.Invitations;
@@ -101,6 +102,8 @@ public class ActivateInvitationUseCase : IUseCase<ActivateInvitationUseCaseInput
             var department = await _context.Departments.SingleAsync(d => d.Id == employee.DepartmentId && d.OrganizationId == invitation.OrganizationId);
             if (department.ManagerEmployeeId.HasValue && department.ManagerEmployeeId != employee.Id)
                 throw new ConflictException("Phòng ban đã có trưởng phòng. Hãy nhờ doanh nghiệp kiểm tra lại lời mời.");
+            if (department.ManagerEmployeeId != employee.Id)
+                _context.AddDomainEvent(new DepartmentManagerAssigned(department.OrganizationId, department.Id, employee.Id));
             department.ManagerEmployeeId = employee.Id;
             employee.DirectManagerId = null;
             var colleagues = await _context.Employees.Where(e => e.DepartmentId == department.Id

@@ -6,13 +6,13 @@ import type {
   MyCompetencyProfile, MyCompetencyRef, MyCompetencySummary, MyConfirmedCompetency, MyCourseCard, MyCourseDetail,
   MyCourses, MyCourseSummary, MyDashboard, MyDeadline, MyEmployeeInfo, MyEnrollment, MyEvidenceItem,
   MyEvidenceTimeline, MyLearningPath, MyLearningPathStep, MyLesson, MyPrerequisite, MySkillGap, MyTaskCard,
-  MyTaskDetail, MyTaskEvaluation, MyTaskFile, MyTasks, MyTaskSubmission, MyTaskSummary, SkillGapSkipReason,
-  SubmitTaskResult, TaskAssignmentStatus,
+  MyTaskEvaluation, MyTaskFile, MyTaskSubmission, MyTaskSummary, SkillGapSkipReason,
+  TaskAssignmentStatus,
 } from '../../../me.service';
 import { newId } from '../../mock-store';
 import { CATEGORY_BY_ID, COMPETENCIES, COMPETENCY_BY_ID, COURSES, COURSE_BY_ID, type CatalogCourse } from '../catalog';
 import { computeSkillGapItems, recommendCourses, summarize } from '../engine';
-import { badRequest, conflict, forbidden, matchesSearch, notFound, paginate, pageRequest } from '../http';
+import { conflict, forbidden, matchesSearch, notFound, paginate, pageRequest } from '../http';
 import { activeRequirementSet, currentLevels, enrollmentsFor, latestRun, skillGapBlocker, toRequirementLines } from '../org-logic';
 import { route } from '../router';
 import type {
@@ -32,15 +32,6 @@ const SELF_ENROLLED = 'Tự đăng ký';
 const MAX_ATTEMPTS = 3;
 const SUBMIT_GRACE_MS = 30_000;
 const TOP_GAPS = 5;
-const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
-const MAX_ATTACHMENTS = 10;
-const MAX_LINKS = 10;
-const CONTENT_MIN_LENGTH = 20;
-const ALLOWED_EXTENSIONS = [
-  '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.ppt', '.pptx', '.txt', '.csv',
-  '.png', '.jpg', '.jpeg', '.gif', '.webp', '.zip', '.mp4',
-];
-const URL_PATTERN = /^https?:\/\/\S+$/i;
 
 const NO_EMPLOYEE_PROFILE = 'Tài khoản của bạn chưa được gắn hồ sơ nhân viên. Vui lòng liên hệ quản trị viên.';
 const NOT_ENROLLED = 'Bạn cần ghi danh khóa học trước khi học bài này.';
@@ -524,12 +515,6 @@ function myTasks(data: OrgData, employee: EmployeeRecord): PracticalTaskRecord[]
   return (data.tasks ?? [])
     .filter((t) => t.status === 'ACTIVE' && t.assignedEmployeeIds.includes(employee.id))
     .sort((a, b) => b.assignedAt.localeCompare(a.assignedAt));
-}
-
-function myTask(data: OrgData, employee: EmployeeRecord, taskId: string): PracticalTaskRecord {
-  const task = myTasks(data, employee).find((t) => t.id === taskId);
-  if (!task) throw notFound('Không tìm thấy nhiệm vụ được giao cho bạn.');
-  return task;
 }
 
 function submissionOf(data: OrgData, employee: EmployeeRecord, taskId: string): TaskSubmissionRecord | undefined {
@@ -1360,103 +1345,3 @@ route('GET', '/me/assessment-attempts/:attemptId/result', ({ org, params, sessio
   }
   return resultOf(data, employee, scored);
 });
-
-// ── EM-14..EM-17: nhiệm vụ thực tế ───────────────────────────────────────────
-
-route('GET', '/me/tasks', ({ org, session }): MyTasks => {
-  const data = org();
-  const employee = myEmployee(data, session);
-  const items = myTasks(data, employee).map((t) => withoutSubmissions(taskCard(data, employee, t)));
-  return { items, summary: taskSummary(items) };
-});
-
-route('GET', '/me/tasks/:assignmentId', ({ org, params, session }): MyTaskDetail => {
-  const data = org();
-  const employee = myEmployee(data, session);
-  const task = myTask(data, employee, params.assignmentId);
-  return {
-    ...taskCard(data, employee, task),
-    rubric: task.rubricCriteria.map((r) => ({ id: r.id, label: r.label, description: r.description, maxPoints: r.maxPoints })),
-    maxAttachmentBytes: MAX_ATTACHMENT_BYTES,
-    maxAttachments: MAX_ATTACHMENTS,
-    allowedExtensions: ALLOWED_EXTENSIONS,
-  };
-});
-
-route('POST', '/me/tasks/:assignmentId/attachments', ({ body, params, session, update }) => update((data): MyTaskFile => {
-  const employee = myEmployee(data, session);
-  const task = myTask(data, employee, params.assignmentId);
-  const form = body as unknown as { get?: (name: string) => unknown };
-  const file = typeof form.get === 'function' ? form.get('file') : undefined;
-  if (!(file instanceof Blob)) throw badRequest('Vui lòng chọn tệp cần tải lên.', 'FILE_REQUIRED', 'file');
-  const fileName = (file as File).name ?? 'tep-dinh-kem';
-  const extension = `.${fileName.split('.').pop()?.toLowerCase() ?? ''}`;
-  if (!ALLOWED_EXTENSIONS.includes(extension)) throw badRequest(`Định dạng ${extension} không được hỗ trợ.`, 'FILE_TYPE', 'file');
-  if (file.size === 0 || file.size > MAX_ATTACHMENT_BYTES) throw badRequest('Tệp rỗng hoặc vượt quá 20 MB.', 'FILE_SIZE', 'file');
-  const record = {
-    id: newId('file'),
-    taskId: task.id,
-    employeeId: employee.id,
-    fileName,
-    contentType: file.type || undefined,
-    sizeBytes: file.size,
-    uploadedAt: nowIso(),
-  };
-  data.taskFiles = [...(data.taskFiles ?? []), record];
-  return { id: record.id, fileName, contentType: record.contentType ?? null, sizeBytes: record.sizeBytes };
-}), { status: 201 });
-
-route('GET', '/me/tasks/:assignmentId/attachments/:fileId', () => {
-  throw notFound(NO_FILE_CONTENT);
-});
-
-route('POST', '/me/tasks/:assignmentId/submissions', ({ body, params, session, update }) => update((data): SubmitTaskResult => {
-  const employee = myEmployee(data, session);
-  const task = myTask(data, employee, params.assignmentId);
-  const content = typeof body.content === 'string' ? body.content.trim() : '';
-  if (content.length < CONTENT_MIN_LENGTH) throw badRequest('Mô tả cần tối thiểu 20 ký tự.', 'CONTENT_TOO_SHORT', 'content');
-  const links = (Array.isArray(body.linkUrls) ? body.linkUrls : []).map((l) => String(l).trim()).filter(Boolean);
-  if (links.length > MAX_LINKS) throw badRequest('Tối đa 10 đường dẫn.', 'TOO_MANY_LINKS', 'linkUrls');
-  if (links.some((l) => !URL_PATTERN.test(l) || l.includes(';'))) {
-    throw badRequest('Đường dẫn phải bắt đầu bằng http:// hoặc https://.', 'INVALID_LINK', 'linkUrls');
-  }
-  const fileIds = (Array.isArray(body.attachmentIds) ? body.attachmentIds : []).map(String);
-  if (fileIds.length > MAX_ATTACHMENTS) throw badRequest('Tối đa 10 tệp đính kèm.', 'TOO_MANY_FILES', 'attachmentIds');
-  const mine = new Set((data.taskFiles ?? []).filter((f) => f.taskId === task.id && f.employeeId === employee.id).map((f) => f.id));
-  if (fileIds.some((id) => !mine.has(id))) throw badRequest('Tệp đính kèm không hợp lệ.', 'INVALID_FILE', 'attachmentIds');
-
-  const existing = submissionOf(data, employee, task.id);
-  const status = assignmentStatus(existing);
-  if (status !== 'ASSIGNED' && status !== 'NEEDS_REVISION') {
-    throw conflict(status === 'SUBMITTED' ? 'Bài nộp trước đang chờ đánh giá.' : 'Nhiệm vụ đã có kết quả đánh giá.');
-  }
-
-  const now = nowIso();
-  let submission = existing;
-  if (submission) {
-    const { id: _id, taskId: _taskId, employeeId: _employeeId, employeeName: _name, previousVersions, ...current } = submission;
-    submission.previousVersions = [...(previousVersions ?? []), current];
-    Object.assign(submission, { submittedAt: now, content, linkUrls: links, fileUrls: fileIds, status: 'PENDING_REVIEW', evaluation: undefined });
-  } else {
-    submission = {
-      id: newId('sub'),
-      taskId: task.id,
-      employeeId: employee.id,
-      employeeName: employee.fullName,
-      submittedAt: now,
-      content,
-      linkUrls: links,
-      fileUrls: fileIds,
-      status: 'PENDING_REVIEW',
-    };
-    data.submissions = [submission, ...(data.submissions ?? [])];
-  }
-  recordAudit(data, session, 'PRACTICAL_EVIDENCE_SUBMITTED', 'TASK_SUBMISSION', submission.id, `Nộp bài cho: ${task.title}`);
-  return {
-    assignmentId: task.id,
-    submissionId: submission.id,
-    versionNo: (submission.previousVersions?.length ?? 0) + 1,
-    submittedAt: now,
-    assignmentStatus: 'SUBMITTED',
-  };
-}), { status: 201, message: 'Đã nộp minh chứng.' });

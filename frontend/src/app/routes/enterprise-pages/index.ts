@@ -16,5 +16,8 @@ export const ENTERPRISE_PAGES: PageRegistry = {
   ...WORK_PAGES,
   ...MANAGER_PAGES,
   ...EMPLOYEE_PAGES,
+  'SHR-08': lazyPage(() => import('@/features/post-assessment/pages/PaperBuilderPage'), 'PaperBuilderPage'),
+  'SHR-09': lazyPage(() => import('@/features/post-assessment/pages/GradingPage'), 'GradingPage'),
+  'RD-02': lazyPage(() => import('@/features/post-assessment/pages/SupportDeskPage'), 'SupportDeskPage'),
   'RD-01': lazyPage(() => import('@/features/enterprise-research/ResearchCoursesPage'), 'ResearchCoursesPage'),
 };

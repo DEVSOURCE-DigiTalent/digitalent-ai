@@ -19,6 +19,7 @@ public class EndpointCoverageTests
         "api/v1/invitations/{token}", "api/v1/invitations/activate",
         "api/v1/payment-webhooks/payos",
         "api/v1/platform/assets/{id:guid}/content", "api/v1/pulse/recordings/{recordingId:guid}/content",
+        "api/v1/post-assessments/files/{fileId:guid}/content",
         "api/v1/individual/plans", "api/v1/individual/plans/{planCode}",
         "api/v1/individual-registrations", "api/v1/individual-registrations/{id:guid}",
         "api/v1/individual-registrations/{id:guid}/resend", "api/v1/individual-registrations/{id:guid}/verify",

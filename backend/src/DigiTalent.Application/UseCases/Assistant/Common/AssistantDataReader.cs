@@ -685,7 +685,7 @@ public sealed class AssistantDataReader
                 .ToListAsync(),
 
             "task_status" => await _context.TaskAssignments.AsNoTracking()
-                .Where(t => employeeIds.Contains(t.EmployeeId))
+                .Where(t => employeeIds.Contains(t.EmployeeId) && t.ManagerTaskId == null)
                 .GroupBy(t => t.Status)
                 .Select(g => new { status = g.Key, count = g.Count() })
                 .ToListAsync(),
@@ -737,7 +737,7 @@ public sealed class AssistantDataReader
     private IQueryable<TaskAssignment> VisibleTasks()
     {
         var visibleIds = _employeeScope.VisibleEmployees().Select(e => e.Id);
-        return _context.TaskAssignments.AsNoTracking().Where(t => visibleIds.Contains(t.EmployeeId));
+        return _context.TaskAssignments.AsNoTracking().Where(t => visibleIds.Contains(t.EmployeeId) && t.ManagerTaskId == null);
     }
 
     private async Task<Dictionary<Guid, string>> DepartmentNamesAsync(IEnumerable<Guid> ids)

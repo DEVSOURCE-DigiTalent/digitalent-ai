@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import apiClient from '../api-client';
-import { taskService } from '../task.service';
 import { organizationService } from '../organization.service';
 import { assignmentService } from '../assignment.service';
 import { analyticsService } from '../analytics.service';
@@ -13,32 +12,6 @@ function response<T>(data: T) {
 afterEach(() => { vi.restoreAllMocks(); });
 
 describe('BE2 wire contracts', () => {
-  it('serializes task rubrics and evaluation scores as JSON strings', async () => {
-    const post = vi.spyOn(apiClient, 'post')
-      .mockResolvedValueOnce(response({ id: 'task-1', rubricCriteria: '[{"id":"quality","label":"Chất lượng","maxPoints":100}]' }))
-      .mockResolvedValueOnce(response({ id: 'submission-1', evaluation: { rubricScores: '{"quality":80}' } }));
-
-    const task = await taskService.createTask({
-      title: 'Báo cáo', description: 'Mô tả', expectedOutput: 'Tệp',
-      competencyIds: ['competency-1'], targetLevel: 3,
-      assignedEmployeeIds: ['employee-1'], dueDate: '2026-11-01',
-      rubricCriteria: [{ id: 'quality', label: 'Chất lượng', maxPoints: 100, description: '' }],
-    });
-    expect(post.mock.calls[0][0]).toBe('/tasks');
-    expect(post.mock.calls[0][1]).toMatchObject({
-      dueDate: '2026-11-01T00:00:00Z',
-      rubricCriteria: '[{"id":"quality","label":"Chất lượng","maxPoints":100,"description":""}]',
-    });
-    expect(task.data.data?.rubricCriteria).toHaveLength(1);
-
-    const evaluated = await taskService.evaluateSubmission('submission-1', {
-      score: 80, feedback: 'Đạt', decision: 'APPROVED', rubricScores: { quality: 80 },
-    });
-    expect(post.mock.calls[1][0]).toBe('/submissions/submission-1/evaluate');
-    expect(post.mock.calls[1][1]).toMatchObject({ rubricScores: '{"quality":80}', decision: 'APPROVED' });
-    expect(evaluated.data.data?.evaluation?.rubricScores).toEqual({ quality: 80 });
-  });
-
   it('sends organization settings inside the BE2 settings dictionary', async () => {
     const put = vi.spyOn(apiClient, 'put').mockResolvedValue(response({ success: true }));
     await organizationService.updateSettings({

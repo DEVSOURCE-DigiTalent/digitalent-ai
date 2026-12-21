@@ -215,6 +215,8 @@ public static class Permissions
         public const string CommerceRead = "platform.commerce.read";
         /// <summary>Yêu cầu chấm bài dùng thử của doanh nghiệp: xem, phân công mentor, quản lý tài khoản mentor.</summary>
         public const string TrialManage = "platform.trial.manage";
+        /// <summary>Đánh giá sau học: the companies' requests for a mentor — assign one or decline (PA-20).</summary>
+        public const string AssessmentSupportManage = "platform.assessment_support.manage";
     }
 
     /// <summary>
@@ -253,6 +255,30 @@ public static class Permissions
         public const string ReadOwn = "feedback.read_own";
         public const string ReadAll = "feedback.read_all";
         public const string Manage = "feedback.manage";
+    }
+
+    /// <summary>
+    /// Đánh giá sau học (canonical v3.19): the owner runs campaigns, the department heads (and the owner for the heads) get
+    /// the campaign's tasks for their department.
+    /// </summary>
+    public static class PostAssessment
+    {
+        /// <summary>Create, edit, open, cancel, archive campaigns; do a department's task instead of its head.</summary>
+        public const string CampaignManage = "post_assessment.campaign.manage";
+        /// <summary>Read campaigns (a manager only through the tasks of the departments they head).</summary>
+        public const string CampaignRead = "post_assessment.campaign.read";
+        /// <summary>Work on a campaign task of one's department.</summary>
+        public const string TaskManage = "post_assessment.task.manage";
+        /// <summary>Write the paper of a task: whoever runs it, or R&amp;D / a mentor who took a request to write it (G5).</summary>
+        public const string PaperManage = "post_assessment.paper.manage";
+        /// <summary>Grade the papers one is the grader of (G4; R&amp;D and mentors through a grading request, G5).</summary>
+        public const string Grade = "post_assessment.grade";
+        /// <summary>Ask the company's R&amp;D or a DigiTalent mentor to write or grade a task's paper (G5).</summary>
+        public const string SupportRequest = "post_assessment.support.request";
+        /// <summary>The requests sent to oneself: the company's R&amp;D, or a mentor the Platform Admin assigned (G5).</summary>
+        public const string SupportHandle = "post_assessment.support.handle";
+        /// <summary>The campaign report (G6): the owner for the company, a head for the tasks they run.</summary>
+        public const string ReportRead = "post_assessment.report.read";
     }
 
     public static class System

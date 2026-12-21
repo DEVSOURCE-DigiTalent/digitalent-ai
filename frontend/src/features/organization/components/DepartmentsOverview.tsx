@@ -7,6 +7,7 @@ import { Modal } from '@/components/shared/Modal';
 import { useSetDepartmentManager } from '@/hooks/use-departments';
 import { useMembers } from '@/hooks/use-members';
 import type { DepartmentListItem } from '@/services/department.service';
+import { organizationErrorMessage } from '@/lib/organization-errors';
 import { personInitials } from '@/lib/utils';
 import { needsManager } from '../lib/department-manager';
 
@@ -153,7 +154,7 @@ function AssignManagerDialog({ department, departments, onClose, onInvite }: {
       toast.success(translateUi(`${name} là trưởng phòng ${department.name}`));
       onClose();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : translateUi('Chưa đặt được trưởng phòng. Thử lại.'));
+      toast.error(organizationErrorMessage(error, translateUi('Chưa đặt được trưởng phòng. Thử lại.')));
     }
   };
 

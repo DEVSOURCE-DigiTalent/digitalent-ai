@@ -7,7 +7,7 @@ const MANAGER_ROLES = [ROLES.MANAGER];
 
 /**
  * MANAGER screens according to UI/UX spec v2.1 (§7, §3.3).
- * Shared task and evaluation screens (MG-08..12) live in work.ts.
+ * The retired practical task screens (MG-08..12) live in work.ts and lead to Đánh giá sau học (MG-15 / OW-48).
  */
 export const MANAGER_SCREENS: ScreenDef[] = [
   // ── Tổng quan ──
@@ -70,6 +70,23 @@ export const MANAGER_SCREENS: ScreenDef[] = [
     roles: MANAGER_ROLES,
     permission: P.DASHBOARD_DEPARTMENT_READ,
     priority: 'P1',
+  },
+  // ── Đánh giá sau học: nhiệm vụ của trưởng phòng (MG-16 là Report Studio) ──
+  {
+    id: 'MG-15',
+    title: 'Đánh giá sau học',
+    path: '/enterprise/team/assessments',
+    roles: MANAGER_ROLES,
+    permission: P.POST_ASSESSMENT_TASK_MANAGE,
+    priority: 'P0',
+  },
+  {
+    id: 'MG-17',
+    title: 'Giao bài đánh giá',
+    path: '/enterprise/team/assessments/:taskId',
+    roles: MANAGER_ROLES,
+    permission: P.POST_ASSESSMENT_TASK_MANAGE,
+    priority: 'P0',
   },
   {
     id: 'MG-16',

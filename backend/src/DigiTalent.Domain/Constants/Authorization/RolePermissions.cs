@@ -25,6 +25,10 @@ public static class RolePermissions
             // Bản tin năng lực số & AI: R&D đọc tin để cập nhật nội dung khóa học.
             Permissions.DigitalNews.Read,
             Permissions.DigitalNews.Refresh,
+            // Đánh giá sau học: requests to write or grade a paper sent to the company's R&D (RD-02).
+            Permissions.PostAssessment.SupportHandle,
+            Permissions.PostAssessment.PaperManage,
+            Permissions.PostAssessment.Grade,
         },
         [Roles.Owner] = new[]
         {
@@ -145,6 +149,15 @@ public static class RolePermissions
             Permissions.BehaviorReport.Read,
             Permissions.BehaviorReport.Analyze,
 
+            // Đánh giá sau học: đợt đánh giá + nhiệm vụ "Các trưởng phòng" / làm thay trưởng phòng.
+            Permissions.PostAssessment.CampaignManage,
+            Permissions.PostAssessment.CampaignRead,
+            Permissions.PostAssessment.TaskManage,
+            Permissions.PostAssessment.PaperManage,
+            Permissions.PostAssessment.Grade,
+            Permissions.PostAssessment.SupportRequest,
+            Permissions.PostAssessment.ReportRead,
+
             Permissions.DigitalNews.Read,
             Permissions.DigitalNews.Refresh,
 
@@ -154,6 +167,14 @@ public static class RolePermissions
 
         [Roles.Manager] = new[]
         {
+            // Đánh giá sau học: nhiệm vụ của bộ phận mình đang làm trưởng phòng.
+            Permissions.PostAssessment.CampaignRead,
+            Permissions.PostAssessment.TaskManage,
+            Permissions.PostAssessment.PaperManage,
+            Permissions.PostAssessment.Grade,
+            Permissions.PostAssessment.SupportRequest,
+            Permissions.PostAssessment.ReportRead,
+
             Permissions.Account.ViewOwn,
             Permissions.Account.UpdateOwnProfile,
             Permissions.Account.ChangeOwnPassword,
@@ -243,6 +264,7 @@ public static class RolePermissions
             Permissions.Platform.CatalogManage,
             Permissions.Platform.CommerceRead,
             Permissions.Platform.TrialManage,
+            Permissions.Platform.AssessmentSupportManage,
 
             Permissions.Feedback.ReadAll,
             Permissions.Feedback.Manage,
@@ -258,6 +280,11 @@ public static class RolePermissions
             Permissions.Notification.SignalRConnect,
 
             Permissions.Trial.Review,
+
+            // Đánh giá sau học: the requests a Platform Admin assigned to this mentor (MT-08..MT-10).
+            Permissions.PostAssessment.SupportHandle,
+            Permissions.PostAssessment.PaperManage,
+            Permissions.PostAssessment.Grade,
         },
 
         [Roles.Employee] = new[]

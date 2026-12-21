@@ -1,0 +1,182 @@
+/*
+ * Báo cáo của đợt đánh giá sau học (OW-51 tab "Báo cáo", MG-17): bộ lọc, tiến độ (C1), người cần hỗ trợ (C5) — từ v3.22
+ * (spec §22) kết quả là Đạt / Chưa đạt kèm nhận xét, không còn biểu đồ điểm, tiêu chí hay mức — và hộp xem từng người.
+ * Classes pas-r* / pas-* on the --po-* tokens, every one with a light fallback because the printout (report-print.tsx,
+ * this file read as text) has no page tokens.
+ *
+ * Chart colours are roles (--rp-*), checked with the dataviz validator (scripts/validate_palette.js):
+ *  - progress steps (C1), ordinal, one hue: #72bdb3 → #3aa69a → #137b84 → #0b4d55 light (light end 2.18:1),
+ *    #1d6b66 → #22998d → #5cc6b9 → #a8e6dc dark → pass.
+ * Text never wears these colours: values and labels use the ink tokens, a swatch or a key beside them carries identity.
+ */
+.pas-report {
+  --rp-s1: #72bdb3; --rp-s2: #3aa69a; --rp-s3: #137b84; --rp-s4: #0b4d55;
+  container-type: inline-size;
+  display: grid; gap: 14px; min-width: 0;
+}
+html[data-theme='dark'] .pas-report {
+  --rp-s1: #1d6b66; --rp-s2: #22998d; --rp-s3: #5cc6b9; --rp-s4: #a8e6dc;
+}
+/* Refetch keeps the frame: the charts stay, dimmed, while a filter loads. */
+.pas-report .pas-rgrid { transition: opacity .2s ease; }
+.pas-report.is-refreshing .pas-rgrid { opacity: .55; }
+
+/* ── Filters + actions (one row above the charts) ── */
+.pas-rbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 16px; }
+.pas-rfilters { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; }
+.pas-rselect { display: grid; gap: 4px; }
+.pas-rselect > span { color: var(--po-muted, #5b6b7f); font-size: 12px; font-weight: 750; }
+.pas-rselect .pas-select { min-width: 150px; min-height: 36px; padding: 6px 10px; font-size: 13.5px; }
+.pas-rfilters__check { align-self: center; margin-top: 18px; }
+.pas-rfilters .pas-textbtn { align-self: center; margin-top: 18px; }
+.pas-ractions { display: flex; flex-wrap: wrap; gap: 8px; }
+.pas-rfigures { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0; color: var(--po-muted, #5b6b7f); font-size: 13px; }
+.pas-rfigures strong { color: var(--po-ink, #17243f); font-size: 16px; font-weight: 850; }
+.pas-rfigures .is-warn, .pas-rfigures .is-warn strong { color: var(--pas-warn, #b45309); }
+.pas-rstamp { margin: 0; color: var(--po-muted, #5b6b7f); font-size: 12px; }
+.pas-rempty { margin: 0; padding: 18px 14px; border: 1px dashed var(--po-line, #e0e8ee); border-radius: 12px; color: var(--po-muted, #5b6b7f); font-size: 13px; text-align: center; }
+.pas-rempty--page { padding: 32px 16px; }
+
+/* ── Layout ── */
+.pas-rgrid { display: grid; gap: 14px; min-width: 0; }
+
+.pas-rcard { display: grid; gap: 12px; min-width: 0; padding: 16px 18px; border: 1px solid var(--po-line, #e0e8ee); border-radius: 16px; background: var(--po-surface, #fff); }
+.pas-rcard__head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; }
+.pas-rcard__head h3 { margin: 0; color: var(--po-ink, #17243f); font-size: 15px; font-weight: 850; }
+.pas-rcard__n { margin: 0; color: var(--po-muted, #5b6b7f); font-size: 12.5px; }
+
+/* Legend: the swatch mirrors the mark (rect for bars, ring / dot for points, dashed tick for the required level). */
+.pas-rlegend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0; padding: 0; list-style: none; color: var(--po-muted, #5b6b7f); font-size: 12.5px; font-weight: 650; }
+.pas-rlegend li { display: inline-flex; align-items: center; gap: 6px; }
+.pas-swatch { display: inline-block; flex: none; width: 12px; height: 12px; border-radius: 3px; }
+.pas-swatch--s1 { background: var(--rp-s1); }
+.pas-swatch--s2 { background: var(--rp-s2); }
+.pas-swatch--s3 { background: var(--rp-s3); }
+.pas-swatch--s4 { background: var(--rp-s4); }
+
+/* Tooltip: values lead, labels follow, a short line-key per series. */
+.pas-tip {
+  position: absolute; z-index: 6; display: grid; gap: 3px; min-width: 150px; max-width: 260px; padding: 8px 10px;
+  border: 1px solid var(--po-line, #e0e8ee); border-radius: 10px; background: var(--po-surface, #fff);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, .14); color: var(--po-ink, #17243f); font-size: 12.5px;
+  transform: translate(-50%, calc(-100% - 8px)); pointer-events: none;
+}
+.pas-tip__title { color: var(--po-muted, #5b6b7f); font-size: 12px; font-weight: 800; }
+.pas-tip__row { display: flex; align-items: center; gap: 7px; }
+.pas-tip__row b { min-width: 30px; font-size: 13px; font-weight: 850; font-variant-numeric: tabular-nums; }
+.pas-tip__row span { color: var(--po-muted, #5b6b7f); }
+.pas-key { display: inline-block; flex: none; width: 12px; height: 3px; border-radius: 2px; background: var(--po-muted, #5b6b7f); }
+.pas-key--s1 { background: var(--rp-s1); } .pas-key--s2 { background: var(--rp-s2); }
+.pas-key--s3 { background: var(--rp-s3); } .pas-key--s4 { background: var(--rp-s4); }
+
+/* ── Rows: label | mark | end number ── */
+.pas-rrows { position: relative; display: grid; gap: 10px; min-width: 0; }
+/* The end column has a fixed width per chart (--rp-end), so every row's mark is drawn on the same scale. */
+.pas-rrows { --rp-end: 120px; --rp-end-sm: 96px; }
+.pas-rrows--progress { --rp-end: 150px; }
+.pas-rrow {
+  display: grid; grid-template-columns: minmax(120px, 210px) minmax(0, 1fr) var(--rp-end); align-items: center; gap: 4px 14px;
+}
+.pas-rrow__label { display: grid; gap: 1px; min-width: 0; }
+.pas-rrow__label > strong { overflow: hidden; color: var(--po-ink, #17243f); font-size: 13.5px; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+.pas-rrow__label > small { color: var(--po-muted, #5b6b7f); font-size: 12px; }
+.pas-rrow__end { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px 8px; min-width: 0; color: var(--po-muted, #5b6b7f); font-size: 12.5px; text-align: right; }
+.pas-rrow__end > * { white-space: nowrap; }
+.pas-rrow__end strong { color: var(--po-ink, #17243f); font-size: 14px; font-weight: 850; }
+/* Narrow: the end number joins the label line and the mark gets the whole width (still one scale for every row). */
+@container (max-width: 560px) {
+  .pas-rrow { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "label end" "mark mark"; gap: 6px 10px; }
+  .pas-rrow > :nth-child(2) { grid-area: mark; }
+  .pas-rrow__label { grid-area: label; }
+  .pas-rrow__end { grid-area: end; align-self: end; }
+}
+
+/* Every mark that opens a list is a button: hover lifts it, focus rings it. */
+.pas-pbar__step { font: inherit; }
+.pas-pbar__step:hover { filter: brightness(1.1) saturate(1.05); }
+.pas-pbar__step:focus-visible, .pas-rlate:focus-visible {
+  outline: 2px solid var(--po-accent, #137b84); outline-offset: 2px;
+}
+
+/* C1: nested steps over "đã giao", each from the same baseline; a 2px surface gap at each step's end. */
+.pas-pbar { position: relative; display: block; height: 20px; min-width: 0; }
+.pas-pbar__step {
+  position: absolute; top: 0; bottom: 0; left: 0; padding: 0; border: 0; border-radius: 0 4px 4px 0; cursor: pointer;
+  box-shadow: 2px 0 0 var(--po-surface, #fff);
+}
+span.pas-pbar__step { cursor: default; }
+.pas-pbar__step--s1 { background: var(--rp-s1); box-shadow: none; }
+.pas-pbar__step--s2 { background: var(--rp-s2); }
+.pas-pbar__step--s3 { background: var(--rp-s3); }
+.pas-pbar__step--s4 { background: var(--rp-s4); }
+.pas-pbar__none { display: flex; box-sizing: border-box; align-items: center; height: 100%; padding: 0 10px; border: 1px dashed var(--po-line, #d7e0e7); border-radius: 4px; color: var(--po-muted, #5b6b7f); font-size: 12px; }
+.pas-rlate { display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border: 0; border-radius: 999px; background: var(--pas-warn-bg, #fff7e6); color: var(--pas-warn, #b45309); font: inherit; font-size: 12px; font-weight: 750; cursor: pointer; }
+.pas-rlate:hover { text-decoration: underline; }
+
+/* ── C5: people who need help (a table on wide cards, stacked rows when narrow) ── */
+.pas-help { display: grid; min-width: 0; }
+.pas-help__row { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 2fr) minmax(110px, auto); align-items: start; gap: 6px 14px; padding: 10px 0; border-top: 1px solid var(--po-line, #e0e8ee); }
+.pas-help__row--head { padding-top: 0; border-top: 0; color: var(--po-muted, #5b6b7f); font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+.pas-help__who { display: grid; gap: 1px; min-width: 0; }
+.pas-help__who small { color: var(--po-muted, #5b6b7f); font-size: 12px; }
+.pas-help__name { justify-self: start; padding: 0; border: 0; background: none; color: var(--po-accent, #137b84); font: inherit; font-size: 13.5px; font-weight: 800; text-align: left; cursor: pointer; }
+html[data-theme='dark'] .pas-help__name { color: var(--po-accent-strong, #8fd8cf); }
+.pas-help__name:hover { text-decoration: underline; }
+.pas-help__name:focus-visible { outline: 2px solid var(--po-accent, #137b84); outline-offset: 2px; border-radius: 4px; }
+.pas-help__note { min-width: 0; font-size: 12.5px; line-height: 1.5; }
+.pas-help__note > span:not(.pas-muted) { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; white-space: pre-line; overflow-wrap: anywhere; }
+.pas-report--print .pas-help__note > span { display: block; -webkit-line-clamp: none; }
+.pas-help__why { display: flex; flex-wrap: wrap; gap: 4px; }
+@container (max-width: 640px) {
+  .pas-help__row { grid-template-columns: minmax(0, 1fr) auto; }
+  .pas-help__row--head { display: none; }
+  .pas-help__why { grid-column: 2; grid-row: 1; justify-content: flex-end; }
+  .pas-help__note { grid-column: 1 / -1; }
+  .pas-help__note--none { display: none; }
+}
+
+/* ── Drill-down dialog (on <body>, with the page palette) ── */
+.pas-drill { display: grid; gap: 12px; color: var(--po-ink, #17243f); animation: none; }
+.pas-drill__list { display: grid; margin: 0; padding: 0; list-style: none; }
+.pas-drill__list li { display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 1.4fr) auto; align-items: center; gap: 4px 14px; padding: 10px 0; border-top: 1px solid var(--po-line, #e0e8ee); }
+.pas-drill__list li:first-child { border-top: 0; }
+.pas-drill__who { display: grid; gap: 1px; min-width: 0; }
+.pas-drill__who small { color: var(--po-muted, #5b6b7f); font-size: 12px; }
+.pas-drill__what { color: var(--po-muted, #5b6b7f); font-size: 12.5px; }
+.pas-drill__state { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; font-size: 13px; }
+@media (max-width: 640px) {
+  .pas-drill__list li { grid-template-columns: minmax(0, 1fr) auto; }
+  .pas-drill__what { grid-column: 1 / -1; grid-row: 2; }
+}
+.pas-rperson { display: grid; gap: 14px; }
+.pas-rperson__meta { margin: 0; color: var(--po-muted, #5b6b7f); font-size: 13px; }
+.pas-rperson__paper { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border: 1px solid var(--po-line, #e0e8ee); border-radius: 12px; }
+.pas-rperson__paper > div { display: grid; gap: 2px; min-width: 0; }
+.pas-rperson__paper small { color: var(--po-muted, #5b6b7f); font-size: 12px; }
+.pas-rperson__why { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; font-size: 12.5px; }
+.pas-rperson__feedback h3 { margin: 0 0 6px; font-size: 13px; font-weight: 800; }
+.pas-rperson__feedback p { margin: 0; padding: 12px 14px; border-radius: 12px; background: var(--po-soft, #f2f6f8); font-size: 13.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* ── Printout (report-print.tsx): the same marks on white, A4 ── */
+@page { size: A4; margin: 14mm; }
+.pas-report--print { display: block; max-width: none; color: #17243f; font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif; font-size: 13px; line-height: 1.45; }
+.pas-report--print .pas-rgrid { display: grid; gap: 12px; }
+.pas-report--print .pas-rcard { break-inside: avoid; border-color: #d7e0e7; }
+.pas-report--print * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.pas-print-head { display: grid; gap: 6px; margin-bottom: 14px; padding-bottom: 12px; border-bottom: 2px solid #137b84; }
+.pas-print-head > p:first-child { margin: 0; color: #137b84; font-size: 11.5px; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; }
+.pas-print-head h1 { margin: 0; font-size: 20px; }
+.pas-print-head dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 16px; margin: 4px 0; }
+.pas-print-head dl div { display: flex; gap: 6px; }
+.pas-print-head dt { color: #5b6b7f; font-weight: 700; }
+.pas-print-head dt::after { content: ':'; }
+.pas-print-head dd { margin: 0; }
+.pas-report--print .pas-pill { display: inline-flex; align-items: center; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 750; }
+.pas-report--print .pas-pill--neutral { background: #eef3f6; color: #5b6b7f; }
+.pas-report--print .pas-pill--info { background: #eaf1fd; color: #2557b8; }
+.pas-report--print .pas-pill--ok { background: #e7f6f0; color: #0f7b5f; }
+.pas-report--print .pas-pill--warn { background: #fff7e6; color: #b45309; }
+.pas-report--print .pas-pill--bad { background: #fef1f0; color: #b42318; }
+.pas-report--print .pas-muted { color: #5b6b7f; }
+.pas-report--print .pas-num { font-variant-numeric: tabular-nums; }
+.pas-report--print .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }

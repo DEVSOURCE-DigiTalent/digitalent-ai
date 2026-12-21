@@ -4156,6 +4156,120 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PaperQuestion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Options")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("options");
+
+                    b.Property<string>("QuestionText")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("question_text");
+
+                    b.Property<Guid>("SectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("section_id");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_practical_task_questions");
+
+                    b.HasIndex("SectionId", "SortOrder")
+                        .HasDatabaseName("ix_practical_task_questions_section_sort");
+
+                    b.ToTable("practical_task_questions", (string)null);
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PaperSection", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid?>("MaterialFileId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_file_id");
+
+                    b.Property<string>("Prompt")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("prompt");
+
+                    b.Property<string>("Settings")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("settings");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer")
+                        .HasColumnName("sort_order");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<Guid>("TemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("template_id");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_practical_task_sections");
+
+                    b.HasIndex("MaterialFileId")
+                        .HasDatabaseName("ix_practical_task_sections_material_file_id");
+
+                    b.HasIndex("TemplateId", "SortOrder")
+                        .HasDatabaseName("ix_practical_task_sections_template_sort");
+
+                    b.ToTable("practical_task_sections", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_practical_task_sections_kind", "kind IN ('MULTIPLE_CHOICE','ESSAY','FILE_UPLOAD','VIDEO_PRESENTATION','AUDIO_SCENARIO','VIDEO_SCENARIO')");
+
+                            t.HasCheckConstraint("ck_practical_task_sections_status", "status IN ('ACTIVE','ARCHIVED')");
+                        });
+                });
+
             modelBuilder.Entity("DigiTalent.Domain.Entities.PasswordResetToken", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5913,6 +6027,350 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCampaign", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("AssignDueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("assign_due_at");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("cancel_reason");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("closed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Objective")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("objective");
+
+                    b.Property<DateTimeOffset?>("OpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<DateTimeOffset>("ReviewDueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("review_due_at");
+
+                    b.Property<DateTimeOffset>("StartsAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("starts_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("SubmitDueAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("submit_due_at");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_post_assessment_campaigns");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_post_assessment_campaigns_created_by_user_id");
+
+                    b.HasIndex("OrganizationId", "Status")
+                        .HasDatabaseName("ix_post_assessment_campaigns_organization_status");
+
+                    b.HasIndex("Status", "StartsAt")
+                        .HasDatabaseName("ix_post_assessment_campaigns_status_starts_at");
+
+                    b.ToTable("post_assessment_campaigns", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_post_assessment_campaigns_cancelled", "(cancelled_at IS NULL) = (cancel_reason IS NULL) AND (status <> 'CANCELLED' OR cancelled_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_post_assessment_campaigns_dates", "starts_at < assign_due_at AND assign_due_at < submit_due_at AND submit_due_at < review_due_at");
+
+                            t.HasCheckConstraint("ck_post_assessment_campaigns_opened", "status NOT IN ('SCHEDULED','OPEN','CLOSED') OR opened_at IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_post_assessment_campaigns_status", "status IN ('DRAFT','SCHEDULED','OPEN','CLOSED','CANCELLED','ARCHIVED')");
+                        });
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCampaignDepartment", b =>
+                {
+                    b.Property<Guid>("CampaignId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("campaign_id");
+
+                    b.Property<Guid>("DepartmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("department_id");
+
+                    b.HasKey("CampaignId", "DepartmentId")
+                        .HasName("pk_post_assessment_campaign_departments");
+
+                    b.HasIndex("DepartmentId")
+                        .HasDatabaseName("ix_post_assessment_campaign_departments_department_id");
+
+                    b.ToTable("post_assessment_campaign_departments", (string)null);
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentManagerTask", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CampaignId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("campaign_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("department_id");
+
+                    b.Property<bool>("HandledByOwner")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false)
+                        .HasColumnName("handled_by_owner");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset?>("OpenedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("opened_at");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<Guid?>("PublishedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("published_by_user_id");
+
+                    b.Property<string>("SkipReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("skip_reason");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_post_assessment_manager_tasks");
+
+                    b.HasIndex("CampaignId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_post_assessment_manager_tasks_managers")
+                        .HasFilter("kind = 'MANAGERS'");
+
+                    b.HasIndex("DepartmentId")
+                        .HasDatabaseName("ix_post_assessment_manager_tasks_department_id");
+
+                    b.HasIndex("PublishedByUserId")
+                        .HasDatabaseName("ix_post_assessment_manager_tasks_published_by_user_id");
+
+                    b.HasIndex("CampaignId", "DepartmentId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_post_assessment_manager_tasks_department")
+                        .HasFilter("department_id IS NOT NULL");
+
+                    b.HasIndex("OrganizationId", "Status")
+                        .HasDatabaseName("ix_post_assessment_manager_tasks_organization_status");
+
+                    b.ToTable("post_assessment_manager_tasks", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_post_assessment_manager_tasks_department", "(kind = 'DEPARTMENT') = (department_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_post_assessment_manager_tasks_kind", "kind IN ('DEPARTMENT','MANAGERS')");
+
+                            t.HasCheckConstraint("ck_post_assessment_manager_tasks_opened", "status = 'WAITING' OR status = 'CANCELLED' OR opened_at IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_post_assessment_manager_tasks_owner", "kind = 'DEPARTMENT' OR NOT handled_by_owner");
+
+                            t.HasCheckConstraint("ck_post_assessment_manager_tasks_published", "(status = 'PUBLISHED') = (published_at IS NOT NULL) AND (published_at IS NULL) = (published_by_user_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_post_assessment_manager_tasks_skipped", "status <> 'SKIPPED' OR skip_reason IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_post_assessment_manager_tasks_status", "status IN ('WAITING','OPEN','ASSIGNED','SKIPPED','PUBLISHED','CANCELLED')");
+                        });
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentSupportRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AcceptedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("accepted_at");
+
+                    b.Property<DateTimeOffset?>("AssignedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("assigned_at");
+
+                    b.Property<Guid?>("AssignedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assigned_by_user_id");
+
+                    b.Property<Guid>("CampaignId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("campaign_id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid?>("HandlerUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("handler_user_id");
+
+                    b.Property<Guid>("ManagerTaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("manager_task_id");
+
+                    b.Property<string>("Message")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("message");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<Guid>("RequestedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by_user_id");
+
+                    b.Property<string>("ResolutionNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("resolution_note");
+
+                    b.Property<DateTimeOffset?>("ResolvedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("resolved_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Target")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("target");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<bool>("WantsCompose")
+                        .HasColumnType("boolean")
+                        .HasColumnName("wants_compose");
+
+                    b.Property<bool>("WantsGrading")
+                        .HasColumnType("boolean")
+                        .HasColumnName("wants_grading");
+
+                    b.HasKey("Id")
+                        .HasName("pk_post_assessment_support_requests");
+
+                    b.HasIndex("AssignedByUserId")
+                        .HasDatabaseName("ix_post_assessment_support_requests_assigned_by_user_id");
+
+                    b.HasIndex("CampaignId")
+                        .HasDatabaseName("ix_post_assessment_support_requests_campaign_id");
+
+                    b.HasIndex("RequestedByUserId")
+                        .HasDatabaseName("ix_post_assessment_support_requests_requested_by_user_id");
+
+                    b.HasIndex("HandlerUserId", "Status")
+                        .HasDatabaseName("ix_post_assessment_support_requests_handler_status");
+
+                    b.HasIndex("ManagerTaskId", "Target")
+                        .IsUnique()
+                        .HasDatabaseName("ux_post_assessment_support_requests_live")
+                        .HasFilter("status IN ('OPEN','ASSIGNED','IN_PROGRESS')");
+
+                    b.HasIndex("OrganizationId", "Status")
+                        .HasDatabaseName("ix_post_assessment_support_requests_organization");
+
+                    b.HasIndex("Target", "Status")
+                        .HasDatabaseName("ix_post_assessment_support_requests_target_status");
+
+                    b.ToTable("post_assessment_support_requests", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_post_assessment_support_requests_assigned", "target = 'MENTOR' OR status <> 'ASSIGNED'");
+
+                            t.HasCheckConstraint("ck_post_assessment_support_requests_handler", "status NOT IN ('ASSIGNED','IN_PROGRESS','DONE') OR handler_user_id IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_post_assessment_support_requests_kind", "wants_compose OR wants_grading");
+
+                            t.HasCheckConstraint("ck_post_assessment_support_requests_mentor_assignment", "(assigned_at IS NULL) = (assigned_by_user_id IS NULL)");
+
+                            t.HasCheckConstraint("ck_post_assessment_support_requests_resolved", "(status IN ('DONE','DECLINED','CANCELLED')) = (resolved_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_post_assessment_support_requests_status", "status IN ('OPEN','ASSIGNED','IN_PROGRESS','DONE','DECLINED','CANCELLED')");
+
+                            t.HasCheckConstraint("ck_post_assessment_support_requests_target", "target IN ('RND','MENTOR')");
+                        });
+                });
+
             modelBuilder.Entity("DigiTalent.Domain.Entities.PracticalTaskTarget", b =>
                 {
                     b.Property<Guid>("Id")
@@ -5971,6 +6429,10 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
+                    b.Property<Guid?>("CopiedFromTemplateId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("copied_from_template_id");
+
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("created_at");
@@ -5992,6 +6454,22 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                     b.Property<string>("GeneralMarkingCriteria")
                         .HasColumnType("jsonb")
                         .HasColumnName("general_marking_criteria");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("PRACTICAL")
+                        .HasColumnName("kind");
+
+                    b.Property<DateTimeOffset?>("LockedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("locked_at");
+
+                    b.Property<Guid?>("ManagerTaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("manager_task_id");
 
                     b.Property<Guid>("OrganizationId")
                         .HasColumnType("uuid")
@@ -6026,8 +6504,16 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_practical_task_templates");
 
+                    b.HasIndex("CopiedFromTemplateId")
+                        .HasDatabaseName("ix_practical_task_templates_copied_from_template_id");
+
                     b.HasIndex("CreatedByUserId")
                         .HasDatabaseName("ix_practical_task_templates_created_by_user_id");
+
+                    b.HasIndex("ManagerTaskId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_practical_task_templates_manager_task")
+                        .HasFilter("manager_task_id IS NOT NULL AND status <> 'ARCHIVED'");
 
                     b.HasIndex("OrganizationId")
                         .HasDatabaseName("ix_practical_task_templates_organization_id");
@@ -6037,6 +6523,10 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
 
                     b.ToTable("practical_task_templates", null, t =>
                         {
+                            t.HasCheckConstraint("ck_practical_task_templates_kind", "kind IN ('COURSE_FINAL','PRACTICAL','POST_ASSESSMENT')");
+
+                            t.HasCheckConstraint("ck_practical_task_templates_manager_task", "(kind = 'POST_ASSESSMENT') = (manager_task_id IS NOT NULL)");
+
                             t.HasCheckConstraint("ck_practical_task_templates_source_type", "source_type IN ('MANUAL','AI_DRAFT')");
 
                             t.HasCheckConstraint("ck_practical_task_templates_status", "status IN ('DRAFT','ACTIVE','ARCHIVED')");
@@ -7705,6 +8195,90 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                     b.ToTable("system_settings", (string)null);
                 });
 
+            modelBuilder.Entity("DigiTalent.Domain.Entities.TaskAnswerFile", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("AssignmentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("assignment_id");
+
+                    b.Property<int>("ChunkCount")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("chunk_count");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("content_type");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<long?>("DurationMs")
+                        .HasColumnType("bigint")
+                        .HasColumnName("duration_ms");
+
+                    b.Property<Guid?>("FileObjectId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("file_object_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("SectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("section_id");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("status");
+
+                    b.Property<int>("TakeNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("take_no");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_answer_files");
+
+                    b.HasIndex("FileObjectId")
+                        .HasDatabaseName("ix_task_answer_files_file_object_id");
+
+                    b.HasIndex("SectionId")
+                        .HasDatabaseName("ix_task_answer_files_section_id");
+
+                    b.HasIndex("AssignmentId", "SectionId")
+                        .HasDatabaseName("ix_task_answer_files_assignment_section");
+
+                    b.ToTable("task_answer_files", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_task_answer_files_kind", "kind IN ('FILE','CAMERA','SCREEN','AUDIO')");
+
+                            t.HasCheckConstraint("ck_task_answer_files_numbers", "take_no >= 0 AND chunk_count >= 0 AND (duration_ms IS NULL OR duration_ms >= 0)");
+
+                            t.HasCheckConstraint("ck_task_answer_files_ready", "status <> 'READY' OR file_object_id IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_task_answer_files_status", "status IN ('UPLOADING','READY','REMOVED')");
+                        });
+                });
+
             modelBuilder.Entity("DigiTalent.Domain.Entities.TaskAssignment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -7719,6 +8293,15 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("AssignedByUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("assigned_by_user_id");
+
+                    b.Property<Guid?>("CampaignId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("campaign_id");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("cancel_reason");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -7742,13 +8325,38 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("expected_output_snapshot");
 
+                    b.Property<Guid?>("ManagerTaskId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("manager_task_id");
+
                     b.Property<Guid?>("PromptingCourseId")
                         .HasColumnType("uuid")
                         .HasColumnName("prompting_course_id");
 
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<string>("ReopenReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("reopen_reason");
+
+                    b.Property<Guid?>("ReopenedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("reopened_by_user_id");
+
+                    b.Property<DateTimeOffset?>("ReopenedUntil")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reopened_until");
+
                     b.Property<Guid>("ReviewerUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("reviewer_user_id");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -7779,18 +8387,68 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                     b.HasIndex("PromptingCourseId")
                         .HasDatabaseName("ix_task_assignments_prompting_course_id");
 
+                    b.HasIndex("ReopenedByUserId")
+                        .HasDatabaseName("ix_task_assignments_reopened_by_user_id");
+
                     b.HasIndex("TaskTemplateId")
                         .HasDatabaseName("ix_task_assignments_task_template_id");
 
+                    b.HasIndex("CampaignId", "EmployeeId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_task_assignments_campaign_employee")
+                        .HasFilter("campaign_id IS NOT NULL AND status <> 'CANCELLED'");
+
                     b.HasIndex("EmployeeId", "Status")
                         .HasDatabaseName("ix_task_assignments_employee_status");
+
+                    b.HasIndex("ManagerTaskId", "Status")
+                        .HasDatabaseName("ix_task_assignments_manager_task_status");
 
                     b.HasIndex("ReviewerUserId", "Status", "DueAt")
                         .HasDatabaseName("ix_task_assignments_reviewer_status_due");
 
                     b.ToTable("task_assignments", null, t =>
                         {
-                            t.HasCheckConstraint("ck_task_assignments_status", "status IN ('ASSIGNED','SUBMITTED','NEEDS_REVISION','PASSED','FAILED','CANCELLED')");
+                            t.HasCheckConstraint("ck_task_assignments_campaign", "(campaign_id IS NULL) = (manager_task_id IS NULL) AND (campaign_id IS NULL OR due_at IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_task_assignments_reopened", "(reopened_until IS NULL) = (reopen_reason IS NULL) AND (reopened_until IS NULL OR reopened_until > due_at)");
+
+                            t.HasCheckConstraint("ck_task_assignments_status", "status IN ('ASSIGNED','IN_PROGRESS','SUBMITTED','NEEDS_REVISION','PASSED','FAILED','CANCELLED','GRADED','EXPIRED')");
+                        });
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.TaskChoiceAnswer", b =>
+                {
+                    b.Property<Guid>("ResponseId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("response_id");
+
+                    b.Property<Guid>("QuestionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("question_id");
+
+                    b.Property<bool>("IsCorrect")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_correct");
+
+                    b.Property<Guid?>("OptionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("option_id");
+
+                    b.Property<decimal>("Points")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("points");
+
+                    b.HasKey("ResponseId", "QuestionId")
+                        .HasName("pk_task_choice_answers");
+
+                    b.HasIndex("QuestionId")
+                        .HasDatabaseName("ix_task_choice_answers_question_id");
+
+                    b.ToTable("task_choice_answers", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_task_choice_answers_points", "points >= 0");
                         });
                 });
 
@@ -7800,6 +8458,14 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("approved_at");
+
+                    b.Property<Guid?>("ApprovedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("approved_by_user_id");
 
                     b.Property<bool>("CountsAsEvidence")
                         .ValueGeneratedOnAdd()
@@ -7828,6 +8494,15 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasColumnType("numeric(5,2)")
                         .HasColumnName("overall_score");
 
+                    b.Property<DateTimeOffset?>("PublishedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("published_at");
+
+                    b.Property<string>("ReturnNote")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("return_note");
+
                     b.Property<Guid>("ReviewerUserId")
                         .HasColumnType("uuid")
                         .HasColumnName("reviewer_user_id");
@@ -7838,6 +8513,14 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasDefaultValue(1L)
                         .HasColumnName("row_version");
 
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("FINAL")
+                        .HasColumnName("status");
+
                     b.Property<Guid>("TaskSubmissionId")
                         .HasColumnType("uuid")
                         .HasColumnName("task_submission_id");
@@ -7847,13 +8530,15 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasColumnName("updated_at");
 
                     b.Property<string>("Verdict")
-                        .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)")
                         .HasColumnName("verdict");
 
                     b.HasKey("Id")
                         .HasName("pk_task_evaluations");
+
+                    b.HasIndex("ApprovedByUserId")
+                        .HasDatabaseName("ix_task_evaluations_approved_by_user_id");
 
                     b.HasIndex("FinalizationKey")
                         .IsUnique()
@@ -7868,13 +8553,74 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
 
                     b.ToTable("task_evaluations", null, t =>
                         {
+                            t.HasCheckConstraint("ck_task_evaluations_approved", "(approved_at IS NULL) = (approved_by_user_id IS NULL)");
+
                             t.HasCheckConstraint("ck_task_evaluations_evidence_requires_pass", "NOT counts_as_evidence OR verdict = 'PASSED'");
+
+                            t.HasCheckConstraint("ck_task_evaluations_published", "published_at IS NULL OR status = 'FINAL'");
 
                             t.HasCheckConstraint("ck_task_evaluations_row_version", "row_version > 0");
 
                             t.HasCheckConstraint("ck_task_evaluations_score", "overall_score IS NULL OR overall_score BETWEEN 0 AND 100");
 
-                            t.HasCheckConstraint("ck_task_evaluations_verdict", "verdict IN ('PASSED','NEEDS_REVISION','FAILED')");
+                            t.HasCheckConstraint("ck_task_evaluations_status", "status IN ('DRAFT','AWAITING_APPROVAL','FINAL')");
+
+                            t.HasCheckConstraint("ck_task_evaluations_verdict", "verdict IS NULL OR verdict IN ('PASSED','NEEDS_REVISION','FAILED')");
+
+                            t.HasCheckConstraint("ck_task_evaluations_verdict_when_done", "status = 'DRAFT' OR verdict IS NOT NULL");
+                        });
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.TaskSectionResponse", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AnswerText")
+                        .HasColumnType("text")
+                        .HasColumnName("answer_text");
+
+                    b.Property<decimal?>("AutoPoints")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("numeric(6,2)")
+                        .HasColumnName("auto_points");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<decimal>("MaxPoints")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("numeric(6,2)")
+                        .HasColumnName("max_points");
+
+                    b.Property<Guid>("SectionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("section_id");
+
+                    b.Property<Guid>("SubmissionId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("submission_id");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_task_section_responses");
+
+                    b.HasIndex("SectionId")
+                        .HasDatabaseName("ix_task_section_responses_section_id");
+
+                    b.HasIndex("SubmissionId", "SectionId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_task_section_responses_submission_section");
+
+                    b.ToTable("task_section_responses", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_task_section_responses_points", "max_points >= 0 AND (auto_points IS NULL OR auto_points BETWEEN 0 AND max_points)");
                         });
                 });
 
@@ -7884,6 +8630,24 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<string>("AiInputHash")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("ai_input_hash");
+
+                    b.Property<string>("AiModel")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("ai_model");
+
+                    b.Property<string>("AiReview")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("ai_review");
+
+                    b.Property<DateTimeOffset?>("AiReviewedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("ai_reviewed_at");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone")
@@ -10020,6 +10784,32 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PaperQuestion", b =>
+                {
+                    b.HasOne("DigiTalent.Domain.Entities.PaperSection", null)
+                        .WithMany("Questions")
+                        .HasForeignKey("SectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_practical_task_questions_practical_task_sections_section_id");
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PaperSection", b =>
+                {
+                    b.HasOne("DigiTalent.Domain.Entities.FileObject", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialFileId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_practical_task_sections_file_objects_material_file_id");
+
+                    b.HasOne("DigiTalent.Domain.Entities.PracticalTaskTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("TemplateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_practical_task_sections_practical_task_templates_template_id");
+                });
+
             modelBuilder.Entity("DigiTalent.Domain.Entities.PasswordResetToken", b =>
                 {
                     b.HasOne("DigiTalent.Domain.Entities.User", "User")
@@ -10377,6 +11167,112 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                     b.Navigation("JobPosition");
                 });
 
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCampaign", b =>
+                {
+                    b.HasOne("DigiTalent.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_campaigns_users_created_by_user_id");
+
+                    b.HasOne("DigiTalent.Domain.Entities.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_campaigns_organizations_organization_id");
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCampaignDepartment", b =>
+                {
+                    b.HasOne("DigiTalent.Domain.Entities.PostAssessmentCampaign", null)
+                        .WithMany("Departments")
+                        .HasForeignKey("CampaignId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_campaign_departments_post_assessment_campai");
+
+                    b.HasOne("DigiTalent.Domain.Entities.Department", null)
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_campaign_departments_departments_department");
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentManagerTask", b =>
+                {
+                    b.HasOne("DigiTalent.Domain.Entities.PostAssessmentCampaign", null)
+                        .WithMany("Tasks")
+                        .HasForeignKey("CampaignId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_manager_tasks_post_assessment_campaigns_cam");
+
+                    b.HasOne("DigiTalent.Domain.Entities.Department", null)
+                        .WithMany()
+                        .HasForeignKey("DepartmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_post_assessment_manager_tasks_departments_department_id");
+
+                    b.HasOne("DigiTalent.Domain.Entities.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_manager_tasks_organizations_organization_id");
+
+                    b.HasOne("DigiTalent.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("PublishedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_post_assessment_manager_tasks_users_published_by_user_id");
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentSupportRequest", b =>
+                {
+                    b.HasOne("DigiTalent.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("AssignedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_post_assessment_support_requests_users_assigned_by_user_id");
+
+                    b.HasOne("DigiTalent.Domain.Entities.PostAssessmentCampaign", null)
+                        .WithMany()
+                        .HasForeignKey("CampaignId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_support_requests_post_assessment_campaigns_");
+
+                    b.HasOne("DigiTalent.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("HandlerUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_post_assessment_support_requests_users_handler_user_id");
+
+                    b.HasOne("DigiTalent.Domain.Entities.PostAssessmentManagerTask", null)
+                        .WithMany()
+                        .HasForeignKey("ManagerTaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_support_requests_post_assessment_manager_ta");
+
+                    b.HasOne("DigiTalent.Domain.Entities.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_support_requests_organizations_organization");
+
+                    b.HasOne("DigiTalent.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_post_assessment_support_requests_users_requested_by_user_id");
+                });
+
             modelBuilder.Entity("DigiTalent.Domain.Entities.PracticalTaskTarget", b =>
                 {
                     b.HasOne("DigiTalent.Domain.Entities.Competency", null)
@@ -10396,12 +11292,24 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("DigiTalent.Domain.Entities.PracticalTaskTemplate", b =>
                 {
+                    b.HasOne("DigiTalent.Domain.Entities.PracticalTaskTemplate", null)
+                        .WithMany()
+                        .HasForeignKey("CopiedFromTemplateId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_practical_task_templates_practical_task_templates_copied_fr");
+
                     b.HasOne("DigiTalent.Domain.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("CreatedByUserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_practical_task_templates_users_created_by_user_id");
+
+                    b.HasOne("DigiTalent.Domain.Entities.PostAssessmentManagerTask", null)
+                        .WithMany()
+                        .HasForeignKey("ManagerTaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_practical_task_templates_post_assessment_manager_tasks_mana");
 
                     b.HasOne("DigiTalent.Domain.Entities.Organization", null)
                         .WithMany()
@@ -10756,6 +11664,29 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_system_settings_users_updated_by_user_id");
                 });
 
+            modelBuilder.Entity("DigiTalent.Domain.Entities.TaskAnswerFile", b =>
+                {
+                    b.HasOne("DigiTalent.Domain.Entities.TaskAssignment", null)
+                        .WithMany()
+                        .HasForeignKey("AssignmentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_answer_files_task_assignments_assignment_id");
+
+                    b.HasOne("DigiTalent.Domain.Entities.FileObject", null)
+                        .WithMany()
+                        .HasForeignKey("FileObjectId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_task_answer_files_file_objects_file_object_id");
+
+                    b.HasOne("DigiTalent.Domain.Entities.PaperSection", null)
+                        .WithMany()
+                        .HasForeignKey("SectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_answer_files_practical_task_sections_section_id");
+                });
+
             modelBuilder.Entity("DigiTalent.Domain.Entities.TaskAssignment", b =>
                 {
                     b.HasOne("DigiTalent.Domain.Entities.User", null)
@@ -10765,6 +11696,12 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_task_assignments_users_assigned_by_user_id");
 
+                    b.HasOne("DigiTalent.Domain.Entities.PostAssessmentCampaign", null)
+                        .WithMany()
+                        .HasForeignKey("CampaignId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_task_assignments_post_assessment_campaigns_campaign_id");
+
                     b.HasOne("DigiTalent.Domain.Entities.Employee", null)
                         .WithMany()
                         .HasForeignKey("EmployeeId")
@@ -10772,11 +11709,23 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_task_assignments_employees_employee_id");
 
+                    b.HasOne("DigiTalent.Domain.Entities.PostAssessmentManagerTask", null)
+                        .WithMany()
+                        .HasForeignKey("ManagerTaskId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_task_assignments_post_assessment_manager_tasks_manager_task");
+
                     b.HasOne("DigiTalent.Domain.Entities.Course", null)
                         .WithMany()
                         .HasForeignKey("PromptingCourseId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_task_assignments_courses_prompting_course_id");
+
+                    b.HasOne("DigiTalent.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ReopenedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_task_assignments_users_reopened_by_user_id");
 
                     b.HasOne("DigiTalent.Domain.Entities.User", null)
                         .WithMany()
@@ -10792,8 +11741,31 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_task_assignments_practical_task_templates_task_template_id");
                 });
 
+            modelBuilder.Entity("DigiTalent.Domain.Entities.TaskChoiceAnswer", b =>
+                {
+                    b.HasOne("DigiTalent.Domain.Entities.PaperQuestion", null)
+                        .WithMany()
+                        .HasForeignKey("QuestionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_choice_answers_practical_task_questions_question_id");
+
+                    b.HasOne("DigiTalent.Domain.Entities.TaskSectionResponse", null)
+                        .WithMany()
+                        .HasForeignKey("ResponseId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_choice_answers_task_section_responses_response_id");
+                });
+
             modelBuilder.Entity("DigiTalent.Domain.Entities.TaskEvaluation", b =>
                 {
+                    b.HasOne("DigiTalent.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_task_evaluations_users_approved_by_user_id");
+
                     b.HasOne("DigiTalent.Domain.Entities.User", null)
                         .WithMany()
                         .HasForeignKey("ReviewerUserId")
@@ -10807,6 +11779,23 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_task_evaluations_task_submissions_task_submission_id");
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.TaskSectionResponse", b =>
+                {
+                    b.HasOne("DigiTalent.Domain.Entities.PaperSection", null)
+                        .WithMany()
+                        .HasForeignKey("SectionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_section_responses_practical_task_sections_section_id");
+
+                    b.HasOne("DigiTalent.Domain.Entities.TaskSubmission", null)
+                        .WithMany()
+                        .HasForeignKey("SubmissionId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_task_section_responses_task_submissions_submission_id");
                 });
 
             modelBuilder.Entity("DigiTalent.Domain.Entities.TaskSubmission", b =>
@@ -11102,9 +12091,21 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                     b.Navigation("Competencies");
                 });
 
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PaperSection", b =>
+                {
+                    b.Navigation("Questions");
+                });
+
             modelBuilder.Entity("DigiTalent.Domain.Entities.PositionRequirementSet", b =>
                 {
                     b.Navigation("Items");
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.PostAssessmentCampaign", b =>
+                {
+                    b.Navigation("Departments");
+
+                    b.Navigation("Tasks");
                 });
 
             modelBuilder.Entity("DigiTalent.Domain.Entities.Role", b =>

@@ -74,6 +74,7 @@ public static class DependencyInjection
         services.AddSingleton<IPlatformAssetUrlSigner, DigiTalent.Infrastructure.Content.PlatformAssetUrlSigner>();
         services.AddSingleton<IPlatformAssetUploadSigner, DigiTalent.Infrastructure.Content.PlatformAssetUploadSigner>();
         services.AddSingleton<IProctoringRecordingUrlSigner, DigiTalent.Infrastructure.Content.ProctoringRecordingUrlSigner>();
+        services.AddSingleton<IAssessmentFileUrlSigner, DigiTalent.Infrastructure.Content.AssessmentFileUrlSigner>();
 
         // Audit Logging
         services.AddScoped<IAuditService, AuditService>();
@@ -131,6 +132,7 @@ public static class DependencyInjection
         // Circulars of the course builder's AI downloaded as Word (PA-19, schema v3.14)
         services.AddSingleton<ICircularDocumentWriter, DigiTalent.Infrastructure.Documents.CircularWordWriter>();
         services.AddSingleton<IReportStudioWorkbookWriter, DigiTalent.Infrastructure.Documents.ReportStudioWorkbookWriter>();
+        services.AddSingleton<IAssessmentReportWorkbookWriter, DigiTalent.Infrastructure.Documents.AssessmentReportWorkbookWriter>();
         services.AddHttpClient<IReportStudioInsightProvider, DigiTalent.Infrastructure.AI.ReportStudioGeminiProvider>();
         services.AddScoped<GetLearningActivityUseCase>();
         services.AddScoped<GetCourseProgressUseCase>();
@@ -165,6 +167,8 @@ public static class DependencyInjection
 
         // New course content with a grace period: hourly reminders, then the move to the new content.
         services.AddHostedService<DigiTalent.Infrastructure.BackgroundServices.CourseGraceBackgroundService>();
+        // Đánh giá sau học: mở các đợt đã đến ngày bắt đầu (mỗi giờ).
+        services.AddHostedService<DigiTalent.Infrastructure.BackgroundServices.PostAssessmentBackgroundService>();
 
         // Exam recordings: files deleted 90 days after the decision (or the survey report), once a day.
         services.AddHostedService<DigiTalent.Infrastructure.BackgroundServices.ProctoringRecordingRetentionService>();

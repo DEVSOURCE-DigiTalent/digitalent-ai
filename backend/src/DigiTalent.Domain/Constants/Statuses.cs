@@ -314,11 +314,46 @@ public static class Statuses
     public static class TaskAssignment
     {
         public const string Assigned = "ASSIGNED";
+        /// <summary>Đánh giá sau học: nhân viên đã bấm "Bắt đầu" (v3.20).</summary>
+        public const string InProgress = "IN_PROGRESS";
         public const string Submitted = "SUBMITTED";
         public const string NeedsRevision = "NEEDS_REVISION";
         public const string Passed = "PASSED";
         public const string Failed = "FAILED";
         public const string Cancelled = "CANCELLED";
+        /// <summary>Đánh giá sau học: the grade is final, not published yet (v3.21).</summary>
+        public const string Graded = "GRADED";
+        /// <summary>Đánh giá sau học: not handed in by its due date when the results were published (v3.21).</summary>
+        public const string Expired = "EXPIRED";
+
+        public static readonly string[] All = { Assigned, InProgress, Submitted, NeedsRevision, Passed, Failed, Cancelled, Graded, Expired };
+    }
+
+    /// <summary>task_evaluations.status (canonical v3.21): a grade being written, waiting for its approver, or final.</summary>
+    public static class TaskEvaluation
+    {
+        public const string Draft = "DRAFT";
+        /// <summary>Written by R&amp;D or a mentor: the person who runs the task approves it.</summary>
+        public const string AwaitingApproval = "AWAITING_APPROVAL";
+        public const string Final = "FINAL";
+
+        public static readonly string[] All = { Draft, AwaitingApproval, Final };
+    }
+
+    /// <summary>post_assessment_support_requests.status (canonical v3.21).</summary>
+    public static class SupportRequest
+    {
+        public const string Open = "OPEN";
+        /// <summary>A mentor request the Platform Admin gave to a mentor, who has not taken it yet.</summary>
+        public const string Assigned = "ASSIGNED";
+        public const string InProgress = "IN_PROGRESS";
+        public const string Done = "DONE";
+        public const string Declined = "DECLINED";
+        public const string Cancelled = "CANCELLED";
+
+        public static readonly string[] All = { Open, Assigned, InProgress, Done, Declined, Cancelled };
+        /// <summary>Not answered yet: at most one per task and target.</summary>
+        public static readonly string[] Live = { Open, Assigned, InProgress };
     }
 
     /// <summary>task_evaluations.verdict, competency_evaluation_results.verdict</summary>
@@ -562,6 +597,54 @@ public static class Statuses
         public const string Failed = "FAILED";
 
         public static readonly string[] All = { Pending, Ready, Failed };
+    }
+
+    /// <summary>post_assessment_campaigns.status (canonical v3.19).</summary>
+    public static class PostAssessmentCampaign
+    {
+        /// <summary>Being written by the owner; nobody else sees it.</summary>
+        public const string Draft = "DRAFT";
+        /// <summary>Opened, waiting for its start day (the heads get their task then).</summary>
+        public const string Scheduled = "SCHEDULED";
+        public const string Open = "OPEN";
+        public const string Closed = "CLOSED";
+        public const string Cancelled = "CANCELLED";
+        public const string Archived = "ARCHIVED";
+
+        public static readonly string[] All = { Draft, Scheduled, Open, Closed, Cancelled, Archived };
+    }
+
+    /// <summary>practical_task_sections.status (canonical v3.20).</summary>
+    public static class PaperSection
+    {
+        public const string Active = "ACTIVE";
+        /// <summary>Taken out of the paper.</summary>
+        public const string Archived = "ARCHIVED";
+    }
+
+    /// <summary>task_answer_files.status (canonical v3.20).</summary>
+    public static class AnswerFile
+    {
+        public const string Uploading = "UPLOADING";
+        public const string Ready = "READY";
+        /// <summary>Replaced or taken out by the employee: the stored bytes are gone, the row stays.</summary>
+        public const string Removed = "REMOVED";
+    }
+
+    /// <summary>post_assessment_manager_tasks.status (canonical v3.19).</summary>
+    public static class PostAssessmentTask
+    {
+        /// <summary>The campaign waits for its start day.</summary>
+        public const string Waiting = "WAITING";
+        /// <summary>The person in charge has it and has not handed out the paper yet.</summary>
+        public const string Open = "OPEN";
+        public const string Assigned = "ASSIGNED";
+        public const string Skipped = "SKIPPED";
+        public const string Published = "PUBLISHED";
+        /// <summary>The campaign was cancelled or the department left it.</summary>
+        public const string Cancelled = "CANCELLED";
+
+        public static readonly string[] All = { Waiting, Open, Assigned, Skipped, Published, Cancelled };
     }
 
     /// <summary>Mức rủi ro: proctoring_behavior_reports.risk_level / ai_level.</summary>

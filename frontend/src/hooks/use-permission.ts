@@ -217,4 +217,16 @@ export const PERMISSIONS = {
   // Báo cáo hành vi khi làm bài cuối khóa (trong Khoảng trống năng lực OW-21)
   BEHAVIOR_REPORT_READ: 'behavior_report.read',
   BEHAVIOR_REPORT_ANALYZE: 'behavior_report.analyze',
+
+  // Đánh giá sau học: đợt đánh giá (chủ doanh nghiệp) và nhiệm vụ của trưởng phòng
+  POST_ASSESSMENT_CAMPAIGN_MANAGE: 'post_assessment.campaign.manage',
+  POST_ASSESSMENT_CAMPAIGN_READ: 'post_assessment.campaign.read',
+  POST_ASSESSMENT_TASK_MANAGE: 'post_assessment.task.manage',
+  // G4–G6: soạn bài (cả R&D / mentor nhận yêu cầu), chấm, yêu cầu hỗ trợ, báo cáo
+  POST_ASSESSMENT_PAPER_MANAGE: 'post_assessment.paper.manage',
+  POST_ASSESSMENT_GRADE: 'post_assessment.grade',
+  POST_ASSESSMENT_SUPPORT_REQUEST: 'post_assessment.support.request',
+  POST_ASSESSMENT_SUPPORT_HANDLE: 'post_assessment.support.handle',
+  POST_ASSESSMENT_REPORT_READ: 'post_assessment.report.read',
+  PLATFORM_ASSESSMENT_SUPPORT_MANAGE: 'platform.assessment_support.manage',
 } as const;

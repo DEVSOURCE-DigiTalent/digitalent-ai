@@ -28,6 +28,8 @@ export const PLATFORM_SCREENS: ScreenDef[] = [
   // Dùng thử doanh nghiệp (docs/specs/2026-10-27-enterprise-trial-assessment.md): yêu cầu chấm, phân công mentor
   { id: 'PA-14', title: 'Đánh giá dùng thử', path: '/platform/trials', roles: ADMIN, permission: 'platform.trial.manage', priority: 'P0' },
   { id: 'PA-17', title: 'Mentor', path: '/platform/mentors', roles: ADMIN, permission: 'platform.trial.manage', priority: 'P0' },
+  // Đánh giá sau học (G5): yêu cầu doanh nghiệp nhờ mentor soạn / chấm bài, admin phân công mentor
+  { id: 'PA-20', title: 'Hỗ trợ đánh giá sau học', path: '/platform/assessment-support', roles: ADMIN, permission: 'platform.assessment_support.manage', priority: 'P0' },
   { id: 'PA-15', title: 'Góp ý', path: '/platform/feedbacks', roles: ADMIN, permission: 'feedback.read_all', priority: 'P0' },
   { id: 'PA-16', title: 'Báo lỗi', path: '/platform/bug-reports', roles: ADMIN, permission: 'feedback.read_all', priority: 'P0' },
   { id: 'SHR-01', title: 'Hồ sơ của tôi', path: '/platform/account', roles: ADMIN, priority: 'P1' },

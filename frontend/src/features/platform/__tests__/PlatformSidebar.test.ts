@@ -15,6 +15,7 @@ describe('Platform Admin navigation (Pulse)', () => {
       'Tổ chức',
       'Đánh giá dùng thử',
       'Mentor',
+      'Hỗ trợ đánh giá',
       'Người dùng',
       'Giá và đơn hàng',
       'Nhật ký hoạt động',

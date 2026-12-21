@@ -105,6 +105,29 @@ public static class DependencyInjection
         services.AddSingleton<DigiTalent.Application.UseCases.News.DigitalNewsInsightCache>();
         services.TryAddSingleton(new DigiTalent.Application.UseCases.News.DigitalNewsOptions());
 
+        // Đánh giá sau học (đợt + nhiệm vụ của trưởng phòng): phạm vi, người đủ điều kiện, nhiệm vụ, mở đợt theo lịch.
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentAccess>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentCatalog>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentEligibility>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentTasks>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentCampaignForm>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentCampaignReader>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentScheduler>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentReminders>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PaperReader>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PaperEditor>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentAssignments>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.AssignmentEditor>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.AnswerWorkspace>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.AssessmentFiles>();
+        // ... chấm, duyệt, công bố (G4) và hỗ trợ của R&D / mentor (G5), báo cáo (G6).
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentSupportScope>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.GradingDesk>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.GradingSheetReader>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.EvaluationWriter>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentSupport>();
+        services.AddScoped<DigiTalent.Application.UseCases.PostAssessment.PostAssessmentReportBuilder>();
+
         // 8. Trần nhà năng lực của doanh nghiệp / phòng ban (OW-05)
         services.AddScoped<CapabilityCeilingReader>();
         services.AddScoped<ReferencePositionMatrixService>();

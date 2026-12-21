@@ -23,6 +23,16 @@ export const RND_COURSES_SCREEN: ScreenDef = {
   priority: 'P0',
 };
 
+/** RD-02: requests to write or grade a post-learning paper, for the company's R&D (G5). */
+export const RND_ASSESSMENTS_SCREEN: ScreenDef = {
+  id: 'RD-02',
+  title: 'Hỗ trợ đánh giá sau học',
+  path: '/enterprise/rnd/assessments',
+  roles: [ROLES.RND],
+  permission: PERMISSIONS.POST_ASSESSMENT_SUPPORT_HANDLE,
+  priority: 'P0',
+};
+
 /** Topbar and Account screens available to all enterprise users (spec v2.1 §3.6, §9). */
 export const ENTERPRISE_SHARED_SCREENS: ScreenDef[] = [
   {
@@ -75,6 +85,24 @@ export const ENTERPRISE_SHARED_SCREENS: ScreenDef[] = [
     allowUnpaid: true,
     priority: 'P1',
   },
+  // Đánh giá sau học: the paper of a task and what people handed in, for whoever runs the task (owner or head).
+  // R&D reaches them only for a support request it took (G5); the server checks the request.
+  {
+    id: 'SHR-08',
+    title: 'Soạn bài đánh giá',
+    path: '/enterprise/assessment-papers/:taskId',
+    roles: [ROLES.OWNER, ROLES.MANAGER, ROLES.RND],
+    permission: PERMISSIONS.POST_ASSESSMENT_PAPER_MANAGE,
+    priority: 'P0',
+  },
+  {
+    id: 'SHR-09',
+    title: 'Chấm bài',
+    path: '/enterprise/assessment-grading/:taskId/:assignmentId',
+    roles: [ROLES.OWNER, ROLES.MANAGER, ROLES.RND],
+    permission: PERMISSIONS.POST_ASSESSMENT_GRADE,
+    priority: 'P0',
+  },
 ];
 
 /** Combined enterprise screens driving router and page resolution */
@@ -84,6 +112,7 @@ export const ENTERPRISE_SCREENS: ScreenDef[] = [
   ...MANAGER_SCREENS,
   ...EMPLOYEE_SCREENS,
   RND_COURSES_SCREEN,
+  RND_ASSESSMENTS_SCREEN,
   ...ENTERPRISE_SHARED_SCREENS,
 ];
 

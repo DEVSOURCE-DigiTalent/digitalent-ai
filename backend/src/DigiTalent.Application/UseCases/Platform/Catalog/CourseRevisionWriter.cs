@@ -127,6 +127,7 @@ public static class CourseRevisionWriter
         }
         context.PracticalTaskTemplates.Add(new PracticalTaskTemplate
         {
+            Kind = PostAssessments.PaperKind.CourseFinal,
             OrganizationId = previous.OrganizationId, RelatedCourseId = id, Title = content.FinalTitle,
             Description = content.FinalPrompt, ExpectedOutput = content.Outcome,
             GeneralMarkingCriteria = JsonSerializer.Serialize(new { track = "general", criteria = content.FinalCriteria, catalogCourseId = content.CatalogCourseId }),

@@ -1,6 +1,7 @@
 using DigiTalent.Application.UseCases.BehaviorReports;
 using DigiTalent.Application.UseCases.Learning.ContentAi;
 using DigiTalent.Application.UseCases.News;
+using DigiTalent.Application.UseCases.PostAssessment;
 using DigiTalent.Application.UseCases.Pulse;
 using DigiTalent.Application.UseCases.TrialProgram;
 
@@ -75,6 +76,13 @@ public interface IGeminiService
     /// </summary>
     Task<NewsTrendAiResult?> AnalyzeNewsTrendsAsync(NewsTrendAiInput input, CancellationToken cancellationToken = default) =>
         Task.FromResult<NewsTrendAiResult?>(null);
+
+    /// <summary>
+    /// Đánh giá sau học (spec §22): suggests Đạt / Chưa đạt and a draft comment for a whole paper from the answers written
+    /// by the employee, already anonymised. Null when no key is configured or the AI did not answer — never a made-up result.
+    /// </summary>
+    Task<AssessmentPaperAiResult?> ReviewAssessmentPaperAsync(AssessmentPaperAiInput input, CancellationToken cancellationToken = default) =>
+        Task.FromResult<AssessmentPaperAiResult?>(null);
 }
 
 public sealed record ProctoringEventInfo(string Kind, long OffsetMs, long? DurationMs);

@@ -74,7 +74,7 @@ public class DbErrorMappingTests
     [Fact]
     public async Task OtherDatabaseErrors_StillAre500_AndAreLoggedAsErrors()
     {
-        var (status, body, log) = await RunAsync(new DbUpdateException("save failed", Pg("40P01")));
+        var (status, body, log) = await RunAsync(new DbUpdateException("save failed", Pg("XX000")));
 
         status.Should().Be(500);
         body.Should().NotContain(Table);

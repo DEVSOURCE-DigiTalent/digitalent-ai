@@ -207,7 +207,7 @@ afterEach(() => {
 
 describe('Pulse employee routes', () => {
   it('serves every employee screen under /enterprise/me for employees and managers, without the old baseline', () => {
-    expect(EMPLOYEE_SCREENS.map((s) => s.id)).toEqual(['EM-01', 'EM-02', 'EM-05', 'EM-06', 'EM-07', 'EM-12', 'EM-15', 'EM-T1', 'EM-T2', 'EM-08', 'EM-09', 'EM-10', 'EM-11', 'EM-13', 'EM-14', 'EM-16']);
+    expect(EMPLOYEE_SCREENS.map((s) => s.id)).toEqual(['EM-01', 'EM-02', 'EM-05', 'EM-06', 'EM-07', 'EM-12', 'EM-15', 'EM-T1', 'EM-T2', 'EM-08', 'EM-09', 'EM-10', 'EM-11', 'EM-13', 'EM-14', 'EM-17', 'EM-18', 'EM-16']);
     for (const screenDef of EMPLOYEE_SCREENS) {
       expect(screenDef.path.startsWith(PULSE_PATHS.today)).toBe(true);
       expect(screenDef.roles).toEqual(expect.arrayContaining([ROLES.EMPLOYEE, ROLES.MANAGER]));
@@ -224,13 +224,13 @@ describe('Pulse employee routes', () => {
     }
   });
 
-  it('shows only overview and roadmap in the manager learning sidebar', () => {
+  it('shows overview, roadmap and their assessment papers in the manager learning sidebar', () => {
     signIn({ roles: [ROLES.MANAGER] });
     renderAt(PULSE_PATHS.today, <PulseSidebar manager />);
 
     const nav = screen.getByRole('navigation', { name: 'Điều hướng học tập' });
     expect(within(nav).getAllByRole('link').map((link) => link.textContent?.trim())).toEqual([
-      'Tổng quan', 'Lộ trình năng lực',
+      'Tổng quan', 'Lộ trình năng lực', 'Bài đánh giá',
     ]);
   });
 

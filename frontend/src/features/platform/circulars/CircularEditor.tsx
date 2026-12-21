@@ -20,7 +20,7 @@ import { errorMessage, formatDateTime } from '../components/pulse-format';
 import { CIRCULAR_STATUS, countsLabel, formatDay, liveNote } from './circular-labels';
 import { ConfirmBox } from './ConfirmBox';
 import { DownloadMenu, type DownloadKind } from './DownloadMenu';
-import { printHtml } from './print-html';
+import { printHtml } from '@/lib/print-html';
 import { CourseLevelsEditor, FrameworkEditor, type FrameworkSelection } from './FrameworkEditor';
 
 interface Draft {

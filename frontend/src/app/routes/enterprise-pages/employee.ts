@@ -14,6 +14,8 @@ const PulseActivityPage = lazyPage(() => import('../../../features/pulse-employe
 const PulseProfilePage = lazyPage(() => import('../../../features/pulse-employee/pages/PulseProfilePage'), 'PulseProfilePage');
 const MyFeedbacksPage = lazyPage(() => import('../../../features/feedback/pages/MyFeedbacksPage'), 'MyFeedbacksPage');
 const MyBugReportsPage = lazyPage(() => import('../../../features/feedback/pages/MyBugReportsPage'), 'MyBugReportsPage');
+const MyAssessmentsPage = lazyPage(() => import('../../../features/post-assessment/pages/MyAssessmentsPage'), 'MyAssessmentsPage');
+const MyAssessmentPage = lazyPage(() => import('../../../features/post-assessment/pages/MyAssessmentPage'), 'MyAssessmentPage');
 const DigitalNewsPage = lazyPage(() => import('../../../features/digital-news/pages/DigitalNewsPage'), 'DigitalNewsPage');
 const TrialExamPage = lazyPage(() => import('../../../features/trial-program/pages/TrialTestPage'), 'TrialExamPage');
 const TrialTestPage = lazyPage(() => import('../../../features/trial-program/pages/TrialTestPage'), 'TrialTestPage');
@@ -32,6 +34,8 @@ export const EMPLOYEE_PAGES: PageRegistry = {
   'EM-13': MyFeedbacksPage,
   'EM-14': MyBugReportsPage,
   'EM-16': DigitalNewsPage,
+  'EM-17': MyAssessmentsPage,
+  'EM-18': MyAssessmentPage,
   'EM-12': PulsePreAssessmentPage,
   'EM-15': PulseSkipTestPage,
   'EM-T1': TrialTestPage,

@@ -3,6 +3,7 @@ using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Domain.Constants;
 using DigiTalent.Domain.Constants.Authorization;
 using DigiTalent.Domain.Entities;
+using DigiTalent.Domain.Events;
 using Microsoft.EntityFrameworkCore;
 
 namespace DigiTalent.Application.UseCases.Departments;
@@ -17,8 +18,15 @@ public static class DepartmentRules
         var employee = await context.Employees.FirstOrDefaultAsync(e =>
             e.Id == employeeId && e.OrganizationId == department.OrganizationId
             && e.Status == Statuses.Employee.Active && e.UserId.HasValue);
-        if (employee == null || (requireDepartmentMembership && employee.DepartmentId != department.Id))
+        var account = employee == null ? null : await context.Users.Where(u => u.Id == employee.UserId)
+            .Select(u => new { u.Status, u.LockedUntil }).FirstOrDefaultAsync();
+        if (employee == null || account == null || (requireDepartmentMembership && employee.DepartmentId != department.Id))
             throw new BadRequestException("Chọn nhân sự đang hoạt động và có tài khoản hợp lệ để làm trưởng phòng.", "managerEmployeeId", "INVALID_MANAGER");
+
+        // A head cannot be replaced yet: someone who cannot sign in would leave the department's approvals and tasks with nobody.
+        if (!LoginPolicy.CanSignIn(account.Status, account.LockedUntil))
+            throw new BadRequestException($"Tài khoản của {employee.FullName} đang bị khóa, chưa làm trưởng phòng được. Chọn người khác.",
+                "managerEmployeeId", "MANAGER_ACCOUNT_LOCKED");
 
         if (await context.Departments.AnyAsync(d => d.OrganizationId == department.OrganizationId
             && d.Id != department.Id && d.ManagerEmployeeId == employeeId && d.Status != Statuses.MasterData.Archived))
@@ -52,6 +60,7 @@ public static class DepartmentRules
         var members = await context.Employees.Where(e => e.DepartmentId == department.Id && e.Status != Statuses.Employee.Archived).ToListAsync();
         foreach (var member in members)
             member.DirectManagerId = member.Id == employeeId ? null : employeeId;
+        context.AddDomainEvent(new DepartmentManagerAssigned(department.OrganizationId, department.Id, employeeId));
     }
 
     public static async Task EnsureManagerCanChangePlacementAsync(IApplicationDbContext context, Guid employeeId, Guid organizationId)

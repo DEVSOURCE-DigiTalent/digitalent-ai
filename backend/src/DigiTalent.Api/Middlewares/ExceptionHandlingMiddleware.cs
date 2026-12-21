@@ -16,6 +16,7 @@ namespace DigiTalent.Api.Middlewares;
 ///   NotFoundException   → 404
 ///   ConflictException   → 409
 ///   DbUpdateConcurrencyException / unique violation (PostgreSQL 23505) → 409
+///   Hai transaction serializable đụng nhau (PostgreSQL 40001 / 40P01) → 409
 ///   PostgreSQL 22001 (giá trị quá dài) → 400 VALUE_TOO_LONG, 23514 (CHECK) → 400 INVALID_VALUE,
 ///   23503 (khóa ngoại) → 409 REFERENCE_CONFLICT — không lộ tên bảng/cột, chi tiết chỉ nằm trong log
 ///   Lỗi khác            → 500   (ghi log, không lộ chi tiết ra ngoài)
@@ -89,11 +90,28 @@ public class ExceptionHandlingMiddleware
             await WriteErrorAsync(context, failure.Status, failure.Message,
                 new List<ApiError> { new() { Field = string.Empty, Message = failure.Code } });
         }
+        // EF bọc lỗi serializable của PostgreSQL trong InvalidOperationException, lúc COMMIT thì không → tìm ở mọi lớp
+        catch (Exception ex) when (IsSerializationConflict(ex))
+        {
+            await WriteErrorAsync(context, StatusCodes.Status409Conflict, "Dữ liệu vừa được thay đổi ở nơi khác. Tải lại trang rồi thử lại.");
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Unhandled exception");
             await WriteErrorAsync(context, StatusCodes.Status500InternalServerError, "An unexpected error occurred.");
         }
+    }
+
+    private static bool IsSerializationConflict(Exception? ex)
+    {
+        for (; ex != null; ex = ex.InnerException)
+        {
+            if (ex is PostgresException { SqlState: PostgresErrorCodes.SerializationFailure or PostgresErrorCodes.DeadlockDetected })
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     private sealed record ConstraintFailure(string SqlState, int Status, string Code, string Message);

@@ -1,9 +1,7 @@
-import apiClient from './api-client';
-import type { ApiResponse } from '../types/api';
-
 /**
- * Trang cá nhân của nhân viên (EM-01..EM-18) — chỉ dữ liệu của chính người đăng nhập.
- * Khớp DigiTalent.Application/UseCases/Me (Api/Controllers/My*Controller.cs).
+ * Kiểu dữ liệu của api/v1/me/* (EM-01..EM-18 cũ) — chỉ còn được máy chủ mock
+ * (services/mock/server/handlers/me.ts) dùng. Nhiệm vụ thực tế cũ (/me/tasks) đã bỏ: bài đánh giá sau học ở
+ * services/assessment-paper.service.ts.
  */
 
 // ── Dùng chung ────────────────────────────────────────────────────────────────
@@ -677,24 +675,3 @@ export interface MyAchievements {
     occurredAt: string;
   }[];
 }
-
-// ── API ───────────────────────────────────────────────────────────────────────
-
-/**
- * Nhiệm vụ thực tế của nhân viên (api/v1/me/tasks), dùng ở trang Thực hành của cổng Pulse. Các kiểu dữ liệu khác của
- * api/v1/me/* ở trên vẫn được máy chủ mock (services/mock/server/handlers/me.ts) dùng.
- */
-export const meService = {
-  getTasks: () => apiClient.get<ApiResponse<MyTasks>>('/me/tasks'),
-  getTask: (assignmentId: string) => apiClient.get<ApiResponse<MyTaskDetail>>(`/me/tasks/${assignmentId}`),
-  submitTask: (assignmentId: string, payload: SubmitTaskPayload) =>
-    apiClient.post<ApiResponse<SubmitTaskResult>>(`/me/tasks/${assignmentId}/submissions`, payload),
-  uploadAttachment: (assignmentId: string, file: File) => {
-    const form = new FormData();
-    form.append('file', file);
-    return apiClient
-      .post<ApiResponse<MyTaskFile>>(`/me/tasks/${assignmentId}/attachments`, form, { headers: { 'Content-Type': 'multipart/form-data' } });
-  },
-  downloadAttachment: (assignmentId: string, fileId: string) =>
-    apiClient.get<Blob>(`/me/tasks/${assignmentId}/attachments/${fileId}`, { responseType: 'blob' }).then((response) => response.data),
-};

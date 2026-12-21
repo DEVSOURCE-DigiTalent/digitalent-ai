@@ -6,6 +6,7 @@ import {
   ArrowRight,
 } from 'lucide-react';
 import heroBgArt from '@/assets/pulse/enterprise-hero-bg.jpg';
+import { MyAssessmentStrip } from '@/features/post-assessment/components/MyAssessmentStrip';
 import { usePulseOverview } from '@/hooks/use-pulse';
 import { useIsEnterpriseTrial } from '@/hooks/use-trial-program';
 import type { PulseOverview } from '@/services/pulse.service';
@@ -34,12 +35,15 @@ export function PulseTodayPage() {
   if (error || !data) return <LoadError message={pulseErrorMessage(error, 'Không tải được không gian học của bạn.')} onRetry={() => refetch()} />;
   // Doanh nghiệp dùng thử chưa có khung năng lực: một trang Học thử duy nhất (Lộ trình).
   if (data.awaitingFramework || (trial && (!data.hasPosition || !data.hasTargets))) return <Navigate to={PULSE_PATHS.path} replace />;
-  if (!data.hasPosition || !data.hasTargets) return <NoPath overview={data} />;
+  if (!data.hasPosition || !data.hasTargets) return <><MyAssessmentStrip /><NoPath overview={data} /></>;
 
   return (
     <div className="pu-home">
       {/* 1. Hero Banner tối giản với ảnh nền trừu tượng cao cấp */}
       <EnterpriseHeroBanner overview={data} />
+
+      {/* Bài đánh giá sau học còn phải nộp (Đánh giá sau học); không có thì không hiện gì */}
+      <MyAssessmentStrip enabled={!trial} />
 
       {/* 2. Bài đang chờ chấm: link thẳng tới bài đã nộp */}
       <ReviewQueueSection overview={data} />

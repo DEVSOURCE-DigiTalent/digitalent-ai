@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { printHtml } from '@/features/platform/circulars/print-html';
+import { printHtml } from '@/lib/print-html';
 import { DocumentView } from './ReportDocumentView';
 import styles from './report-document.css?raw';
 import type { ReportDocument } from './report-document';

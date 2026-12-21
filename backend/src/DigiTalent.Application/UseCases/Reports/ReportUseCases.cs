@@ -277,8 +277,8 @@ public class GetReportsOverviewUseCase : IUseCase<GetReportsOverviewInput, Repor
 
         // ── Evidence ──
         var taskTemplates = _context.PracticalTaskTemplates.AsNoTracking()
-            .Where(t => t.OrganizationId == orgId);
-        var taskAssignments = _context.TaskAssignments.AsNoTracking();
+            .Where(t => t.OrganizationId == orgId && t.ManagerTaskId == null);
+        var taskAssignments = _context.TaskAssignments.AsNoTracking().Where(a => a.ManagerTaskId == null);
         if (managerView)
         {
             taskAssignments = taskAssignments.Where(a => empQuery.Any(e => e.Id == a.EmployeeId));

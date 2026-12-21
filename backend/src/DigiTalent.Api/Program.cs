@@ -127,7 +127,9 @@ if (applyMigrations)
             await DbSeeder.SeedAsync(
                 db,
                 scope.ServiceProvider.GetRequiredService<IPasswordHasher>(),
-                app.Configuration["DevelopmentSeed:Password"]);
+                app.Configuration["DevelopmentSeed:Password"],
+                postAssessmentDemo: !string.Equals(app.Configuration["DevelopmentSeed:PostAssessmentDemo"], "false",
+                    StringComparison.OrdinalIgnoreCase));
         }
         else
         {

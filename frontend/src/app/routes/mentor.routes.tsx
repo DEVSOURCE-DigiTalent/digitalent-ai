@@ -16,6 +16,9 @@ const MentorCourseReviewWorkspacePage = lazyPage(
   () => import('../../features/trial-program/pages/MentorCourseReviewWorkspacePage'),
   'MentorCourseReviewWorkspacePage',
 );
+const SupportDeskPage = lazyPage(() => import('../../features/post-assessment/pages/SupportDeskPage'), 'SupportDeskPage');
+const GradingPage = lazyPage(() => import('../../features/post-assessment/pages/GradingPage'), 'GradingPage');
+const PaperBuilderPage = lazyPage(() => import('../../features/post-assessment/pages/PaperBuilderPage'), 'PaperBuilderPage');
 const MentorProfilePage = lazyPage(() => import('../../features/mentor/MentorProfilePage'), 'MentorProfilePage');
 const SecuritySettingsPage = lazyPage(
   () => import('../../features/account/pages/SecuritySettingsPage'),
@@ -39,6 +42,9 @@ const MENTOR_PAGES: PageRegistry = {
   'MT-05': MentorCourseReviewWorkspacePage,
   'MT-06': HiddenMentorReviewsRedirect,
   'MT-07': HiddenMentorReviewsRedirect,
+  'MT-08': SupportDeskPage,
+  'MT-09': GradingPage,
+  'MT-10': PaperBuilderPage,
   'SHR-01': MentorProfilePage,
   'SHR-02': SecuritySettingsPage,
   'SHR-03': NotificationsPage,

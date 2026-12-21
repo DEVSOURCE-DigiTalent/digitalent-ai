@@ -15,8 +15,10 @@ public class ManagerAccessTests
     [InlineData("GET", "api/v1/intelligence/dashboard")] // Tổng quan nhóm
     [InlineData("POST", "api/v1/intelligence/skill-gaps/calculate")] // tính khoảng trống năng lực
     [InlineData("GET", "api/v1/pulse/final-reviews")] // MG-13 Kết quả bài làm
-    [InlineData("POST", "api/v1/tasks")] // MG giao nhiệm vụ thực tế
-    [InlineData("GET", "api/v1/submissions/{id:guid}")] // xem minh chứng đã nộp
+    [InlineData("POST", "api/v1/post-assessments/tasks/{taskId:guid}/paper")] // MG-17 soạn bài đánh giá
+    [InlineData("POST", "api/v1/post-assessments/tasks/{taskId:guid}/assignments")] // MG-17 giao bài
+    [InlineData("GET", "api/v1/post-assessments/tasks/{taskId:guid}/assignments/{assignmentId:guid}/submission")] // MG-18 xem bài nộp
+    [InlineData("GET", "api/v1/me/post-assessments")] // bài đánh giá của chính mình
     [InlineData("POST", "api/v1/notifications/broadcast")] // gửi thông báo cho nhóm
     [InlineData("GET", "api/v1/me/pulse/overview")] // EM-01 học như nhân viên
     [InlineData("POST", "api/v1/me/pulse/courses/{courseId:guid}/final")] // nộp bài cuối khóa của mình
@@ -28,8 +30,6 @@ public class ManagerAccessTests
     [InlineData("POST", "api/v1/pulse/final-reviews/pre-assessments/{preAssessmentId:guid}/decision")]
     [InlineData("POST", "api/v1/pulse/final-reviews/{submissionId:guid}/support")]
     [InlineData("POST", "api/v1/learning/enrollments/{enrollmentId}/evaluate")]
-    [InlineData("POST", "api/v1/submissions/{id:guid}/evaluate")]
-    [InlineData("GET", "api/v1/review-queue")]
     [InlineData("GET", "api/v1/members")] // quản trị thành viên
     [InlineData("POST", "api/v1/members/invitations")] // mời thành viên
     [InlineData("PUT", "api/v1/capability-ceilings/organization")] // đặt trần năng lực

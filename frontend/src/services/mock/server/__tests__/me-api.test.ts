@@ -5,7 +5,7 @@ import { resetOrgStore } from '../org-store';
 import { mockAdapter } from '../mock-adapter';
 import { getCourseAssessment } from '../../../../features/learning/data/course-content';
 import type {
-  MyAchievements, MyAttemptResult, MyAttemptSession, MyCourseDetail, MyDashboard, MyEvidenceTimeline, MyTaskDetail,
+  MyAchievements, MyAttemptResult, MyAttemptSession, MyCourseDetail, MyDashboard,
 } from '../../../me.service';
 
 /** Trang cá nhân EM-01..EM-18 trên mock server: chỉ dữ liệu của người đăng nhập, luồng học → đánh giá → chứng chỉ. */
@@ -99,25 +99,7 @@ describe('mock /me/* (EM-01..EM-18)', () => {
     expect(result.questions.every((q) => q.correctOptionId === null)).toBe(true);
   });
 
-  it('keeps every submitted version of a task and refuses tasks of colleagues', async () => {
-    expect(await failure(call('get', '/me/tasks/tsk-002'))).toMatchObject({ status: 404 });
-    expect(await failure(call('post', '/me/tasks/tsk-001/submissions', { content: 'quá ngắn' }))).toMatchObject({ status: 400 });
-
-    await call('post', '/me/tasks/tsk-001/submissions', { content: 'Bản nộp đầu tiên cho nhiệm vụ tsk-001', linkUrls: [], attachmentIds: [] });
-    expect(await failure(call('post', '/me/tasks/tsk-001/submissions', { content: 'Nộp lại khi đang chờ chấm điểm', linkUrls: [] })))
-      .toMatchObject({ status: 409 });
-
-    const detail = await call<MyTaskDetail>('get', '/me/tasks/tsk-001');
-    expect(detail).toMatchObject({ status: 'SUBMITTED', canSubmit: false, submissionCount: 1 });
-
-    const evidence = await call<MyEvidenceTimeline>('get', '/me/evidence');
-    expect(evidence.items.filter((i) => i.kind === 'TASK_SUBMISSION').every((i) => i.assignmentId === 'tsk-001')).toBe(true);
-  });
-
-  it('shows a manager only their own tasks and refuses an account without employee profile', async () => {
-    localStorage.setItem('accessToken', 'mock-token:mock-manager'); // emp-02, không được giao tsk-001
-    expect(await failure(call('get', '/me/tasks/tsk-001'))).toMatchObject({ status: 404 });
-
+  it('refuses an account without employee profile', async () => {
     localStorage.setItem('accessToken', 'mock-token:mock-owner2');
     expect(await failure(call('get', '/me/dashboard'))).toMatchObject({ status: 403 });
   });
