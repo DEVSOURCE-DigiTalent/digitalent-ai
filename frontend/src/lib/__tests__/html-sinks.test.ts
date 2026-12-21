@@ -11,6 +11,7 @@ const SINK = /dangerouslySetInnerHTML\s*=\s*\{\{\s*__html:\s*([^}]*)\}\}|\.inner
 /** file -> reason it may write HTML that is not user text */
 const OWN_MARKUP: Record<string, string> = {
   '/src/features/learner/components/CertificateDocument.tsx': 'SVG of the QR code drawn by the qrcode library',
+  '/src/features/post-assessment/report-print.tsx': 'our own report stylesheet (a ?raw import of post-assessment-report.css), no user text',
 };
 
 describe('raw HTML sinks', () => {
