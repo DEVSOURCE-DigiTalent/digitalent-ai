@@ -21,7 +21,7 @@ beforeEach(() => {
   localStorage.clear();
   resetMockDb();
   vi.stubGlobal('location', { pathname: '/login', search: '', href: '' });
-  // employee@ finished every course they must learn (v3.21) twelve days ago, so the campaign below covers them
+  // employee@ finished every course they must learn (v3.23) twelve days ago, so the campaign below covers them
   updateOrgData(ACME_ORGANIZATION_ID, (data) => {
     const doneAt = new Date(Date.now() - 12 * 86_400_000).toISOString();
     data.assignments = data.assignments.map((a) => (a.employeeId === EMPLOYEE

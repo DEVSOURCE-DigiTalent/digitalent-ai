@@ -33,7 +33,7 @@ public static class OrganizationCatalogVersionReader
         var target = targetVersionNo ?? latest.VersionNo;
         if (versions.All(v => v.VersionNo != target))
         {
-            throw new NotFoundException($"Không tìm thấy phiên bản đã công bố v{target}.");
+            throw new NotFoundException($"Không tìm thấy phiên bản đã công bố {target}.");
         }
 
         var kept = applied == latest.VersionNo ? null : await CourseUpdateReader.ReadKeptAsync(context, organizationId);

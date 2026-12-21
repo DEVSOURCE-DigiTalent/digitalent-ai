@@ -65,6 +65,8 @@ export interface FrameworksOutput {
 }
 
 export interface CatalogVersionSummary {
+  /** Stays with the version when its number changes (a draft moved when another one was published). */
+  versionId?: string;
   versionNo: number;
   status: CatalogVersionStatus;
   basedOnVersionNo: number | null;
@@ -72,10 +74,17 @@ export interface CatalogVersionSummary {
   createdAt: string;
   publishedAt: string | null;
   publishedByEmail: string | null;
+  /** Who created the version (a draft: who is working on it). */
+  createdByEmail?: string | null;
   courseCount: number;
   frameworkCount: number;
   newCount: number;
   editedCount: number;
+  /**
+   * Courses priced anew (price or sales status) relative to the version it was copied from. Not content: a new price
+   * asks nothing of organizations and makes no employee learn again. Absent from older servers.
+   */
+  priceChangedCount?: number;
   /** Organizations whose employees learn from this version (it was applied to them). */
   organizationCount?: number;
 }
@@ -106,7 +115,10 @@ export interface OrganizationCatalogVersion {
 export interface CatalogVersionsOutput {
   items: CatalogVersionSummary[];
   currentVersionNo: number | null;
+  /** The newest open draft (several drafts may be open at once). */
   draftVersionNo: number | null;
+  /** Every open draft, newest first. */
+  draftVersionNos?: number[];
 }
 
 export interface CatalogCourseRow {
@@ -123,7 +135,12 @@ export interface CatalogCourseRow {
   questionCount: number;
   price: number;
   salesStatus: CatalogSalesStatus;
+  /** NEW / EDITED / UNCHANGED: content only (a new price alone stays UNCHANGED). */
   changeKind: ChangeKind;
+  /** Price or sales status differs from the version it was copied from. */
+  priceChanged?: boolean;
+  /** The price in the version it was copied from, when it differs. */
+  previousPrice?: number | null;
 }
 
 export interface CatalogVersionDetail {
@@ -140,9 +157,38 @@ export interface PublishCheckItem {
   message: string;
 }
 
+export interface PublishCourseRef {
+  courseId: string;
+  code: string;
+  title: string;
+}
+
+/** A course whose price or sales status changes when the draft is published: in use → draft. */
+export interface PublishPriceChange extends PublishCourseRef {
+  fromPrice: number;
+  toPrice: number;
+  fromSalesStatus: CatalogSalesStatus;
+  toSalesStatus: CatalogSalesStatus;
+}
+
 export interface PublishCheck {
   versionNo: number;
+  /** The number the draft gets once published: its own, or the next one when a later draft was published first. */
+  publishAsVersionNo?: number;
+  /** The version the draft was copied from. */
+  basedOnVersionNo?: number | null;
+  /** The version in use now (not basedOnVersionNo when another draft was published meanwhile). */
+  currentVersionNo?: number | null;
+  /** Courses the draft did not touch that take the content of the version in use. */
+  fromCurrent?: PublishCourseRef[];
+  /** Courses changed in the draft and in the version in use: the draft wins. */
+  conflicts?: PublishCourseRef[];
+  /** Courses already in use priced anew once published (not content: organizations are asked nothing). */
+  priceChanges?: PublishPriceChange[];
+  /** Courses priced anew both in the draft and in the version in use: the draft's price wins. */
+  priceConflicts?: PublishCourseRef[];
   canPublish: boolean;
+  /** Courses whose content differs from the version in use (price changes are apart). */
   changedCount: number;
   items: PublishCheckItem[];
 }
@@ -188,6 +234,8 @@ export interface CatalogModule {
 }
 
 export interface CatalogCourseDetail {
+  /** Id of the version (see CatalogVersionSummary.versionId). */
+  versionId?: string;
   versionNo: number;
   versionStatus: CatalogVersionStatus;
   editable: boolean;
@@ -208,6 +256,8 @@ export interface CatalogCourseDetail {
   final: { title: string; promptHtml: string; criteria: string[] };
   finalRubric?: { title: string; weightPercent: number; isRequired: boolean }[] | null;
   modules: CatalogModule[];
+  /** Fingerprint of the content: sent back by undo / redo so a course changed elsewhere is not overwritten. */
+  contentStamp?: string;
 }
 
 export interface CourseInfoInput {
@@ -248,6 +298,40 @@ export interface AssetCaptions {
   updatedAt: string | null;
 }
 
+/** The whole content of a course as undo / redo sends it back (`PUT …/courses/{id}/content`); ids are kept. */
+export interface CourseSnapshot {
+  code?: string | null;
+  title: string;
+  outcome: string | null;
+  domainId: string;
+  level: number;
+  price: number;
+  salesStatus: CatalogSalesStatus;
+  final: { title: string; promptHtml: string | null; criteria: string[] };
+  modules: {
+    moduleId: string;
+    title: string;
+    quizTitle: string | null;
+    blocks: {
+      blockId: string;
+      type: BlockType;
+      bodyHtml: string | null;
+      assetId: string | null;
+      caption: string | null;
+      altText: string | null;
+      items: { assetId: string; caption: string | null }[];
+    }[];
+    questions: {
+      questionId: string;
+      text: string;
+      explanation: string | null;
+      blockId: string | null;
+      isFinalQuiz: boolean;
+      options: { text: string; isCorrect: boolean }[];
+    }[];
+  }[];
+}
+
 export interface BlockInput {
   bodyHtml?: string;
   assetId?: string;
@@ -284,7 +368,10 @@ export const platformCatalogService = {
   archiveDomain: (id: string, domainId: string) => unwrap<FrameworkDetail>(apiClient.delete(`/platform/frameworks/${id}/domains/${domainId}`)),
 
   getVersions: () => unwrap<CatalogVersionsOutput>(apiClient.get('/platform/catalog/versions')),
-  createDraft: () => unwrap<CatalogVersionDetail>(apiClient.post('/platform/catalog/versions')),
+  /** A new draft copied from the version in use; several drafts may be open at once (note = what it is for). */
+  createDraft: (note?: string) =>
+    unwrap<CatalogVersionDetail>(apiClient.post('/platform/catalog/versions', note?.trim() ? { note: note.trim() } : {})),
+  /** Deletes a draft and everything edited in it (cannot be undone). */
   discardDraft: (versionNo: number) => unwrap<CatalogVersionsOutput>(apiClient.delete(`/platform/catalog/versions/${versionNo}`)),
   getVersion: (versionNo: number) => unwrap<CatalogVersionDetail>(apiClient.get(`/platform/catalog/versions/${versionNo}`)),
   getPublishCheck: (versionNo: number) => unwrap<PublishCheck>(apiClient.get(`/platform/catalog/versions/${versionNo}/publish-check`)),
@@ -309,6 +396,9 @@ export const platformCatalogService = {
   updateCourse: (versionNo: number, courseId: string, body: CourseInfoInput) =>
     unwrap<CatalogCourseDetail>(apiClient.put(course(versionNo, courseId), body)),
   removeCourse: (versionNo: number, courseId: string) => unwrap<CatalogVersionDetail>(apiClient.delete(course(versionNo, courseId))),
+  /** Undo / redo: puts the course back to a kept state; 409 COURSE_CHANGED when it was changed elsewhere since. */
+  restoreCourse: (versionNo: number, courseId: string, body: { expectedStamp: string; course: CourseSnapshot }) =>
+    unwrap<CatalogCourseDetail>(apiClient.put(`${course(versionNo, courseId)}/content`, body)),
   updateFinal: (versionNo: number, courseId: string, body: {
     title: string;
     promptHtml: string;

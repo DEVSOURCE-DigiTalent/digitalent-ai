@@ -103,6 +103,16 @@ public static class PlatformCatalog
         _ => 0,
     };
 
+    /// <summary>
+    /// Lowest price of an Intermediate / Advanced course (VND): a paid course is never 0 ₫ (it would be sold at the
+    /// level's default price instead, and payOS takes no empty amount).
+    /// </summary>
+    public const long MinPaidPrice = 1_000;
+
+    /// <summary>Message of a paid course priced under <see cref="MinPaidPrice"/>; code PAID_COURSE_PRICE_TOO_LOW.</summary>
+    public const string PaidPriceTooLowMessage = "Khóa Trung cấp và Nâng cao cần có giá từ 1.000 ₫ trở lên.";
+    public const string PaidPriceTooLowCode = "PAID_COURSE_PRICE_TOO_LOW";
+
     public static string LevelName(int level) => level switch
     {
         1 => "Cơ bản",

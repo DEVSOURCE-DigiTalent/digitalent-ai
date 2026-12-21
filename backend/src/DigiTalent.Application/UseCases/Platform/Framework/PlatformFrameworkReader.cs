@@ -62,7 +62,7 @@ public static class PlatformFrameworkReader
             PublishedDescription = d.PublishedDescription,
             DraftDescription = d.DraftDescription,
             Courses = Refs(rows.Where(r => r.VersionId == current?.Id && r.DomainId == d.Id)),
-            DraftNewCourses = Refs(rows.Where(r => r.VersionId == draft?.Id && r.DomainId == d.Id && r.ChangeKind == PlatformCatalog.ChangeKind.New)),
+            DraftNewCourses = Refs(rows.Where(r => r.VersionId != current?.Id && r.DomainId == d.Id && r.ChangeKind == PlatformCatalog.ChangeKind.New)),
         }).ToList();
         return detail;
     }
@@ -105,7 +105,8 @@ public static class PlatformFrameworkReader
             .Where(v => v.Status != Statuses.PlatformCatalogVersion.Retired)
             .ToListAsync();
         var current = versions.FirstOrDefault(v => v.Status == Statuses.PlatformCatalogVersion.Current);
-        var draft = versions.FirstOrDefault(v => v.Status == Statuses.PlatformCatalogVersion.Draft);
+        // Several drafts may be open: counts follow the newest; courses added in any draft are listed.
+        var draft = versions.Where(v => v.Status == Statuses.PlatformCatalogVersion.Draft).MaxBy(v => v.VersionNo);
         var ids = versions.Select(v => v.Id).ToList();
         var rows = await (
                 from catalogCourse in context.PlatformCatalogCourses.AsNoTracking()

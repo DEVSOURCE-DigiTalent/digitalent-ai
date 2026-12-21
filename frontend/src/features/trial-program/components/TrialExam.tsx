@@ -28,6 +28,7 @@ import { clock, pulseErrorMessage } from '@/features/pulse-employee/lib/labels';
 import { PULSE_PATHS } from '@/features/pulse-employee/lib/paths';
 import { ProctorController, proctoringSupported, type ProctorSnapshot } from '@/features/pulse-employee/exam/proctor';
 import { LeaveGuard, LockOverlay, MicMeter, ProctorPanel, StreamPreview } from '@/features/pulse-employee/exam/ProctoredExam';
+import { PROCTORING_CONSENT_VERSION } from '@/features/pulse-employee/exam/consent';
 import { useNow } from '@/features/pulse-employee/exam/exam-helpers';
 import { formatWhen } from '../lib/trial-format';
 import { AutoReturnNotice } from './AutoReturnNotice';
@@ -54,7 +55,7 @@ const DOMAIN_NAMES: Record<number, string> = {
 
 function useTrialProctor() {
   const [controller] = useState(
-    () => new ProctorController('', 'FINAL', { startSession: async () => (await trialProgramService.startExam()).data.data! as unknown as PulseProctoringSession }),
+    () => new ProctorController('', 'FINAL', { startSession: async () => (await trialProgramService.startExam(PROCTORING_CONSENT_VERSION)).data.data! as unknown as PulseProctoringSession }),
   );
   const snapshot = useSyncExternalStore(controller.subscribe, controller.getSnapshot, controller.getSnapshot);
   useEffect(() => () => controller.dispose(), [controller]);
@@ -123,9 +124,6 @@ export function TrialExam({ organizationName, deadline, choiceCount, domainCount
       await submitExam.mutateAsync({
         proctoringSessionId: result.sessionId,
         answers: questions.map((q) => ({ questionId: q.questionId, optionId: answers[q.questionId]! })),
-        essayBasic: '',
-        essayIntermediate: '',
-        essayAdvanced: '',
       });
       controller.markFinished();
       setStage('done');

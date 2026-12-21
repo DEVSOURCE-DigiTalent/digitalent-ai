@@ -135,6 +135,7 @@ public class GetCoursesUseCase : IUseCase<GetCoursesUseCaseInput, GetCoursesUseC
 
         var purchased = await CourseOwnership.PurchasedCodesAsync(_context, organizationId);
         var prices = await CourseOwnership.PricesAsync(_context);
+        var paused = await CourseOwnership.PausedCodesAsync(_context);
         var review = await Organization.Research.ResearchReview.PendingAsync(_context, organizationId);
 
         foreach (var item in items)
@@ -144,6 +145,7 @@ public class GetCoursesUseCase : IUseCase<GetCoursesUseCaseInput, GetCoursesUseC
                 ? prices.GetValueOrDefault(item.Code, Domain.Constants.PlatformCatalog.DefaultPrice(item.Code.EndsWith("-A") ? 3 : 2))
                 : 0;
             item.IsPurchased = CourseOwnership.IsPaid(item.Code) && purchased.Contains(item.Code);
+            item.SalesPaused = paused.Contains(item.Code);
             item.ReviewPendingSince = item.IsPurchased && review.TryGetValue(item.Code, out var since) ? since : null;
         }
 

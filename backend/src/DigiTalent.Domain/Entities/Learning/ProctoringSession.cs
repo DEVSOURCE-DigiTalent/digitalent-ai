@@ -19,4 +19,7 @@ public class ProctoringSession : BaseEntity
     public DateTimeOffset StartedAt { get; set; }
     public DateTimeOffset? EndedAt { get; set; }
     public long? DurationMs { get; set; }
+    /// <summary>Thời điểm và phiên bản nội dung nhân viên đồng ý ghi hình (v3.17); null với phiên trước khi có cột này.</summary>
+    public DateTimeOffset? ConsentAt { get; set; }
+    public string? ConsentVersion { get; set; }
 }

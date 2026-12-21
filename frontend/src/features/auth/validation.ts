@@ -1,41 +1,17 @@
 import { z } from 'zod';
+import { COMMON_PASSWORDS as SHARED_COMMON_PASSWORDS, PASSWORD_ISSUE_MESSAGES, checkNewPassword } from '@/lib/password-policy';
 
-export const COMMON_PASSWORDS = [
-  '12345678',
-  '123456789',
-  '1234567890',
-  '123456789012',
-  '1234567890123',
-  'matkhau1',
-  'matkhau12',
-  'matkhau123',
-  'matkhau12345',
-  'matkhau123456',
-  'password',
-  'password1',
-  'password12',
-  'password1234',
-  'password12345',
-  'qwertyui',
-  'qwertyuiop',
-  'qwertyuiop12',
-  '11111111',
-  '111111111111',
-  '00000000',
-  '000000000000',
-];
+/** Same list as the backend (`PasswordPolicy`); lives in `lib/password-policy.ts`. */
+export const COMMON_PASSWORDS: readonly string[] = SHARED_COMMON_PASSWORDS;
 
 /**
- * Standard password policy: At least 8 characters, up to 128 characters,
- * blocks common passwords. Email non-collision is verified in form schemas.
+ * Password rule for sign-up, reset and invitation: the shared `checkNewPassword`
+ * (8+ characters, at most 72 UTF-8 bytes, not a common password). Email non-collision is verified in form schemas.
  */
-export const passwordSchema = z
-  .string()
-  .min(8, 'Mật khẩu cần ít nhất 8 ký tự')
-  .max(128, 'Mật khẩu tối đa 128 ký tự')
-  .refine(
-    (value) => !COMMON_PASSWORDS.includes(value.toLowerCase().trim()),
-    'Mật khẩu quá phổ biến, vui lòng chọn mật khẩu an toàn hơn',
-  );
+export const passwordSchema = z.string().superRefine((value, ctx) => {
+  for (const issue of checkNewPassword(value)) {
+    ctx.addIssue({ code: 'custom', message: PASSWORD_ISSUE_MESSAGES[issue] });
+  }
+});
 
 export const requiredText = (label: string) => z.string().trim().min(1, `Nhập ${label.toLowerCase()}`);

@@ -7,6 +7,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { FEEDBACK_CRITERIA, feedbackService, type CreateFeedbackInput, type FeedbackCriterionKey } from '@/services/feedback.service';
 import { useCurrentUser } from '@/hooks/use-current-user';
+import { hasDangerousScheme } from '@/lib/safe-url';
 
 const MAX_SCREENSHOTS = 3;
 const MAX_FILE_SIZE = 5 * 1024 * 1024;
@@ -168,8 +169,12 @@ export function FeedbackDialog({ type, onClose }: Props) {
     if (imageFiles.length > 0) { e.preventDefault(); addFiles(imageFiles); }
   }, [addFiles]);
 
+  const whereInvalid = type === 'BUG' && hasDangerousScheme(where);
+  const isValid = title.trim().length >= MIN_TITLE && description.trim().length >= MIN_DESCRIPTION && !whereInvalid;
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!isValid) return;
     mutation.mutate({
       type,
       title,
@@ -180,8 +185,6 @@ export function FeedbackDialog({ type, onClose }: Props) {
       screenshots: screenshots.length > 0 ? screenshots : undefined,
     });
   };
-
-  const isValid = title.trim().length >= MIN_TITLE && description.trim().length >= MIN_DESCRIPTION;
 
   // Rendered on <body>: a page wrapper with a transform would otherwise trap this "fixed" layer inside it
   // (a grey band behind the page title and the dialog pushed under the top bar).
@@ -271,8 +274,13 @@ export function FeedbackDialog({ type, onClose }: Props) {
                 onChange={(e) => setWhere(e.target.value)}
                 placeholder="Ví dụ: Trang Lộ trình, khi bấm Bắt đầu khóa An toàn thông tin"
                 maxLength={500}
+                aria-invalid={whereInvalid || undefined}
+                aria-describedby={whereInvalid ? 'fb-where-error' : undefined}
                 className="w-full rounded-xl border border-ent-line bg-ent-bg px-4 py-2.5 text-sm text-ent-fg placeholder:text-ent-fg-2/40 focus:border-ent-accent focus:ring-1 focus:ring-ent-accent/30 focus:outline-none transition-colors"
               />
+              {whereInvalid && (
+                <p id="fb-where-error" role="alert" className="mt-1.5 text-xs text-ent-bad">Địa chỉ trang không hợp lệ. Hãy mô tả trang hoặc dán địa chỉ http(s).</p>
+              )}
             </div>
           )}
 

@@ -23,7 +23,7 @@ export function TrainingMonitorPage() {
   const { data: summary } = useAssignmentSummary();
   const departments = useDepartments({ pageSize: 100, status: 'ACTIVE' }).data?.items ?? [];
   const { data: positionsData } = useJobPositions({ pageSize: 100 });
-  const positions = positionsData?.items ?? [];
+  const positions = useMemo(() => positionsData?.items ?? [], [positionsData]);
 
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState<AssignmentStatus | ''>('');

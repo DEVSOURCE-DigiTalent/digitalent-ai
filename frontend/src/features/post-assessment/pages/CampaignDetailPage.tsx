@@ -237,7 +237,7 @@ const HEADER_DEPARTMENTS = 4;
 /**
  * Under the objective, what only this campaign has: its departments (the first names, "+N" for the rest — every one is a
  * row below) and its period with the year and its length (the phase bar below shows the four dates without the year).
- * Who is assessed and how papers are graded are the same for every campaign since v3.20 / v3.21, so they are not repeated.
+ * Who is assessed and how papers are graded are the same for every campaign since v3.22 / v3.23, so they are not repeated.
  */
 function ScopeFacts({ campaign }: { campaign: CampaignDetail }) {
   const names = campaign.departments.map((d) => d.name);

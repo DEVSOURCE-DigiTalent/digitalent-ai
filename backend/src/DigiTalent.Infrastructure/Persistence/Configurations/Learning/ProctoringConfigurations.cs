@@ -18,11 +18,13 @@ public class ProctoringSessionConfiguration : IEntityTypeConfiguration<Proctorin
                 "(status = 'RECORDING' AND ended_at IS NULL) " +
                 "OR (status <> 'RECORDING' AND ended_at IS NOT NULL AND ended_at >= started_at)");
             table.HasCheckConstraint("ck_proctoring_sessions_duration", "duration_ms IS NULL OR duration_ms >= 0");
+            table.HasCheckConstraint("ck_proctoring_sessions_consent", "(consent_at IS NULL) = (consent_version IS NULL)");
         });
         builder.HasKey(x => x.Id);
 
         builder.Property(x => x.Kind).HasMaxLength(20).IsRequired();
         builder.Property(x => x.Status).HasMaxLength(20).IsRequired();
+        builder.Property(x => x.ConsentVersion).HasMaxLength(20);
 
         builder.HasOne<Employee>().WithMany().HasForeignKey(x => x.EmployeeId);
         builder.HasOne<Course>().WithMany().HasForeignKey(x => x.CourseId);
@@ -61,6 +63,9 @@ public class ProctoringRecordingConfiguration : IEntityTypeConfiguration<Proctor
         builder.HasIndex(x => new { x.SessionId, x.Track, x.SegmentNo })
             .IsUnique()
             .HasDatabaseName("uq_proctoring_recordings_session_track_segment");
+        builder.HasIndex(x => x.CreatedAt)
+            .HasFilter("purged_at IS NULL AND storage_path IS NOT NULL")
+            .HasDatabaseName("ix_proctoring_recordings_purge");
     }
 }
 

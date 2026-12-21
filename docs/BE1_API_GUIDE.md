@@ -1076,7 +1076,7 @@ Cùng bộ lọc (trừ `groupBy`). Mảng `{ competencyId, frameworkCode, name,
 
 ## 6. ĐÁNH GIÁ SAU HỌC — BÀI ĐÁNH GIÁ (G2 + G3)
 
-Spec `docs/specs/2026-12-07-post-learning-assessment.md` §20, schema v3.18, migration `AddPostAssessmentPapers`. Mọi route có tiền tố `api/v1`. Tổ chức dùng thử chưa mua khóa → 403 (`PostAssessmentAccess.TrialLockedMessage`); danh sách của nhân viên khi đó trả mảng rỗng.
+Spec `docs/specs/2026-12-07-post-learning-assessment.md` §20, schema v3.20, migration `AddPostAssessmentPapers`. Mọi route có tiền tố `api/v1`. Tổ chức dùng thử chưa mua khóa → 403 (`PostAssessmentAccess.TrialLockedMessage`); danh sách của nhân viên khi đó trả mảng rỗng.
 
 ### 6.1 Soạn bài và giao bài — `post-assessments/tasks/{taskId}` (`post_assessment.task.manage`)
 
@@ -1101,7 +1101,7 @@ Người gọi phải đang phụ trách nhiệm vụ (trưởng phòng của b�
 | GET | `/assignments/{assignmentId}/submission` | — | `{ assignment, campaignName, paperTitle, sections, answers[{sectionId, text, correctCount, questionCount, choices[{questionId, optionId, isCorrect}], files[]}], previousId, nextId }` |
 
 - `PaperDto` = `{ id, taskId, title, instructions, locked, canEdit, sections[], problems[], updatedAt }`.
-- Một section = `{ id, kind, title, prompt, settings, material, questions[{id, text, options[{id, text, isCorrect}]}] }`. Từ v3.20 không còn bảng điểm, điểm câu hỏi hay năng lực của câu hỏi; trắc nghiệm chỉ đếm số câu đúng (`correctCount` / `questionCount`), để tham khảo.
+- Một section = `{ id, kind, title, prompt, settings, material, questions[{id, text, options[{id, text, isCorrect}]}] }`. Từ v3.22 không còn bảng điểm, điểm câu hỏi hay năng lực của câu hỏi; trắc nghiệm chỉ đếm số câu đúng (`correctCount` / `questionCount`), để tham khảo.
 - `kind` ∈ `MULTIPLE_CHOICE`, `ESSAY`, `FILE_UPLOAD`, `VIDEO_PRESENTATION`, `AUDIO_SCENARIO`, `VIDEO_SCENARIO`.
 - `settings` = `{ answerMode: CHOICE|TEXT|FILE|VIDEO|AUDIO, documentTypes[WORD|PDF|EXCEL|POWERPOINT|IMAGE], maxFiles 1–5, source: CAMERA|SCREEN|BOTH, maxMinutes 1–30, allowUpload }`; server chỉ giữ trường hợp với khối.
 - `GET /post-assessments/tasks/{taskId}` (G1) thêm `paper` (`PaperSummaryDto`: `{id, title, locked, sectionKinds, problemCount}`) và `assignments[]` (`{id, employeeId, fullName, employeeCode, departmentName, positionName, status, assignedAt, dueAt, reopened, overdue, startedAt, submittedAt, cancelReason, isSelf}`); danh sách nhiệm vụ thêm `assignedCount`, `submittedCount`.
@@ -1148,9 +1148,9 @@ Không cần token. Link có chữ ký HMAC và hạn dùng, chỉ có trong cá
 
 ## 7. ĐÁNH GIÁ SAU HỌC — CHẤM, CÔNG BỐ, HỖ TRỢ, BÁO CÁO (G4–G6)
 
-Spec `docs/specs/2026-12-07-post-learning-assessment.md` §21 + §22, schema v3.19 `docs/database/DigiTalent_AI_Canonical_v3_19.sql` (migration `20261218155454_AddPostAssessmentGrading`) rồi v3.20 `docs/database/DigiTalent_AI_Canonical_v3_20.sql` (migration `20261219053520_RemovePostAssessmentCriteria`: bỏ tiêu chí, ngưỡng đạt, bảng điểm; phiếu chấm = Đạt / Chưa đạt + nhận xét). Mọi route có tiền tố `api/v1`. Mã lỗi nằm trong `errors[0].message`. Tổ chức dùng thử chưa mua khóa → 403 (`PostAssessmentAccess.TrialLockedMessage`).
+Spec `docs/specs/2026-12-07-post-learning-assessment.md` §21 + §22, schema v3.21 `docs/database/DigiTalent_AI_Canonical_v3_21.sql` (migration `20261218155454_AddPostAssessmentGrading`) rồi v3.22 `docs/database/DigiTalent_AI_Canonical_v3_22.sql` (migration `20261219053520_RemovePostAssessmentCriteria`: bỏ tiêu chí, ngưỡng đạt, bảng điểm; phiếu chấm = Đạt / Chưa đạt + nhận xét). Mọi route có tiền tố `api/v1`. Mã lỗi nằm trong `errors[0].message`. Tổ chức dùng thử chưa mua khóa → 403 (`PostAssessmentAccess.TrialLockedMessage`).
 
-> **v3.21 (2026-12-19, spec §23):** đợt không còn khóa học. `form-options` chỉ trả `departments`; `eligibility-preview` nhận `{ departmentIds }`; tạo / sửa đợt bỏ `courseCodes`, `completedFrom` (`COURSE_NOT_OWNED` không dùng nữa); đợt đã mở chỉ khóa ngày bắt đầu. Người được đánh giá = học xong mọi khóa vị trí yêu cầu (Cơ bản tới mức của vị trí ở mỗi lĩnh vực, khóa chưa mua vẫn tính). `tasks/{taskId}` → `campaign.courses` = khóa người của nhiệm vụ đã học xong; danh sách đợt có `departmentNames`; `tasks/mine` có `objective`. Migration `20261219095352_RemovePostAssessmentCampaignCourses`, schema `docs/database/DigiTalent_AI_Canonical_v3_21.sql`.
+> **v3.23 (2026-12-19, spec §23):** đợt không còn khóa học. `form-options` chỉ trả `departments`; `eligibility-preview` nhận `{ departmentIds }`; tạo / sửa đợt bỏ `courseCodes`, `completedFrom` (`COURSE_NOT_OWNED` không dùng nữa); đợt đã mở chỉ khóa ngày bắt đầu. Người được đánh giá = học xong mọi khóa vị trí yêu cầu (Cơ bản tới mức của vị trí ở mỗi lĩnh vực, khóa chưa mua vẫn tính). `tasks/{taskId}` → `campaign.courses` = khóa người của nhiệm vụ đã học xong; danh sách đợt có `departmentNames`; `tasks/mine` có `objective`. Migration `20261219095352_RemovePostAssessmentCampaignCourses`, schema `docs/database/DigiTalent_AI_Canonical_v3_23.sql`.
 
 ### 7.1 Quyền
 
@@ -1354,7 +1354,7 @@ Ngoài phạm vi → 404; bài của chính mình → 403. Không phụ trách n
 ### 7.9 Thông báo và audit
 
 - Thông báo mới: `POST_ASSESSMENT_APPROVAL_NEEDED`, `_RETURNED`, `_PUBLISHED`, `_SUPPORT_REQUESTED`, `_SUPPORT_ASSIGNED`, `_SUPPORT_UPDATED`.
-- Audit (`POST_ASSESSMENT_` + …): `EVALUATION_COMPLETED`, `EVALUATION_APPROVED`, `EVALUATION_RETURNED`, `PUBLISHED`, `TASK_SKIPPED`, `REVIEWER_CHANGED`, `SUPPORT_REQUESTED`, `SUPPORT_CANCELLED`, `SUPPORT_ACCEPTED`, `SUPPORT_COMPLETED`, `SUPPORT_RETURNED`, `SUPPORT_DECLINED`, `MENTOR_ASSIGNED`. Công bố không còn ghi `COMPETENCY_LEVEL_CONFIRMED` (v3.20 không nâng mức).
+- Audit (`POST_ASSESSMENT_` + …): `EVALUATION_COMPLETED`, `EVALUATION_APPROVED`, `EVALUATION_RETURNED`, `PUBLISHED`, `TASK_SKIPPED`, `REVIEWER_CHANGED`, `SUPPORT_REQUESTED`, `SUPPORT_CANCELLED`, `SUPPORT_ACCEPTED`, `SUPPORT_COMPLETED`, `SUPPORT_RETURNED`, `SUPPORT_DECLINED`, `MENTOR_ASSIGNED`. Công bố không còn ghi `COMPETENCY_LEVEL_CONFIRMED` (v3.22 không nâng mức).
 - Xuất Excel không ghi audit (hằng `POST_ASSESSMENT_REPORT_EXPORTED` có nhưng chưa dùng).
 - Hủy đợt cũng hủy bài đã nộp và các yêu cầu hỗ trợ chưa xong.
 

@@ -50,3 +50,14 @@ export function leavingWith(code: string, cartCodes: Iterable<string>): string[]
   const key = courseCodeKey(code);
   return [...cartCodes].filter((item) => courseCodeKey(item) === key || boughtWithCode(item) === key);
 }
+
+/**
+ * The courses of a pick that can be bought now, and those that cannot: a course whose sales are paused ("Tạm ngưng
+ * bán"), and an Advanced course whose Intermediate course would come with it but is paused — the backend refuses both
+ * (COURSE_SALES_PAUSED). Run it on the list `withBoughtWith` returns.
+ */
+export function onSaleOnly<T extends { code: string; salesPaused?: boolean }>(courses: readonly T[]): { kept: T[]; paused: T[] } {
+  const pausedKeys = new Set(courses.filter((course) => course.salesPaused).map((course) => courseCodeKey(course.code)));
+  const stopped = (course: T) => Boolean(course.salesPaused) || pausedKeys.has(boughtWithCode(course.code) ?? '');
+  return { kept: courses.filter((course) => !stopped(course)), paused: courses.filter(stopped) };
+}

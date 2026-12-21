@@ -30,7 +30,7 @@ import '../post-assessment-report.css';
 
 /**
  * The "Báo cáo" tab of a campaign (OW-51, the whole company) and of a head's task (MG-17, their departments): filters in
- * one row, the progress per task (C1) and the people who need help (C5) — since v3.20 (spec §22) a grade is Đạt / Chưa đạt
+ * one row, the progress per task (C1) and the people who need help (C5) — since v3.22 (spec §22) a grade is Đạt / Chưa đạt
  * with a comment, so there are no scores, criteria or levels to chart —, "Tải Excel" (built on the server) and "In / lưu
  * PDF" (the browser's print dialog). A mark opens the people behind it; a person opens their paper and the comment.
  */

@@ -86,6 +86,71 @@ route('POST', '/courses/:id/purchase', ({ params, session, update }) => update((
   };
 }), { permission: P.COURSE_CREATE, message: 'Đã mua khóa học cho doanh nghiệp.' });
 
+// ── Course payments (payOS on the real server). The mock is a server without a gateway: the payment is PAID at once
+// with provider NONE and no QR code — a made-up VietQR code could be scanned and pay nobody. ──
+
+route('POST', '/course-payments', ({ body, session, update }) => update((data) => {
+  const { courseIds = [], buyerName } = (body ?? {}) as { courseIds?: string[]; buyerName?: string };
+  if (courseIds.length === 0) throw badRequest('Chọn ít nhất 1 khóa học để thanh toán.');
+  const asked = courseIds.map((id) => {
+    const course = COURSES.find((item) => item.id === id || item.code === id);
+    if (!course) throw notFound('Không tìm thấy khóa học.');
+    if (course.level === 1) throw badRequest('Khóa học Cơ bản được mở miễn phí, không cần mua.');
+    if (data.courseOrders?.includes(course.id)) throw conflict(`Doanh nghiệp đã mua khóa ${course.title}, mọi nhân viên đều học được.`);
+    return course;
+  });
+  // An Advanced course brings the Intermediate course of its domain when the organization does not have it.
+  const lines = new Map<string, { course: CatalogCourse; boughtWith: string | null }>();
+  asked.forEach((course) => lines.set(course.id, { course, boughtWith: null }));
+  asked.forEach((course) => {
+    const lowerCode = boughtWithCode(course.code);
+    const lower = lowerCode ? COURSES.find((item) => courseCodeKey(item.code) === lowerCode) : undefined;
+    if (lower && !lines.has(lower.id) && !data.courseOrders?.includes(lower.id)) {
+      lines.set(lower.id, { course: lower, boughtWith: courseCodeKey(course.code) });
+    }
+  });
+  const ordered = [...lines.values()].sort((a, b) =>
+    courseCodeKey(a.course.code).slice(0, 2).localeCompare(courseCodeKey(b.course.code).slice(0, 2)) || a.course.level - b.course.level);
+  const price = (course: CatalogCourse) => (course.level === 3 ? 699000 : 399000);
+  data.courseOrders = [...(data.courseOrders ?? []), ...ordered.map((line) => line.course.id)];
+  ordered.forEach((line) => recordAudit(data, session, 'COURSE_PURCHASED', 'Khóa học', line.course.code,
+    line.boughtWith ? `Mua kèm khóa Nâng cao ${line.boughtWith}` : 'Mua cho cả doanh nghiệp'));
+  const now = new Date().toISOString();
+  const amount = ordered.reduce((sum, line) => sum + price(line.course), 0);
+  const payment = {
+    id: newId('course-payment'),
+    orderCode: Date.now() * 10,
+    provider: 'NONE' as const,
+    status: 'PAID' as const,
+    amount,
+    currency: 'VND',
+    description: 'DEMO',
+    lines: ordered.map((line) => ({
+      code: courseCodeKey(line.course.code), title: line.course.title, amount: price(line.course), boughtWith: line.boughtWith,
+    })),
+    buyerName: buyerName ?? null,
+    expiresAt: now,
+    paidAt: now,
+    paidAmount: amount,
+    createdAt: now,
+    reviewPendingSince: null,
+  };
+  data.coursePayments = [...(data.coursePayments ?? []), payment];
+  return payment;
+}), { permission: P.COURSE_CREATE, message: 'Đã mua khóa học cho doanh nghiệp.' });
+
+route('GET', '/course-payments/:id', ({ params, org }) => {
+  const payment = org().coursePayments?.find((item) => item.id === params.id);
+  if (!payment) throw notFound('Không tìm thấy giao dịch.');
+  return payment;
+}, { permission: P.COURSE_CREATE });
+
+route('POST', '/course-payments/:id/cancel', ({ params, org }) => {
+  const payment = org().coursePayments?.find((item) => item.id === params.id);
+  if (!payment) throw notFound('Không tìm thấy giao dịch.');
+  return payment; // paid at once in the mock: nothing left to cancel
+}, { permission: P.COURSE_CREATE });
+
 // ── Assignments ──
 
 export function assignmentRow(data: OrgData, assignment: AssignmentRecord) {

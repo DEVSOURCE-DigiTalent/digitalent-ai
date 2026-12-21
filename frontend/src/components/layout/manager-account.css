@@ -74,8 +74,7 @@ html[data-theme='dark'] .manager-shell {
 .manager-shell :is(.aw-section-title p, .aw-field, .aw-field small, .aw-actions > span, .aw-state, .aw-device small) {
   color: var(--account-muted); font-size: 13px;
 }
-.manager-shell .aw-input-icon > svg, .manager-shell .aw-password > button { color: var(--account-muted); }
-.manager-shell .aw-password > button:hover { color: var(--account-accent); background: var(--account-tint); }
+.manager-shell .aw-input-icon > svg { color: var(--account-muted); }
 .manager-shell .aw-field input {
   background: var(--account-raised); border-color: var(--account-line); color: var(--account-ink);
 }
@@ -94,13 +93,12 @@ html[data-theme='dark'] .manager-shell {
 .manager-shell .aw-secondary { background: var(--account-raised); border-color: var(--account-line); color: var(--account-accent); }
 .manager-shell .aw-secondary:hover { background: var(--account-tint); }
 .manager-shell .account-workspace :is(a, button):focus-visible { outline-color: var(--account-accent); }
-.manager-shell :is(.aw-security-note, .aw-strength) { background: var(--account-raised); border-color: var(--account-line); }
+.manager-shell .aw-security-note { background: var(--account-raised); border-color: var(--account-line); }
 .manager-shell .aw-security-note { padding: 20px; border-radius: 20px; }
 .manager-shell .aw-security-note__shield { width: 42px; height: 42px; border-radius: 12px; }
 .manager-shell .aw-security-note__shield svg { width: 23px; height: 23px; }
 .manager-shell .aw-security-note h2 { margin: 11px 0; font-size: 17px; color: var(--account-ink); }
 .manager-shell .aw-security-note ul { gap: 8px; color: var(--account-muted); }
-.manager-shell .aw-strength :is(div:first-child, strong, li[data-met='false']) { color: var(--account-muted); }
 .manager-shell .aw-history th { background: var(--account-tint); color: var(--account-accent); }
 .manager-shell .aw-history td { padding: 10px 14px; color: var(--account-ink); border-color: var(--account-line); }
 .manager-shell .aw-history tr:hover td { background: var(--account-raised); }

@@ -1,3 +1,5 @@
+using System.Text.Json.Nodes;
+using System.Diagnostics;
 using System.Net.Http.Json;
 using System.Runtime.CompilerServices;
 using System.Text;
@@ -406,67 +408,6 @@ public sealed partial class GeminiService : IGeminiService, ICircularAiReader
         }
     }
 
-    public async Task<TrialEssayAiReviewDto?> EvaluateTrialEssaysAsync(
-        IReadOnlyList<TrialEssayAiInput> essays,
-        CancellationToken cancellationToken = default)
-    {
-        if (!IsConfigured || essays.Count == 0) return null;
-
-        var levels = new Dictionary<int, string> { [1] = "Cơ bản", [2] = "Trung cấp", [3] = "Nâng cao" };
-        var parts = essays.Select(e =>
-            "BÀI " + e.Tier + " — cấp " + levels.GetValueOrDefault(e.Tier, e.Tier.ToString()) + " · " + e.Title + "\n"
-            + "Đề: " + e.Prompt + "\n"
-            + "Bài làm:\n" + e.Answer.Trim());
-        var prompt =
-            "Bạn là mentor chấm bài đánh giá năng lực số (Khung năng lực số TT02/2025) của nhân viên doanh nghiệp. "
-            + "Chấm từng bài tự luận dưới đây theo thang 0–10 (đạt khi từ " + TrialProgramRules.EssayPassScore + " điểm), "
-            + "theo yêu cầu của đúng cấp bài đó: Cơ bản = làm được việc số hằng ngày; Trung cấp = tự giải quyết vấn đề của nhóm "
-            + "bằng công cụ số; Nâng cao = đề xuất cải tiến, quản trị rủi ro dữ liệu và đo hiệu quả.\n"
-            + "Tiêu chí: đúng trọng tâm đề; cụ thể (công cụ, các bước, dữ liệu); kiểm chứng được (cách kiểm tra hoặc đo kết quả); "
-            + "độ sâu phù hợp cấp. Bài sơ sài, chung chung, lạc đề hoặc chép lại đề thì dưới 5.\n\n"
-            + string.Join("\n\n", parts) + "\n\n"
-            + "Trả JSON thuần (không markdown): {\"essays\":[{\"tier\":1,\"score\":0,\"feedback\":\"...\"}],\"summary\":\"...\"}. "
-            + "feedback: 1–2 câu nêu điểm làm được và điều còn thiếu. summary: 1 câu nhận xét chung. Trả lời bằng tiếng Việt.";
-
-        try
-        {
-            var (text, usedModel) = await GenerateJsonAsync(prompt, cancellationToken);
-            if (string.IsNullOrWhiteSpace(text)) return null;
-
-            var parsed = JsonSerializer.Deserialize<EssayReviewResponse>(TrimCodeFences(text), JsonOptions);
-            var byTier = (parsed?.Essays ?? new List<EssayScoreResponse>())
-                .GroupBy(e => e.Tier)
-                .ToDictionary(g => g.Key, g => g.First());
-            if (essays.Any(e => !byTier.ContainsKey(e.Tier)))
-            {
-                _logger.LogWarning("Gemini essay review is missing tiers, ignoring it.");
-                return null;
-            }
-
-            return new TrialEssayAiReviewDto
-            {
-                Essays = essays.Select(e =>
-                {
-                    var score = Math.Clamp(byTier[e.Tier].Score, 0, TrialProgramRules.EssayMaxScore);
-                    return new TrialEssayAiScoreDto
-                    {
-                        Tier = e.Tier,
-                        Score = score,
-                        Passed = score >= TrialProgramRules.EssayPassScore,
-                        Feedback = byTier[e.Tier].Feedback?.Trim() ?? "",
-                    };
-                }).ToList(),
-                Summary = parsed?.Summary?.Trim() ?? "",
-                Model = usedModel ?? _model,
-            };
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Gemini essay review failed.");
-            return null;
-        }
-    }
-
     public async Task<BehaviorAiResult?> AnalyzeExamBehaviorAsync(BehaviorAiInput input, CancellationToken cancellationToken = default)
     {
         if (!IsConfigured) return null;
@@ -635,8 +576,10 @@ public sealed partial class GeminiService : IGeminiService, ICircularAiReader
         // The whole answer usually takes about a minute; never hold the request longer than the proxy does (150 s)
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(140));
+        var started = Stopwatch.StartNew();
         var (response, usedModel) = await OpenStreamAsync(SuggestionPrompt(request), deadline.Token);
         if (response == null) yield break;
+        GeminiTokenUsage? usage = null;
 
         using (response)
         {
@@ -648,6 +591,7 @@ public sealed partial class GeminiService : IGeminiService, ICircularAiReader
             while (await reader.ReadLineAsync(deadline.Token) is { } line)
             {
                 if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+                usage = StreamChunkUsage(line[5..]) ?? usage;
                 var chunk = StreamChunkText(line[5..]);
                 if (chunk.Length == 0) continue;
                 foreach (var (array, json) in items.Append(chunk))
@@ -659,6 +603,7 @@ public sealed partial class GeminiService : IGeminiService, ICircularAiReader
                 }
             }
 
+            GeminiUsage.Log(_logger, nameof(StreamModuleContentAsync), usedModel ?? _model, usage, started.Elapsed);
             var whole = TryDeserialize<SuggestionResponse>(TrimCodeFences(items.Text));
             if (lessons + questions == 0 && whole != null)
             {
@@ -866,13 +811,16 @@ public sealed partial class GeminiService : IGeminiService, ICircularAiReader
                     $"({(char)('A' + j)}) {o.Text}" + (withAnswers && o.IsCorrect ? " [ĐÚNG]" : "")))));
 
     /// <summary>Gọi generateContent (trả JSON), thử lại khi 429/503 và chuyển model dự phòng nếu model chính không khả dụng. Khóa gửi qua header.</summary>
-    private Task<(string? Text, string? Model)> GenerateJsonAsync(string prompt, CancellationToken cancellationToken) =>
-        GenerateJsonAsync(prompt, null, cancellationToken);
+    private Task<(string? Text, string? Model)> GenerateJsonAsync(
+        string prompt, CancellationToken cancellationToken, [CallerMemberName] string feature = "") =>
+        GenerateJsonAsync(prompt, null, cancellationToken, feature);
 
     /// <param name="maxOutputTokens">A long answer (a whole domain of a circular): room for it; null = the model's default.</param>
-    private async Task<(string? Text, string? Model)> GenerateJsonAsync(string prompt, int? maxOutputTokens, CancellationToken cancellationToken)
+    private async Task<(string? Text, string? Model)> GenerateJsonAsync(
+        string prompt, int? maxOutputTokens, CancellationToken cancellationToken, [CallerMemberName] string feature = "")
     {
         var request = JsonRequest(prompt, maxOutputTokens);
+        var started = Stopwatch.StartNew();
 
         foreach (var model in _models)
         {
@@ -886,6 +834,7 @@ public sealed partial class GeminiService : IGeminiService, ICircularAiReader
                 {
                     var result = await response.Content.ReadFromJsonAsync<GeminiResponse>(cancellationToken: cancellationToken);
                     var raw = result?.Candidates?.FirstOrDefault()?.Content?.Parts?.FirstOrDefault()?.Text;
+                    GeminiUsage.Log(_logger, feature, model, result?.UsageMetadata?.ToUsage(), started.Elapsed);
                     if (!string.IsNullOrWhiteSpace(raw))
                     {
                         return (raw, model);
@@ -955,8 +904,10 @@ public sealed partial class GeminiService : IGeminiService, ICircularAiReader
         return (null, null);
     }
 
-    private async Task<(string? Text, string? Model)> GenerateStreamedJsonAsync(string prompt, CancellationToken cancellationToken)
+    private async Task<(string? Text, string? Model)> GenerateStreamedJsonAsync(
+        string prompt, CancellationToken cancellationToken, [CallerMemberName] string feature = "")
     {
+        var started = Stopwatch.StartNew();
         var (response, model) = await OpenStreamAsync(prompt, cancellationToken);
         using var message = response;
         if (message == null) return (null, model);
@@ -964,13 +915,29 @@ public sealed partial class GeminiService : IGeminiService, ICircularAiReader
         await using var body = await message.Content.ReadAsStreamAsync(cancellationToken);
         using var reader = new StreamReader(body);
         var text = new StringBuilder();
+        GeminiTokenUsage? usage = null;
         while (await reader.ReadLineAsync(cancellationToken) is { } line)
         {
-            if (line.StartsWith("data:", StringComparison.Ordinal))
-                text.Append(StreamChunkText(line[5..]));
+            if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+            text.Append(StreamChunkText(line[5..]));
+            usage = StreamChunkUsage(line[5..]) ?? usage;
         }
 
+        GeminiUsage.Log(_logger, feature, model ?? _model, usage, started.Elapsed);
         return (text.ToString(), model);
+    }
+
+    /// <summary>The token counters a streamed chunk carries (only the last chunk has them), null otherwise.</summary>
+    private static GeminiTokenUsage? StreamChunkUsage(string data)
+    {
+        try
+        {
+            return GeminiUsage.Read(JsonNode.Parse(data));
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     /// <summary>The text of one streamed chunk (a GenerateContentResponse), thoughts left out.</summary>
@@ -1111,19 +1078,6 @@ public sealed partial class GeminiService : IGeminiService, ICircularAiReader
                 string.IsNullOrEmpty(action) ? null : action[..Math.Min(action.Length, 400)]));
         }
         return result;
-    }
-
-    private sealed class EssayReviewResponse
-    {
-        [JsonPropertyName("essays")] public List<EssayScoreResponse>? Essays { get; set; }
-        [JsonPropertyName("summary")] public string? Summary { get; set; }
-    }
-
-    private sealed class EssayScoreResponse
-    {
-        [JsonPropertyName("tier")] public int Tier { get; set; }
-        [JsonPropertyName("score")] public int Score { get; set; }
-        [JsonPropertyName("feedback")] public string? Feedback { get; set; }
     }
 
     private sealed class SuggestionResponse
@@ -1276,6 +1230,24 @@ file sealed class GeminiResponse
 {
     [JsonPropertyName("candidates")]
     public List<GeminiCandidate>? Candidates { get; set; }
+
+    [JsonPropertyName("usageMetadata")]
+    public GeminiUsageMetadata? UsageMetadata { get; set; }
+}
+
+file sealed class GeminiUsageMetadata
+{
+    [JsonPropertyName("promptTokenCount")] public int? PromptTokenCount { get; set; }
+    [JsonPropertyName("candidatesTokenCount")] public int? CandidatesTokenCount { get; set; }
+    [JsonPropertyName("thoughtsTokenCount")] public int? ThoughtsTokenCount { get; set; }
+    [JsonPropertyName("totalTokenCount")] public int? TotalTokenCount { get; set; }
+
+    public GeminiTokenUsage? ToUsage() =>
+        PromptTokenCount == null && CandidatesTokenCount == null && TotalTokenCount == null
+            ? null
+            : new GeminiTokenUsage(
+                PromptTokenCount ?? 0, CandidatesTokenCount ?? 0, ThoughtsTokenCount ?? 0,
+                TotalTokenCount ?? (PromptTokenCount ?? 0) + (CandidatesTokenCount ?? 0) + (ThoughtsTokenCount ?? 0));
 }
 
 file sealed class GeminiCandidate

@@ -134,6 +134,10 @@ services:
       Invitations__FrontendBaseUrl: ${PUBLIC_APP_URL:-https://nanglucso.pro.vn}
       EnterpriseTrial__PublicAppUrl: ${PUBLIC_APP_URL:-https://nanglucso.pro.vn}
       IndividualCommerce__Security__PublicAppUrl: ${PUBLIC_APP_URL:-https://nanglucso.pro.vn}
+      # payOS keys come from the server .env (never from appsettings.json); empty = payments report PAYMENT_NOT_CONFIGURED.
+      IndividualCommerce__PayOS__ClientId: ${PAYOS_CLIENT_ID:-}
+      IndividualCommerce__PayOS__ApiKey: ${PAYOS_API_KEY:-}
+      IndividualCommerce__PayOS__ChecksumKey: ${PAYOS_CHECKSUM_KEY:-}
       IndividualCommerce__PayOS__ReturnUrl: ${PUBLIC_APP_URL:-https://nanglucso.pro.vn}/payment/success
       IndividualCommerce__PayOS__CancelUrl: ${PUBLIC_APP_URL:-https://nanglucso.pro.vn}/payment/cancel
     depends_on:

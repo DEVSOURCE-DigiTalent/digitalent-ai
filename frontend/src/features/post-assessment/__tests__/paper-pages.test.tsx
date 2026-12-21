@@ -61,7 +61,7 @@ beforeAll(() => { apiClient.defaults.adapter = mockAdapter; });
 beforeEach(() => {
   signOut();
   resetMockDb();
-  // employee@ finished every course they must learn (v3.21), so the campaign covers them
+  // employee@ finished every course they must learn (v3.23), so the campaign covers them
   updateOrgData(ACME_ORGANIZATION_ID, (data) => {
     const doneAt = new Date(Date.now() - 12 * 86_400_000).toISOString();
     data.assignments = data.assignments.map((a) => (a.employeeId === EMPLOYEE
@@ -85,7 +85,7 @@ describe('Bài đánh giá — trưởng phòng', () => {
     expect(within(preset).getByRole('list', { name: 'Các khối' })).toHaveTextContent(/Nộp file.*Tự luận/);
     fireEvent.click(preset);
 
-    // the preset is complete at once: two blocks, no score sheet to fill (v3.20), the campaign's objective beside them
+    // the preset is complete at once: two blocks, no score sheet to fill (v3.22), the campaign's objective beside them
     const outline = await screen.findByRole('complementary', { name: 'Các khối của bài' });
     expect(within(outline).getByRole('heading', { name: '2 khối' })).toBeInTheDocument();
     expect(within(outline).getAllByLabelText('Đã đủ')).toHaveLength(2);

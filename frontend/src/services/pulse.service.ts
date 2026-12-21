@@ -597,8 +597,8 @@ export const pulseService = {
   getOutcome: (outcomeId: string) => apiClient.get<ApiResponse<PulseOutcome>>(`/me/pulse/outcomes/${encodeURIComponent(outcomeId)}`),
 
   // Bài làm có giám sát
-  startProctoring: (courseId: string, kind: PulseExamKind) =>
-    apiClient.post<ApiResponse<PulseProctoringSession>>(`/me/pulse/courses/${courseId}/proctoring`, { kind }),
+  startProctoring: (courseId: string, kind: PulseExamKind, consentVersion: string) =>
+    apiClient.post<ApiResponse<PulseProctoringSession>>(`/me/pulse/courses/${courseId}/proctoring`, { kind, consentVersion }),
   startRecording: (sessionId: string, input: { track: PulseRecordingTrack; startOffsetMs: number; contentType: string; displaySurface?: string | null }) =>
     apiClient.post<ApiResponse<PulseRecordingSegmentStart>>(`/me/pulse/proctoring/${sessionId}/recordings`, input),
   appendRecordingChunk: (sessionId: string, recordingId: string, seq: number, chunk: Blob) =>

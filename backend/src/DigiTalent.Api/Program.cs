@@ -1,3 +1,4 @@
+using DigiTalent.Api.Health;
 using DigiTalent.Api.Extensions;
 using DigiTalent.Api.Middlewares;
 using DigiTalent.Application;
@@ -150,6 +151,8 @@ if (args.Contains("--migrate-only"))
 // 2. Pipeline xử lý request (thứ tự quan trọng)
 // ──────────────────────────────────────────────
 
+app.UseForwardedHeaders(ProxyHeaders.Options(app.Configuration)); // địa chỉ người dùng thật sau nginx, trước mọi bước dùng IP
+app.UseApiSecurityHeaders(); // X-Content-Type-Options trên mọi trả lời, kể cả lỗi
 app.UseMiddleware<ExceptionHandlingMiddleware>(); // phải đứng đầu để bắt được mọi lỗi
 
 if (app.Environment.IsDevelopment())
@@ -166,6 +169,19 @@ app.UseRateLimiter();
 app.MapControllers();
 app.MapHub<DigiTalent.Api.Hubs.NotificationHub>("/hubs/notifications");
 app.MapGet("/health", () => Results.Ok(new { status = "Healthy" }));
+// Readiness: the database answers and the data disk has room. 503 when not, so a deploy can stop and roll back.
+app.MapGet("/health/ready", async (AppDbContext db, IConfiguration configuration, CancellationToken cancellationToken) =>
+{
+    var minFreeMegabytes = configuration.GetValue("Health:MinFreeDiskMb", 1024);
+    var checker = new ReadinessChecker(
+        async ct => await db.Database.ExecuteSqlRawAsync("SELECT 1", ct),
+        () => new DriveInfo(Path.GetPathRoot(AppContext.BaseDirectory)!).AvailableFreeSpace,
+        minFreeMegabytes * 1024L * 1024L,
+        TimeSpan.FromSeconds(3));
+    var result = await checker.CheckAsync(cancellationToken);
+    return Results.Json(new { status = result.IsReady ? "Ready" : "NotReady", checks = result.Checks },
+        statusCode: result.IsReady ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
+});
 
 app.Run();
 

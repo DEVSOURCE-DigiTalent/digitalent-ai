@@ -16,6 +16,12 @@ public class LoginUseCase : IUseCase<LoginUseCaseInput, LoginUseCaseOutput>
     private const string InvalidCredentialsMessage = "Email hoặc mật khẩu không đúng.";
     private const int MaxConcurrencyRetries = 3;
 
+    /// <summary>
+    /// Hash BCrypt hợp lệ của một mật khẩu không ai biết, cùng độ khó với hash thật. Email không có tài khoản vẫn
+    /// chạy một lần kiểm tra với hash này, để thời gian trả lời không cho biết email có tồn tại hay không.
+    /// </summary>
+    public const string DummyPasswordHash = "$2a$11$LNnaiqxxPiGXjtKsKORl1ukWKROkaS4XENqKxpP5ktjrK/3/zdiBy";
+
     private readonly IApplicationDbContext _context;
     private readonly IPasswordHasher _passwordHasher;
     private readonly IJwtTokenService _jwtTokenService;
@@ -59,6 +65,7 @@ public class LoginUseCase : IUseCase<LoginUseCaseInput, LoginUseCaseOutput>
             .FirstOrDefaultAsync(u => u.Email == email);
         if (user == null)
         {
+            _passwordHasher.Verify(password, DummyPasswordHash); // tốn cùng thời gian với nhánh sai mật khẩu
             throw new UnauthorizedException(InvalidCredentialsMessage);
         }
 

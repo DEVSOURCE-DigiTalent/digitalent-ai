@@ -50,9 +50,9 @@ export function ReportsPage() {
     jobGrade: jobGrade || undefined,
   });
 
-  const departments = deptData?.items ?? [];
-  const positions = posData?.items ?? [];
-  const employees = empData?.items ?? [];
+  const departments = useMemo(() => deptData?.items ?? [], [deptData]);
+  const positions = useMemo(() => posData?.items ?? [], [posData]);
+  const employees = useMemo(() => empData?.items ?? [], [empData]);
 
   // Filter employees
   const filteredEmployees = useMemo(() => {

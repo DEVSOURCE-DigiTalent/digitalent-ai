@@ -282,6 +282,35 @@ public sealed class MinioFileStorageService : IFileStorageService, IDirectFileSt
         return stat == null ? null : new StoredObjectMetadata(stat.Size, stat.ContentType);
     }
 
+    // The Minio 7 client treats the HTTP 206 of a ranged GetObject as an error, so the head is read with a plain
+    // S3 range request on a short-lived presigned URL. Only `count` bytes are read, even if a server ignores Range.
+    private static readonly HttpClient RangeClient = new() { Timeout = TimeSpan.FromSeconds(30) };
+
+    public async Task<byte[]?> ReadHeadAsync(string storageKey, int count, CancellationToken cancellationToken = default)
+    {
+        await EnsureBucketAsync(cancellationToken);
+        var key = SanitizeKey(storageKey);
+        var stat = await TryStatAsync(key, cancellationToken);
+        if (stat == null || stat.Size <= 0)
+        {
+            return null;
+        }
+
+        var length = (int)Math.Min(count, stat.Size);
+        var url = await _internalClient.PresignedGetObjectAsync(
+            new PresignedGetObjectArgs().WithBucket(_settings.MinioBucketName).WithObject(key).WithExpiry(60));
+
+        using var request = new HttpRequestMessage(HttpMethod.Get, url);
+        request.Headers.Range = new System.Net.Http.Headers.RangeHeaderValue(0, length - 1);
+        using var response = await RangeClient.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        await using var body = await response.Content.ReadAsStreamAsync(cancellationToken);
+        var head = new byte[length];
+        var read = await body.ReadAtLeastAsync(head, length, throwOnEndOfStream: false, cancellationToken);
+        return read == length ? head : head[..read];
+    }
+
     public void Dispose()
     {
         _bucketLock.Dispose();

@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace DigiTalent.Infrastructure.Persistence.Configurations;
 
-/// <summary>post_assessment_campaigns — docs/database/DigiTalent_AI_Canonical_v3_17.sql.</summary>
+/// <summary>post_assessment_campaigns — docs/database/DigiTalent_AI_Canonical_v3_19.sql.</summary>
 public class PostAssessmentCampaignConfiguration : IEntityTypeConfiguration<PostAssessmentCampaign>
 {
     public void Configure(EntityTypeBuilder<PostAssessmentCampaign> builder)
@@ -41,7 +41,7 @@ public class PostAssessmentCampaignConfiguration : IEntityTypeConfiguration<Post
     }
 }
 
-/// <summary>post_assessment_campaign_departments — canonical v3.17.</summary>
+/// <summary>post_assessment_campaign_departments — canonical v3.19.</summary>
 public class PostAssessmentCampaignDepartmentConfiguration : IEntityTypeConfiguration<PostAssessmentCampaignDepartment>
 {
     public void Configure(EntityTypeBuilder<PostAssessmentCampaignDepartment> builder)
@@ -52,7 +52,7 @@ public class PostAssessmentCampaignDepartmentConfiguration : IEntityTypeConfigur
     }
 }
 
-/// <summary>post_assessment_manager_tasks — canonical v3.17.</summary>
+/// <summary>post_assessment_manager_tasks — canonical v3.19.</summary>
 public class PostAssessmentManagerTaskConfiguration : IEntityTypeConfiguration<PostAssessmentManagerTask>
 {
     public void Configure(EntityTypeBuilder<PostAssessmentManagerTask> builder)

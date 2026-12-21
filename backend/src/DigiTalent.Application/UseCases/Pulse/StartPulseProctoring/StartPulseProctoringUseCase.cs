@@ -32,6 +32,7 @@ public class StartPulseProctoringUseCase : IUseCase<StartPulseProctoringUseCaseI
 
     public async Task<StartPulseProctoringUseCaseOutput> ExecuteAsync(StartPulseProctoringUseCaseInput input)
     {
+        PulseProctoring.RequireConsent(input.ConsentVersion);
         var (snapshot, state) = await _workspace.ResolveForAnswerAsync(input.CourseId);
         Guid courseId;
         if (input.Kind == Statuses.ProctoringKind.PreAssessment)
@@ -66,6 +67,8 @@ public class StartPulseProctoringUseCase : IUseCase<StartPulseProctoringUseCaseI
             Kind = input.Kind,
             Status = Statuses.ProctoringSession.Recording,
             StartedAt = now,
+            ConsentAt = now,
+            ConsentVersion = input.ConsentVersion,
         };
         _context.ProctoringSessions.Add(session);
         _context.ProctoringEvents.Add(new ProctoringEvent

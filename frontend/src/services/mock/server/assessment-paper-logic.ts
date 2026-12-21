@@ -21,7 +21,7 @@ import { PostAssessmentRuleError, endOf, hasWords, type MockPostAssessmentCampai
 import type { OrgData } from './types';
 
 /**
- * Bài đánh giá in mock mode (schema v3.20: no score sheet, no points): the same rules as the backend (PaperSettings, PaperChecker, PaperEditor,
+ * Bài đánh giá in mock mode (schema v3.22: no score sheet, no points): the same rules as the backend (PaperSettings, PaperChecker, PaperEditor,
  * AssignPaperUseCase, AnswerWorkspace, SubmitMyPaperUseCase), on the demo organization's data. File contents never reach
  * localStorage: they live as object URLs until the page reloads.
  */

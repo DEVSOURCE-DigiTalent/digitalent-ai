@@ -18,7 +18,7 @@ import {
   supportWork,
 } from '../lib/grading';
 
-// Spec §22 (v3.20): a grade is Đạt / Chưa đạt + a comment; multiple choice only counts right answers, for reference.
+// Spec §22 (v3.22): a grade is Đạt / Chưa đạt + a comment; multiple choice only counts right answers, for reference.
 const sheet = (evaluation: Partial<NonNullable<GradingSheet['evaluation']>> | null = null) => ({
   answers: [
     { sectionId: 's1', correctCount: 3, questionCount: 4 },

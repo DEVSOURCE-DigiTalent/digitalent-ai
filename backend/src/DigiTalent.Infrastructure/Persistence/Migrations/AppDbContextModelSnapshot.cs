@@ -433,8 +433,9 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                     b.HasIndex("ActorUserId")
                         .HasDatabaseName("ix_audit_logs_actor_user_id");
 
-                    b.HasIndex("OrganizationId")
-                        .HasDatabaseName("ix_audit_logs_organization_id");
+                    b.HasIndex("OrganizationId", "CreatedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_audit_logs_organization_created_desc");
 
                     b.HasIndex("EntityType", "EntityId", "CreatedAt")
                         .IsDescending(false, false, true)
@@ -1935,6 +1936,10 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("organization_id");
 
+                    b.Property<Guid?>("PaymentId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("payment_id");
+
                     b.Property<string>("Reason")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
@@ -1953,6 +1958,9 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                     b.HasIndex("CreatedByUserId")
                         .HasDatabaseName("ix_course_orders_created_by_user_id");
 
+                    b.HasIndex("PaymentId")
+                        .HasDatabaseName("ix_course_orders_payment_id");
+
                     b.HasIndex("OrganizationId", "CreatedAt")
                         .IsDescending(false, true)
                         .HasDatabaseName("ix_course_orders_org_created");
@@ -1960,6 +1968,186 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                     b.ToTable("course_orders", null, t =>
                         {
                             t.HasCheckConstraint("ck_course_orders_amount", "amount >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.CoursePayment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("AccountBin")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("account_bin");
+
+                    b.Property<string>("AccountName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("account_name");
+
+                    b.Property<string>("AccountNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("account_number");
+
+                    b.Property<long>("Amount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("amount");
+
+                    b.Property<string>("BuyerEmail")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("buyer_email");
+
+                    b.Property<string>("BuyerName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("buyer_name");
+
+                    b.Property<string>("BuyerPhone")
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("buyer_phone");
+
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("cancel_reason");
+
+                    b.Property<DateTimeOffset?>("CancelledAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("cancelled_at");
+
+                    b.Property<string>("CheckoutUrl")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("checkout_url");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by_user_id");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)")
+                        .HasDefaultValue("VND")
+                        .HasColumnName("currency");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(25)
+                        .HasColumnType("character varying(25)")
+                        .HasColumnName("description");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<string>("FailureCode")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasColumnName("failure_code");
+
+                    b.Property<string>("Lines")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("lines");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("note");
+
+                    b.Property<long>("OrderCode")
+                        .HasColumnType("bigint")
+                        .HasColumnName("order_code");
+
+                    b.Property<Guid>("OrganizationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("organization_id");
+
+                    b.Property<long?>("PaidAmount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("paid_amount");
+
+                    b.Property<DateTimeOffset?>("PaidAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paid_at");
+
+                    b.Property<string>("PaymentLinkId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("payment_link_id");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("provider");
+
+                    b.Property<string>("ProviderReference")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("provider_reference");
+
+                    b.Property<string>("QrCode")
+                        .HasColumnType("text")
+                        .HasColumnName("qr_code");
+
+                    b.Property<int>("RowVersion")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(0)
+                        .HasColumnName("row_version");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("status");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_course_payments");
+
+                    b.HasIndex("CreatedByUserId")
+                        .HasDatabaseName("ix_course_payments_created_by_user_id");
+
+                    b.HasIndex("OrderCode")
+                        .IsUnique()
+                        .HasDatabaseName("ux_course_payments_order_code");
+
+                    b.HasIndex("OrganizationId", "CreatedAt")
+                        .IsDescending(false, true)
+                        .HasDatabaseName("ix_course_payments_org_created");
+
+                    b.HasIndex("Status", "CreatedAt")
+                        .HasDatabaseName("ix_course_payments_status_created");
+
+                    b.ToTable("course_payments", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_course_payments_amount", "amount > 0");
+
+                            t.HasCheckConstraint("ck_course_payments_order_code", "order_code > 0 AND order_code <= 9007199254740991");
+
+                            t.HasCheckConstraint("ck_course_payments_paid", "status <> 'PAID' OR paid_at IS NOT NULL");
+
+                            t.HasCheckConstraint("ck_course_payments_provider", "provider IN ('PAYOS','NONE')");
+
+                            t.HasCheckConstraint("ck_course_payments_status", "status IN ('PENDING','PAID','CANCELLED','EXPIRED','FAILED')");
                         });
                 });
 
@@ -4592,11 +4780,6 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasDatabaseName("ix_platform_catalog_versions_status")
                         .HasFilter("status = 'CURRENT'");
 
-                    b.HasIndex(new[] { "Status" }, "ux_platform_catalog_versions_draft")
-                        .IsUnique()
-                        .HasDatabaseName("ix_platform_catalog_versions_status1")
-                        .HasFilter("status = 'DRAFT'");
-
                     b.ToTable("platform_catalog_versions", null, t =>
                         {
                             t.HasCheckConstraint("ck_platform_catalog_versions_published", "status = 'DRAFT' OR published_at IS NOT NULL");
@@ -6572,6 +6755,10 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("end_offset_ms");
 
+                    b.Property<DateTimeOffset?>("PurgedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("purged_at");
+
                     b.Property<short>("SegmentNo")
                         .HasColumnType("smallint")
                         .HasColumnName("segment_no");
@@ -6608,6 +6795,10 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_proctoring_recordings");
 
+                    b.HasIndex("CreatedAt")
+                        .HasDatabaseName("ix_proctoring_recordings_purge")
+                        .HasFilter("purged_at IS NULL AND storage_path IS NOT NULL");
+
                     b.HasIndex("SessionId", "Track", "SegmentNo")
                         .IsUnique()
                         .HasDatabaseName("uq_proctoring_recordings_session_track_segment");
@@ -6630,6 +6821,15 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ConsentAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consent_at");
+
+                    b.Property<string>("ConsentVersion")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("consent_version");
 
                     b.Property<Guid?>("CourseId")
                         .HasColumnType("uuid")
@@ -6682,6 +6882,8 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
 
                     b.ToTable("proctoring_sessions", null, t =>
                         {
+                            t.HasCheckConstraint("ck_proctoring_sessions_consent", "(consent_at IS NULL) = (consent_version IS NULL)");
+
                             t.HasCheckConstraint("ck_proctoring_sessions_course", "(kind = 'TRIAL_ASSESSMENT') = (course_id IS NULL)");
 
                             t.HasCheckConstraint("ck_proctoring_sessions_duration", "duration_ms IS NULL OR duration_ms >= 0");
@@ -10123,6 +10325,29 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_course_orders_organizations_organization_id");
+
+                    b.HasOne("DigiTalent.Domain.Entities.CoursePayment", null)
+                        .WithMany()
+                        .HasForeignKey("PaymentId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_course_orders_course_payments_payment_id");
+                });
+
+            modelBuilder.Entity("DigiTalent.Domain.Entities.CoursePayment", b =>
+                {
+                    b.HasOne("DigiTalent.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedByUserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_course_payments_users_created_by_user_id");
+
+                    b.HasOne("DigiTalent.Domain.Entities.Organization", null)
+                        .WithMany()
+                        .HasForeignKey("OrganizationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_course_payments_organizations_organization_id");
                 });
 
             modelBuilder.Entity("DigiTalent.Domain.Entities.CoursePreAssessment", b =>

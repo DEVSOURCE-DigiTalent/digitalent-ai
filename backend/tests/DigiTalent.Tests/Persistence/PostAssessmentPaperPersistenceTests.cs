@@ -21,7 +21,7 @@ using CompetencyEntity = DigiTalent.Domain.Entities.Competency;
 namespace DigiTalent.Tests.Persistence;
 
 /// <summary>
-/// Papers, assignments and answers (schema v3.18) against PostgreSQL: the CHECK constraints and partial unique indexes
+/// Papers, assignments and answers (schema v3.20) against PostgreSQL: the CHECK constraints and partial unique indexes
 /// InMemory ignores, and two people acting at once — the second commits after the first has read and before it writes.
 /// </summary>
 [Collection("PostgresIntegration")]

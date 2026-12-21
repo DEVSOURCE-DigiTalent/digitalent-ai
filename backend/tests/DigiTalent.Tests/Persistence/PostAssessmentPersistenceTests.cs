@@ -9,7 +9,7 @@ using CompetencyEntity = DigiTalent.Domain.Entities.Competency;
 namespace DigiTalent.Tests.Persistence;
 
 /// <summary>
-/// The post-assessment campaign tables (schema v3.17) against PostgreSQL: the CHECK constraints and partial unique indexes
+/// The post-assessment campaign tables (schema v3.19) against PostgreSQL: the CHECK constraints and partial unique indexes
 /// InMemory ignores.
 /// </summary>
 [Collection("PostgresIntegration")]

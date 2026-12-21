@@ -16,7 +16,7 @@ public class TaskSubmission : IHasTimestamps
     public DateTimeOffset SubmittedAt { get; set; }
     public string Status { get; set; } = string.Empty;
     /// <summary>
-    /// Đánh giá sau học (v3.20): the AI's suggested conclusion and comment for the whole paper, JSON. Shown beside the
+    /// Đánh giá sau học (v3.22): the AI's suggested conclusion and comment for the whole paper, JSON. Shown beside the
     /// grader's choice, never copied in by itself.
     /// </summary>
     public string? AiReview { get; set; }

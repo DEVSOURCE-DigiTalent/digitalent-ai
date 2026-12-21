@@ -146,12 +146,14 @@ public interface IApplicationDbContext
     /// <summary>Circulars the course builder's AI uses (schema v3.14).</summary>
     DbSet<PlatformCircular> PlatformCirculars { get; }
     DbSet<CourseOrder> CourseOrders { get; }
+    /// <summary>Payments of an organization for paid courses through payOS (schema v3.16).</summary>
+    DbSet<CoursePayment> CoursePayments { get; }
 
     /// <summary>Digital-competency &amp; AI news: official sources and the articles read from them (schema v3.15).</summary>
     DbSet<NewsSource> NewsSources { get; }
     DbSet<NewsArticle> NewsArticles { get; }
 
-    // Đánh giá sau học (canonical v3.17)
+    // Đánh giá sau học (canonical v3.19)
     DbSet<PostAssessmentCampaign> PostAssessmentCampaigns { get; }
     DbSet<PostAssessmentCampaignDepartment> PostAssessmentCampaignDepartments { get; }
     DbSet<PostAssessmentManagerTask> PostAssessmentManagerTasks { get; }
@@ -180,6 +182,12 @@ public interface IApplicationDbContext
     /// Domain event vẫn được xử lý; tác vụ sau commit chạy khi transaction này commit. Không lồng nhau.
     /// </summary>
     Task ExecuteInTransactionAsync(Func<Task> work, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Forgets every tracked change (after a lost optimistic-lock race, so the rows the loser added are not saved by
+    /// a later SaveChanges). Entities read before are detached: read them again.
+    /// </summary>
+    void DiscardChanges();
     Task ExecuteInSerializableTransactionAsync(Func<Task> work, CancellationToken cancellationToken = default);
 
     Task<int> SaveChangesAsync(CancellationToken cancellationToken = default);

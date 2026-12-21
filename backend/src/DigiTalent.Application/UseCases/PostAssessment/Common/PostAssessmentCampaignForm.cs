@@ -80,8 +80,8 @@ public sealed class PostAssessmentCampaignValues
 
 /// <summary>
 /// Server rules of the campaign form (spec §6.1, §8 R1–R4): date order, a start from today, departments of the organization. What may change
-/// once the campaign is opened. No criteria nor pass mark since v3.20 (spec §22): a paper is graded Đạt / Chưa đạt with a
-/// comment. No courses since v3.21 (spec §23): who is assessed follows each person's position.
+/// once the campaign is opened. No criteria nor pass mark since v3.22 (spec §22): a paper is graded Đạt / Chưa đạt with a
+/// comment. No courses since v3.23 (spec §23): who is assessed follows each person's position.
 /// </summary>
 public class PostAssessmentCampaignForm
 {

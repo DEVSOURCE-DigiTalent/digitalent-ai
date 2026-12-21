@@ -40,7 +40,8 @@ export function DeploymentWorkspace({ user, onManage }) {
   const [allowed,setAllowed]=useState(policy.allowedCourseIds);
   const [invite,setInvite]=useState({name:'',email:'',roleId:organization.roles[0]?.id,courseIds:[]});
   const [grant,setGrant]=useState({employeeId:'',courseId:'A1-F',dueDate:''});
-  useEffect(() => { if (!policy.allowedCourseIds.includes(grant.courseId)) setGrant(previous => ({...previous, courseId: policy.allowedCourseIds[0] || ''})); }, [policy.allowedCourseIds.join(','), grant.courseId]);
+  const allowedKey=policy.allowedCourseIds.join(',');
+  useEffect(() => { const ids=allowedKey?allowedKey.split(','):[]; if (!ids.includes(grant.courseId)) setGrant(previous => ({...previous, courseId: ids[0] || ''})); }, [allowedKey, grant.courseId]);
   const [notice,setNotice]=useState(null);const [order,setOrder]=useState(null);
   const invitations=state.invitations.filter(item=>item.organizationId===organization.id);
   const members=state.memberships.filter(item=>item.organizationId===organization.id && item.status==='ACTIVE');

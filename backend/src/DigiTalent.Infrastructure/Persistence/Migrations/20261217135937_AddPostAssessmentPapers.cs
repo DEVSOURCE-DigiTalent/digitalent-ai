@@ -73,7 +73,7 @@ namespace DigiTalent.Infrastructure.Persistence.Migrations
                 nullable: false,
                 defaultValue: "PRACTICAL");
 
-            // The essays of course finals already there (canonical v3.18); everything else stays PRACTICAL.
+            // The essays of course finals already there (canonical v3.20); everything else stays PRACTICAL.
             migrationBuilder.Sql(@"
                 UPDATE practical_task_templates
                    SET kind = 'COURSE_FINAL'

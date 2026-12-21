@@ -1,3 +1,4 @@
+import { PROCTORING_CONSENT_VERSION } from '@/features/pulse-employee/exam/consent';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { resetMockDb } from '../../mock-store';
 import { dispatch } from '../router';
@@ -22,7 +23,8 @@ describe('automatic enterprise survey', () => {
     expect(payload<{employeeId:string}>(await call('POST','/trial/me/join',placement)).employeeId).toBe(joined.employeeId);
     const mine=payload<{canStart:boolean;essays:unknown[]}>(await call('GET','/me/trial-assessment'));
     expect(mine.canStart).toBe(true);expect(mine.essays).toEqual([]);
-    const paper=payload<{sessionId:string;questions:{questionId:string;tier:number;domainNumber:number;correctOptionId?:string}[];essays:unknown[]}>(await call('POST','/me/trial-assessment/proctoring'));
+    expect(await call('POST','/me/trial-assessment/proctoring')).toMatchObject({status:400,body:{errors:[{message:'CONSENT_REQUIRED'}]}});
+    const paper=payload<{sessionId:string;questions:{questionId:string;tier:number;domainNumber:number;correctOptionId?:string}[];essays:unknown[]}>(await call('POST','/me/trial-assessment/proctoring',{consentVersion:PROCTORING_CONSENT_VERSION}));
     expect(paper.questions).toHaveLength(18);expect(paper.essays).toEqual([]);
     expect(paper.questions.every((question)=>question.correctOptionId===undefined)).toBe(true);
     for(const track of ['SCREEN','CAMERA']){

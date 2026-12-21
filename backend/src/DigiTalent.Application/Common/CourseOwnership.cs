@@ -94,4 +94,30 @@ public static class CourseOwnership
                 },
                 StringComparer.OrdinalIgnoreCase);
     }
+
+    /// <summary>Error code of a paid course whose sales are paused.</summary>
+    public const string SalesPausedCode = "COURSE_SALES_PAUSED";
+
+    /// <summary>
+    /// Canonical codes of the paid courses whose sales are paused ("Tạm ngưng bán", on the same current catalog row as
+    /// <see cref="PriceAsync"/>): they cannot be bought, organizations that bought them keep learning them.
+    /// </summary>
+    public static async Task<HashSet<string>> PausedCodesAsync(IApplicationDbContext context)
+    {
+        var rows = await context.PlatformCourses.AsNoTracking()
+            .Where(c => c.PublishedAt != null)
+            .Select(c => new { c.Code, c.VersionNo, c.SalesStatus })
+            .ToListAsync();
+        return rows
+            .Where(c => IsPaid(c.Code))
+            .GroupBy(c => CourseCodes.Canonical(c.Code), StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.OrderByDescending(c => c.Code == g.Key).ThenByDescending(c => c.VersionNo).First().SalesStatus
+                        == Statuses.PlatformCourseSales.Paused)
+            .Select(g => g.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
+
+    /// <summary>Whether a paid course's sales are paused (see <see cref="PausedCodesAsync"/>).</summary>
+    public static async Task<bool> IsSalesPausedAsync(IApplicationDbContext context, string code) =>
+        IsPaid(code) && (await PausedCodesAsync(context)).Contains(CourseCodes.Canonical(code));
 }

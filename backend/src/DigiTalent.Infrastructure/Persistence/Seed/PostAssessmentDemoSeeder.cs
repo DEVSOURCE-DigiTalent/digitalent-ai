@@ -12,7 +12,7 @@ namespace DigiTalent.Infrastructure.Persistence.Seed;
 /// <summary>
 /// People to try "Đánh giá sau học" (OW-48..OW-52, MG-15 / MG-17) on the demo organization — Development only.
 /// Eligibility is computed on read (an active employee with an account who completed every course their position requires,
-/// v3.21), so the demo needs people in several departments, heads, people who finished their path and people who did not;
+/// v3.23), so the demo needs people in several departments, heads, people who finished their path and people who did not;
 /// campaigns are made in the wizard. Each department shows one case a task can be in:
 /// <list type="bullet">
 /// <item>Sale: head Trần Minh Khoa (<c>sale.head@</c>) + 4 people: two finished, one half-way, one still learning.</item>

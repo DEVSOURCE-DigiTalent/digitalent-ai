@@ -1,7 +1,7 @@
 namespace DigiTalent.Domain.Constants;
 
 /// <summary>
-/// Đánh giá sau học (spec docs/specs/2026-12-07-post-learning-assessment.md, schema v3.17, v3.18): kinds, notification and
+/// Đánh giá sau học (spec docs/specs/2026-12-07-post-learning-assessment.md, schema v3.19, v3.20): kinds, notification and
 /// audit names, limits. Statuses live in <see cref="Statuses.PostAssessmentCampaign"/> / <see cref="Statuses.PostAssessmentTask"/>.
 /// </summary>
 public static class PostAssessments
@@ -99,7 +99,7 @@ public static class PostAssessments
         public static readonly string[] All = { Passed, Failed };
     }
 
-    /// <summary>practical_task_templates.kind (schema v3.18).</summary>
+    /// <summary>practical_task_templates.kind (schema v3.20).</summary>
     public static class PaperKind
     {
         /// <summary>The essay of a course final, written with every course revision.</summary>
@@ -207,7 +207,7 @@ public static class PostAssessments
     /// <summary>Days before a due date the people who have not done their part are reminded (Q15).</summary>
     public const int ReminderDays = 2;
 
-    /// <summary>The grader's comment (required to complete, v3.20), a note sent back with a grade.</summary>
+    /// <summary>The grader's comment (required to complete, v3.22), a note sent back with a grade.</summary>
     public const int FeedbackMinLength = 10;
     public const int FeedbackMaxLength = 4000;
     public const int NoteMaxLength = 1000;

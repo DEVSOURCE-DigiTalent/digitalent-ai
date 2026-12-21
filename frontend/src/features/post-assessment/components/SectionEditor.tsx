@@ -32,7 +32,7 @@ export type Update<T> = (change: (current: T) => T) => void;
 
 /**
  * Everything a block is made of, in the order it is thought of: the task, how it is answered, the file, the questions.
- * No score sheet (v3.20): the grader concludes Đạt / Chưa đạt with a comment.
+ * No score sheet (v3.22): the grader concludes Đạt / Chưa đạt with a comment.
  */
 export function SectionEditor({ section, content, onChange, onUpload, onRemoveFile, onPickQuestions, pickHint }: {
   section: PaperSection;

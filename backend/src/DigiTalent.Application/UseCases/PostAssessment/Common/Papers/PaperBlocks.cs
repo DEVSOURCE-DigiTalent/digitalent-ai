@@ -104,7 +104,7 @@ public static class PaperBlocks
 }
 
 /// <summary>
-/// Why a paper cannot be handed out yet (R12), in the order its author meets the blocks. Since v3.20 (spec §22) a paper
+/// Why a paper cannot be handed out yet (R12), in the order its author meets the blocks. Since v3.22 (spec §22) a paper
 /// carries no score sheet nor criteria: the grader concludes Đạt / Chưa đạt with a comment.
 /// </summary>
 public static class PaperChecker

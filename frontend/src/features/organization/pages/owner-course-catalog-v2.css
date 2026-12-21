@@ -143,6 +143,7 @@
 .ck-step__cart:hover { background: #fff1d2; }
 .ck-step__cart[aria-pressed=true] { border-color: #0f766e; background: #e3f4ef; color: #0b5a52; }
 .ck-step__cart:focus-visible { outline: 2px solid #0d9083; outline-offset: 2px; }
+.ck-step__paused { position: absolute; right: 12px; bottom: 12px; color: var(--ck-muted); font-size: 12px; font-weight: 600; }
 .ck-step--none { color: var(--ck-muted); font-size: 13px; }
 .ck-step--none .ck-step__dot { border-style: dashed; color: #b6c5cc; }
 

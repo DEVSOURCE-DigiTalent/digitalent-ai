@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace DigiTalent.Infrastructure.Persistence.Configurations;
 
-/// <summary>post_assessment_support_requests — canonical v3.19.</summary>
+/// <summary>post_assessment_support_requests — canonical v3.21.</summary>
 public class PostAssessmentSupportRequestConfiguration : IEntityTypeConfiguration<PostAssessmentSupportRequest>
 {
     public void Configure(EntityTypeBuilder<PostAssessmentSupportRequest> builder)

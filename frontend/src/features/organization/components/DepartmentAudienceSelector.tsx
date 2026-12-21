@@ -39,7 +39,8 @@ export function DepartmentAudienceSelector({
   const { data: employeesData, isLoading: loadingEmployees } = useAllEmployees({ status: 'ACTIVE' }, true);
 
   const departments = departmentsPaged?.items ?? [];
-  const employees = employeesData ?? [];
+  // Bọc bằng useMemo: `?? []` tạo mảng mới mỗi lần vẽ khi đang tải, làm các useMemo bên dưới chạy lại vô ích.
+  const employees = useMemo(() => employeesData ?? [], [employeesData]);
 
   const [expandedDepts, setExpandedDepts] = useState<Set<string>>(new Set());
   const [search, setSearch] = useState('');

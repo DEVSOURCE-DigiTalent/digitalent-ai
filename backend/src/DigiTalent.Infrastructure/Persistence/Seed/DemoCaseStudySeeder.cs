@@ -550,6 +550,13 @@ public static class DemoCaseStudySeeder
                     cancellationToken);
             }
 
+            if (db.Database.IsRelational())
+            {
+                // audit_logs is append-only in PostgreSQL; clearing a demo organization is the one sanctioned exception,
+                // and the setting ends with this transaction.
+                await db.Database.ExecuteSqlRawAsync("SELECT set_config('digitalent.audit_maintenance', 'on', true)", cancellationToken);
+            }
+
             await DeleteWhereAsync(db, db.AuditLogs, a => (a.OrganizationId != null && orgIds.Contains(a.OrganizationId.Value)) || (a.ActorUserId != null && userIds.Contains(a.ActorUserId.Value)), existingTables, cancellationToken);
             await DeleteWhereAsync(db, db.Notifications, n => userIds.Contains(n.RecipientUserId), existingTables, cancellationToken);
             await DeleteWhereAsync(db, db.UserFeedbacks, f => userIds.Contains(f.UserId) || (f.OrganizationId != null && orgIds.Contains(f.OrganizationId.Value)), existingTables, cancellationToken);

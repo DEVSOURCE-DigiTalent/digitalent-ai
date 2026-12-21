@@ -3,7 +3,7 @@ using DigiTalent.Domain.Common;
 namespace DigiTalent.Domain.Entities;
 
 /// <summary>
-/// Bảng practical_task_templates. Đề bài cuối khóa, nhiệm vụ thực hành cũ, hoặc bài đánh giá sau học (v3.18).
+/// Bảng practical_task_templates. Đề bài cuối khóa, nhiệm vụ thực hành cũ, hoặc bài đánh giá sau học (v3.20).
 /// </summary>
 public class PracticalTaskTemplate : IHasTimestamps
 {

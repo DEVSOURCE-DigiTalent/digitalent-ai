@@ -419,7 +419,6 @@ export const personalLearningService = {
   submitTask: (taskId: string, input: SubmitTaskInput) =>
     data<PersonalTask>(apiClient.post(`${BASE}/tasks/${taskId}/submissions`, input)),
   getCertificates: () => data<PersonalCertificate[]>(apiClient.get(`${BASE}/certificates`)),
-  verifyCertificate: (code: string) => data<PersonalCertificate>(apiClient.get(`${BASE}/certificates/verify/${code}`)),
   getProgress: () => data<PersonalProgress>(apiClient.get(`${BASE}/progress`)),
   getAccess: () => data<PersonalAccess>(apiClient.get(`${BASE}/access`)),
   /** Marks a UI hint as seen. Answers the learner's whole `seen` record. */

@@ -48,10 +48,17 @@ export const STAGE_LABELS: Record<string, { label: string; tone: PillTone }> = {
 
 /**
  * Pausing the sale of a single course is hidden: courses are the levels of a domain learnt in order (Basic →
- * Intermediate → Advanced), so pausing one level breaks the chain, and the purchase never checked the status anyway.
- * Every paid course stays on sale; the price page only edits prices. The data (sales_status) is kept untouched.
+ * Intermediate → Advanced), so pausing one level breaks the chain. Every paid course stays on sale; the price page only
+ * edits prices, and the course builder shows the choice only to reopen a course already paused. The purchase refuses a
+ * paused course (COURSE_SALES_PAUSED), so a status left in the data still means what it says.
  */
 export const SALES_PAUSE_ENABLED = false;
+
+/** Lowest price of an Intermediate / Advanced course (VND), as the server's PlatformCatalog.MinPaidPrice. */
+export const MIN_PAID_PRICE = 1000;
+export const PAID_PRICE_HINT = 'Khóa Trung cấp và Nâng cao cần có giá từ 1.000 ₫ trở lên.';
+/** A paid course's price the server accepts. */
+export const isPaidPriceValid = (price: number) => Number.isFinite(price) && price >= MIN_PAID_PRICE;
 
 export const SALES_STATUS: Record<string, { label: string; tone: PillTone }> = {
   OPEN: { label: 'Đang mở bán', tone: 'green' },

@@ -2,8 +2,8 @@
 
 Ngày: 2026-12-07 · Trạng thái: **bước 1 đã duyệt (2026-12-08); G1 xong (2026-12-08); G1 đã duyệt, Q6, Q9–Q18, Q25 chốt theo ĐX (2026-12-09); G2 + G3 xong (2026-12-18, xem §20); G4–G6 xong (2026-12-19, xem §21)** ·
 Nhánh G1: `feature/DT-post-learning-assessment-g1` · Nhánh G2 + G3: `feature/DT-post-learning-assessment-g2` ·
-Schema theo từng giai đoạn: G1 = v3.17 (`docs/database/DigiTalent_AI_Canonical_v3_17.sql`, migration
-`AddPostAssessmentCampaigns`); G2 + G3 = v3.18 (migration `AddPostAssessmentPapers`); G4 + G5 = v3.19 (migration `AddPostAssessmentGrading`); G6 không đổi schema. Số v3.16 để dành cho payOS (nhánh
+Schema theo từng giai đoạn: G1 = v3.19 (`docs/database/DigiTalent_AI_Canonical_v3_19.sql`, migration
+`AddPostAssessmentCampaigns`); G2 + G3 = v3.20 (migration `AddPostAssessmentPapers`); G4 + G5 = v3.21 (migration `AddPostAssessmentGrading`); G6 không đổi schema. Số v3.16 để dành cho payOS (nhánh
 `feature/DT-payos-course-checkout`, chưa merge vào `develop`); hai bản chạm vào các bảng khác nhau.
 
 ## 1. Bối cảnh
@@ -239,8 +239,8 @@ stateDiagram-v2
 Viết vào SQL trước, rồi đến entity, configuration, `DbSet` (cả `AppDbContext` và `IApplicationDbContext`) và migration. Mọi FK đều `Restrict`. `created_at` / `updated_at` NOT NULL.
 
 **Theo từng giai đoạn (Q7):** mỗi giai đoạn chỉ thêm bảng / cột nó dùng, trong một phiên bản SQL và một migration riêng.
-G1 = v3.17: `post_assessment_campaigns`, `post_assessment_campaign_courses`, `post_assessment_campaign_departments`,
-`post_assessment_criteria`, `post_assessment_manager_tasks` — bản SQL v3.17 là chuẩn, phác thảo dưới đây chỉ để đọc cả
+G1 = v3.19: `post_assessment_campaigns`, `post_assessment_campaign_courses`, `post_assessment_campaign_departments`,
+`post_assessment_criteria`, `post_assessment_manager_tasks` — bản SQL v3.19 là chuẩn, phác thảo dưới đây chỉ để đọc cả
 mô hình. Những cột của các bảng đó mà G1 chưa dùng (`sample_template_id`, `sample_required` của đợt; `template_id`,
 `due_at`, `review_due_at`, `default_reviewer_user_id`, `first_assigned_at`, `published_*` của nhiệm vụ) và mọi thay đổi ở
 §7.1 (kể cả backfill `kind`) thêm từ G2.
@@ -745,13 +745,13 @@ Mỗi giai đoạn: chạy được, có test, một commit riêng (conventional
 
 | GĐ | Backend | Frontend | Test chính |
 |---|---|---|---|
-| **G1** Đợt + nhiệm vụ | SQL v3.17 (5 bảng của G1), entity, configuration, DbSet, migration `AddPostAssessmentCampaigns`; quyền, status; `PostAssessmentScope`, `PostAssessmentEligibility`; API đợt + `GET /tasks/mine`, `GET /tasks/{id}` (danh sách đủ điều kiện, chưa giao); job mở đợt; thông báo R1–R4, `TASK_RECEIVED`, `NEEDS_MANAGER`; chặn dùng thử | OW-48, OW-49/50, OW-51 (tab Tiến độ), OW-52 (chỉ xem), MG-15, MG-17 bước 1; mục menu; khóa dùng thử; MG-08..12 → RETIRED + chuyển hướng; mock | Use case + phạm vi (manager khác bộ phận → 404, trưởng phòng bị loại khỏi phòng mình, đủ điều kiện theo khóa / ngày / bộ phận); CHECK, unique chạy trên PostgreSQL; Vitest: logic đủ điều kiện, wizard, sitemap |
-| **G2** Soạn bài + thư viện + giao | SQL v3.18 (§7.1 + bảng của bài, backfill `kind`); API bài + phần + câu + rubric + ngân hàng khóa; AI gợi ý (stream); plan, assign, skip, reviewer; R5–R14; gỡ 4 controller cũ và use case cũ; các reader ở H11 lọc theo `kind` | SHR-07, SHR-08 (QuizEditor adapter, kéo thả, xem trước), MG-17 bước 2–4, OW-52; xóa trang, dịch vụ, mock của task cũ | Validator bài; khóa bài; R7–R11; AI không key → `AI_NOT_CONFIGURED`; Vitest: adapter, sắp xếp, kiểm bài đủ |
+| **G1** Đợt + nhiệm vụ | SQL v3.19 (5 bảng của G1), entity, configuration, DbSet, migration `AddPostAssessmentCampaigns`; quyền, status; `PostAssessmentScope`, `PostAssessmentEligibility`; API đợt + `GET /tasks/mine`, `GET /tasks/{id}` (danh sách đủ điều kiện, chưa giao); job mở đợt; thông báo R1–R4, `TASK_RECEIVED`, `NEEDS_MANAGER`; chặn dùng thử | OW-48, OW-49/50, OW-51 (tab Tiến độ), OW-52 (chỉ xem), MG-15, MG-17 bước 1; mục menu; khóa dùng thử; MG-08..12 → RETIRED + chuyển hướng; mock | Use case + phạm vi (manager khác bộ phận → 404, trưởng phòng bị loại khỏi phòng mình, đủ điều kiện theo khóa / ngày / bộ phận); CHECK, unique chạy trên PostgreSQL; Vitest: logic đủ điều kiện, wizard, sitemap |
+| **G2** Soạn bài + thư viện + giao | SQL v3.20 (§7.1 + bảng của bài, backfill `kind`); API bài + phần + câu + rubric + ngân hàng khóa; AI gợi ý (stream); plan, assign, skip, reviewer; R5–R14; gỡ 4 controller cũ và use case cũ; các reader ở H11 lọc theo `kind` | SHR-07, SHR-08 (QuizEditor adapter, kéo thả, xem trước), MG-17 bước 2–4, OW-52; xóa trang, dịch vụ, mock của task cũ | Validator bài; khóa bài; R7–R11; AI không key → `AI_NOT_CONFIGURED`; Vitest: adapter, sắp xếp, kiểm bài đủ |
 | **G3** Làm bài + nộp | Start, recording `TASK_VIDEO`, submit (chấm trắc nghiệm), reopen, cancel; R15–R17; nhắc hạn (nếu Q15 đồng ý); EM-01 next step | EM-17, EM-18 (nháp, ghi hình theo `tracks` / `monitored` / thời lượng, khóa khi quá hạn), EM-19 (rỗng khi chưa công bố); `ProctorOptions` mới (bài thi cuối khóa giữ nguyên) | Hạn nộp / mở lại; video thiếu bản ghi; không lộ đáp án; CHECK `proctoring_sessions` trên PostgreSQL; Vitest: nháp, controller với `tracks` |
 | **G4** Chấm + công bố | Bàn chấm, phiếu nháp / hoàn tất / duyệt / trả lại, AI tự luận (ẩn danh), `competency_evaluation_results`, công bố → minh chứng + `employee_competency_profiles`, reader `Learned`; báo cáo hành vi cho video có giám sát; R18–R21 | SHR-09 / bàn chấm dùng chung, hàng đợi MG-15, EM-19 | Tự chấm, chưa chấm hết mà công bố, sửa sau công bố, minh chứng nâng mức, nhân viên / chatbot không thấy điểm chưa công bố |
 | **G5** R&D + mentor | Yêu cầu hỗ trợ, phân công, phạm vi mentor / R&D, người chấm R&D / mentor, duyệt cuối; R22–R23 | RD-02, MT-08..10, PA-20, nút "Nhờ R&D soạn bài" / "Mời R&D chấm" / "Yêu cầu mentor hỗ trợ" | Mentor chưa phân công → 404; mentor không thấy nhân viên khác; R&D tắt → 409 |
 | **G6** Báo cáo + xuất | API báo cáo, danh sách người, `.xlsx` | Tab Báo cáo OW-51 / MG-17 (C1–C6, bấm để xem người), in PDF; skill dataviz + validator | Số liệu khớp dữ liệu mẫu, phạm vi manager, file Excel mở được (đọc lại bằng OpenXml), có ngày xuất / bộ lọc |
-| **G7** Loại bài đề xuất | Chỉ phần được duyệt (§18), schema v3.18 nếu cần | | |
+| **G7** Loại bài đề xuất | Chỉ phần được duyệt (§18), schema v3.20 nếu cần | | |
 
 G2 và G3 đã làm chung theo thiết kế khối ở §20; những chỗ khác với bảng trên ghi ở §20.6. G4–G6: §21, khác biệt ở §21.7.
 
@@ -780,7 +780,7 @@ Mỗi câu có phương án tôi đề xuất (**ĐX**). Anh/chị chỉ cần t
 | Q3 | Vẫn tính: lượt học có `completed_at` ở bất kỳ phiên bản nào của mã khóa, kể cả lượt bị hủy sau đó. |
 | Q4 | Mức độ và nội dung đề bài do doanh nghiệp quyết định: không ràng buộc tiêu chí với bậc / lĩnh vực của khóa (R3); người chấm chốt mức của lĩnh vực (§9). |
 | Q5 | Không tự hạ mức. Báo cáo có biểu đồ so sánh cụ thể (C6); hành động thế nào do doanh nghiệp. |
-| Q7 | Schema theo từng giai đoạn (§7): G1 = v3.17. |
+| Q7 | Schema theo từng giai đoạn (§7): G1 = v3.19. |
 | Q8 | Theo Q4: mức cần đạt không bị giới hạn bởi bậc của khóa. |
 | Q22 | Tạm thời không: AI không gợi ý điểm cho video. |
 
@@ -818,7 +818,7 @@ Mỗi câu có phương án tôi đề xuất (**ĐX**). Anh/chị chỉ cần t
 
 ## 20. Đã làm ở G2 + G3 (2026-12-18)
 
-Khi bắt đầu G2, yêu cầu được mở rộng: ngoài trắc nghiệm và tự luận, doanh nghiệp cần bài nộp file Word / PDF, video thuyết trình của từng người, tình huống qua audio và tình huống qua video, ghép thành bài theo **khối**. Soạn + giao (G2) và làm + nộp (G3) làm chung trên nhánh `feature/DT-post-learning-assessment-g2`, schema v3.18 (`docs/database/DigiTalent_AI_Canonical_v3_18.sql`, migration `AddPostAssessmentPapers`).
+Khi bắt đầu G2, yêu cầu được mở rộng: ngoài trắc nghiệm và tự luận, doanh nghiệp cần bài nộp file Word / PDF, video thuyết trình của từng người, tình huống qua audio và tình huống qua video, ghép thành bài theo **khối**. Soạn + giao (G2) và làm + nộp (G3) làm chung trên nhánh `feature/DT-post-learning-assessment-g2`, schema v3.20 (`docs/database/DigiTalent_AI_Canonical_v3_20.sql`, migration `AddPostAssessmentPapers`).
 
 ### 20.1 Bài = các khối
 
@@ -919,9 +919,9 @@ Một bài có 1–20 khối, kéo lên / xuống được; bỏ một khối th
 
 ## 21. Đã làm ở G4–G6 (2026-12-19)
 
-Chấm + công bố (G4) và nhờ R&D / mentor (G5) dùng chung schema v3.19 (`docs/database/DigiTalent_AI_Canonical_v3_19.sql`, migration `AddPostAssessmentGrading`). Báo cáo (G6) không đổi schema. API: `docs/BE1_API_GUIDE.md` §7.
+Chấm + công bố (G4) và nhờ R&D / mentor (G5) dùng chung schema v3.21 (`docs/database/DigiTalent_AI_Canonical_v3_21.sql`, migration `AddPostAssessmentGrading`). Báo cáo (G6) không đổi schema. API: `docs/BE1_API_GUIDE.md` §7.
 
-### 21.1 Schema v3.19
+### 21.1 Schema v3.21
 
 | Bảng | Thay đổi |
 |---|---|
@@ -1022,7 +1022,7 @@ Chấm + công bố (G4) và nhờ R&D / mentor (G5) dùng chung schema v3.19 (`
 
 | Thiết kế | Đã làm | Lý do |
 |---|---|---|
-| Mỗi giai đoạn một schema | v3.19 chung cho G4 và G5 | Phiếu chấm, người chấm R&D / mentor và yêu cầu hỗ trợ dùng chung các bảng |
+| Mỗi giai đoạn một schema | v3.21 chung cho G4 và G5 | Phiếu chấm, người chấm R&D / mentor và yêu cầu hỗ trợ dùng chung các bảng |
 | Yêu cầu hỗ trợ cho đợt hoặc nhiệm vụ | Luôn gắn với **một** nhiệm vụ | Phạm vi của R&D / mentor rõ ràng: đúng một bộ phận, một bài |
 | `PUT tasks/{taskId}/plan {dueAt, reviewDueAt, defaultReviewerUserId}`, người chấm theo từng bài khi giao, `PUT …/assignments/{aid}/reviewer {userId}` (§13) | Không có `plan` (hạn chấm = hạn chấm của đợt, người chấm mặc định = người phụ trách). Chọn người chấm sau khi giao: `PUT tasks/{taskId}/reviewer {reviewerUserId, assignmentIds}`, danh sách rỗng = mọi bài còn phải chấm | Thường giao cả nhiệm vụ cho một người; vẫn chọn được từng bài |
 | `final_approver_user_id` trên bài (§7) | Không thêm cột; người duyệt = người phụ trách nhiệm vụ lúc duyệt, ghi ở `task_evaluations.approved_by_user_id` | Người duyệt luôn là người phụ trách |
@@ -1050,7 +1050,7 @@ Chấm + công bố (G4) và nhờ R&D / mentor (G5) dùng chung schema v3.19 (`
   - `PostAssessmentSupportTests` (6): R&D soạn bài, phạm vi R&D, mentor chấm và người phụ trách duyệt, trả lại, từ chối / hủy, bài đã giao;
   - `PostAssessmentReportTests` (5): chỉ tính bài đã công bố, cần hỗ trợ, phạm vi trưởng phòng, file Excel đọc lại được;
   - `MentorAccessTests`, `ResearchAccessTests` cho các route mới;
-  - `dotnet test --filter PostAssessment`: 66/66 phần InMemory đạt. Bộ PostgreSQL cần `DIGITALENT_TEST_POSTGRES_CONNECTION`. Chưa có test PostgreSQL riêng cho CHECK / unique của v3.19.
+  - `dotnet test --filter PostAssessment`: 66/66 phần InMemory đạt. Bộ PostgreSQL cần `DIGITALENT_TEST_POSTGRES_CONNECTION`. Chưa có test PostgreSQL riêng cho CHECK / unique của v3.21.
 - Frontend (Vitest, `features/post-assessment/__tests__/`):
   - `grading-lib.test.ts` (10): gợi ý điểm và mức như `GradingMath`, điều kiện hoàn tất;
   - `report-lib.test.ts` (13): bước tiến độ, so sánh mức, nhóm điểm, người cần hỗ trợ, lọc người theo biểu đồ, giờ Việt Nam;
@@ -1058,9 +1058,9 @@ Chấm + công bố (G4) và nhờ R&D / mentor (G5) dùng chung schema v3.19 (`
   - cả bộ: 241 file, 1758 test đạt.
 - Giao diện báo cáo đã xem bằng Playwright ở 1280 px và 390 px, sáng và tối, và bản in: không tràn ngang, mọi hàng của một biểu đồ cùng một thang.
 
-## 22. Bỏ tiêu chí chấm (2026-12-19, schema v3.20)
+## 22. Bỏ tiêu chí chấm (2026-12-19, schema v3.22)
 
-Doanh nghiệp yêu cầu: bài đánh giá sau học là **việc giao sau khi nhân viên học xong**, để xem họ làm việc có tốt lên không. Không bắt doanh nghiệp đặt tiêu chí năng lực, ngưỡng đạt hay bảng điểm. Người chấm chỉ kết luận **Đạt / Chưa đạt** và viết **nhận xét**. Schema v3.20 (`docs/database/DigiTalent_AI_Canonical_v3_20.sql`, migration `RemovePostAssessmentCriteria`) thay các phần tương ứng của §7–§15 và §21.
+Doanh nghiệp yêu cầu: bài đánh giá sau học là **việc giao sau khi nhân viên học xong**, để xem họ làm việc có tốt lên không. Không bắt doanh nghiệp đặt tiêu chí năng lực, ngưỡng đạt hay bảng điểm. Người chấm chỉ kết luận **Đạt / Chưa đạt** và viết **nhận xét**. Schema v3.22 (`docs/database/DigiTalent_AI_Canonical_v3_22.sql`, migration `RemovePostAssessmentCriteria`) thay các phần tương ứng của §7–§15 và §21.
 
 ### 22.1 Quyết định
 
@@ -1070,7 +1070,7 @@ Doanh nghiệp yêu cầu: bài đánh giá sau học là **việc giao sau khi 
 | Trắc nghiệm còn không? | Còn, **chỉ để tham khảo**: hệ thống đếm số câu đúng, không có điểm, người chấm vẫn tự kết luận |
 | AI giúp gì? | Gợi ý **Đạt / Chưa đạt + nhận xét nháp** cho cả bài khi có câu trả lời bằng chữ. Người chấm quyết định; AI không tự điền gì |
 
-### 22.2 Schema v3.20
+### 22.2 Schema v3.22
 
 | Bảng | Thay đổi |
 |---|---|
@@ -1140,15 +1140,15 @@ Down của migration tạo lại các bảng và cột (rỗng), `pass_percent` 
 
 Màn hình: xem CLAUDE.md
 
-## 23. Đợt không chọn khóa học (2026-12-19, schema v3.21)
+## 23. Đợt không chọn khóa học (2026-12-19, schema v3.23)
 
 ### 23.1 Lý do
 
 Doanh nghiệp giao bài cho nhân viên **đã học xong khóa đào tạo của vị trí mình**, để xem sau khi học họ làm việc ra sao. Chọn khóa cho từng đợt là thừa: khóa cần học đã do vị trí quyết định (Khung năng lực số). Owner chỉ chọn bộ phận.
 
-### 23.2 Schema v3.21
+### 23.2 Schema v3.23
 
-`docs/database/DigiTalent_AI_Canonical_v3_21.sql`, migration `20261219095352_RemovePostAssessmentCampaignCourses`:
+`docs/database/DigiTalent_AI_Canonical_v3_23.sql`, migration `20261219095352_RemovePostAssessmentCampaignCourses`:
 
 - bỏ bảng `post_assessment_campaign_courses`;
 - bỏ cột `post_assessment_campaigns.completed_from`.

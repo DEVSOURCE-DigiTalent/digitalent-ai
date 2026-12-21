@@ -11,11 +11,6 @@ public class MentorAccessTests
     private const string FinalReviewAnalysisRoute = "api/v1/content-ai/final-reviews/{submissionId:guid}/analyze";
 
     [Theory]
-    [InlineData("GET", "api/v1/mentor/trials")] // MT-01 doanh nghiệp được phân công
-    [InlineData("GET", "api/v1/mentor/trials/{organizationId:guid}")] // MT-02 bài làm của doanh nghiệp
-    [InlineData("PUT", "api/v1/mentor/trials/{organizationId:guid}/assessments/{assessmentId:guid}")] // MT-02 chấm tự luận, đặt mức
-    [InlineData("POST", "api/v1/mentor/trials/{organizationId:guid}/assessments/{assessmentId:guid}/ai-review")] // MT-02 gợi ý AI
-    [InlineData("POST", "api/v1/mentor/trials/{organizationId:guid}/publish")] // MT-02 công bố bảng năng lực
     [InlineData("GET", "api/v1/pulse/final-reviews")] // MT-03 bài cuối khóa cần chấm
     [InlineData("POST", FinalReviewAnalysisRoute)] // MT-03 phân tích bài cuối khóa
     [InlineData("POST", "api/v1/pulse/final-reviews/{submissionId:guid}/decision")] // MT-03 quyết định bài cuối khóa

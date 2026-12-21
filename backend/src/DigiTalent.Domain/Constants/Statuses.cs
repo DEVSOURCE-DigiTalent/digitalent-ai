@@ -109,6 +109,24 @@ public static class Statuses
         public const string Archived = "ARCHIVED";
     }
 
+    /// <summary>course_payments.status (schema v3.16)</summary>
+    public static class CoursePayment
+    {
+        public const string Pending = "PENDING";
+        public const string Paid = "PAID";
+        public const string Cancelled = "CANCELLED";
+        public const string Expired = "EXPIRED";
+        public const string Failed = "FAILED";
+    }
+
+    /// <summary>course_payments.provider (schema v3.16)</summary>
+    public static class CoursePaymentProvider
+    {
+        public const string PayOS = "PAYOS";
+        /// <summary>No gateway (demo / development only): the courses open at once.</summary>
+        public const string None = "NONE";
+    }
+
     /// <summary>course_competencies.coverage_type</summary>
     public static class CourseCoverageType
     {
@@ -296,22 +314,22 @@ public static class Statuses
     public static class TaskAssignment
     {
         public const string Assigned = "ASSIGNED";
-        /// <summary>Đánh giá sau học: nhân viên đã bấm "Bắt đầu" (v3.18).</summary>
+        /// <summary>Đánh giá sau học: nhân viên đã bấm "Bắt đầu" (v3.20).</summary>
         public const string InProgress = "IN_PROGRESS";
         public const string Submitted = "SUBMITTED";
         public const string NeedsRevision = "NEEDS_REVISION";
         public const string Passed = "PASSED";
         public const string Failed = "FAILED";
         public const string Cancelled = "CANCELLED";
-        /// <summary>Đánh giá sau học: the grade is final, not published yet (v3.19).</summary>
+        /// <summary>Đánh giá sau học: the grade is final, not published yet (v3.21).</summary>
         public const string Graded = "GRADED";
-        /// <summary>Đánh giá sau học: not handed in by its due date when the results were published (v3.19).</summary>
+        /// <summary>Đánh giá sau học: not handed in by its due date when the results were published (v3.21).</summary>
         public const string Expired = "EXPIRED";
 
         public static readonly string[] All = { Assigned, InProgress, Submitted, NeedsRevision, Passed, Failed, Cancelled, Graded, Expired };
     }
 
-    /// <summary>task_evaluations.status (canonical v3.19): a grade being written, waiting for its approver, or final.</summary>
+    /// <summary>task_evaluations.status (canonical v3.21): a grade being written, waiting for its approver, or final.</summary>
     public static class TaskEvaluation
     {
         public const string Draft = "DRAFT";
@@ -322,7 +340,7 @@ public static class Statuses
         public static readonly string[] All = { Draft, AwaitingApproval, Final };
     }
 
-    /// <summary>post_assessment_support_requests.status (canonical v3.19).</summary>
+    /// <summary>post_assessment_support_requests.status (canonical v3.21).</summary>
     public static class SupportRequest
     {
         public const string Open = "OPEN";
@@ -581,7 +599,7 @@ public static class Statuses
         public static readonly string[] All = { Pending, Ready, Failed };
     }
 
-    /// <summary>post_assessment_campaigns.status (canonical v3.17).</summary>
+    /// <summary>post_assessment_campaigns.status (canonical v3.19).</summary>
     public static class PostAssessmentCampaign
     {
         /// <summary>Being written by the owner; nobody else sees it.</summary>
@@ -596,7 +614,7 @@ public static class Statuses
         public static readonly string[] All = { Draft, Scheduled, Open, Closed, Cancelled, Archived };
     }
 
-    /// <summary>practical_task_sections.status (canonical v3.18).</summary>
+    /// <summary>practical_task_sections.status (canonical v3.20).</summary>
     public static class PaperSection
     {
         public const string Active = "ACTIVE";
@@ -604,7 +622,7 @@ public static class Statuses
         public const string Archived = "ARCHIVED";
     }
 
-    /// <summary>task_answer_files.status (canonical v3.18).</summary>
+    /// <summary>task_answer_files.status (canonical v3.20).</summary>
     public static class AnswerFile
     {
         public const string Uploading = "UPLOADING";
@@ -613,7 +631,7 @@ public static class Statuses
         public const string Removed = "REMOVED";
     }
 
-    /// <summary>post_assessment_manager_tasks.status (canonical v3.17).</summary>
+    /// <summary>post_assessment_manager_tasks.status (canonical v3.19).</summary>
     public static class PostAssessmentTask
     {
         /// <summary>The campaign waits for its start day.</summary>

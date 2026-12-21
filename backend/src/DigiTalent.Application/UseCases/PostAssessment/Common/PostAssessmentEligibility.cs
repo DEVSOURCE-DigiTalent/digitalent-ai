@@ -50,7 +50,7 @@ public sealed class PostAssessmentPools
 }
 
 /// <summary>
-/// Who a campaign may assess, computed on read (spec §5, §23, Q25). Since v3.21 the owner no longer picks courses: a
+/// Who a campaign may assess, computed on read (spec §5, §23, Q25). Since v3.23 the owner no longer picks courses: a
 /// campaign looks at how people work once their training for the job is done.
 /// <list type="bullet">
 /// <item>an active employee with an account that can sign in (<see cref="LoginPolicy.CanSignIn"/>), in a

@@ -33,4 +33,6 @@ public class CourseOrder : BaseEntity
     public long Amount { get; set; }
     public string? Reason { get; set; }
     public Guid? CreatedByUserId { get; set; }
+    /// <summary>The payment that opened the course (schema v3.16); null for older, seeded or granted orders.</summary>
+    public Guid? PaymentId { get; set; }
 }

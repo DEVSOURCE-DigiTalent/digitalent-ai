@@ -40,7 +40,7 @@ public class TaskAssignmentConfiguration : IEntityTypeConfiguration<TaskAssignme
         builder.HasIndex(x => new { x.ReviewerUserId, x.Status, x.DueAt })
             .HasDatabaseName("ix_task_assignments_reviewer_status_due");
 
-        // Đánh giá sau học (v3.18): mỗi người nhiều nhất một bài chưa hủy trong một đợt.
+        // Đánh giá sau học (v3.20): mỗi người nhiều nhất một bài chưa hủy trong một đợt.
         builder.Property(x => x.ReopenReason).HasMaxLength(PostAssessments.ReasonMaxLength);
         builder.Property(x => x.CancelReason).HasMaxLength(PostAssessments.ReasonMaxLength);
         builder.HasOne<PostAssessmentCampaign>().WithMany().HasForeignKey(x => x.CampaignId);

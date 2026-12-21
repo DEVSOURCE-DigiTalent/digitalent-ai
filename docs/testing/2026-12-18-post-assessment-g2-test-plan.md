@@ -1,7 +1,7 @@
 # Kế hoạch kiểm thử — Đánh giá sau học G2 + G3 (soạn bài, giao bài, làm bài, nộp bài)
 
 - Nhánh `feature/DT-post-learning-assessment-g2`, commit `a363448f`
-- Spec: `docs/specs/2026-12-07-post-learning-assessment.md` §20 · Schema v3.18 · Migration `AddPostAssessmentPapers`
+- Spec: `docs/specs/2026-12-07-post-learning-assessment.md` §20 · Schema v3.20 · Migration `AddPostAssessmentPapers`
 - Lập ngày 18/12/2026
 
 G2 (soạn + giao) và G3 (làm + nộp) được làm chung trên nhánh này, nên plan kiểm cả hai.
@@ -18,7 +18,7 @@ G2 (soạn + giao) và G3 (làm + nộp) được làm chung trên nhánh này, 
 | Xem bài nộp | SHR-09 | `…/assignments/{id}/submission`, `post-assessments/files/{id}/content` |
 | Thông báo, nhắc hạn | chuông thông báo | `PostAssessmentReminders` (job mỗi giờ) |
 | Gỡ module nhiệm vụ cũ | MG-08..MG-12 cũ | các controller đã gỡ |
-| Migration v3.18 | — | backfill `practical_task_templates.kind` |
+| Migration v3.20 | — | backfill `practical_task_templates.kind` |
 
 **Không kiểm (chưa làm):** chấm điểm, công bố (G4); R&D, mentor (G5); báo cáo (G6); thư viện bài SHR-07; AI gợi ý soạn bài. Phần G1 chỉ kiểm lại những chỗ G2 chạm vào (nhóm G1, HQ-07).
 
@@ -396,7 +396,7 @@ Job nhắc hạn chạy khoảng 50 giây sau khi backend khởi động, sau đ
 
 | ID | Ca | Mong đợi | Mức | Cách |
 |---|---|---|---|---|
-| HQ-01 | Chạy migration `AddPostAssessmentPapers` trên bản sao DB dev | Chạy xong. `kind`: đề có `track = general` → COURSE_FINAL, còn lại → PRACTICAL. `task_assignments` cũ giữ trạng thái. Các CHECK của v3.18 có mặt | P0 | DB |
+| HQ-01 | Chạy migration `AddPostAssessmentPapers` trên bản sao DB dev | Chạy xong. `kind`: đề có `track = general` → COURSE_FINAL, còn lại → PRACTICAL. `task_assignments` cũ giữ trạng thái. Các CHECK của v3.20 có mặt | P0 | DB |
 | HQ-02 | Mở URL cũ MG-08..MG-12 | Chuyển sang MG-15 / OW-48; không có trong Ctrl+K | P1 | UI |
 | HQ-03 | Gọi API cũ `/tasks`, `/me/tasks`, `/review-queue`, `/submissions` | 404 | P1 | API |
 | HQ-04 | Bài thi cuối khóa (Pulse) | Bắt đầu, nộp, mentor chấm vẫn chạy. Xuất bản một phiên bản khóa học thì đề mới có `kind = COURSE_FINAL` | P0 | UI+DB |

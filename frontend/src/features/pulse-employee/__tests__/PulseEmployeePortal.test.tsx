@@ -144,7 +144,7 @@ const final = (overrides: Partial<PulseFinal> = {}): PulseFinal => ({
   firstOpenModuleId: null,
   maxAttempts: 2,
   attempts: [],
-  cooldownHours: 48,
+  cooldownHours: 24,
   deadlineDays: 7,
   ...overrides,
 });

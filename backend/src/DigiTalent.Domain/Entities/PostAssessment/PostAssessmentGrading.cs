@@ -4,7 +4,7 @@ using DigiTalent.Domain.Constants;
 namespace DigiTalent.Domain.Entities;
 
 /// <summary>
-/// Table post_assessment_support_requests (schema v3.19): the person who runs a task asks the company's R&amp;D or a
+/// Table post_assessment_support_requests (schema v3.21): the person who runs a task asks the company's R&amp;D or a
 /// DigiTalent mentor to write the paper and / or grade it. A mentor request goes through a Platform Admin first.
 /// </summary>
 public class PostAssessmentSupportRequest : BaseEntity

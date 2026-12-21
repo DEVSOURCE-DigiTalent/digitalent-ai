@@ -71,7 +71,7 @@ describe('Đánh giá sau học — owner', () => {
     fireEvent.change(screen.getByLabelText('Mục tiêu'), { target: { value: 'Nhân viên dùng được dữ liệu khách hàng.' } });
     fireEvent.click(screen.getByRole('button', { name: /Tiếp/ }));
 
-    // step 2 has no courses (v3.21): only the departments, whoever finished their position's courses is assessed
+    // step 2 has no courses (v3.23): only the departments, whoever finished their position's courses is assessed
     expect(await screen.findByRole('heading', { name: 'Bộ phận tham gia' })).toBeInTheDocument();
     expect(screen.queryByRole('group', { name: 'Chọn khóa học' })).not.toBeInTheDocument();
     expect(screen.getByText('Chọn bộ phận tham gia.')).toBeInTheDocument();
@@ -90,7 +90,7 @@ describe('Đánh giá sau học — owner', () => {
     expect(assign.value).toBe('2099-03-04');
     expect(screen.getByRole('button', { name: '2 tuần' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.change(start, { target: { value: today } }); // back to today, so opening runs it at once
-    // no criteria, no pass mark (v3.20): the step holds only the dates
+    // no criteria, no pass mark (v3.22): the step holds only the dates
     expect(screen.queryByRole('region', { name: 'Tiêu chí chấm' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Tiếp/ }));
 

@@ -3,6 +3,11 @@ namespace DigiTalent.Application.UseCases.Platform.Catalog;
 /// <summary>One catalog version in the list: status, dates and what changed relative to the version it was copied from.</summary>
 public class PlatformCatalogVersionSummary
 {
+    /// <summary>
+    /// Stays with the version when its number changes: publishing another draft under the next number moves a draft
+    /// holding it (an open builder tab follows it by this id).
+    /// </summary>
+    public Guid VersionId { get; set; }
     public int VersionNo { get; set; }
     /// <summary>DRAFT, CURRENT (in use — the anchor) or RETIRED.</summary>
     public string Status { get; set; } = string.Empty;
@@ -11,10 +16,17 @@ public class PlatformCatalogVersionSummary
     public DateTimeOffset CreatedAt { get; set; }
     public DateTimeOffset? PublishedAt { get; set; }
     public string? PublishedByEmail { get; set; }
+    /// <summary>Who created the version (a draft: who is working on it).</summary>
+    public string? CreatedByEmail { get; set; }
     public int CourseCount { get; set; }
     public int FrameworkCount { get; set; }
     public int NewCount { get; set; }
     public int EditedCount { get; set; }
+    /// <summary>
+    /// Courses priced anew (price or sales status) relative to the version it was copied from. Apart from NEW / EDITED:
+    /// a new price is not content and asks nothing of organizations.
+    /// </summary>
+    public int PriceChangedCount { get; set; }
     /// <summary>Organizations whose employees learn from this version (it was applied to them).</summary>
     public int OrganizationCount { get; set; }
 }
@@ -23,7 +35,10 @@ public class PlatformCatalogVersionsOutput
 {
     public List<PlatformCatalogVersionSummary> Items { get; set; } = new();
     public int? CurrentVersionNo { get; set; }
+    /// <summary>The newest open draft (several may be open; see <see cref="DraftVersionNos"/>).</summary>
     public int? DraftVersionNo { get; set; }
+    /// <summary>Every open draft, newest first.</summary>
+    public List<int> DraftVersionNos { get; set; } = new();
 }
 
 /// <summary>A course row in a version: where it sits (framework, domain, level), its size, price and change.</summary>
@@ -42,8 +57,12 @@ public class PlatformCatalogCourseRow
     public int QuestionCount { get; set; }
     public long Price { get; set; }
     public string SalesStatus { get; set; } = string.Empty;
-    /// <summary>NEW, EDITED or UNCHANGED relative to the version it was copied from.</summary>
+    /// <summary>NEW, EDITED or UNCHANGED (content only) relative to the version it was copied from.</summary>
     public string ChangeKind { get; set; } = string.Empty;
+    /// <summary>Price or sales status differs from the version it was copied from (not a change of content).</summary>
+    public bool PriceChanged { get; set; }
+    /// <summary>The price in the version it was copied from, when it differs.</summary>
+    public long? PreviousPrice { get; set; }
 }
 
 public class PlatformCatalogVersionDetail
@@ -63,10 +82,45 @@ public class PlatformPublishCheckItem
     public string Message { get; set; } = string.Empty;
 }
 
+/// <summary>A course named in the merge notes of a publish check.</summary>
+public class PlatformPublishCourseRef
+{
+    public Guid CourseId { get; set; }
+    public string Code { get; set; } = string.Empty;
+    public string Title { get; set; } = string.Empty;
+}
+
+/// <summary>A course whose price or sales status changes when the draft is published: in use → draft.</summary>
+public class PlatformPublishPriceChange : PlatformPublishCourseRef
+{
+    public long FromPrice { get; set; }
+    public long ToPrice { get; set; }
+    public string FromSalesStatus { get; set; } = string.Empty;
+    public string ToSalesStatus { get; set; } = string.Empty;
+}
+
 public class PlatformPublishCheck
 {
     public int VersionNo { get; set; }
+    /// <summary>The number the draft gets when published: its own, or the next one when a later number was published first.</summary>
+    public int PublishAsVersionNo { get; set; }
+    /// <summary>The version the draft was copied from.</summary>
+    public int? BasedOnVersionNo { get; set; }
+    /// <summary>The version in use now (different from BasedOnVersionNo when another draft was published meanwhile).</summary>
+    public int? CurrentVersionNo { get; set; }
+    /// <summary>Courses the draft did not change that take, when published, the content of the version in use.</summary>
+    public List<PlatformPublishCourseRef> FromCurrent { get; set; } = new();
+    /// <summary>Courses changed both in the draft and in the version in use: the draft's content wins.</summary>
+    public List<PlatformPublishCourseRef> Conflicts { get; set; } = new();
+    /// <summary>
+    /// Courses already in use whose price or sales status changes once published. A new price is not content: it reaches
+    /// buyers at once, asks organizations nothing and makes no employee learn again.
+    /// </summary>
+    public List<PlatformPublishPriceChange> PriceChanges { get; set; } = new();
+    /// <summary>Courses priced anew both in the draft and in the version in use: the draft's price wins.</summary>
+    public List<PlatformPublishCourseRef> PriceConflicts { get; set; } = new();
     public bool CanPublish { get; set; }
+    /// <summary>Courses whose content differs from the version in use (NEW / EDITED); price changes are apart.</summary>
     public int ChangedCount { get; set; }
     public List<PlatformPublishCheckItem> Items { get; set; } = new();
 
@@ -78,6 +132,8 @@ public class PlatformPublishCheck
 public class PlatformCatalogCourseDetail
 {
     public IReadOnlyList<DigiTalent.Application.UseCases.Pulse.PulseCriterionDto>? FinalRubric { get; set; }
+    /// <summary>Id of the version (see <see cref="PlatformCatalogVersionSummary.VersionId"/>).</summary>
+    public Guid VersionId { get; set; }
     public int VersionNo { get; set; }
     public string VersionStatus { get; set; } = string.Empty;
     /// <summary>Only courses of the draft version can be edited.</summary>
@@ -86,6 +142,11 @@ public class PlatformCatalogCourseDetail
     public string Code { get; set; } = string.Empty;
     /// <summary>The code of a course added in this draft can still change; published codes never change.</summary>
     public bool CodeEditable { get; set; }
+    /// <summary>
+    /// Fingerprint of the content (<see cref="PlatformCourseFingerprint"/>): the builder sends it back with an undo, which
+    /// is refused when the course changed meanwhile.
+    /// </summary>
+    public string ContentStamp { get; set; } = string.Empty;
     public string ChangeKind { get; set; } = string.Empty;
     public Guid FrameworkId { get; set; }
     public string FrameworkName { get; set; } = string.Empty;

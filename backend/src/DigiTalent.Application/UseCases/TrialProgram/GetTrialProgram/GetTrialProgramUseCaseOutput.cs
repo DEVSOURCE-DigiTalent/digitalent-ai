@@ -16,7 +16,6 @@ public class GetTrialProgramUseCaseOutput
     public DateTimeOffset? ReportPublishedAt { get; set; }
     /// <summary>Số câu trắc nghiệm của đề tổng hợp và số bài tự luận.</summary>
     public int ChoiceCount { get; set; }
-    public int EssayCount { get; set; }
     public List<TrialParticipantDto> Participants { get; set; } = new();
     /// <summary>Tên phòng ban / vị trí đang có (gợi ý khi nhập).</summary>
     public List<string> Departments { get; set; } = new();

@@ -10,6 +10,7 @@ import { ChunkQueue, isFatal, sleep } from '@/lib/chunk-queue';
 import { loadFaceDetector, type FaceDetector } from './face-detector';
 import { FaceMonitor, type FaceCheckState } from './face-monitor';
 import type { FaceEpisode, FaceSignalKind } from './face-signals';
+import { PROCTORING_CONSENT_VERSION } from './consent';
 
 /**
  * Bài làm có giám sát (docs/specs/2026-10-16-pulse-employee-roadmap-proctoring.md): toàn bộ màn hình, camera và micro.
@@ -174,7 +175,7 @@ export class ProctorController {
     this.courseId = courseId;
     this.kind = kind;
     this.loadFaceDetector = options.loadFaceDetector === undefined ? loadFaceDetector : options.loadFaceDetector;
-    this.startSession = options.startSession ?? (async () => (await pulseService.startProctoring(this.courseId, this.kind)).data.data!);
+    this.startSession = options.startSession ?? (async () => (await pulseService.startProctoring(this.courseId, this.kind, PROCTORING_CONSENT_VERSION)).data.data!);
   }
 
   // ── Đăng ký cho React (useSyncExternalStore) ──

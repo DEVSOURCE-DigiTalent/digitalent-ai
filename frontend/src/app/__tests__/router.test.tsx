@@ -72,7 +72,7 @@ describe('Router Configuration & Surface Separation', () => {
       renderWithRouter('/verify', queryClient);
 
       expect(screen.queryByTestId('public-layout')).not.toBeInTheDocument();
-      expect(screen.queryByText(/Certificate Verification/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Tra cứu & Xác thực Chứng nhận|Certificate Verification/i)).not.toBeInTheDocument();
     });
   });
 

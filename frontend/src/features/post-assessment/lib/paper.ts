@@ -18,7 +18,7 @@ import type {
 import type { TaskDetail } from '@/services/post-assessment.service';
 import { addDays, daysUntil, hasWords, todayInVietnam, type Tone } from './post-assessment';
 
-/** Rules of a paper (schema v3.20: no score sheet, no points), mirroring the server: PostAssessments, AssessmentFileRules, PaperChecker. */
+/** Rules of a paper (schema v3.22: no score sheet, no points), mirroring the server: PostAssessments, AssessmentFileRules, PaperChecker. */
 export const PAPER_LIMITS = {
   sections: 20,
   questions: 100,

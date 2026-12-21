@@ -25,5 +25,11 @@ public class AuditLogConfiguration : IEntityTypeConfiguration<AuditLog>
         builder.HasIndex(a => new { a.EntityType, a.EntityId, a.CreatedAt })
             .IsDescending(false, false, true)
             .HasDatabaseName("ix_audit_logs_entity_created_desc");
+
+        // Danh sách nhật ký của một tổ chức và "hoạt động gần đây" của tổng quan Owner: lọc theo tổ chức, sắp theo thời gian giảm dần.
+        // Thay chỉ mục khóa ngoại một cột (EF bỏ nó vì chỉ mục này bắt đầu bằng cùng cột). Số đo: docs/performance/query-plans-2026-12.md.
+        builder.HasIndex(a => new { a.OrganizationId, a.CreatedAt })
+            .IsDescending(false, true)
+            .HasDatabaseName("ix_audit_logs_organization_created_desc");
     }
 }

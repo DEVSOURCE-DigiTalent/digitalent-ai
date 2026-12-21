@@ -76,14 +76,22 @@ public class TrialProgramFlowTests
         var mine = await asEmployee.Mine.ExecuteAsync(new GetMyTrialAssessmentUseCaseInput());
         mine.CanStart.Should().BeTrue();
         mine.Domains.Should().HaveCount(6);
-        var session = await asEmployee.Start.ExecuteAsync(new StartMyTrialAssessmentUseCaseInput());
+        // Chưa đồng ý ghi hình thì phòng thi không mở (canonical v3.17).
+        (await FluentActions.Awaiting(() => asEmployee.Start.ExecuteAsync(new StartMyTrialAssessmentUseCaseInput()))
+            .Should().ThrowAsync<BadRequestException>()).Which.Errors.Single().Code.Should().Be(PulseProctoring.ConsentRequired);
+        (await world.Context.ProctoringSessions.CountAsync()).Should().Be(0);
+        world.Context.ChangeTracker.Clear();
+        var session = await asEmployee.Start.ExecuteAsync(new StartMyTrialAssessmentUseCaseInput { ConsentVersion = ProctoringConsent.CurrentVersion });
         session.Kind.Should().Be(Statuses.ProctoringKind.TrialAssessment);
         // Năm câu cho mỗi ô lĩnh vực × cấp có câu ôn tập (dữ liệu Development đầy đủ: 90 câu), xếp Cơ bản → Nâng cao.
         session.Questions.Should().NotBeEmpty().And.HaveCountLessThanOrEqualTo(90);
         session.Questions.Select(q => q.Tier).Should().BeInAscendingOrder();
         session.Questions.Select(q => q.Tier).Distinct().Should().BeEquivalentTo(new[] { 1, 2, 3 });
         world.Context.ChangeTracker.Clear();
-        (await world.Context.ProctoringSessions.AsNoTracking().SingleAsync(s => s.Id == session.SessionId)).CourseId.Should().BeNull();
+        var stored = await world.Context.ProctoringSessions.AsNoTracking().SingleAsync(s => s.Id == session.SessionId);
+        stored.CourseId.Should().BeNull();
+        stored.ConsentVersion.Should().Be(ProctoringConsent.CurrentVersion);
+        stored.ConsentAt.Should().Be(stored.StartedAt);
 
         var submission = new SubmitMyTrialAssessmentUseCaseInput
         {
@@ -104,14 +112,13 @@ public class TrialProgramFlowTests
         domains.Where(d => d.BasicTotal > 0 && d.IntermediateTotal > 0).Should().NotBeEmpty().And.OnlyContain(d => d.SuggestedLevel == 2);
         domains.Where(d => d.BasicTotal == 0).ToList().ForEach(d => d.SuggestedLevel.Should().Be(0));
         (await world.Context.ExamChoiceAnswers.CountAsync(a => a.TrialAssessmentId == submitted.AssessmentId)).Should().Be(session.Questions.Count);
-        await FluentActions.Awaiting(() => asEmployee.Start.ExecuteAsync(new StartMyTrialAssessmentUseCaseInput()))
+        await FluentActions.Awaiting(() => asEmployee.Start.ExecuteAsync(new StartMyTrialAssessmentUseCaseInput { ConsentVersion = ProctoringConsent.CurrentVersion }))
             .Should().ThrowAsync<BadRequestException>();
 
         var program = await asOwner.Program.ExecuteAsync(new GetTrialProgramUseCaseInput());
         program.Report!.Assessed.Should().Be(1);
         var result = await asEmployee.Mine.ExecuteAsync(new GetMyTrialAssessmentUseCaseInput());
         result.Status.Should().Be(TrialProgramRules.ParticipantReviewed);
-        result.Essays.Should().BeEmpty();
         result.Levels.Should().BeEquivalentTo(domains.Select(d => (int)d.SuggestedLevel));
     }
 
@@ -652,10 +659,6 @@ public class TrialProgramFlowTests
         SubmitMyTrialAssessmentUseCase Submit,
         GetPlatformTrialsUseCase PlatformTrials,
         AssignTrialMentorUseCase Assign,
-        GetMentorTrialUseCase MentorTrial,
-        ReviewTrialAssessmentUseCase Review,
-        ReviewTrialEssaysWithAiUseCase AiReview,
-        PublishTrialReportUseCase Publish,
         JoinTrialAsParticipantUseCase Join,
         PulseReviewScope ReviewScope,
         AutoAssignTrialMentorsUseCase AutoAssign);
@@ -684,22 +687,15 @@ public class TrialProgramFlowTests
         var paper = new TrialAssessmentPaper(context, catalog, modules);
         var reader = new TrialProgramReader(context, current.Object, paper, world.Clock);
         var proctoring = new PulseProctoring(context, me, world.Clock);
-        var examPaper = new PulseExamPaper(context, new PulseQuizReader(context));
-        var ai = new StubGeminiService();
-        var signer = new ProctoringRecordingUrlSigner(new JwtSettings { SigningKey = "trial-test-signing-key-0123456789abcdef" }, world.Clock);
 
         return new TrialUseCases(
             new GetTrialProgramUseCase(context, reader),
             new SubmitTrialRequestUseCase(context, reader),
-            new GetMyTrialAssessmentUseCase(context, me, reader, ai, Microsoft.Extensions.Logging.Abstractions.NullLogger<GetMyTrialAssessmentUseCase>.Instance),
+            new GetMyTrialAssessmentUseCase(context, me, reader),
             new StartMyTrialAssessmentUseCase(context, me, reader, paper, proctoring),
             new SubmitMyTrialAssessmentUseCase(context, me, reader, paper, proctoring),
             new GetPlatformTrialsUseCase(context),
             new AssignTrialMentorUseCase(context, reader, Mock.Of<IAuditService>()),
-            new GetMentorTrialUseCase(context, reader, examPaper, new PulseRecordingReader(context, signer), ai),
-            new ReviewTrialAssessmentUseCase(context, reader),
-            new ReviewTrialEssaysWithAiUseCase(context, reader, ai),
-            new PublishTrialReportUseCase(context, reader),
             new JoinTrialAsParticipantUseCase(context, reader),
             new PulseReviewScope(context, new DigiTalent.Application.Common.Authorization.EmployeeScope(context, current.Object), current.Object),
             new AutoAssignTrialMentorsUseCase(context, reader, Mock.Of<IAuditService>()));

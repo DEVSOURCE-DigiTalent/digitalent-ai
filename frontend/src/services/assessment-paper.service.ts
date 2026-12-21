@@ -3,7 +3,7 @@ import type { ApiResponse } from '@/types/api';
 import type { CampaignCourse } from './post-assessment.service';
 
 /**
- * Bài đánh giá của một nhiệm vụ (schema v3.18): a paper made of blocks, who it is handed to, and what they handed in.
+ * Bài đánh giá của một nhiệm vụ (schema v3.20): a paper made of blocks, who it is handed to, and what they handed in.
  * `/post-assessments/tasks/{taskId}/paper|assignments` for whoever runs the task, `/me/post-assessments` for the employee.
  */
 export type SectionKind =

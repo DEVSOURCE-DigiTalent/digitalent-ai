@@ -23,7 +23,7 @@ interface Props {
 }
 
 /**
- * Step 2 "Đối tượng" (v3.21): no courses to pick. The owner picks the departments; in each one, whoever finished every
+ * Step 2 "Đối tượng" (v3.23): no courses to pick. The owner picks the departments; in each one, whoever finished every
  * course their position requires is assessed. A tile shows its head and "x/y học xong" from the eligibility preview.
  */
 export function ScopeStep({ form, options, keptDepartments, problem, onChange }: Props) {

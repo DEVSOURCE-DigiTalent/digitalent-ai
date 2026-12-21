@@ -6,7 +6,7 @@ import '@/features/pulse-employee/pulse-lesson.css';
 const sanitizeAdminText = (text: string) => {
   if (!text) return text;
   return text
-    .replace(/thông tư\s*(?:số\s*)?(?:02\/2025|02|tt02)(?:\/[a-zđ\-]+)?/gi, 'Khung chuẩn năng lực số doanh nghiệp')
+    .replace(/thông tư\s*(?:số\s*)?(?:02\/2025|02|tt02)(?:\/[a-zđ-]+)?/gi, 'Khung chuẩn năng lực số doanh nghiệp')
     .replace(/(?:02\/2025|tt02)(?:\/tt-bgdđt|\/tt-bgddt)?/gi, 'Khung chuẩn')
     .replace(/\/TT-BGDĐT/gi, '')
     .replace(/\s*[—–]\s*/g, ': ');

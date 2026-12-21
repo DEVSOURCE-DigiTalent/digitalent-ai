@@ -16,7 +16,7 @@ public class TaskEvaluationConfiguration : IEntityTypeConfiguration<TaskEvaluati
         {
             table.HasCheckConstraint("ck_task_evaluations_score", "overall_score IS NULL OR overall_score BETWEEN 0 AND 100");
             table.HasCheckConstraint("ck_task_evaluations_verdict", "verdict IS NULL OR verdict IN ('PASSED','NEEDS_REVISION','FAILED')");
-            // Đánh giá sau học (v3.19): the grade's status, its approver and its publication.
+            // Đánh giá sau học (v3.21): the grade's status, its approver and its publication.
             table.HasCheckConstraint("ck_task_evaluations_status", "status IN ('DRAFT','AWAITING_APPROVAL','FINAL')");
             table.HasCheckConstraint("ck_task_evaluations_verdict_when_done", "status = 'DRAFT' OR verdict IS NOT NULL");
             table.HasCheckConstraint("ck_task_evaluations_approved", "(approved_at IS NULL) = (approved_by_user_id IS NULL)");

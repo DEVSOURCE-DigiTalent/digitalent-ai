@@ -683,6 +683,9 @@
 
 .pu-path-container {
   display: grid;
+  /* Cột minmax(0, 1fr): cột `auto` giãn theo nội dung tối thiểu của dải chip lĩnh vực (nowrap trên điện thoại)
+     và làm cả trang rộng hơn màn hình. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
   max-width: 1200px;
   margin: 0 auto;

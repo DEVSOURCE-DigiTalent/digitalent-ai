@@ -155,7 +155,7 @@ export interface CampaignDetail {
 }
 
 /**
- * What OW-49 / OW-50 send. Dates are yyyy-MM-dd (Vietnam days). No courses since v3.21: who is assessed = the people of
+ * What OW-49 / OW-50 send. Dates are yyyy-MM-dd (Vietnam days). No courses since v3.23: who is assessed = the people of
  * the departments who finished every course their position requires.
  */
 export interface CampaignForm {

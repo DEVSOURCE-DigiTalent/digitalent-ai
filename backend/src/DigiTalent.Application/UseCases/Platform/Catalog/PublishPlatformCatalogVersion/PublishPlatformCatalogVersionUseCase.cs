@@ -10,10 +10,11 @@ using Microsoft.EntityFrameworkCore;
 namespace DigiTalent.Application.UseCases.Platform.Catalog;
 
 /// <summary>
-/// Publishes the draft: the version in use becomes RETIRED, the draft becomes CURRENT (the anchor moves), the
-/// mirror in platform_courses takes the new course fields, and a draft framework whose courses are published here
-/// is published too. With <see cref="PublishPlatformCatalogVersionUseCaseInput.ApplyToAllOrganizations"/> every
-/// organization gets the new content now; otherwise each keeps its version until it is applied to it
+/// Publishes a draft: it is first merged with what was published since it was created (several drafts may be open,
+/// see <see cref="PlatformDraftMerge"/>), then the version in use becomes RETIRED, the draft becomes CURRENT (the
+/// anchor moves), the mirror in platform_courses takes the new course fields, and a draft framework whose courses
+/// are published here is published too. With <see cref="PublishPlatformCatalogVersionUseCaseInput.ApplyToAllOrganizations"/>
+/// every organization gets the new content now; otherwise each keeps its version until it is applied to it
 /// (<see cref="PlatformCatalogApplier"/>). Refused while the publish check has a BLOCK item.
 /// </summary>
 public class PublishPlatformCatalogVersionUseCase : IUseCase<PublishPlatformCatalogVersionUseCaseInput, PlatformCatalogVersionDetail>
@@ -37,33 +38,40 @@ public class PublishPlatformCatalogVersionUseCase : IUseCase<PublishPlatformCata
     public async Task<PlatformCatalogVersionDetail> ExecuteAsync(PublishPlatformCatalogVersionUseCaseInput input)
     {
         var draft = await _editor.DraftAsync(input.VersionNo);
-        var check = await _checker.CheckAsync(draft);
+        var plan = await PlatformDraftMerge.PlanAsync(_context, draft);
+        var check = await _checker.CheckAsync(draft, plan);
         if (!check.CanPublish)
         {
             throw new BadRequestException("Bản nháp còn mục phải sửa trước khi công bố.", "version", "PUBLISH_BLOCKED");
         }
 
         var now = _editor.Now;
+        var draftNo = draft.VersionNo;
         var current = await _context.PlatformCatalogVersions.FirstOrDefaultAsync(v => v.Status == Statuses.PlatformCatalogVersion.Current);
-        var courses = await _context.PlatformCatalogCourses.Where(c => c.VersionId == draft.Id).ToListAsync();
-        var changed = courses.Where(c => c.ChangeKind != PlatformCatalog.ChangeKind.Unchanged).ToList();
-        var courseIds = courses.Select(c => c.CourseId).ToList();
-        var mirrors = await _context.PlatformCourses.Where(c => courseIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
-        var domainIds = courses.Select(c => c.DomainId).Distinct().ToList();
-        var frameworkIds = await _context.PlatformFrameworkDomains.Where(d => domainIds.Contains(d.Id)).Select(d => d.FrameworkId).Distinct().ToListAsync();
-        var draftFrameworks = await _context.PlatformFrameworks
-            .Where(f => frameworkIds.Contains(f.Id) && f.Status == Statuses.PlatformFramework.Draft)
-            .ToListAsync();
         var applier = new PlatformCatalogApplier(_context);
         var organizations = await applier.OrganizationsAsync();
-        var applied = await applier.VersionsAsync(organizations, current?.VersionNo ?? draft.VersionNo);
+        var applied = await applier.VersionsAsync(organizations, current?.VersionNo ?? plan.PublishAsVersionNo);
         // Without "apply to all" each organization decides (OWNER, later R&D); a trial organization that bought nothing
         // cannot open the update screen yet, so it gets the new content at once.
         var applyNow = input.ApplyToAllOrganizations ? organizations.ToHashSet() : await applier.TrialLimitedAsync(organizations);
         var offered = new List<Guid>();
+        var changed = new List<PlatformCatalogCourse>();
 
         await _context.ExecuteInTransactionAsync(async () =>
         {
+            // Courses taken from the version in use, change kinds against it, publishing number.
+            await PlatformDraftMerge.ApplyAsync(_context, _editor, draft, plan);
+
+            var courses = await _context.PlatformCatalogCourses.Where(c => c.VersionId == draft.Id).ToListAsync();
+            changed = courses.Where(c => c.ChangeKind != PlatformCatalog.ChangeKind.Unchanged).ToList();
+            var courseIds = courses.Select(c => c.CourseId).ToList();
+            var mirrors = await _context.PlatformCourses.Where(c => courseIds.Contains(c.Id)).ToDictionaryAsync(c => c.Id);
+            var domainIds = courses.Select(c => c.DomainId).Distinct().ToList();
+            var frameworkIds = await _context.PlatformFrameworkDomains.Where(d => domainIds.Contains(d.Id)).Select(d => d.FrameworkId).Distinct().ToListAsync();
+            var draftFrameworks = await _context.PlatformFrameworks
+                .Where(f => frameworkIds.Contains(f.Id) && f.Status == Statuses.PlatformFramework.Draft)
+                .ToListAsync();
+
             // Two saves: the partial unique index allows one CURRENT, so the old one is retired first.
             if (current != null)
             {
@@ -96,7 +104,7 @@ public class PublishPlatformCatalogVersionUseCase : IUseCase<PublishPlatformCata
             {
                 var domains = await _context.PlatformFrameworkDomains.Where(d => d.FrameworkId == framework.Id && d.Status == Statuses.PlatformFrameworkDomain.Active).ToListAsync();
                 _context.PlatformFrameworkReleases.Add(PlatformFrameworkPublisher.Publish(
-                    framework, domains, _editor.UserId, $"Công bố cùng chương trình học v{draft.VersionNo}.", now));
+                    framework, domains, _editor.UserId, $"Công bố cùng chương trình học phiên bản {draft.VersionNo}.", now));
             }
 
             foreach (var organizationId in organizations)
@@ -143,14 +151,19 @@ public class PublishPlatformCatalogVersionUseCase : IUseCase<PublishPlatformCata
             new
             {
                 versionNo = draft.VersionNo,
+                draftVersionNo = draftNo,
                 reason = draft.ReleaseNote,
                 added = changed.Count(c => c.ChangeKind == PlatformCatalog.ChangeKind.New),
                 edited = changed.Count(c => c.ChangeKind == PlatformCatalog.ChangeKind.Edited),
+                takenFromCurrent = plan.FromCurrent.Count + plan.AddedFromCurrent.Count,
+                conflicts = plan.Conflicts.Count,
+                pricesChanged = plan.PriceChanges.Count,
+                priceConflicts = plan.SaleConflicts.Count,
                 appliedToAllOrganizations = input.ApplyToAllOrganizations,
                 organizations = applyNow.Count,
                 offeredToOrganizations = offered.Count,
             },
-            $"Chương trình học v{draft.VersionNo}");
+            $"Chương trình học phiên bản {draft.VersionNo}");
 
         return await PlatformCatalogVersionReader.ReadDetailAsync(_context, draft.VersionNo);
     }

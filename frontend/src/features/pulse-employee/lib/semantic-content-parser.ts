@@ -125,7 +125,7 @@ export function parseStepper(body: string): StepperStep[] {
   const cleanBody = body.replace(/\r\n/g, '\n').trim();
 
   // Kiểm tra nếu có dạng: "1. Thao tác... 2. Thao tác..."
-  const stepRegex = /(?:^|\s)(\d+)[\.\)]\s+([\s\S]*?)(?=(?:\s\d+[\.\)]\s+)|$)/g;
+  const stepRegex = /(?:^|\s)(\d+)[.\)]\s+([\s\S]*?)(?=(?:\s\d+[.\)]\s+)|$)/g;
   const steps: StepperStep[] = [];
   let match: RegExpExecArray | null;
 
@@ -146,13 +146,13 @@ export function parsePitfalls(body: string): string[] {
   if (!body) return [];
   const html = htmlListItems(body);
   if (html) return html;
-  const cleanBody = body.replace(/^Lỗi thường gặp[\.\:]\s*/i, '').replace(/\r\n/g, '\n').trim();
+  const cleanBody = body.replace(/^Lỗi thường gặp[.\:]\s*/i, '').replace(/\r\n/g, '\n').trim();
 
   // Thử tách theo dấu chấm phẩy ; nếu viết liền một đoạn
   if (cleanBody.includes(';')) {
     const items = cleanBody
       .split(';')
-      .map((s) => s.trim().replace(/^[-*•\d\.\)]\s*/, ''))
+      .map((s) => s.trim().replace(/^[-*•\d.\)]\s*/, ''))
       .filter(Boolean);
     if (items.length >= 2) return items;
   }

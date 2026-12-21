@@ -62,7 +62,7 @@ const COURSE_PREVIEW = 4;
 
 /**
  * OW-51 / OW-52 / MG-17 "Phạm vi" in one compact card: the objective when given (the task page; the campaign page has it
- * in its header), who is assessed (people who finished their position's courses, v3.21), on a task page the courses
+ * in its header), who is assessed (people who finished their position's courses, v3.23), on a task page the courses
  * those people finished (the first 4, the rest folded), and how papers are graded.
  */
 export function ScopeCard({ objective, courses = [] }: {

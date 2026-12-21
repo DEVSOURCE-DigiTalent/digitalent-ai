@@ -241,7 +241,7 @@ html[data-theme='dark'] .pas-link { color: var(--po-accent-strong); }
 }
 .pas-wizard-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-top: 4px; }
 
-/* Step 2 "Đối tượng": the departments only (v3.21, no course to pick) */
+/* Step 2 "Đối tượng": the departments only (v3.23, no course to pick) */
 .pas-scope { container: pas-scope / inline-size; display: grid; gap: 18px; }
 .pas-hint { margin: -6px 0 0; color: var(--po-muted, #5b6b7f); font-size: 13px; }
 .pas-count-chip { padding: 3px 10px; border-radius: 999px; background: var(--po-soft, #eef3f6); color: var(--po-ink, #17243f); font-size: 12.5px; font-weight: 800; font-variant-numeric: tabular-nums; }

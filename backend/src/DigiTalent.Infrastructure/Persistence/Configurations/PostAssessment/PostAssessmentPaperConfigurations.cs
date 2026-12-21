@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
 namespace DigiTalent.Infrastructure.Persistence.Configurations;
 
-/// <summary>practical_task_sections — docs/database/DigiTalent_AI_Canonical_v3_18.sql.</summary>
+/// <summary>practical_task_sections — docs/database/DigiTalent_AI_Canonical_v3_20.sql.</summary>
 public class PaperSectionConfiguration : IEntityTypeConfiguration<PaperSection>
 {
     public void Configure(EntityTypeBuilder<PaperSection> builder)
@@ -33,7 +33,7 @@ public class PaperSectionConfiguration : IEntityTypeConfiguration<PaperSection>
     }
 }
 
-/// <summary>practical_task_questions — canonical v3.18.</summary>
+/// <summary>practical_task_questions — canonical v3.20.</summary>
 public class PaperQuestionConfiguration : IEntityTypeConfiguration<PaperQuestion>
 {
     public void Configure(EntityTypeBuilder<PaperQuestion> builder)
@@ -49,7 +49,7 @@ public class PaperQuestionConfiguration : IEntityTypeConfiguration<PaperQuestion
     }
 }
 
-/// <summary>task_answer_files — canonical v3.18.</summary>
+/// <summary>task_answer_files — canonical v3.20.</summary>
 public class TaskAnswerFileConfiguration : IEntityTypeConfiguration<TaskAnswerFile>
 {
     public void Configure(EntityTypeBuilder<TaskAnswerFile> builder)
@@ -78,7 +78,7 @@ public class TaskAnswerFileConfiguration : IEntityTypeConfiguration<TaskAnswerFi
     }
 }
 
-/// <summary>task_section_responses — canonical v3.18.</summary>
+/// <summary>task_section_responses — canonical v3.20.</summary>
 public class TaskSectionResponseConfiguration : IEntityTypeConfiguration<TaskSectionResponse>
 {
     public void Configure(EntityTypeBuilder<TaskSectionResponse> builder)
@@ -100,7 +100,7 @@ public class TaskSectionResponseConfiguration : IEntityTypeConfiguration<TaskSec
     }
 }
 
-/// <summary>task_choice_answers — canonical v3.18.</summary>
+/// <summary>task_choice_answers — canonical v3.20.</summary>
 public class TaskChoiceAnswerConfiguration : IEntityTypeConfiguration<TaskChoiceAnswer>
 {
     public void Configure(EntityTypeBuilder<TaskChoiceAnswer> builder)

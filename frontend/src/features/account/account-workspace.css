@@ -52,21 +52,6 @@
 .aw-alert--error{background:#fff3ef;color:#ad5947;border:1px solid #f2d9d0}
 .aw-state{color:#78909e;padding:28px;font-size:13px;text-align:center}
 .aw-security-grid{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,.8fr);gap:24px;align-items:start}
-.aw-password-fields{display:grid;gap:20px}
-.aw-password input{padding-right:43px}
-.aw-password>button{position:absolute;display:grid;place-items:center;top:5px;right:5px;width:36px;height:36px;border-radius:9px;color:#8198a7}
-.aw-password>button:hover{background:#e9f3f7;color:#328985}
-.aw-strength{margin-top:24px;padding:18px;border:1px solid #e0eaf1;border-radius:15px;background:linear-gradient(130deg,#f6f9fd,#fafcfd)}
-.aw-strength>div:first-child{display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;font-size:12px;color:#718b9b}
-.aw-strength strong{color:#4e7185;font-size:11px}
-.aw-strength__bars{display:flex;gap:5px;margin:12px 0}
-.aw-strength__bars i{flex:1;height:5px;border-radius:5px;background:#e2eaf0;transition:background .25s}
-.aw-strength__bars [data-filled=true]{background:#c58d61}
-.aw-strength__bars[data-strength='3'] [data-filled=true]{background:#529fb4}
-.aw-strength__bars[data-strength='4'] [data-filled=true]{background:#2bab91}
-.aw-strength ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin:0;padding:0;list-style:none}
-.aw-strength li{display:flex;align-items:center;gap:6px;font-size:11px;color:#91a3af}
-.aw-strength li[data-met=true]{color:#228d78}
 .aw-security-note{overflow:hidden;padding:32px;border-radius:25px;border:1px solid #cee1ef;background:radial-gradient(circle at 90% 0,#b3e9e85e,transparent 65%),linear-gradient(145deg,#edf4fd,#f4fafb);box-shadow:inset 0 1px #fff}
 .aw-security-note__shield{display:grid;place-items:center;height:80px;width:80px;border:1px solid #c6dde8;border-radius:26px;background:linear-gradient(140deg,#fff,#dbeef3);color:#4d8da8;box-shadow:inset 0 1px #fff,0 12px 24px -22px #3a6d8d}
 .aw-security-note h2{margin:25px 0 20px;font-size:24px;font-weight:750;line-height:1.4;letter-spacing:-.025em;color:#365974}
@@ -131,7 +116,6 @@ to{opacity:1;transform:translateY(0)}
 .aw-org-banner h2{font-size:23px}
 .aw-org-owner{width:100%;margin-left:0;padding:15px 0 0;border-left:0;border-top:1px solid #deebe3}
 .aw-section-title p{font-size:11px}
-.aw-strength ul{grid-template-columns:1fr}
 .aw-history{padding:20px 15px}
 }
 @media(prefers-reduced-motion:reduce){.account-workspace,.account-workspace *{animation:none!important;transition:none!important}

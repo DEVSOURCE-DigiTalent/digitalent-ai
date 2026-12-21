@@ -4,7 +4,7 @@ import { answerModeOf, isGraded, isPending, isSubmitted } from './paper';
 import { hasWords, type Tone } from './post-assessment';
 
 /**
- * Rules of a grade (spec §22, v3.20), mirroring the server's EvaluationWriter: the grader concludes Đạt / Chưa đạt and
+ * Rules of a grade (spec §22, v3.22), mirroring the server's EvaluationWriter: the grader concludes Đạt / Chưa đạt and
  * writes a comment for the employee. No points, no criterion, no level — a pass changes no competency level.
  */
 

@@ -199,7 +199,7 @@ public class PulseSkipTestTests
         (await decide.Should().ThrowAsync<BadRequestException>()).Which.Errors.Single().Code.Should().Be("PRE_ASSESSMENT_SUPERSEDED");
         world.Context.ChangeTracker.Clear();
 
-        var reopen = () => uc.StartProctoring.ExecuteAsync(new StartPulseProctoringUseCaseInput { CourseId = course.CourseId, Kind = Statuses.ProctoringKind.PreAssessment });
+        var reopen = () => uc.StartProctoring.ExecuteAsync(new StartPulseProctoringUseCaseInput { CourseId = course.CourseId, Kind = Statuses.ProctoringKind.PreAssessment, ConsentVersion = ProctoringConsent.CurrentVersion });
         (await reopen.Should().ThrowAsync<BadRequestException>()).Which.Errors.Single().Code.Should().Be(StartPulseProctoringUseCase.NotOpen);
         world.Context.ChangeTracker.Clear();
 

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, Building2, GraduationCap, Zap } from 'lucide-react';
+import { ArrowRight, Building2, GraduationCap } from 'lucide-react';
 import { USER_ACCOUNTS } from '../data/mockMarketingFlow';
 import { enterpriseAdmin, loginEmployee, readOrganizations } from '../utils/demoAccess';
 

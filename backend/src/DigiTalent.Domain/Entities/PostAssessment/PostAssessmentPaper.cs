@@ -4,7 +4,7 @@ using DigiTalent.Domain.Constants;
 namespace DigiTalent.Domain.Entities;
 
 /// <summary>
-/// Table practical_task_sections (schema v3.18): one block of a post-assessment paper (<see cref="PracticalTaskTemplate"/>
+/// Table practical_task_sections (schema v3.20): one block of a post-assessment paper (<see cref="PracticalTaskTemplate"/>
 /// of kind POST_ASSESSMENT). What the employee gets (prompt, file of the block) and how they answer (<see cref="Settings"/>).
 /// </summary>
 public class PaperSection : BaseEntity
@@ -27,7 +27,7 @@ public class PaperSection : BaseEntity
 }
 
 /// <summary>
-/// Table practical_task_questions (schema v3.18): a multiple-choice question of a block, written by the company or copied
+/// Table practical_task_questions (schema v3.20): a multiple-choice question of a block, written by the company or copied
 /// from a course (a copy: the course may change without touching the paper).
 /// </summary>
 public class PaperQuestion : BaseEntity
@@ -40,7 +40,7 @@ public class PaperQuestion : BaseEntity
 }
 
 /// <summary>
-/// Table task_answer_files (schema v3.18): a document, or a recording uploaded piece by piece while it runs
+/// Table task_answer_files (schema v3.20): a document, or a recording uploaded piece by piece while it runs
 /// (<see cref="ChunkCount"/> is the concurrency token). A video answer keeps its latest complete take.
 /// </summary>
 public class TaskAnswerFile : BaseEntity
@@ -59,14 +59,14 @@ public class TaskAnswerFile : BaseEntity
     public long? DurationMs { get; set; }
 }
 
-/// <summary>Table task_section_responses (schema v3.18): the answer to one block in a submission.</summary>
+/// <summary>Table task_section_responses (schema v3.20): the answer to one block in a submission.</summary>
 public class TaskSectionResponse : BaseEntity
 {
     public Guid SubmissionId { get; set; }
     public Guid SectionId { get; set; }
     public string? AnswerText { get; set; }
     /// <summary>
-    /// Multiple choice: the questions answered right, counted by the server (v3.20: one per question, shown to the grader
+    /// Multiple choice: the questions answered right, counted by the server (v3.22: one per question, shown to the grader
     /// for reference only). Null for the other blocks.
     /// </summary>
     public decimal? AutoPoints { get; set; }
@@ -74,7 +74,7 @@ public class TaskSectionResponse : BaseEntity
     public decimal MaxPoints { get; set; }
 }
 
-/// <summary>Table task_choice_answers (schema v3.18): the option picked for a question.</summary>
+/// <summary>Table task_choice_answers (schema v3.20): the option picked for a question.</summary>
 public class TaskChoiceAnswer
 {
     public Guid ResponseId { get; set; }
@@ -82,6 +82,6 @@ public class TaskChoiceAnswer
     /// <summary>Null = left blank.</summary>
     public Guid? OptionId { get; set; }
     public bool IsCorrect { get; set; }
-    /// <summary>1 when right, 0 otherwise (v3.20: questions carry no points of their own).</summary>
+    /// <summary>1 when right, 0 otherwise (v3.22: questions carry no points of their own).</summary>
     public decimal Points { get; set; }
 }

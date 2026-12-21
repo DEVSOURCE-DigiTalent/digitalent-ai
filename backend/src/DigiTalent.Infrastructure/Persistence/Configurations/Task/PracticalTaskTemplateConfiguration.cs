@@ -33,7 +33,7 @@ public class PracticalTaskTemplateConfiguration : IEntityTypeConfiguration<Pract
         builder.HasOne<Course>().WithMany().HasForeignKey(x => x.RelatedCourseId);
         builder.HasOne<User>().WithMany().HasForeignKey(x => x.CreatedByUserId);
 
-        // Đánh giá sau học (v3.18): mỗi nhiệm vụ nhiều nhất một bài đang dùng.
+        // Đánh giá sau học (v3.20): mỗi nhiệm vụ nhiều nhất một bài đang dùng.
         builder.Property(x => x.Kind).IsRequired().HasMaxLength(20).HasDefaultValue(PostAssessments.PaperKind.Practical);
         builder.HasOne<PostAssessmentManagerTask>().WithMany().HasForeignKey(x => x.ManagerTaskId);
         builder.HasOne<PracticalTaskTemplate>().WithMany().HasForeignKey(x => x.CopiedFromTemplateId);

@@ -7,6 +7,7 @@ import { BUILD_CURSORS, CursorLayer } from './cursor-layer';
 import { pageTitle } from './page-title';
 import { prepareTypewriter } from './typewriter';
 import './suggestion-board.css';
+import { sanitizeHtml } from '@/lib/sanitize-html';
 
 /** What the AI is asked for in one suggestion (GeminiService.SuggestionPrompt). */
 const REQUESTED_PAGES = 4;
@@ -204,7 +205,7 @@ function LessonCard({ lesson, index, mode, speed, layer, onBuilt, canAdd, added,
     const body = bodyRef.current!;
     const titleEl = titleRef.current!;
     const card = cardRef.current;
-    body.innerHTML = lesson.html;
+    body.innerHTML = sanitizeHtml(lesson.html);
     if (!building) {
       titleEl.textContent = title;
       return;

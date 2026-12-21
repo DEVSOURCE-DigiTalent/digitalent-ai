@@ -6,6 +6,7 @@ import {
   ChevronRight, Sparkles, Video, ShieldCheck
 } from 'lucide-react';
 import { toast } from 'sonner';
+import { safeHref } from '@/lib/safe-url';
 import { CURRICULUM_DATA } from '../../learning/data/standard-curriculum';
 import { getCourseModules, type CourseModuleContent, type LessonItem } from '../../learning/data/course-content';
 import { coursePathwayService } from '@/services/course-pathway.service';
@@ -61,11 +62,13 @@ export function CoursePathwayManager({ course, batchId, batchName }: CoursePathw
   const allLessons: LessonItem[] = modules.flatMap((m) => m.lessons);
 
   // Set default selected lesson if none
+  const firstLessonId = allLessons[0]?.id;
+  const hasSelectedLesson = allLessons.some((l) => l.id === selectedLessonId);
   useEffect(() => {
-    if (allLessons.length > 0 && (!selectedLessonId || !allLessons.some((l) => l.id === selectedLessonId))) {
-      setSelectedLessonId(allLessons[0].id);
+    if (firstLessonId && !hasSelectedLesson) {
+      setSelectedLessonId(firstLessonId);
     }
-  }, [activeLevel, allLessons.length]);
+  }, [firstLessonId, hasSelectedLesson]);
 
   const currentLesson: LessonItem | undefined = allLessons.find((l) => l.id === selectedLessonId) || allLessons[0];
 
@@ -132,6 +135,10 @@ export function CoursePathwayManager({ course, batchId, batchName }: CoursePathw
   const handleAddAttachment = () => {
     if (!newDocTitle.trim() || !newDocUrl.trim()) {
       toast.error('Vui lòng nhập tên tài liệu và liên kết.');
+      return;
+    }
+    if (!safeHref(newDocUrl)) {
+      toast.error('Liên kết cần bắt đầu bằng http:// hoặc https://.');
       return;
     }
     const newDoc: CustomAttachment = {
@@ -544,9 +551,9 @@ export function CoursePathwayManager({ course, batchId, batchName }: CoursePathw
                     {currentCustomization.attachments.map((doc) => (
                       <a
                         key={doc.id}
-                        href={doc.url}
+                        href={safeHref(doc.url)}
                         target="_blank"
-                        rel="noreferrer"
+                        rel="noopener noreferrer"
                         className="p-2.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 flex items-center justify-between text-xs text-slate-800 transition-colors"
                       >
                         <span className="flex items-center gap-2 truncate">

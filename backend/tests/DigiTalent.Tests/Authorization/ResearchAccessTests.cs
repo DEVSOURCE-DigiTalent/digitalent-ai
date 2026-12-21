@@ -54,7 +54,6 @@ public class ResearchAccessTests
     [InlineData("GET", "api/v1/pulse/final-reviews")] // chấm bài cuối khóa
     [InlineData("POST", "api/v1/assistant/chat")] // trợ lý AI (OWNER / MANAGER / EMPLOYEE)
     [InlineData("GET", "api/v1/platform/overview")] // console quản trị nền tảng
-    [InlineData("GET", "api/v1/mentor/trials")] // chấm dùng thử
     [InlineData("POST", "api/v1/post-assessments/tasks/{taskId:guid}/assignments")] // giao bài (trưởng phòng / chủ doanh nghiệp)
     [InlineData("POST", "api/v1/post-assessments/tasks/{taskId:guid}/publish")] // công bố kết quả
     [InlineData("GET", "api/v1/post-assessments/campaigns")] // đợt đánh giá

@@ -171,7 +171,7 @@ public class SubmitMyPaperUseCase : IUseCase<SubmitMyPaperUseCaseInput, MyPaperD
         {
             return;
         }
-        // v3.20: one per question right, for the grader's reference — the conclusion is theirs.
+        // v3.22: one per question right, for the grader's reference — the conclusion is theirs.
         decimal points = 0;
         foreach (var question in section.Questions)
         {

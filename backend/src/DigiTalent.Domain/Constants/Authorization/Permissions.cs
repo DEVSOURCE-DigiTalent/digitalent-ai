@@ -258,7 +258,7 @@ public static class Permissions
     }
 
     /// <summary>
-    /// Đánh giá sau học (canonical v3.17): the owner runs campaigns, the department heads (and the owner for the heads) get
+    /// Đánh giá sau học (canonical v3.19): the owner runs campaigns, the department heads (and the owner for the heads) get
     /// the campaign's tasks for their department.
     /// </summary>
     public static class PostAssessment

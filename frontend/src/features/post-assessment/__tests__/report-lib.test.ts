@@ -11,7 +11,7 @@ import {
   progressBars,
 } from '../lib/report';
 
-// Spec §22 (v3.20): a result is Đạt / Chưa đạt with a comment; the report keeps progress, figures and who needs help.
+// Spec §22 (v3.22): a result is Đạt / Chưa đạt with a comment; the report keeps progress, figures and who needs help.
 function person(overrides: Partial<ReportPerson> & Pick<ReportPerson, 'assignmentId' | 'fullName'>): ReportPerson {
   return {
     employeeId: `e-${overrides.assignmentId}`,

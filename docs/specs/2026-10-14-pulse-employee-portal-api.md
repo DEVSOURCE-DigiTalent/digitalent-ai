@@ -39,7 +39,7 @@ Dữ liệu: `services/pulse.service.ts` + `hooks/use-pulse.ts` (chưa có mock 
   sau thời điểm nộp (`POST …/pages/{lessonId}/viewed`). `GET` mô đun trả `quiz: null`, `review` và `quizBlockReason = REVIEW_REQUIRED`.
 - **Suất học**: khóa Cơ bản miễn phí; cấp cao hơn cần suất (enrollment) — không có suất thì chỉ xem trước trang đầu.
 - **Bài cuối khóa** (`course_final_submissions`): tối đa 2 lần. Lần 1 NOT_YET → chờ `cooldownHours`, nộp lại trong `deadlineDays`
-  (system_settings `pulse.final_retry_policy`, mặc định `{"cooldownHours":48,"deadlineDays":7}`, theo tổ chức hoặc toàn hệ thống;
+  (system_settings `pulse.final_retry_policy`, mặc định `{"cooldownHours":24,"deadlineDays":7}`, theo tổ chức hoặc toàn hệ thống;
   chính sách được chụp vào bài nộp lúc chấm). Lần 2 NOT_YET hoặc quá hạn → cờ hỗ trợ.
 
 ## API quản lý — `api/v1/pulse/final-reviews`

@@ -1,5 +1,5 @@
 /*
- * Báo cáo của đợt đánh giá sau học (OW-51 tab "Báo cáo", MG-17): bộ lọc, tiến độ (C1), người cần hỗ trợ (C5) — từ v3.20
+ * Báo cáo của đợt đánh giá sau học (OW-51 tab "Báo cáo", MG-17): bộ lọc, tiến độ (C1), người cần hỗ trợ (C5) — từ v3.22
  * (spec §22) kết quả là Đạt / Chưa đạt kèm nhận xét, không còn biểu đồ điểm, tiêu chí hay mức — và hộp xem từng người.
  * Classes pas-r* / pas-* on the --po-* tokens, every one with a light fallback because the printout (report-print.tsx,
  * this file read as text) has no page tokens.

@@ -22,7 +22,7 @@ public sealed class GetPostAssessmentFormOptionsUseCaseOutput
     public List<PostAssessmentDepartmentOptionDto> Departments { get; init; } = new();
 }
 
-/// <summary>What the campaign form picks from: the active departments with their heads (no courses since v3.21).</summary>
+/// <summary>What the campaign form picks from: the active departments with their heads (no courses since v3.23).</summary>
 public class GetPostAssessmentFormOptionsUseCase : IUseCase<GetPostAssessmentFormOptionsUseCaseInput, GetPostAssessmentFormOptionsUseCaseOutput>
 {
     private readonly IApplicationDbContext _context;

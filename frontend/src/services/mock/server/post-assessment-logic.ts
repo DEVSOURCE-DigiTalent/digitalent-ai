@@ -40,13 +40,13 @@ export interface MockPostAssessmentCampaign {
   name: string;
   objective: string;
   status: CampaignStatus;
-  /** Left by a campaign saved before v3.21; never read. */
+  /** Left by a campaign saved before v3.23; never read. */
   completedFrom?: string | null;
   startDate: string;
   assignDueDate: string;
   submitDueDate: string;
   reviewDueDate: string;
-  /** Left by a campaign saved before v3.21; never read. */
+  /** Left by a campaign saved before v3.23; never read. */
   courseCodes?: string[];
   departmentIds: string[];
   /** Requests to R&D or a DigiTalent mentor (G5). */
@@ -119,7 +119,7 @@ const activeHeadIds = (data: OrgData) =>
   new Set(data.departments.filter((d) => d.status !== 'ARCHIVED' && d.managerEmployeeId).map((d) => d.managerEmployeeId!));
 
 /**
- * Employee id → the courses they finished, for the people who finished every course they must learn (v3.21: backend
+ * Employee id → the courses they finished, for the people who finished every course they must learn (v3.23: backend
  * PostAssessmentEligibility, every course of the position). The mock has no position levels, so "must learn" = the
  * courses assigned to the person, as the mock course progress counts them. Any completion counts, even one cancelled later.
  */

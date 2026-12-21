@@ -58,3 +58,17 @@ it('shows the old 60% total and requires redistribution in the shared R&D editor
     .toEqual([34, 33, 33]);
   expect(save).toBeEnabled();
 });
+
+it('shows a stored prompt without executable markup', () => {
+  const course = {
+    final: { title: 'Bài cuối khóa', promptHtml: '<p>Đề <strong>bài</strong></p><img src=x onerror="window.__xss=1"><script>window.__xss=2</script><a href="javascript:window.__xss=3">link</a>', criteria: ['Nội dung (100%)'] },
+  } as CatalogCourseDetail;
+  const { container } = render(<FinalEditor course={course} editable={false} edit={vi.fn()} />);
+
+  const box = container.querySelector('.pa-rich-box') as HTMLElement;
+  expect(box).toHaveTextContent('Đề bài');
+  expect(box.querySelector('strong')).not.toBeNull();
+  expect(box.querySelector('img, script')).toBeNull();
+  expect(box.querySelector('a')?.hasAttribute('href')).toBe(false);
+  expect(box.innerHTML).not.toMatch(/onerror|javascript:/i);
+});

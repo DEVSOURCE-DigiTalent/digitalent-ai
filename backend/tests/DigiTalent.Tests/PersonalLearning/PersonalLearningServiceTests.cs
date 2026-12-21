@@ -291,30 +291,4 @@ public sealed class PersonalLearningServiceTests
         Assert.Equal("COMPLETED", done.Status);
         Assert.Equal(2, (await fixture.Service.GetCertificatesAsync()).Count);
     }
-
-    [Fact]
-    public async Task VerifyCertificate_WithCatalogStandardCode_ReturnsValidCertificate()
-    {
-        using var fixture = new TestFixture();
-
-        var cert = await fixture.Service.VerifyCertificateAsync("DTC-20261007-A2-I");
-        Assert.NotNull(cert);
-        Assert.Equal("DTC-20261007-A2-I", cert.Code);
-        Assert.Equal("A2-I", cert.CourseCode);
-        Assert.Equal(2, cert.Level);
-        Assert.Equal(95, cert.ScorePercent);
-        Assert.NotEmpty(cert.Competencies);
-    }
-
-    [Fact]
-    public async Task VerifyCertificate_WithInvalidCode_ReturnsNull()
-    {
-        using var fixture = new TestFixture();
-
-        var cert = await fixture.Service.VerifyCertificateAsync("INVALID-CERT-CODE-123");
-        Assert.Null(cert);
-
-        var emptyCert = await fixture.Service.VerifyCertificateAsync("");
-        Assert.Null(emptyCert);
-    }
 }

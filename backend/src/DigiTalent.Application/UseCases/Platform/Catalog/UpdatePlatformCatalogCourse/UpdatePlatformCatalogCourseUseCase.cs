@@ -1,70 +1,52 @@
-using DigiTalent.Application.Common;
-using DigiTalent.Application.Common.Exceptions;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.Common.UseCases;
-using DigiTalent.Application.UseCases.Platform.Framework;
-using DigiTalent.Domain.Constants;
 using Microsoft.EntityFrameworkCore;
 
 namespace DigiTalent.Application.UseCases.Platform.Catalog;
 
 /// <summary>
 /// Saves the course info in the draft: title, outcome, domain (any framework), level, price and sales status.
-/// Basic courses are always free. The code can change only while the course has never been published.
+/// Basic courses are always free, Intermediate / Advanced cost at least <see cref="DigiTalent.Domain.Constants.PlatformCatalog.MinPaidPrice"/>.
+/// The code can change only while the course has never been published. Only a change of content (title, outcome,
+/// domain, level) marks the course EDITED: a new price or sales status alone does not (see
+/// <see cref="PlatformCourseFingerprint"/>), it is written to the audit log like a save of the price page.
 /// </summary>
 public class UpdatePlatformCatalogCourseUseCase : IUseCase<UpdatePlatformCatalogCourseUseCaseInput, PlatformCatalogCourseDetail>
 {
     private readonly IApplicationDbContext _context;
     private readonly PlatformCatalogEditor _editor;
     private readonly PlatformCourseContentReader _reader;
+    private readonly IAuditService _auditService;
 
-    public UpdatePlatformCatalogCourseUseCase(IApplicationDbContext context, PlatformCatalogEditor editor, PlatformCourseContentReader reader)
+    public UpdatePlatformCatalogCourseUseCase(
+        IApplicationDbContext context, PlatformCatalogEditor editor, PlatformCourseContentReader reader, IAuditService auditService)
     {
         _context = context;
         _editor = editor;
         _reader = reader;
+        _auditService = auditService;
     }
 
     public async Task<PlatformCatalogCourseDetail> ExecuteAsync(UpdatePlatformCatalogCourseUseCaseInput input)
     {
         var course = await _editor.DraftCourseAsync(input.VersionNo, input.CourseId);
-        if (!await PlatformFrameworkGuard.IsUsableDomainAsync(_context, input.DomainId))
+        var before = (course.Title, course.Outcome, course.DomainId, course.Level);
+        var sale = (course.Price, course.SalesStatus);
+        await _editor.ApplyInfoAsync(course, input.Code, input.Title, input.Outcome, input.DomainId, input.Level, input.Price, input.SalesStatus);
+        if (before != (course.Title, course.Outcome, course.DomainId, course.Level))
         {
-            throw new BadRequestException("Lĩnh vực không tồn tại.", "domainId", "DOMAIN_NOT_FOUND");
+            PlatformCatalogEditor.MarkEdited(course);
         }
 
-        var identity = await _context.PlatformCourses.FirstAsync(c => c.Id == course.CourseId);
-        if (!string.IsNullOrWhiteSpace(input.Code))
-        {
-            var code = CourseCodes.Canonical(input.Code.Trim().ToUpperInvariant());
-            var aliases = CourseCodes.Aliases(code);
-            if (code != CourseCodes.Canonical(identity.Code))
-            {
-                if (identity.PublishedAt != null)
-                    throw new BadRequestException("Mã của khóa đã công bố không đổi được.", "code", "CODE_LOCKED");
-                if (await _context.PlatformCourses.AnyAsync(c => aliases.Contains(c.Code) && c.Id != identity.Id))
-                    throw new ConflictException($"Mã khóa học '{code}' đã được dùng.");
-                identity.Code = code;
-            }
-        }
-
-        course.Title = input.Title.Trim();
-        course.Outcome = input.Outcome?.Trim() ?? string.Empty;
-        course.DomainId = input.DomainId;
-        course.Level = (short)input.Level;
-        course.Price = course.Level == PlatformCatalog.MinLevel ? 0 : input.Price;
-        course.SalesStatus = input.SalesStatus;
-        if (identity.PublishedAt == null)
-        {
-            // An unpublished course has no version in use: keep its identity in step with the draft.
-            identity.Title = course.Title;
-            identity.DomainId = course.DomainId;
-            identity.Level = course.Level;
-            identity.Price = course.Price;
-        }
-
-        PlatformCatalogEditor.MarkEdited(course);
         await _context.SaveChangesAsync();
+
+        var code = await _context.PlatformCourses.AsNoTracking().Where(c => c.Id == course.CourseId).Select(c => c.Code).FirstAsync();
+        if (PlatformPriceAudit.Of(code, sale, course) is { } change)
+        {
+            var draft = await _editor.DraftAsync(input.VersionNo);
+            await PlatformPriceAudit.LogAsync(_context, _auditService, draft, new[] { change }, "COURSE_INFO");
+        }
+
         return await _reader.ReadAsync(input.VersionNo, input.CourseId);
     }
 }

@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
 import { translateUi, useUiLanguage } from '@/lib/i18n';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { toast } from 'sonner';
+import { sanitizeHtml } from '@/lib/sanitize-html';
 import {
   assetUrl,
   type BlockInput,
@@ -103,7 +104,7 @@ export function BlockPreview({ block, learner = false, courseCode, moduleIndex =
   if (type === 'TEXT') {
     if (learner && block.bodyHtml && courseCode) return <CatalogLessonContent block={block} courseCode={courseCode} moduleIndex={moduleIndex} count={count} />;
     return block.bodyHtml
-      ? <div className="pa-rich" dangerouslySetInnerHTML={{ __html: block.bodyHtml }} />
+      ? <div className="pa-rich" dangerouslySetInnerHTML={{ __html: sanitizeHtml(block.bodyHtml) }} />
       : <p className="pa-empty">Chưa có nội dung chữ.</p>;
   }
   if (type === 'SLIDE') {

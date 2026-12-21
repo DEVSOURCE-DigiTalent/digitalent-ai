@@ -78,7 +78,7 @@ describe('"Cần xử lý" kinds (OW-48)', () => {
 });
 
 describe('campaign form rules (same as the server)', () => {
-  it('starts today with 7 / 21 / 30 days and no criteria nor pass mark (v3.20)', () => {
+  it('starts today with 7 / 21 / 30 days and no criteria nor pass mark (v3.22)', () => {
     const form = emptyForm('2026-12-08');
     expect([form.startDate, form.assignDueDate, form.submitDueDate, form.reviewDueDate])
       .toEqual(['2026-12-08', '2026-12-15', '2026-12-29', '2027-01-07']);
@@ -131,7 +131,7 @@ describe('campaign form rules (same as the server)', () => {
     expect(missingToOpen(form, '2026-12-20')).not.toContain('Hạn giao bài chưa qua');
   });
 
-  it('trims what it sends and picks no course (v3.21: who finished their position\'s courses is assessed)', () => {
+  it('trims what it sends and picks no course (v3.23: who finished their position\'s courses is assessed)', () => {
     const saved = formForSave({ ...emptyForm('2026-12-08'), name: '  Đợt 1 ', objective: ' Dùng dữ liệu ' });
     expect(saved).toMatchObject({ name: 'Đợt 1', objective: 'Dùng dữ liệu' });
     expect(Object.keys(saved)).not.toContain('courseCodes');
@@ -199,7 +199,7 @@ describe('wizard steps', () => {
     const full = { ...empty, name: 'Đợt 1', objective: 'Dùng dữ liệu.', departmentIds: ['d1'] };
     const states = (form: typeof empty, today = '2026-12-08', stale?: StaleReferences, reached: WizardStep = 'review') => WIZARD_STEPS
       .map((s) => wizardStepState(s.id, formProblems(form, undefined, today, '2026-12-08'), missingItems(form, today, stale), false, reached));
-    // the default dates are valid, and no criteria live on that step any more (v3.20)
+    // the default dates are valid, and no criteria live on that step any more (v3.22)
     expect(states(empty)).toEqual(['todo', 'todo', 'done', 'todo']);
     expect(states(full)).toEqual(['done', 'done', 'done', 'todo']);
     // step by step: a step not reached yet, or the one being filled, has no tick even when its fields are fine

@@ -103,6 +103,7 @@ public static class ProctoringRetention
                 // false = the file was already gone: the row is marked all the same
                 await storage.DeleteAsync(recording.StoragePath!, cancellationToken);
                 recording.StoragePath = null;
+                recording.PurgedAt = now;
                 removed++;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)

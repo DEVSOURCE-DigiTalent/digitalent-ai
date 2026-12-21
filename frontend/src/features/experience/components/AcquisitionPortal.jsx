@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { ArrowRight, ArrowLeft, BookOpen, Building2, Check, GraduationCap, Mail, ShieldCheck, Target, Zap } from 'lucide-react';
+import { ArrowRight, ArrowLeft, BookOpen, Building2, Check, GraduationCap, Mail, ShieldCheck, Target } from 'lucide-react';
 import LoginPage from './LoginPage';
 import FrameworkWorkspace from './FrameworkWorkspace';
 import { ALL_DIGCOMP_COURSES } from '../data/courseCatalog';

@@ -24,6 +24,8 @@ export interface CourseListItem {
   price?: number;
   /** The organization bought this paid course (once, for every employee). */
   isPurchased?: boolean;
+  /** DigiTalent paused the sale of this paid course: it cannot be bought now (bought already = learned as usual). */
+  salesPaused?: boolean;
   /** Bought, waiting for the company's review (R&D, else the owner) before employees learn it: when it was bought (ISO). */
   reviewPendingSince?: string | null;
   /** Every employee may learn it: a free Basic course or a paid course the organization bought. */
@@ -48,6 +50,8 @@ export interface CourseDetailDto {
   /** Price of the course for the whole organization (0 for Basic). */
   price?: number;
   isPurchased?: boolean;
+  /** DigiTalent paused the sale of this paid course: it cannot be bought now. */
+  salesPaused?: boolean;
   /** Bought, waiting for the company's R&D before employees learn it: the day it opens at the latest (ISO). */
   reviewPendingSince?: string | null;
   hasLicense?: boolean;
@@ -139,22 +143,6 @@ export interface CreateAssignmentResult {
   skipped: { employeeId: string; employeeName: string; reason: SkipReason }[];
 }
 
-/** The organization bought a paid course once: every employee may now learn it. */
-export interface PurchaseCourseResult {
-  orderId: string;
-  courseCode?: string;
-  courseTitle?: string;
-  /** Total of this purchase: an Advanced course is bought with the Intermediate course of its domain when not owned. */
-  amount: number;
-  /** Codes bought by this call, lower level first (M1-I, M1-A). */
-  purchasedCodes?: string[];
-  checkoutUrl?: string;
-  qrCode?: string;
-  createdAt?: string;
-  /** The company reviews the bought courses first (R&D, else the owner): when the wait started (ISO). */
-  reviewPendingSince?: string | null;
-}
-
 /** Standard course catalog and course assignments (spec LCA-12, LCA-13). */
 export const assignmentService = {
   getCourses: (params?: { search?: string; status?: string; categoryId?: string; level?: number; pageIndex?: number; pageSize?: number }) =>
@@ -167,8 +155,7 @@ export const assignmentService = {
   getSummary: () => apiClient.get<ApiResponse<AssignmentSummary>>('/course-assignments/summary'),
   create: (data: CreateAssignmentRequest) => apiClient.post<ApiResponse<CreateAssignmentResult>>('/course-assignments', data),
   cancel: (id: string, reason?: string) => apiClient.delete<ApiResponse<{ id: string }>>(`/course-assignments/${id}`, { data: { reason } }),
-  purchase: (courseId: string, note?: string) =>
-    apiClient.post<ApiResponse<PurchaseCourseResult>>(`/courses/${courseId}/purchase`, { courseId, note }),
+  // Buying goes through payOS: services/course-payment.service.ts (the courses open once the money arrives).
   /** The owner opens a bought course waiting for review at once, with the standard content. */
   openReview: (courseId: string) => apiClient.post<ApiResponse<boolean>>(`/enterprise/rnd/courses/${courseId}/review/open`),
 };

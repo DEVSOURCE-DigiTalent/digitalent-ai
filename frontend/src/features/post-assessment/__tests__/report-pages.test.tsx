@@ -62,7 +62,7 @@ describe('Báo cáo đánh giá sau học', () => {
     // C1: the department's task is there, nothing handed out yet
     const progress = await within(panel).findByRole('region', { name: 'Tiến độ theo bộ phận' });
     expect(within(progress).getAllByText('Chưa giao bài').length).toBeGreaterThan(0);
-    // only progress and who needs help: no score, criterion or level chart since v3.20
+    // only progress and who needs help: no score, criterion or level chart since v3.22
     for (const gone of ['Phân bố điểm', 'Điểm theo tiêu chí', 'Mức năng lực trước – sau', 'Sau khóa so với sau đánh giá']) {
       expect(within(panel).queryByRole('region', { name: gone })).not.toBeInTheDocument();
     }
