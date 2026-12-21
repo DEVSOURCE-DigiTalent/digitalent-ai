@@ -16,9 +16,10 @@ public class CreatePostAssessmentCampaignUseCase : IUseCase<CreatePostAssessment
     private readonly PostAssessmentCampaignForm _form;
     private readonly PostAssessmentCampaignReader _reader;
     private readonly IAuditService _audit;
+    private readonly TimeProvider _clock;
 
     public CreatePostAssessmentCampaignUseCase(IApplicationDbContext context, ICurrentUser currentUser, PostAssessmentAccess access,
-        PostAssessmentCampaignForm form, PostAssessmentCampaignReader reader, IAuditService audit)
+        PostAssessmentCampaignForm form, PostAssessmentCampaignReader reader, IAuditService audit, TimeProvider clock)
     {
         _context = context;
         _currentUser = currentUser;
@@ -26,6 +27,7 @@ public class CreatePostAssessmentCampaignUseCase : IUseCase<CreatePostAssessment
         _form = form;
         _reader = reader;
         _audit = audit;
+        _clock = clock;
     }
 
     public async Task<PostAssessmentCampaignDetailDto> ExecuteAsync(CreatePostAssessmentCampaignUseCaseInput input)
@@ -42,6 +44,7 @@ public class CreatePostAssessmentCampaignUseCase : IUseCase<CreatePostAssessment
     private async Task<(Guid Id, string Name)> CreateAsync(Guid organizationId, Guid userId, CreatePostAssessmentCampaignUseCaseInput input)
     {
         var values = await _form.CheckAsync(organizationId, input);
+        PostAssessmentCampaignForm.EnsureStartNotPast(input.StartDate, _clock.GetUtcNow());
         await _form.EnsureNameIsFreeAsync(organizationId, values.Name);
 
         var campaign = new PostAssessmentCampaign

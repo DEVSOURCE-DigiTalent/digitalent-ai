@@ -101,6 +101,14 @@ describe('dragging a date', () => {
     expect(later).toEqual({ schedule: plan, blocked: true });
   });
 
+  it('never drags the start of a campaign not opened yet before today', () => {
+    expect(moveMilestone(plan, 'startDate', '2027-02-25', { earliestStart: '2027-03-01' })).toEqual({ schedule: plan, blocked: true });
+    // a draft whose start went by: any move lands today or later, the deadlines carried along, even past the road's end
+    const late = moveMilestone(plan, 'startDate', '2027-03-02', { earliestStart: '2027-03-05', last: '2027-04-01' });
+    expect(late.schedule).toEqual({ startDate: '2027-03-05', assignDueDate: '2027-03-12', submitDueDate: '2027-03-26', reviewDueDate: '2027-04-04' });
+    expect(late.blocked).toBe(true);
+  });
+
   it('keeps the whole road on screen when the start is dragged', () => {
     const { schedule } = moveMilestone(plan, 'startDate', '2027-04-20', { last: '2027-04-15' });
     expect(schedule.reviewDueDate).toBe('2027-04-15');

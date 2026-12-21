@@ -299,8 +299,18 @@ export const isRealDay = (day: string) => /^\d{4}-\d{2}-\d{2}$/.test(day) && day
 /** An opened campaign as it is saved now: its deadlines only move later and its departments are the ones in place. */
 export type SavedCampaign = Pick<CampaignForm, 'departmentIds' | 'assignDueDate' | 'submitDueDate' | 'reviewDueDate'>;
 
-/** Problems that stop a save (the server refuses the same). `opened` = the saved values once the campaign is opened. */
-export function formProblems(form: CampaignForm, opened?: SavedCampaign, today: string = todayInVietnam()): FormProblem[] {
+export const START_IN_PAST_MESSAGE = 'Ngày bắt đầu không được trước hôm nay.';
+
+/** A campaign not opened yet whose start day is before today (Vietnam): it cannot open like that. */
+export const startInPast = (form: Pick<CampaignForm, 'startDate'>, today: string = todayInVietnam()) =>
+  isRealDay(form.startDate) && form.startDate < today;
+
+/**
+ * Problems that stop a save (the server refuses the same). `opened` = the saved values once the campaign is opened.
+ * `draftStart` = the start day of a saved draft: kept as it is, it may have gone by (opening asks for a new one, see
+ * {@link missingItems}); a start day picked now is today or later.
+ */
+export function formProblems(form: CampaignForm, opened?: SavedCampaign, today: string = todayInVietnam(), draftStart?: string): FormProblem[] {
   const problems: FormProblem[] = [];
   const add = (step: WizardStep, field: string, message: string) => problems.push({ step, field, message });
   if (!hasWords(form.name)) add('info', 'name', 'Nhập tên đợt.');
@@ -311,6 +321,7 @@ export function formProblems(form: CampaignForm, opened?: SavedCampaign, today: 
   const datesInOrder = form.startDate < form.assignDueDate && form.assignDueDate < form.submitDueDate
     && form.submitDueDate < form.reviewDueDate;
   if (!datesInOrder) add('schedule', 'dates', 'Các mốc phải theo thứ tự: bắt đầu < hạn giao bài < hạn nộp < hạn chấm.');
+  if (!opened && form.startDate !== draftStart && startInPast(form, today)) add('schedule', 'startDate', START_IN_PAST_MESSAGE);
   if (opened) {
     if (!hasWords(form.objective)) add('info', 'objective', 'Đợt đã mở cần có mục tiêu.');
     if (form.departmentIds.length === 0) add('scope', 'departmentIds', 'Đợt đã mở cần ít nhất một bộ phận tham gia.');
@@ -327,7 +338,8 @@ export function formProblems(form: CampaignForm, opened?: SavedCampaign, today: 
 /**
  * What a step still needs before the wizard goes past it ("Tiếp", or a later step in the stepper): what stops a save on
  * that step, and the content it must have — a name and an objective, at least one department. Opening conditions that are
- * not content (an archived department still in a draft, an assign due date already behind) are left to the review step.
+ * not content (an archived department still in a draft, a saved start day or assign due date already behind) are left to
+ * the review step.
  */
 export function stepGaps(step: WizardStep, form: CampaignForm, problems: FormProblem[]): FormProblem[] {
   const gaps = problems.filter((p) => p.step === step);
@@ -417,7 +429,9 @@ export function missingItems(form: CampaignForm, today: string = todayInVietnam(
   if (stale && stale.departments.length > 0) {
     missing.push({ label: `Bỏ bộ phận đã lưu trữ (${stale.departments.join(', ')})`, short: 'Bộ phận đã lưu trữ', step: 'scope' });
   }
-  if (form.assignDueDate < today) missing.push({ label: 'Hạn giao bài chưa qua', short: 'Hạn giao bài', step: 'schedule' });
+  // a new start day moves the deadlines with it, so one item says both
+  if (startInPast(form, today)) missing.push({ label: 'Ngày bắt đầu từ hôm nay trở đi', short: 'Ngày bắt đầu', step: 'schedule' });
+  else if (form.assignDueDate < today) missing.push({ label: 'Hạn giao bài chưa qua', short: 'Hạn giao bài', step: 'schedule' });
   return missing;
 }
 

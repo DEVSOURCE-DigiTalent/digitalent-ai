@@ -103,6 +103,24 @@ describe('Đánh giá sau học (mock, G1)', () => {
       .toMatchObject({ status: 400, codes: ['CAMPAIGN_DATES_INVALID'] });
   });
 
+  it('starts a campaign today or later; a draft whose start went by is saved but not opened', async () => {
+    asUser('mock-owner');
+    expect(await failure(call('post', '/post-assessments/campaigns', await form({ startDate: plus(-1) }))))
+      .toMatchObject({ status: 400, codes: ['CAMPAIGN_START_IN_PAST'] });
+    const values = await form();
+    const yesterday = plus(-1);
+    const draft = await call<CampaignDetail>('post', '/post-assessments/campaigns', values);
+    const url = `/post-assessments/campaigns/${draft.id}`;
+    expect(await failure(call('put', url, { ...values, startDate: yesterday })))
+      .toMatchObject({ status: 400, codes: ['CAMPAIGN_START_IN_PAST'] });
+
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 86_400_000 }); // the next day
+    expect((await call<CampaignDetail>('put', url, { ...values, name: 'Đợt đổi tên' })).name).toBe('Đợt đổi tên');
+    expect(await failure(call('post', `${url}/open`))).toMatchObject({ status: 400, codes: ['CAMPAIGN_START_IN_PAST'] });
+    await call('put', url, { ...values, name: 'Đợt đổi tên', startDate: today() });
+    expect((await call<CampaignDetail>('post', `${url}/open`)).status).toBe('OPEN');
+  });
+
   it('locks what was promised once opened; deadlines only move later; a cancel needs a reason', async () => {
     asUser('mock-owner');
     const values = await form();

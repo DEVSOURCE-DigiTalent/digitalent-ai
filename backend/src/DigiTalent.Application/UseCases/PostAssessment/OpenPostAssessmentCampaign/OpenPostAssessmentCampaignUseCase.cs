@@ -7,7 +7,7 @@ using DigiTalent.Domain.Constants;
 namespace DigiTalent.Application.UseCases.PostAssessment;
 
 /// <summary>
-/// "Mở đợt" (spec §5 step 2, R1–R2): a complete draft becomes OPEN when its start day has come, else SCHEDULED (the job
+/// "Mở đợt" (spec §5 step 2, R1–R2): a complete draft whose start day has not gone by becomes OPEN when it starts today, else SCHEDULED (the job
 /// opens it then). Every participating department gets its task, plus the owner's "Các trưởng phòng" task; the heads are
 /// told, a department without a head goes to the owner.
 /// </summary>
@@ -65,6 +65,8 @@ public class OpenPostAssessmentCampaignUseCase : IUseCase<OpenPostAssessmentCamp
         await _form.EnsureNameIsFreeAsync(organizationId, campaign.Name, campaign.Id);
 
         var now = _clock.GetUtcNow();
+        // a draft saved earlier may hold a start day that went by: the campaign would say it began before it was opened
+        PostAssessmentCampaignForm.EnsureStartNotPassed(campaign.StartsAt, now);
         if (campaign.AssignDueAt <= now)
         {
             throw new BadRequestException("Hạn giao bài đã qua. Lùi các hạn rồi mở đợt.", "dates", "CAMPAIGN_DATES_INVALID");

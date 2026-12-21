@@ -12,6 +12,7 @@ import {
   eligibility,
   endOf,
   ensureNameIsFree,
+  ensureStartNotPast,
   flagsOf,
   hasWords,
   headOf,
@@ -171,6 +172,7 @@ route('POST', `${BASE}/campaigns`, (context) => {
   const { owner, employeeId } = guard(context);
   return context.update((data) => {
     const form = rule(() => checkForm(data, validForm(context)));
+    rule(() => ensureStartNotPast(form.startDate, new Date()));
     rule(() => ensureNameIsFree(data, form.name));
     const now = new Date().toISOString();
     const campaign: MockPostAssessmentCampaign = {
@@ -207,6 +209,8 @@ route('PUT', `${BASE}/campaigns/:id`, (context) => {
     if (!sameName(campaign.name, form.name)) rule(() => ensureNameIsFree(data, form.name, campaign));
     rule(() => {
       if (campaign.status === 'DRAFT') {
+        // a start kept as saved may have gone by (opening asks for a new one); a new one is today or later
+        if (form.startDate !== campaign.startDate) ensureStartNotPast(form.startDate, new Date());
         Object.assign(campaign, {
           name: form.name, objective: form.objective, startDate: form.startDate,
           assignDueDate: form.assignDueDate, submitDueDate: form.submitDueDate, reviewDueDate: form.reviewDueDate,
@@ -237,6 +241,7 @@ route('POST', `${BASE}/campaigns/:id/open`, (context) => {
     rule(() => checkReferences(data, campaign));
     rule(() => ensureNameIsFree(data, campaign.name, campaign));
     const now = new Date();
+    rule(() => ensureStartNotPast(campaign.startDate, now, true));
     if (new Date(`${campaign.assignDueDate}T23:59:59+07:00`).getTime() <= now.getTime()) {
       throw fail('Hạn giao bài đã qua. Lùi các hạn rồi mở đợt.', 'dates', 'CAMPAIGN_DATES_INVALID');
     }

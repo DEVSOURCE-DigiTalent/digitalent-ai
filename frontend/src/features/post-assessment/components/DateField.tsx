@@ -35,7 +35,9 @@ export function DateField({ id, value, min, max, disabled, invalid, describedBy,
     if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       if (!value) return;
       const step = (event.shiftKey ? 7 : 1) * (event.key === 'ArrowUp' ? 1 : -1);
-      pick(addDays(value, step));
+      const next = addDays(value, step);
+      // a value already below the minimum (a draft's start that went by) climbs straight to it
+      pick(min && step > 0 && next < min ? min : next);
     } else if (event.key === 'Enter' || event.key === ' ') {
       openPicker(event.currentTarget);
     }

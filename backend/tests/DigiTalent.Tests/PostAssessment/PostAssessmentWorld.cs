@@ -204,7 +204,7 @@ internal sealed class World
     public PostAssessmentCampaignForm CampaignForm() => new(Db);
     public PostAssessmentCampaignReader Reader() => new(Db, Access(), Catalog(), Eligibility(), Tasks(), Assignments(), Clock);
 
-    public CreatePostAssessmentCampaignUseCase Create() => new(Db, User.Object, Access(), CampaignForm(), Reader(), Audit.Object);
+    public CreatePostAssessmentCampaignUseCase Create() => new(Db, User.Object, Access(), CampaignForm(), Reader(), Audit.Object, Clock);
     public UpdatePostAssessmentCampaignUseCase Update() => new(Db, Access(), CampaignForm(), Tasks(), Reader(), Clock);
     public OpenPostAssessmentCampaignUseCase Open() => new(Db, Access(), CampaignForm(), Tasks(), Reader(), Audit.Object, Clock);
     public CancelPostAssessmentCampaignUseCase Cancel() => new(Db, Access(), Tasks(), Reader(), Assignments(), Audit.Object, Clock);

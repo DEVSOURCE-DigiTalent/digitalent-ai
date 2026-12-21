@@ -80,6 +80,20 @@ export const canonicalCode = (code: string) => (/^[AM]\d-[FIA]$/i.test(code) ? `
 /** Instants in Vietnam time: the start at 00:00, a due date at 23:59:59 of its day. */
 export const startOf = (day: string) => new Date(`${day}T00:00:00+07:00`).toISOString();
 export const endOf = (day: string) => new Date(`${day}T23:59:59+07:00`).toISOString();
+/** The Vietnam calendar day of an instant (UTC+7, no daylight saving). */
+export const vietnamDay = (now: Date) => new Date(now.getTime() + 7 * 3_600_000).toISOString().slice(0, 10);
+
+/**
+ * A campaign starts today or later (backend EnsureStartNotPast): checked on the day the owner picks; a draft kept while
+ * its start went by is saved as it is and refused at "Mở đợt" (`passed`).
+ */
+export function ensureStartNotPast(startDate: string, now: Date, passed = false) {
+  if (startDate < vietnamDay(now)) {
+    throw new PostAssessmentRuleError(400, passed
+      ? 'Ngày bắt đầu đã qua. Chọn ngày bắt đầu từ hôm nay rồi mở đợt.'
+      : 'Ngày bắt đầu không được trước hôm nay.', 'CAMPAIGN_START_IN_PAST', 'startDate');
+  }
+}
 
 const domainOf = (categoryId: string) => CATEGORIES.find((c) => c.id === categoryId);
 

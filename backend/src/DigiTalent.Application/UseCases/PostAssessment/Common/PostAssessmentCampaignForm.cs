@@ -79,7 +79,7 @@ public sealed class PostAssessmentCampaignValues
 }
 
 /// <summary>
-/// Server rules of the campaign form (spec §6.1, §8 R1–R4): date order, departments of the organization. What may change
+/// Server rules of the campaign form (spec §6.1, §8 R1–R4): date order, a start from today, departments of the organization. What may change
 /// once the campaign is opened. No criteria nor pass mark since v3.20 (spec §22): a paper is graded Đạt / Chưa đạt with a
 /// comment. No courses since v3.21 (spec §23): who is assessed follows each person's position.
 /// </summary>
@@ -87,6 +87,8 @@ public class PostAssessmentCampaignForm
 {
     public const string DatesInvalidMessage =
         "Các mốc phải theo thứ tự: ngày bắt đầu < hạn giao bài < hạn nộp < hạn chấm.";
+    public const string StartInPastMessage = "Ngày bắt đầu không được trước hôm nay.";
+    public const string StartPassedMessage = "Ngày bắt đầu đã qua. Chọn ngày bắt đầu từ hôm nay rồi mở đợt.";
     public const string FieldLockedMessage = "Đợt đã mở: không đổi được ngày bắt đầu.";
     public const string DeadlineEarlierMessage = "Đợt đã mở: các hạn chỉ được lùi về sau.";
     public const string LateDepartmentMessage =
@@ -133,6 +135,28 @@ public class PostAssessmentCampaignForm
             SubmitDueAt = PostAssessmentCalendar.EndOf(input.SubmitDueDate),
             ReviewDueAt = PostAssessmentCalendar.EndOf(input.ReviewDueDate),
         };
+    }
+
+    /// <summary>
+    /// A campaign starts today or later (Vietnam day): a start picked in the past would say it began before anybody was
+    /// told. Checked on the day the owner picks (a new campaign, or a draft whose start changes); a draft kept while its
+    /// start went by is still saved as it is, and "Mở đợt" asks for a new start (<see cref="EnsureStartNotPassed"/>).
+    /// </summary>
+    public static void EnsureStartNotPast(DateOnly startDate, DateTimeOffset now)
+    {
+        if (startDate < PostAssessmentCalendar.DayOf(now))
+        {
+            throw new BadRequestException(StartInPastMessage, "startDate", "CAMPAIGN_START_IN_PAST");
+        }
+    }
+
+    /// <summary>"Mở đợt" on a draft whose start day went by since it was saved.</summary>
+    public static void EnsureStartNotPassed(DateTimeOffset startsAt, DateTimeOffset now)
+    {
+        if (PostAssessmentCalendar.DayOf(startsAt) < PostAssessmentCalendar.DayOf(now))
+        {
+            throw new BadRequestException(StartPassedMessage, "startDate", "CAMPAIGN_START_IN_PAST");
+        }
     }
 
     /// <summary>

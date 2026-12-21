@@ -85,7 +85,7 @@ public class PostAssessmentConcurrencyTests
             new(_db, Access, Catalog, new PostAssessmentEligibility(_db, Catalog), Tasks, Assignments, _clock);
 
         public Task<PostAssessmentCampaignDetailDto> Create(CreatePostAssessmentCampaignUseCaseInput input) =>
-            new CreatePostAssessmentCampaignUseCase(_db, _user, Access, Form, Reader, _audit).ExecuteAsync(input);
+            new CreatePostAssessmentCampaignUseCase(_db, _user, Access, Form, Reader, _audit, _clock).ExecuteAsync(input);
         public Task<PostAssessmentCampaignDetailDto> Update(UpdatePostAssessmentCampaignUseCaseInput input) =>
             new UpdatePostAssessmentCampaignUseCase(_db, Access, Form, Tasks, Reader, _clock).ExecuteAsync(input);
         public Task<PostAssessmentCampaignDetailDto> Open(Guid id) =>

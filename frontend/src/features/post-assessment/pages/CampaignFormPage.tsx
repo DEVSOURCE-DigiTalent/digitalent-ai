@@ -53,6 +53,7 @@ const FIELD_FOCUS: Record<string, string> = {
   objective: '#pas-objective',
   departmentIds: '.pas-dtiles input:not(:disabled)',
   dates: '.pas-plan input:not(:disabled)',
+  startDate: '#pas-startDate',
 };
 export function CampaignFormPage() {
   const { id } = useParams();
@@ -112,7 +113,8 @@ function CampaignWizard({ options, detail, onReload }: { options: FormOptions; d
   const isDraft = !detail || detail.status === 'DRAFT';
 
   const patch = (change: Partial<CampaignForm>) => setForm((current) => ({ ...current, ...change }));
-  const problems = formProblems(form, locked && detail ? formFromDetail(detail) : undefined);
+  // a saved draft may keep its start day after it went by (opening asks for a new one); a start picked now is from today
+  const problems = formProblems(form, locked && detail ? formFromDetail(detail) : undefined, todayInVietnam(), detail?.startDate);
   const missing = isDraft ? missingItems(form, todayInVietnam(), staleReferences(form, detail)) : [];
   const stepIndex = WIZARD_STEPS.findIndex((s) => s.id === step);
   const gaps = checked.flatMap((s) => stepGaps(s, form, problems));

@@ -63,6 +63,11 @@ public class UpdatePostAssessmentCampaignUseCase : IUseCase<UpdatePostAssessment
         var now = _clock.GetUtcNow();
         if (campaign.Status == Statuses.PostAssessmentCampaign.Draft)
         {
+            // a start day kept as saved may have gone by (opening asks for a new one); a new one is today or later
+            if (values.StartsAt != campaign.StartsAt)
+            {
+                PostAssessmentCampaignForm.EnsureStartNotPast(input.StartDate, now);
+            }
             _form.ApplyDraft(campaign, values);
         }
         else

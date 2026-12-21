@@ -88,7 +88,21 @@ describe('campaign form rules (same as the server)', () => {
 
   it('blocks a save without a name or with dates out of order', () => {
     const form = { ...emptyForm('2026-12-08'), submitDueDate: '2026-12-10' };
-    expect(formProblems(form).map((p) => p.field)).toEqual(['name', 'dates']);
+    expect(formProblems(form, undefined, '2026-12-08').map((p) => p.field)).toEqual(['name', 'dates']);
+  });
+
+  it('starts a campaign today or later; a saved draft keeps a start that went by, and opening asks for a new one', () => {
+    const form = { ...emptyForm('2026-12-08'), name: 'Đợt 1', objective: 'Dùng dữ liệu', departmentIds: ['sale'] };
+    const startProblems = (today: string, draftStart?: string, change: Partial<typeof form> = {}) =>
+      formProblems({ ...form, ...change }, undefined, today, draftStart).filter((p) => p.field === 'startDate');
+
+    expect(startProblems('2026-12-08'), 'today is fine').toEqual([]);
+    expect(startProblems('2026-12-09')).toEqual([{ step: 'schedule', field: 'startDate', message: 'Ngày bắt đầu không được trước hôm nay.' }]);
+    expect(startProblems('2026-12-09', '2026-12-08'), 'kept as saved').toEqual([]);
+    expect(startProblems('2026-12-09', '2026-12-08', { startDate: '2026-12-07' })).toHaveLength(1);
+    expect(formProblems(form, form, '2026-12-20'), 'an opened campaign keeps its start').toEqual([]);
+    expect(stepGaps('schedule', form, formProblems(form, undefined, '2026-12-09'))).toHaveLength(1);
+    expect(missingToOpen(form, '2026-12-09')).toEqual(['Ngày bắt đầu từ hôm nay trở đi']);
   });
 
   it('keeps an opened campaign complete: objective, department, later deadlines, nobody joining after the assign due date', () => {
@@ -105,14 +119,16 @@ describe('campaign form rules (same as the server)', () => {
     expect(problems({ departmentIds: ['sale', 'hr'] }, '2026-12-16')).toEqual([['scope', 'departmentIds']]);
     expect(problems({ departmentIds: ['sale', 'hr'], assignDueDate: '2026-12-20' }, '2026-12-16')).toEqual([]);
     // a draft is free to hold less
-    expect(formProblems({ ...saved, objective: '', departmentIds: [] }, undefined, '2026-12-16')).toEqual([]);
+    expect(formProblems({ ...saved, objective: '', departmentIds: [] }, undefined, '2026-12-16', saved.startDate)).toEqual([]);
   });
 
   it('lets a draft be saved half-done but says what opening still needs', () => {
     const form = { ...emptyForm('2026-12-08'), name: 'Đợt 1' };
-    expect(formProblems(form)).toEqual([]);
+    expect(formProblems(form, undefined, '2026-12-08')).toEqual([]);
     expect(missingToOpen(form, '2026-12-08')).toEqual(['Mục tiêu của đợt', 'Ít nhất một bộ phận']);
-    expect(missingToOpen(form, '2026-12-20')).toContain('Hạn giao bài chưa qua');
+    // the start went by too: one item, a new start day moves the deadlines with it
+    expect(missingToOpen(form, '2026-12-20')).toContain('Ngày bắt đầu từ hôm nay trở đi');
+    expect(missingToOpen(form, '2026-12-20')).not.toContain('Hạn giao bài chưa qua');
   });
 
   it('trims what it sends and picks no course (v3.21: who finished their position\'s courses is assessed)', () => {
@@ -126,7 +142,7 @@ describe('campaign form rules (same as the server)', () => {
 describe('what the pages warn about before the server does', () => {
   it('takes a name, an objective and a reason only when they say something', () => {
     const form = { ...emptyForm('2026-12-08'), name: '...' };
-    expect(formProblems(form).map((p) => p.message)).toEqual(['Nhập tên đợt.']);
+    expect(formProblems(form, undefined, '2026-12-08').map((p) => p.message)).toEqual(['Nhập tên đợt.']);
     expect(missingItems({ ...form, objective: '\u200B — ' }).map((m) => m.short)).toContain('Mục tiêu');
     expect(reasonReady('Đổi kế hoạch')).toBe(true);
     expect(reasonReady('..........')).toBe(false);
@@ -182,7 +198,7 @@ describe('wizard steps', () => {
     const empty = emptyForm('2026-12-08');
     const full = { ...empty, name: 'Đợt 1', objective: 'Dùng dữ liệu.', departmentIds: ['d1'] };
     const states = (form: typeof empty, today = '2026-12-08', stale?: StaleReferences, reached: WizardStep = 'review') => WIZARD_STEPS
-      .map((s) => wizardStepState(s.id, formProblems(form), missingItems(form, today, stale), false, reached));
+      .map((s) => wizardStepState(s.id, formProblems(form, undefined, today, '2026-12-08'), missingItems(form, today, stale), false, reached));
     // the default dates are valid, and no criteria live on that step any more (v3.20)
     expect(states(empty)).toEqual(['todo', 'todo', 'done', 'todo']);
     expect(states(full)).toEqual(['done', 'done', 'done', 'todo']);
@@ -191,7 +207,7 @@ describe('wizard steps', () => {
     expect(states(full, '2026-12-08', undefined, 'scope')).toEqual(['done', 'todo', 'todo', 'todo']);
     expect(states(full, '2026-12-08', undefined, 'schedule')).toEqual(['done', 'done', 'todo', 'todo']);
     expect(states({ ...full, objective: ' ' })).toEqual(['todo', 'done', 'done', 'todo']);
-    // a saved draft found again later: its assign due date went by, a department was archived
+    // a saved draft found again later: its start and assign due date went by, a department was archived
     expect(states(full, '2026-12-20')).toEqual(['done', 'done', 'todo', 'todo']);
     expect(states(full, '2026-12-08', { departments: ['HR'] })).toEqual(['done', 'todo', 'done', 'todo']);
   });
@@ -237,9 +253,11 @@ describe('going past a step ("Tiếp")', () => {
     expect(gaps('schedule', { ...filled, submitDueDate: filled.assignDueDate })).toEqual([
       'dates: Các mốc phải theo thứ tự: bắt đầu < hạn giao bài < hạn nộp < hạn chấm.',
     ]);
-    // an assign due date already behind stops the opening (review step), not the way to it
+    // a saved draft's start and assign due date already behind stop the opening (review step), not the way to it
     const late = { ...filled, startDate: '2026-11-01', assignDueDate: '2026-11-05' };
-    expect(stepGaps('schedule', late, formProblems(late, undefined, '2026-12-08'))).toEqual([]);
+    expect(stepGaps('schedule', late, formProblems(late, undefined, '2026-12-08', '2026-11-01'))).toEqual([]);
+    // a start picked now in the past is a gap of its own
+    expect(stepGaps('schedule', late, formProblems(late, undefined, '2026-12-08')).map((g) => g.field)).toEqual(['startDate']);
   });
 
   it('keeps one message per field: a save problem wins over the content one', () => {
@@ -262,7 +280,9 @@ describe('review (step 4)', () => {
     const form = emptyForm('2026-12-08');
     expect(missingItems(form, '2026-12-08').map((m) => `${m.short}→${m.step}`))
       .toEqual(['Mục tiêu→info', 'Bộ phận→scope']);
-    expect(missingItems(form, '2026-12-20').at(-1)).toMatchObject({ short: 'Hạn giao bài', step: 'schedule' });
+    expect(missingItems(form, '2026-12-20').at(-1)).toMatchObject({ short: 'Ngày bắt đầu', step: 'schedule' });
+    expect(missingItems({ ...form, startDate: '2026-12-20', assignDueDate: '2026-12-19' }, '2026-12-20').at(-1))
+      .toMatchObject({ short: 'Hạn giao bài', step: 'schedule' });
     expect(missingToOpen(form, '2026-12-08')).toEqual(missingItems(form, '2026-12-08').map((m) => m.label));
   });
 });

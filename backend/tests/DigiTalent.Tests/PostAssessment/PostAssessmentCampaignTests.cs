@@ -140,6 +140,33 @@ public class PostAssessmentCampaignTests
     }
 
     [Fact]
+    public async Task TheStartDay_IsTodayOrLater_AndADraftWhoseStartWentBy_IsSavedButNotOpened()
+    {
+        var world = new World();
+        async Task<BadRequestError> Refused(Func<Task> act) =>
+            (await act.Should().ThrowAsync<BadRequestException>()).Which.Errors.Single();
+        var startInPast = new BadRequestError("startDate", "CAMPAIGN_START_IN_PAST");
+
+        var yesterday = world.Form(world.Sales);
+        yesterday.StartDate = Today.AddDays(-1);
+        (await Refused(() => world.Create().ExecuteAsync(yesterday))).Should().Be(startInPast);
+        var draft = await world.Create().ExecuteAsync(world.Form(world.Sales)); // starts today
+
+        // 01:00 the next day in Vietnam, still the day before in UTC: the Vietnam day counts
+        world.Clock.At = PostAssessmentCalendar.StartOf(Today.AddDays(1)).AddHours(1);
+        var renamed = await world.Update().ExecuteAsync(world.Edit(draft.Id, f => f.Name = "Đợt tháng 12", world.Sales));
+        renamed.Name.Should().Be("Đợt tháng 12", "a start kept as it was saved does not stop the rest of the draft");
+        (await Refused(() => world.Update().ExecuteAsync(world.Edit(draft.Id, f => f.StartDate = Today.AddDays(-1), world.Sales))))
+            .Should().Be(startInPast, "a start day picked now is today or later");
+        (await Refused(() => world.Open().ExecuteAsync(new OpenPostAssessmentCampaignUseCaseInput { CampaignId = draft.Id })))
+            .Should().Be(startInPast, "the campaign would say it began before anybody was told");
+
+        await world.Update().ExecuteAsync(world.Edit(draft.Id, f => f.StartDate = Today.AddDays(1), world.Sales));
+        var opened = await world.Open().ExecuteAsync(new OpenPostAssessmentCampaignUseCaseInput { CampaignId = draft.Id });
+        opened.Status.Should().Be(Statuses.PostAssessmentCampaign.Open, "it starts today");
+    }
+
+    [Fact]
     public async Task AnOpenedCampaign_KeepsItsStart_DeadlinesOnlyLater_DepartmentsMayJoin()
     {
         var world = new World();

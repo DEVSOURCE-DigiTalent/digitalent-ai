@@ -146,6 +146,8 @@ export interface MoveLimits {
   /** An opened campaign: the start stays and deadlines only move later than these. */
   startLocked?: boolean;
   min?: Partial<Schedule>;
+  /** A campaign not opened yet starts today or later: the start handle stops here (it wins over the road's end). */
+  earliestStart?: string;
   /** The road's ends: no date leaves them. */
   first?: string;
   last?: string;
@@ -169,6 +171,7 @@ export function moveMilestone(s: Schedule, key: MilestoneKey, wanted: string, li
     if (limits.first && day < limits.first) day = limits.first;
     const shift = daysBetween(s.startDate, day);
     if (limits.last && addDays(s.reviewDueDate, shift) > limits.last) day = addDays(s.startDate, daysBetween(s.reviewDueDate, limits.last));
+    if (limits.earliestStart && day < limits.earliestStart) day = limits.earliestStart;
     const moved = daysBetween(s.startDate, day);
     return {
       schedule: {
