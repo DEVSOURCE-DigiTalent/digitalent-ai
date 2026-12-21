@@ -2,6 +2,7 @@ using DigiTalent.Api.Health;
 using DigiTalent.Api.Extensions;
 using DigiTalent.Api.Middlewares;
 using DigiTalent.Application;
+using DigiTalent.Application.Common;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Infrastructure;
 using DigiTalent.Infrastructure.Persistence;
@@ -76,6 +77,21 @@ if (app.Environment.IsProduction())
     }
 }
 
+// Xóa tài khoản theo đuôi email (vd. @gmail.com) và tổ chức chỉ gồm các tài khoản đó; không có --confirm thì chỉ báo trước
+if (args.Any(a => a is "delete-accounts"))
+{
+    var suffixArg = args.FirstOrDefault(a => a.StartsWith("--email-suffix=", StringComparison.OrdinalIgnoreCase))?["--email-suffix=".Length..];
+    if (string.IsNullOrWhiteSpace(suffixArg))
+    {
+        Console.WriteLine("[delete-accounts] Cần --email-suffix=@ten-mien");
+        return;
+    }
+    using var deleteScope = app.Services.CreateScope();
+    var deleteDb = deleteScope.ServiceProvider.GetRequiredService<AppDbContext>();
+    await DemoCaseStudySeeder.DeleteAccountsByEmailSuffixAsync(deleteDb, suffixArg, args.Contains("--confirm"), Console.WriteLine);
+    return;
+}
+
 // Chạy CLI seed-demo / reset-seed-demo / reset-demo-passwords (tách riêng, không khởi động HTTP server)
 var isSeedDemo = args.Any(a => a is "seed-demo" or "--seed-demo");
 var isResetSeedDemo = args.Any(a => a is "reset-seed-demo" or "--reset-seed-demo");
@@ -85,7 +101,15 @@ if (isSeedDemo || isResetSeedDemo || isResetDemoPasswords)
     var mainOnly = args.Any(a => a is "--main-only");
     var csvArg = args.FirstOrDefault(a => a.StartsWith("--csv=", StringComparison.OrdinalIgnoreCase))?[6..];
     var csvPath = !string.IsNullOrWhiteSpace(csvArg) ? csvArg : ResolveDefaultDemoCsvPath();
-    var trialOrgs = mainOnly ? 0 : 10;
+    var orgsArg = args.FirstOrDefault(a => a.StartsWith("--orgs=", StringComparison.OrdinalIgnoreCase))?[7..];
+    var trialOrgs = mainOnly ? 0 : int.TryParse(orgsArg, out var orgCount) && orgCount >= 0 ? orgCount : 10;
+    // Một mật khẩu chung cho mọi tài khoản demo (biến môi trường, không truyền trên dòng lệnh); trống = mỗi tài khoản một mật khẩu ngẫu nhiên.
+    var sharedPassword = Environment.GetEnvironmentVariable("DEMO_SEED_PASSWORD");
+    if (!string.IsNullOrWhiteSpace(sharedPassword) && (!PasswordPolicy.HasValidLength(sharedPassword) || PasswordPolicy.IsCommon(sharedPassword)))
+    {
+        Console.WriteLine("[demo-seed] DEMO_SEED_PASSWORD không đạt chính sách mật khẩu (8–128 ký tự, không phổ biến).");
+        return;
+    }
 
     using var scope = app.Services.CreateScope();
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -101,8 +125,8 @@ if (isSeedDemo || isResetSeedDemo || isResetDemoPasswords)
     }
 
     var result = isResetSeedDemo
-        ? await DemoCaseStudySeeder.ResetAndReseedAsync(db, hasher, csvPath, trialOrgs, Console.WriteLine, includeTrialProspect: !mainOnly)
-        : await DemoCaseStudySeeder.SeedAsync(db, hasher, csvPath, trialOrgs, includeTrialProspect: !mainOnly);
+        ? await DemoCaseStudySeeder.ResetAndReseedAsync(db, hasher, csvPath, trialOrgs, Console.WriteLine, includeTrialProspect: !mainOnly, sharedPassword: sharedPassword)
+        : await DemoCaseStudySeeder.SeedAsync(db, hasher, csvPath, trialOrgs, includeTrialProspect: !mainOnly, sharedPassword: sharedPassword);
 
     Console.WriteLine($"[demo-seed] Hoàn tất: organizationsSeeded={result.OrganizationsSeeded}, usersCreated={result.UsersCreated}, employeesCreated={result.EmployeesCreated}, csv={result.CsvPath} ({result.ExportedAccounts.Count} dòng).");
     return;
