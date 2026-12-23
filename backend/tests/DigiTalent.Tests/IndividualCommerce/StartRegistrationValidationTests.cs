@@ -52,7 +52,7 @@ public sealed partial class IndividualCommerceServiceTests
         using var fixture = new TestFixture();
 
         var response = await fixture.Service.StartRegistrationAsync(
-            Registration(fullName: new string('a', 200), password: new string('ệ', 24)));
+            Registration(fullName: new string('a', 200), password: new string('ệ', 23) + "abc"));
 
         Assert.Equal("verification_pending", response.State);
     }

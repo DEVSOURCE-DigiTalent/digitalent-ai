@@ -21,7 +21,7 @@ public sealed class PasswordResetEmailTests
         using var db = CreateDatabase();
         var user = new User { Email = "owner@example.test", DisplayName = "Owner", PasswordHash = "old" };
         db.Users.Add(user);
-        var previous = new PasswordResetToken { UserId = user.Id, TokenHash = "legacy-token", ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(20) };
+        var previous = new PasswordResetToken { UserId = user.Id, TokenHash = PasswordResetTokenHasher.Hash("earlier-token"), ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(20) };
         db.PasswordResetTokens.Add(previous);
         await db.SaveChangesAsync();
         previous.CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-2);
@@ -35,7 +35,7 @@ public sealed class PasswordResetEmailTests
         Assert.Null(result.DebugLink);
         Assert.Single(await db.PasswordResetTokens.ToListAsync());
         Assert.Null(previous.UsedAt);
-        Assert.True(await new ValidateResetTokenUseCase(db).ExecuteAsync(new() { Token = "legacy-token" }));
+        Assert.True(await new ValidateResetTokenUseCase(db).ExecuteAsync(new() { Token = "earlier-token" }));
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public sealed class PasswordResetEmailTests
         using var db = CreateDatabase();
         var user = new User { Email = "owner@example.test", DisplayName = "Owner", PasswordHash = "old" };
         db.Users.Add(user);
-        var previous = new PasswordResetToken { UserId = user.Id, TokenHash = "legacy-token", ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(20) };
+        var previous = new PasswordResetToken { UserId = user.Id, TokenHash = PasswordResetTokenHasher.Hash("earlier-token"), ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(20) };
         db.PasswordResetTokens.Add(previous);
         await db.SaveChangesAsync();
         previous.CreatedAt = DateTimeOffset.UtcNow.AddMinutes(-2);
@@ -127,6 +127,30 @@ public sealed class PasswordResetEmailTests
         sender.Verify(x => x.SendPasswordResetEmailAsync(inactive.Email, It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         audit.Verify(x => x.LogAsync("PLATFORM_USER_PASSWORD_RESET_SENT", "users", active.Id, It.IsAny<object?>(), It.IsAny<object?>(),
             It.IsAny<string?>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task The_stored_hash_does_not_open_the_link()
+    {
+        using var db = CreateDatabase();
+        var user = new User { Email = "owner@example.test", DisplayName = "Owner", PasswordHash = "old" };
+        db.Users.Add(user);
+        var storedHash = PasswordResetTokenHasher.Hash("emailed-token");
+        db.PasswordResetTokens.Add(new PasswordResetToken { UserId = user.Id, TokenHash = storedHash, ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(20) });
+        await db.SaveChangesAsync();
+        var passwords = new Mock<IPasswordHasher>();
+        passwords.Setup(x => x.Hash(It.IsAny<string>())).Returns("new-hash");
+
+        // Someone who copied the table only has the hash: it must not work as the link.
+        var check = await Assert.ThrowsAsync<BadRequestException>(() => new ValidateResetTokenUseCase(db).ExecuteAsync(new() { Token = storedHash }));
+        Assert.Equal("EXPIRED_OR_INVALID_TOKEN", check.Errors.Single().Code);
+        await Assert.ThrowsAsync<BadRequestException>(() => new ResetPasswordUseCase(db, passwords.Object).ExecuteAsync(new()
+        {
+            Token = storedHash, Password = "new-password-123"
+        }));
+        Assert.Equal("old", user.PasswordHash);
+
+        Assert.True(await new ValidateResetTokenUseCase(db).ExecuteAsync(new() { Token = "emailed-token" }));
     }
 
     private static AppDbContext CreateDatabase() => new(new DbContextOptionsBuilder<AppDbContext>()

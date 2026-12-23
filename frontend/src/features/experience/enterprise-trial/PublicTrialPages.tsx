@@ -11,7 +11,6 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import {
   ArrowLeft,
   ArrowRight,
-  Check,
   Clock3,
   Eye,
   EyeOff,
@@ -21,7 +20,8 @@ import {
   X,
 } from 'lucide-react';
 import { PulseAuthLayout } from '@/features/public/pulse-landing/PulseAuthLayout';
-import { COMMON_PASSWORDS } from '@/features/auth/validation';
+import { PasswordStrengthMeter } from '@/features/auth/components/PasswordStrengthMeter';
+import { PASSWORD_MIN_LENGTH, checkNewPassword, passwordIssueText } from '@/lib/password-policy';
 import {
   enterpriseTrialService as service,
   type TrialAccountDto,
@@ -61,8 +61,6 @@ function usePreloadPulseMark() {
   }, []);
 }
 
-const MIN_PASSWORD_LENGTH = 8;
-const MAX_PASSWORD_LENGTH = 72;
 const OTP_LENGTH = 6;
 const RESEND_COOLDOWN_SECONDS = 60;
 
@@ -70,232 +68,6 @@ interface StepFieldErrors extends TrialCompanyErrors {
   password?: string;
   confirmPassword?: string;
   acceptedTerms?: string;
-}
-
-type PasswordStrengthTone = 'idle' | 'weak' | 'fair' | 'good' | 'strong';
-
-interface PasswordStrengthResult {
-  score: 0 | 1 | 2 | 3 | 4;
-  tone: PasswordStrengthTone;
-  label: string;
-  hint: string;
-  isCommon: boolean;
-  checks: {
-    hasMinLength: boolean;
-    hasMixedCase: boolean;
-    hasDigit: boolean;
-    hasSymbol: boolean;
-  };
-}
-
-function evaluatePasswordStrength(password: string, email?: string): PasswordStrengthResult {
-  const trimmed = password.trim();
-  const hasMinLength =
-    password.length >= MIN_PASSWORD_LENGTH && password.length <= MAX_PASSWORD_LENGTH;
-  const tooLong = password.length > MAX_PASSWORD_LENGTH;
-  const hasMixedCase = /[a-z]/.test(password) && /[A-Z]/.test(password);
-  const hasDigit = /\d/.test(password);
-  const hasSymbol = /[^A-Za-z0-9\s]/.test(password);
-
-  const isCommon =
-    COMMON_PASSWORDS.includes(password.toLowerCase().trim()) ||
-    (password.length >= 6 && /^(.)\1+$/.test(password));
-  const emailLocal = (email ?? '').trim().toLowerCase().split('@')[0] ?? '';
-  const containsEmail = Boolean(
-    emailLocal.length >= 3 && password.toLowerCase().includes(emailLocal),
-  );
-  const onlySpaces = password.length > 0 && trimmed.length === 0;
-
-  const checks = { hasMinLength, hasMixedCase, hasDigit, hasSymbol };
-
-  if (!password) {
-    return {
-      score: 0,
-      tone: 'idle',
-      label: 'Chưa nhập',
-      hint: `Từ ${MIN_PASSWORD_LENGTH} đến ${MAX_PASSWORD_LENGTH} ký tự`,
-      isCommon: false,
-      checks,
-    };
-  }
-
-  if (onlySpaces) {
-    return {
-      score: 1,
-      tone: 'weak',
-      label: 'Không hợp lệ',
-      hint: 'Không chỉ chứa khoảng trắng',
-      isCommon: false,
-      checks,
-    };
-  }
-
-  if (tooLong) {
-    return {
-      score: 1,
-      tone: 'weak',
-      label: 'Quá dài',
-      hint: 'Tối đa 72 ký tự',
-      isCommon: false,
-      checks,
-    };
-  }
-
-  if (isCommon) {
-    return {
-      score: 1,
-      tone: 'weak',
-      label: 'Rất yếu',
-      hint: 'Tránh mật khẩu quá phổ biến',
-      isCommon: true,
-      checks,
-    };
-  }
-
-  if (containsEmail) {
-    return {
-      score: 1,
-      tone: 'weak',
-      label: 'Yếu',
-      hint: 'Không nên trùng tên email',
-      isCommon: false,
-      checks,
-    };
-  }
-
-  if (!hasMinLength) {
-    return {
-      score: 1,
-      tone: 'weak',
-      label: 'Yếu',
-      hint: `Còn thiếu ${MIN_PASSWORD_LENGTH - password.length} ký tự`,
-      isCommon: false,
-      checks,
-    };
-  }
-
-  const diversityCount = Number(hasMixedCase) + Number(hasDigit) + Number(hasSymbol);
-  if (diversityCount === 0) {
-    return {
-      score: 1,
-      tone: 'weak',
-      label: 'Yếu',
-      hint: 'Thêm chữ hoa, số hoặc ký tự đặc biệt',
-      isCommon: false,
-      checks,
-    };
-  }
-  if (diversityCount === 1) {
-    return {
-      score: 2,
-      tone: 'fair',
-      label: 'Trung bình',
-      hint: 'Nên kết hợp thêm nhóm ký tự khác',
-      isCommon: false,
-      checks,
-    };
-  }
-  if (diversityCount === 2) {
-    return {
-      score: 3,
-      tone: 'good',
-      label: 'Khá',
-      hint: 'Mức an toàn khá tốt',
-      isCommon: false,
-      checks,
-    };
-  }
-  return {
-    score: 4,
-    tone: 'strong',
-    label: 'Mạnh',
-    hint: 'Đạt độ mạnh cao',
-    isCommon: false,
-    checks,
-  };
-}
-
-function TrialPasswordStrengthMeter({
-  password,
-  email,
-}: {
-  password: string;
-  email?: string;
-}) {
-  const strength = evaluatePasswordStrength(password, email);
-
-  const ruleItems: { key: string; label: string; met: boolean }[] = [
-    {
-      key: 'length',
-      label:
-        password.length > 0 && password.length < MIN_PASSWORD_LENGTH
-          ? `${MIN_PASSWORD_LENGTH} đến ${MAX_PASSWORD_LENGTH} ký tự (${password.length}/${MIN_PASSWORD_LENGTH})`
-          : `${MIN_PASSWORD_LENGTH} đến ${MAX_PASSWORD_LENGTH} ký tự`,
-      met: strength.checks.hasMinLength,
-    },
-    {
-      key: 'case',
-      label: 'Chữ hoa và thường',
-      met: strength.checks.hasMixedCase,
-    },
-    {
-      key: 'digit',
-      label: 'Có chữ số',
-      met: strength.checks.hasDigit,
-    },
-    {
-      key: 'symbol',
-      label: 'Ký tự đặc biệt',
-      met: strength.checks.hasSymbol,
-    },
-  ];
-
-  return (
-    <div className="pulse-auth-pwd-meter" aria-live="polite">
-      <div className="pulse-auth-pwd-bars" aria-hidden="true">
-        {[1, 2, 3, 4].map((bar) => (
-          <span
-            key={bar}
-            className={`pulse-auth-pwd-bar${
-              strength.score >= bar ? ` pulse-auth-pwd-bar--${strength.tone}` : ''
-            }`}
-          />
-        ))}
-      </div>
-
-      <div className="pulse-auth-pwd-header">
-        <span className="pulse-auth-pwd-label">
-          Độ mạnh:{' '}
-          <strong className={`pulse-auth-pwd-badge pulse-auth-pwd-badge--${strength.tone}`}>
-            {strength.label}
-          </strong>
-        </span>
-        <span
-          className={`pulse-auth-pwd-hint${
-            strength.tone === 'weak' && password.length > 0 ? ' pulse-auth-pwd-hint--warn' : ''
-          }`}
-        >
-          {strength.hint}
-        </span>
-      </div>
-
-      <div className="pulse-auth-pwd-rules">
-        {ruleItems.map((rule) => (
-          <span
-            key={rule.key}
-            className={`pulse-auth-pwd-rule${rule.met ? ' pulse-auth-pwd-rule--met' : ''}`}
-          >
-            {rule.met ? (
-              <Check size={11} strokeWidth={2.8} aria-hidden="true" />
-            ) : (
-              <span className="pulse-auth-pwd-rule-dot" aria-hidden="true" />
-            )}
-            <span>{rule.label}</span>
-          </span>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 async function establishTrialSession(
@@ -656,17 +428,10 @@ export function TrialRegisterPage() {
     event.preventDefault();
     if (!canRegister || register.isPending || !acceptedTerms) return;
     const errors: StepFieldErrors = {};
-    const passwordEval = evaluatePasswordStrength(password, trimmedEmail);
+    const passwordIssues = checkNewPassword(password, { email: trimmedEmail });
 
     if (!password) errors.password = 'Nhập mật khẩu cho tài khoản.';
-    else if (!password.trim()) errors.password = 'Mật khẩu không được chỉ chứa khoảng trắng.';
-    else if (
-      password.length < MIN_PASSWORD_LENGTH ||
-      password.length > MAX_PASSWORD_LENGTH
-    )
-      errors.password = `Mật khẩu cần từ ${MIN_PASSWORD_LENGTH} đến ${MAX_PASSWORD_LENGTH} ký tự.`;
-    else if (passwordEval.isCommon)
-      errors.password = 'Mật khẩu quá phổ biến, vui lòng chọn mật khẩu an toàn hơn.';
+    else if (passwordIssues.length > 0) errors.password = passwordIssueText(password, passwordIssues[0]);
 
     if (!confirmPassword) errors.confirmPassword = 'Nhập lại mật khẩu để xác nhận.';
     else if (confirmPassword !== password)
@@ -827,10 +592,9 @@ export function TrialRegisterPage() {
                   id="password"
                   type={showPassword ? 'text' : 'password'}
                   required
-                  minLength={MIN_PASSWORD_LENGTH}
-                  maxLength={MAX_PASSWORD_LENGTH}
+                  minLength={PASSWORD_MIN_LENGTH}
                   autoComplete="new-password"
-                  placeholder={`Từ ${MIN_PASSWORD_LENGTH} đến ${MAX_PASSWORD_LENGTH} ký tự`}
+                  placeholder="Ít nhất 8 ký tự"
                   aria-invalid={fieldErrors.password ? true : undefined}
                   value={password}
                   onChange={(e) => {
@@ -851,7 +615,7 @@ export function TrialRegisterPage() {
                   )}
                 </button>
               </div>
-              <TrialPasswordStrengthMeter password={password} email={trimmedEmail} />
+              <PasswordStrengthMeter password={password} email={trimmedEmail} />
               {fieldErrors.password && (
                 <p role="alert" className="pulse-auth-inline-error">
                   {fieldErrors.password}
@@ -866,8 +630,7 @@ export function TrialRegisterPage() {
                   id="confirmPassword"
                   type={showConfirmPassword ? 'text' : 'password'}
                   required
-                  minLength={MIN_PASSWORD_LENGTH}
-                  maxLength={MAX_PASSWORD_LENGTH}
+                  minLength={PASSWORD_MIN_LENGTH}
                   autoComplete="new-password"
                   placeholder="Nhập lại mật khẩu"
                   aria-invalid={fieldErrors.confirmPassword ? true : undefined}
@@ -1370,7 +1133,7 @@ function TrialAccountPage({ kind }: { kind: 'verify' | 'accept' }) {
       : verify.error || login.error;
   const canSubmit = isVerify
     ? token || code.length === 6
-    : token && password.length >= MIN_PASSWORD_LENGTH;
+    : token && checkNewPassword(password, { email }).length === 0;
 
   return (
     <PulseAuthLayout
@@ -1484,12 +1247,11 @@ function TrialAccountPage({ kind }: { kind: 'verify' | 'accept' }) {
                   id="trial-password"
                   type={showPassword ? 'text' : 'password'}
                   required
-                  minLength={MIN_PASSWORD_LENGTH}
-                  maxLength={MAX_PASSWORD_LENGTH}
+                  minLength={PASSWORD_MIN_LENGTH}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   autoComplete="new-password"
-                  placeholder={`Từ ${MIN_PASSWORD_LENGTH} đến ${MAX_PASSWORD_LENGTH} ký tự`}
+                  placeholder="Ít nhất 8 ký tự"
                 />
                 <button
                   type="button"
@@ -1504,7 +1266,7 @@ function TrialAccountPage({ kind }: { kind: 'verify' | 'accept' }) {
                   )}
                 </button>
               </div>
-              <TrialPasswordStrengthMeter password={password} email={email} />
+              <PasswordStrengthMeter password={password} email={email} />
             </div>
           )}
           <button

@@ -17,8 +17,8 @@ const EnterpriseTrialVerifyPage = lazyPage(() => import('../../features/experien
 const IndividualVerifyPage = lazyPage(() => import('../../features/auth/pages/IndividualVerifyPage'), 'IndividualVerifyPage');
 const ActivateInvitationPage = lazyPage(() => import('../../features/auth/pages/ActivateInvitationPage'), 'ActivateInvitationPage');
 const BusinessVerifyEmailPage = lazyPage(() => import('../../features/auth/pages/BusinessVerifyEmailPage'), 'BusinessVerifyEmailPage');
-const ForgotPasswordPage = lazyPage(() => import('../../features/auth/pages/PasswordPages'), 'ForgotPasswordPage');
-const ResetPasswordPage = lazyPage(() => import('../../features/auth/pages/PasswordPages'), 'ResetPasswordPage');
+const ForgotPasswordPage = lazyPage(() => import('../../features/auth/pages/ForgotPasswordPage'), 'ForgotPasswordPage');
+const ResetPasswordPage = lazyPage(() => import('../../features/auth/pages/ResetPasswordPage'), 'ResetPasswordPage');
 const VerifyEmailPage = lazyPage(() => import('../../features/auth/pages/PasswordPages'), 'VerifyEmailPage');
 
 const EnterpriseLandingPage = lazy(() => import('../../features/public/pulse-landing/PulseBusinessLandingPage').then(module => ({ default: module.PulseBusinessLandingPage })));

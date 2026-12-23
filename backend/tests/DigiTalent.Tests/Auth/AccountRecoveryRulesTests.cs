@@ -241,10 +241,9 @@ public sealed class AccountRecoveryRulesTests
             LockedUntil = lockedUntil, EmailVerifiedAt = emailVerified ? DateTimeOffset.UtcNow.AddDays(-1) : null,
         };
         db.Users.Add(user);
-        // The use case also accepts a link stored before hashing, which keeps the test free of the hash helper
         db.PasswordResetTokens.Add(new PasswordResetToken
         {
-            UserId = user.Id, TokenHash = ResetToken, ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(30),
+            UserId = user.Id, TokenHash = PasswordResetTokenHasher.Hash(ResetToken), ExpiresAt = DateTimeOffset.UtcNow.AddMinutes(30),
         });
         await db.SaveChangesAsync();
         return user;

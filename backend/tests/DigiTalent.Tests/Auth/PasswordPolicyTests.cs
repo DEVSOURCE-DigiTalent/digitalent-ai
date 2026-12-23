@@ -56,6 +56,20 @@ public class PasswordPolicyTests
     public void CommonPasswords_AreMatchedIgnoringCaseAndSpaces(string password) =>
         PasswordPolicy.IsCommon(password).Should().BeTrue();
 
+    [Theory]
+    [InlineData("aaaaaaaa")]
+    [InlineData("  AaAaAaAa ")]
+    [InlineData("11111111")]
+    [InlineData("ếếếếếếếế")]
+    public void OneCharacterRepeated_CountsAsCommon(string password) =>
+        PasswordPolicy.IsCommon(password).Should().BeTrue();
+
+    [Theory]
+    [InlineData("aaaaaaab")]
+    [InlineData("Kh0a-Hoc#Nang-Luc")]
+    public void SeveralDifferentCharacters_AreNotCommonByRepetition(string password) =>
+        PasswordPolicy.IsCommon(password).Should().BeFalse();
+
     [Fact]
     public void CommonList_LoadedFromSharedFile()
     {

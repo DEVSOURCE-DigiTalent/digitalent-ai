@@ -64,11 +64,14 @@ describe('guided enterprise trial', () => {
     expect(registerSubmitBtn).toBeDisabled();
 
     fireEvent.change(screen.getByLabelText('Mật khẩu'), { target: { value: 'abc' } });
-    expect(screen.getByText('Yếu')).toBeInTheDocument();
+    expect(screen.getByText('Chưa đạt')).toBeInTheDocument();
+    expect(screen.getByText('Còn thiếu 5 ký tự')).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Mật khẩu'), { target: { value: 'matkhauthu' } });
+    expect(screen.getByText('Tạm được')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Mật khẩu'), { target: { value: 'Kh0a-Hoc#Nang-Luc' } });
     expect(screen.getByText('Mạnh')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Mật khẩu'), { target: { value: 'long-password-123' } });
-    expect(screen.getByText('Khá')).toBeInTheDocument();
+    expect(screen.getByText('Mạnh')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('Xác nhận mật khẩu'), { target: { value: 'different-password' } });
     expect(registerSubmitBtn).toBeDisabled();

@@ -363,8 +363,8 @@ describe('forgotten password (AUTH-06)', () => {
     renderApp('/forgot-password');
 
     await heading('Quên mật khẩu?');
-    type('Địa chỉ email đăng ký', 'ca@nhan.vn');
-    click('Gửi liên kết đặt lại mật khẩu');
+    type('Email đăng nhập', 'ca@nhan.vn');
+    click('Gửi liên kết đặt lại');
     const link = await screen.findByRole('link', { name: 'mở liên kết' });
     const resetPath = link.getAttribute('href')!;
 
@@ -373,9 +373,12 @@ describe('forgotten password (AUTH-06)', () => {
     await screen.findByLabelText('Mật khẩu mới');
     type('Mật khẩu mới', 'MatKhauMoi6789');
     type('Nhập lại mật khẩu mới', 'MatKhauMoi6789');
-    click('Đặt mật khẩu mới');
-    expect(await screen.findByText('Đặt lại mật khẩu thành công!')).toBeInTheDocument();
-    click('Đến trang đăng nhập');
+    // The meter rates the password as it is typed and the second field says when both match.
+    expect(screen.getByText('Từ 8 ký tự').closest('li')).toHaveClass('pulse-auth-pwd-rule--met');
+    expect(screen.getByText('Mật khẩu khớp.')).toBeInTheDocument();
+    click('Lưu mật khẩu mới');
+    await heading('Đã đổi mật khẩu');
+    fireEvent.click(screen.getByRole('link', { name: 'Đến trang đăng nhập' }));
 
     type(/Email/, 'ca@nhan.vn');
     type('Mật khẩu', 'MatKhauMoi6789');
@@ -388,10 +391,15 @@ describe('forgotten password (AUTH-06)', () => {
     renderApp('/forgot-password');
 
     await heading('Quên mật khẩu?');
-    type('Địa chỉ email đăng ký', 'ghost@x.vn');
-    click('Gửi liên kết đặt lại mật khẩu');
+    type('Email đăng nhập', 'ghost@x.vn');
+    click('Gửi liên kết đặt lại');
 
-    expect(await screen.findByText('Đã gửi email khôi phục!')).toBeInTheDocument();
+    await heading('Kiểm tra hộp thư');
+    expect(screen.getByText('ghost@x.vn')).toBeInTheDocument();
+    // The server ignores a second request within a minute, so the page does not offer one.
+    expect(screen.getByRole('button', { name: /Gửi lại sau/ })).toBeDisabled();
+    // A company domain has no webmail shortcut.
+    expect(screen.queryByRole('link', { name: /Mở Gmail/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'mở liên kết' })).not.toBeInTheDocument();
   });
 
@@ -399,7 +407,8 @@ describe('forgotten password (AUTH-06)', () => {
     renderApp('/reset-password/khong-co');
 
     expect(await screen.findByText('Liên kết đặt lại mật khẩu không hợp lệ hoặc đã hết hạn.')).toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'Yêu cầu liên kết mới' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Yêu cầu liên kết mới' })).toHaveAttribute('href', '/forgot-password');
+    expect(screen.queryByLabelText('Mật khẩu mới')).not.toBeInTheDocument();
   });
 });
 
