@@ -19,6 +19,16 @@ namespace DigiTalent.Tests.Persistence;
 
 public class DemoCaseStudySeederTests : IDisposable
 {
+    // The defence data set: 4 departments (Accounting has no head), 38 employees, 2 trial organizations with only an owner.
+    private const int Heads = 3;
+    private const int Staff = 38;
+    private const int EmployeesPerOrg = Heads + Staff;
+    private const int UsersPerOrg = 2 + EmployeesPerOrg; // Owner, R&D
+    private const int PlatformUsers = 2; // Admin, Mentor
+    private const int EmptyOrgs = 2; // DEMO-FRESH, DEMO-BACKUP: one owner each
+    private const int MainOnlyUsers = PlatformUsers + UsersPerOrg + EmptyOrgs;
+    private const int PassedPerOrg = 6; // Group A
+
     private readonly List<string> _tempFiles = new();
 
     public void Dispose()
@@ -82,9 +92,9 @@ public class DemoCaseStudySeederTests : IDisposable
 
             firstResult = await DemoCaseStudySeeder.SeedAsync(db, hasher, csvPath, trialOrgCount: 0);
 
-            firstResult.OrganizationsSeeded.Should().Be(1);
-            firstResult.UsersCreated.Should().BeGreaterThanOrEqualTo(37); // Admin, Mentor, Owner, RND, 3 Managers, 30 Employees
-            firstResult.EmployeesCreated.Should().Be(33); // 3 Managers + 30 Employees
+            firstResult.OrganizationsSeeded.Should().Be(1 + EmptyOrgs);
+            firstResult.UsersCreated.Should().Be(MainOnlyUsers);
+            firstResult.EmployeesCreated.Should().Be(EmployeesPerOrg);
             File.Exists(csvPath).Should().BeTrue();
 
             var org = await db.Organizations.AsNoTracking().SingleAsync(o => o.Code == DemoCaseStudySeeder.MainOrgCode);
@@ -92,7 +102,8 @@ public class DemoCaseStudySeederTests : IDisposable
 
             // Departments & Job Positions
             var depts = await db.Departments.AsNoTracking().Where(d => d.OrganizationId == org.Id).ToListAsync();
-            depts.Should().HaveCount(3);
+            depts.Should().HaveCount(4);
+            depts.Where(d => d.ManagerEmployeeId == null).Select(d => d.Code).Should().Equal("ACC");
 
             var positions = await db.JobPositions.AsNoTracking().Where(p => p.OrganizationId == org.Id).ToListAsync();
             positions.Should().HaveCount(5);
@@ -112,10 +123,10 @@ public class DemoCaseStudySeederTests : IDisposable
                 rs.Items.Sum(i => i.WeightPercent).Should().Be(100.00m);
             }
 
-            // Ceilings: org + 3 departments
+            // Ceilings: org + 4 departments
             var ceilings = await db.CapabilityCeilings.AsNoTracking().Where(c => c.OrganizationId == org.Id).ToListAsync();
             ceilings.Count(c => c.DepartmentId == null).Should().Be(6);
-            ceilings.Count(c => c.DepartmentId != null).Should().Be(18);
+            ceilings.Count(c => c.DepartmentId != null).Should().Be(24);
 
             // Purchased Intermediate courses: M1-I, M2-I, M4-I paid; M3-I, M5-I, M6-I unpurchased
             var orders = await (
@@ -126,26 +137,26 @@ public class DemoCaseStudySeederTests : IDisposable
             ).ToListAsync();
             orders.Should().BeEquivalentTo(new[] { "M1-I", "M2-I", "M4-I" });
 
-            // Organization accounts: Owner, RND, 3 Managers (also Employees), 30 Employees
+            // Organization accounts: Owner, RND, 3 Managers (also Employees), 38 Employees
             var orgUsers = await db.Users.AsNoTracking()
                 .Include(u => u.UserRoles)
                 .ThenInclude(ur => ur.Role)
                 .Where(u => u.OrganizationId == org.Id)
                 .ToListAsync();
-            orgUsers.Should().HaveCount(35);
+            orgUsers.Should().HaveCount(UsersPerOrg);
             orgUsers.Should().OnlyContain(u => u.Email.EndsWith(DemoCaseStudySeeder.DemoEmailDomain));
             var exportedByEmail = firstResult.ExportedAccounts.ToDictionary(a => a.Email, StringComparer.OrdinalIgnoreCase);
             orgUsers.Should().OnlyContain(u => !exportedByEmail.ContainsKey(u.Email)
                                              || hasher.Verify(exportedByEmail[u.Email].Password, u.PasswordHash));
             orgUsers.Count(u => u.UserRoles.Any(r => r.Role.Code == Roles.Owner)).Should().Be(1);
             orgUsers.Count(u => u.UserRoles.Any(r => r.Role.Code == Roles.Research)).Should().Be(1);
-            orgUsers.Count(u => u.UserRoles.Any(r => r.Role.Code == Roles.Manager && u.UserRoles.Any(r2 => r2.Role.Code == Roles.Employee))).Should().Be(3);
+            orgUsers.Count(u => u.UserRoles.Any(r => r.Role.Code == Roles.Manager && u.UserRoles.Any(r2 => r2.Role.Code == Roles.Employee))).Should().Be(Heads);
 
-            // 90-question baseline survey for all 33 employees (3 managers + 30 staff)
+            // 90-question baseline survey for every employee (3 managers + 38 staff)
             var assessments = await db.TrialAssessments.AsNoTracking()
                 .Where(a => a.OrganizationId == org.Id)
                 .ToListAsync();
-            assessments.Should().HaveCount(33);
+            assessments.Should().HaveCount(EmployeesPerOrg);
             assessments.Should().OnlyContain(a => a.ChoiceTotal == 90);
 
             var empIds = await db.Employees.AsNoTracking()
@@ -153,22 +164,22 @@ public class DemoCaseStudySeederTests : IDisposable
                 .Select(e => e.Id)
                 .ToListAsync();
 
-            // Final submissions breakdown: 8 Approved (Group A), 3 Pending (Group B), 1 Rejected attemptNo 1 (Group B)
+            // Final submissions breakdown: 6 Approved (Group A), 3 Pending (Group B), 1 Rejected attemptNo 1 (Group B)
             var finals = await (
                 from f in db.CourseFinalSubmissions.AsNoTracking()
                 join en in db.Enrollments.AsNoTracking() on f.EnrollmentId equals en.Id
                 where empIds.Contains(en.EmployeeId)
                 select f
             ).ToListAsync();
-            finals.Count(f => f.Decision == Statuses.FinalSubmissionDecision.Passed).Should().Be(8);
+            finals.Count(f => f.Decision == Statuses.FinalSubmissionDecision.Passed).Should().Be(PassedPerOrg);
             finals.Count(f => f.Decision == null).Should().Be(3);
             finals.Count(f => f.Decision == Statuses.FinalSubmissionDecision.NotYet).Should().Be(1);
 
-            // Certificates issued via DecidePulseFinalUseCase -> MyCertificateIssuer for all 8 Group A employees
+            // Certificates issued via DecidePulseFinalUseCase -> MyCertificateIssuer for all 6 Group A employees
             var certs = await db.Certificates.AsNoTracking()
                 .Where(c => empIds.Contains(c.EmployeeId) && c.Status == Statuses.Certificate.Valid)
                 .ToListAsync();
-            certs.Should().HaveCount(8);
+            certs.Should().HaveCount(PassedPerOrg);
 
             // Group A employees must now have latest SkillGapRun.GapCount == 0 (transitioned GAP -> MET)
             var groupACertEmpIds = certs.Select(c => c.EmployeeId).Distinct().ToList();
@@ -183,8 +194,9 @@ public class DemoCaseStudySeederTests : IDisposable
                 runs.Last().GapCount.Should().BeGreaterThan(0);
             }
 
-            // Mentor CSV export must include Admin, Mentor, Owner, RND, 3 Managers, plus 5 representative A/B(pending+failed_once)/C/D employees (12 rows)
-            firstResult.ExportedAccounts.Should().HaveCount(12);
+            // The account file lists every demo account, each with what the demo uses it for
+            firstResult.ExportedAccounts.Should().HaveCount(MainOnlyUsers);
+            firstResult.ExportedAccounts.Should().OnlyContain(a => a.StatusGroup.Length > 3);
             firstResult.ExportedAccounts.Should().OnlyContain(a => a.Email.EndsWith(DemoCaseStudySeeder.DemoEmailDomain));
             var mentorUser = firstResult.ExportedAccounts.Single(a => a.Role == Roles.Mentor);
             var dbMentor = await db.Users.AsNoTracking().SingleAsync(u => u.Email == mentorUser.Email);
@@ -202,15 +214,12 @@ public class DemoCaseStudySeederTests : IDisposable
             secondResult.UsersCreated.Should().Be(0);
             secondResult.EmployeesCreated.Should().Be(0);
 
-            (await db.Organizations.CountAsync()).Should().Be(1);
-            (await db.Users.CountAsync()).Should().Be(37);
-            (await db.Certificates.CountAsync()).Should().Be(8);
+            (await db.Organizations.CountAsync()).Should().Be(1 + EmptyOrgs);
+            (await db.Users.CountAsync()).Should().Be(MainOnlyUsers);
+            (await db.Certificates.CountAsync()).Should().Be(PassedPerOrg);
 
-            foreach (var firstAcc in firstResult.ExportedAccounts)
-            {
-                var matched = secondResult.ExportedAccounts.Single(a => a.Email == firstAcc.Email);
-                matched.Password.Should().Be(firstAcc.Password);
-            }
+            // The file is written again: nobody may drop out of it, passwords and purposes stay
+            secondResult.ExportedAccounts.Should().BeEquivalentTo(firstResult.ExportedAccounts);
         }
     }
 
@@ -235,16 +244,16 @@ public class DemoCaseStudySeederTests : IDisposable
             nonDemoUserCountBefore.Should().BeGreaterThan(0);
 
             await DemoCaseStudySeeder.SeedAsync(db, hasher, csvPath, trialOrgCount: 0);
-            (await db.Organizations.CountAsync(o => o.Code.StartsWith(DemoCaseStudySeeder.DemoOrgPrefix))).Should().Be(1);
+            (await db.Organizations.CountAsync(o => o.Code.StartsWith(DemoCaseStudySeeder.DemoOrgPrefix))).Should().Be(1 + EmptyOrgs);
 
             var resetResult = await DemoCaseStudySeeder.ResetAndReseedAsync(db, hasher, csvPath, trialOrgCount: 0, msg => logs.Add(msg));
 
-            resetResult.OrganizationsSeeded.Should().Be(1);
-            logs.Should().Contain(l => l.Contains("organizations: 1", StringComparison.OrdinalIgnoreCase));
+            resetResult.OrganizationsSeeded.Should().Be(1 + EmptyOrgs);
+            logs.Should().Contain(l => l.Contains($"organizations: {1 + EmptyOrgs}", StringComparison.OrdinalIgnoreCase));
             (await db.Organizations.CountAsync(o => !o.Code.StartsWith(DemoCaseStudySeeder.DemoOrgPrefix))).Should().Be(nonDemoOrgCountBefore);
             (await db.Users.CountAsync(u => !u.Email.EndsWith(DemoCaseStudySeeder.DemoEmailDomain))).Should().Be(nonDemoUserCountBefore);
-            (await db.Organizations.CountAsync(o => o.Code.StartsWith(DemoCaseStudySeeder.DemoOrgPrefix))).Should().Be(1);
-            (await db.Users.CountAsync(u => u.Email.EndsWith(DemoCaseStudySeeder.DemoEmailDomain))).Should().Be(37);
+            (await db.Organizations.CountAsync(o => o.Code.StartsWith(DemoCaseStudySeeder.DemoOrgPrefix))).Should().Be(1 + EmptyOrgs);
+            (await db.Users.CountAsync(u => u.Email.EndsWith(DemoCaseStudySeeder.DemoEmailDomain))).Should().Be(MainOnlyUsers);
         }
     }
 
@@ -253,7 +262,7 @@ public class DemoCaseStudySeederTests : IDisposable
     {
         var dbName = $"demo-multiorgs-{Guid.NewGuid():N}";
         // Dùng hasher nhanh cho kịch bản nhiều tổ chức trong test InMemory; test DEMO-MAIN phía trên đã kiểm chứng PasswordHasher (BCrypt) thật.
-        // Dùng trialOrgCount = 2 để kiểm chứng vòng lặp DEMO-DN-01..N, tính cô lập organization_id, tên khác nhau và CSV (12 + 2*5 = 22 dòng)
+        // Dùng trialOrgCount = 2 để kiểm chứng vòng lặp DEMO-DN-01..N, tính cô lập organization_id, tên khác nhau và CSV (mỗi tài khoản một dòng)
         // mà không làm chậm EF Core InMemory (không có index cho ~40k QuestionOptions).
         var fastHasher = new Mock<IPasswordHasher>();
         fastHasher.Setup(h => h.Hash(It.IsAny<string>())).Returns<string>(p => $"fast:{p}");
@@ -268,11 +277,12 @@ public class DemoCaseStudySeederTests : IDisposable
 
         var result = await DemoCaseStudySeeder.SeedAsync(db, hasher, csvPath, trialOrgCount: 2);
 
-        result.OrganizationsSeeded.Should().Be(3); // DEMO-MAIN + DEMO-DN-01..DEMO-DN-02
-        (await db.Organizations.CountAsync(o => o.Code.StartsWith(DemoCaseStudySeeder.DemoOrgPrefix))).Should().Be(3);
-        (await db.Users.CountAsync(u => u.Email.EndsWith(DemoCaseStudySeeder.DemoEmailDomain))).Should().Be(2 + 3 * 35); // Admin + Mentor + 3*35 = 107
-        (await db.Employees.CountAsync()).Should().Be(3 * 33); // 99
-        (await db.Certificates.CountAsync()).Should().Be(3 * 8); // 24
+        const int allUsers = PlatformUsers + 3 * UsersPerOrg + EmptyOrgs;
+        result.OrganizationsSeeded.Should().Be(3 + EmptyOrgs); // DEMO-MAIN + DEMO-DN-01..DEMO-DN-02 + the empty ones
+        (await db.Organizations.CountAsync(o => o.Code.StartsWith(DemoCaseStudySeeder.DemoOrgPrefix))).Should().Be(3 + EmptyOrgs);
+        (await db.Users.CountAsync(u => u.Email.EndsWith(DemoCaseStudySeeder.DemoEmailDomain))).Should().Be(allUsers);
+        (await db.Employees.CountAsync()).Should().Be(3 * EmployeesPerOrg);
+        (await db.Certificates.CountAsync()).Should().Be(3 * PassedPerOrg);
 
         // Distinct fictional employee names between DEMO-DN-01 and DEMO-DN-02
         var dn01Id = (await db.Organizations.AsNoTracking().SingleAsync(o => o.Code == "DEMO-DN-01")).Id;
@@ -281,10 +291,9 @@ public class DemoCaseStudySeederTests : IDisposable
         var dn02Names = await db.Employees.AsNoTracking().Where(e => e.OrganizationId == dn02Id).Select(e => e.FullName).ToListAsync();
         dn01Names.Should().NotBeEquivalentTo(dn02Names);
 
-        // CSV should contain 12 mentor/main rows + 2 * 5 = 10 enterprise trial rows = 22 rows
-        result.ExportedAccounts.Should().HaveCount(22);
+        result.ExportedAccounts.Should().HaveCount(allUsers);
         var csvLines = await File.ReadAllLinesAsync(csvPath);
-        csvLines.Should().HaveCount(23); // Header + 22 accounts
+        csvLines.Should().HaveCount(1 + allUsers); // Header + accounts
     }
 
     [Fact]
@@ -304,8 +313,10 @@ public class DemoCaseStudySeederTests : IDisposable
             var oldPasswords = seeded.ExportedAccounts.ToDictionary(a => a.Email, a => a.Password, StringComparer.OrdinalIgnoreCase);
 
             var reset = await DemoCaseStudySeeder.ResetDemoPasswordsAsync(db, hasher, csvPath, trialOrgCount: 0);
-            reset.UsersCreated.Should().Be(37);
-            reset.ExportedAccounts.Should().HaveCount(12);
+            reset.UsersCreated.Should().Be(MainOnlyUsers);
+            // Every password was changed: an account missing from the file could never sign in again
+            var demoEmails = await db.Users.Where(u => u.Email.EndsWith(DemoCaseStudySeeder.DemoEmailDomain)).Select(u => u.Email).ToListAsync();
+            reset.ExportedAccounts.Select(a => a.Email).Should().BeEquivalentTo(demoEmails);
 
             foreach (var acc in reset.ExportedAccounts)
             {
@@ -345,7 +356,7 @@ public class DemoCaseStudySeederTests : IDisposable
         var first = await DemoCaseStudySeeder.SeedAsync(
             db, hasher, csvPath, trialOrgCount: 0, includeTrialProspect: true);
 
-        first.OrganizationsSeeded.Should().Be(2); // DEMO-MAIN + DEMO-TRIAL
+        first.OrganizationsSeeded.Should().Be(2 + EmptyOrgs); // DEMO-MAIN + DEMO-TRIAL + the empty ones
         var trialOrg = await db.Organizations.AsNoTracking()
             .SingleAsync(o => o.Code == DemoCaseStudySeeder.TrialProspectOrgCode);
         trialOrg.Name.Should().Be(DemoCaseStudySeeder.TrialProspectOrgName);
@@ -390,5 +401,6 @@ public class DemoCaseStudySeederTests : IDisposable
             db, hasher, csvPath, trialOrgCount: 0, includeTrialProspect: true);
         second.OrganizationsSeeded.Should().Be(0);
         second.UsersCreated.Should().Be(0);
+        second.ExportedAccounts.Should().BeEquivalentTo(first.ExportedAccounts);
     }
 }

@@ -58,6 +58,9 @@ public static class DemoCaseStudySeeder
     public const string PlatformAdminEmail = "platform-admin" + DemoEmailDomain;
     public const string MentorEmail = "mentor" + DemoEmailDomain;
 
+    /// <summary>Stands for the password of an account that already existed; the exported file keeps the one it had.</summary>
+    private const string KeptPassword = "(đã tồn tại — giữ nguyên mật khẩu cũ; chạy reset-seed-demo để cấp lại)";
+
     private static readonly string[] PurchasedIntermediateCodes = { "M1-I", "M2-I", "M4-I" };
 
     /// <summary>A department; <paramref name="HeadPositionCode"/> null = no head (the owner handles its post-learning task).</summary>
@@ -325,7 +328,7 @@ public static class DemoCaseStudySeeder
             .FirstOrDefaultAsync(o => o.Code == MainOrgCode, cancellationToken);
         if (mainOrg != null)
         {
-            await CollectExistingAccountsForCsvAsync(db, mainOrg, MainOrgName, "main", isMainOrg: true, accounts, cancellationToken);
+            await CollectExistingAccountsForCsvAsync(db, mainOrg, MainOrgName, isMainOrg: true, accounts, cancellationToken);
         }
 
         var orgsFound = mainOrg != null ? 1 : 0;
@@ -337,7 +340,7 @@ public static class DemoCaseStudySeeder
             if (org == null) continue;
 
             orgsFound++;
-            await CollectExistingAccountsForCsvAsync(db, org, $"Demo DN {i:00}", $"dn{i:00}", isMainOrg: false, accounts, cancellationToken);
+            await CollectExistingAccountsForCsvAsync(db, org, $"Demo DN {i:00}", isMainOrg: false, accounts, cancellationToken);
         }
 
         if (includeTrialProspect)
@@ -350,6 +353,15 @@ public static class DemoCaseStudySeeder
                 await CollectExistingTrialProspectForCsvAsync(db, prospectOrg, accounts, cancellationToken);
             }
         }
+
+        var emptyOrgCodes = EmptyOrgs.Select(o => o.Code).ToList();
+        var existingEmptyOrgs = await db.Organizations.AsNoTracking()
+            .Where(o => emptyOrgCodes.Contains(o.Code))
+            .Select(o => o.Code)
+            .ToListAsync(cancellationToken);
+        orgsFound += existingEmptyOrgs.Count;
+        accounts.AddRange(EmptyOrgs.Where(o => existingEmptyOrgs.Contains(o.Code))
+            .Select(o => EmptyOrgAccount(o.Code, o.Name, o.OwnerEmail, o.OwnerName, o.Purpose, KeptPassword)));
 
         var exported = accounts
             .Where(a => a.ExportToCsv)
@@ -839,9 +851,7 @@ public static class DemoCaseStudySeeder
             await DeleteWhereAsync(db, db.UserRoles, ur => userIds.Contains(ur.UserId), existingTables, cancellationToken);
             await DeleteWhereAsync(db, db.FileObjects, f => (f.OrganizationId != null && orgIds.Contains(f.OrganizationId.Value)) || (f.UploadedByUserId != null && userIds.Contains(f.UploadedByUserId.Value)), existingTables, cancellationToken);
 
-            // Tệp của nền tảng do tài khoản demo tải lên vẫn thuộc nền tảng: chỉ gỡ người tải lên.
-            await db.PlatformAssets.Where(a => a.UploadedByUserId != null && userIds.Contains(a.UploadedByUserId.Value))
-                .ExecuteUpdateAsync(set => set.SetProperty(a => a.UploadedByUserId, (Guid?)null), cancellationToken);
+            // Dòng còn lại (vd tệp của nền tảng do tài khoản demo tải lên) giữ nguyên, chỉ gỡ tham chiếu tới tài khoản bị xóa.
             await DetachReferencesAsync(db, "users", userIds, userReplacements, cancellationToken);
             await DeleteWhereAsync(db, db.Users, u => userIds.Contains(u.Id), existingTables, cancellationToken);
             await DeleteWhereAsync(db, db.Organizations, o => orgIds.Contains(o.Id), existingTables, cancellationToken);
@@ -942,7 +952,7 @@ public static class DemoCaseStudySeeder
         var existingOrg = await db.Organizations.FirstOrDefaultAsync(o => o.Code == orgCode, cancellationToken);
         if (existingOrg != null)
         {
-            await CollectExistingAccountsForCsvAsync(db, existingOrg, orgName, slug, isMainOrg, accounts, cancellationToken);
+            await CollectExistingAccountsForCsvAsync(db, existingOrg, orgName, isMainOrg, accounts, cancellationToken);
             return (false, 0, 0);
         }
 
@@ -963,15 +973,12 @@ public static class DemoCaseStudySeeder
         var (owner, ownerCreated, ownerPwd) = await EnsureOrgUserAsync(
             db, passwordHasher, org.Id, $"owner.{slug}{DemoEmailDomain}", FictionalName(orgIndex, 100), Roles.Owner);
         if (ownerCreated) usersCreated++;
-        var purposePrefix = isMainOrg ? string.Empty : "Tập (bản sao DEMO-MAIN): ";
-        accounts.Add(new DemoSeedAccountRecord(orgName, orgCode, Roles.Owner, owner.DisplayName, "Ban Giám đốc", "Chủ doanh nghiệp",
-            purposePrefix + "Đoạn 2, 4, 5, 6: khoảng trống, mua khóa, bật R&D, mở đợt Đánh giá sau học, báo cáo, chatbot", owner.Email, ownerPwd, ExportToCsv: true));
+        accounts.Add(CaseStudyAccount(orgName, orgCode, isMainOrg, Roles.Owner, owner, ownerPwd));
 
         var (rndUser, rndCreated, rndPwd) = await EnsureOrgUserAsync(
             db, passwordHasher, org.Id, $"rnd.{slug}{DemoEmailDomain}", FictionalName(orgIndex, 101), Roles.Research);
         if (rndCreated) usersCreated++;
-        accounts.Add(new DemoSeedAccountRecord(orgName, orgCode, Roles.Research, rndUser.DisplayName, "Khối Nghiên cứu & Đào tạo", "Chuyên viên R&D",
-            purposePrefix + "Đoạn 2: duyệt và sửa khóa vừa mua, AI gợi ý (R&D đang tắt, Owner bật trước)", rndUser.Email, rndPwd, ExportToCsv: true));
+        accounts.Add(CaseStudyAccount(orgName, orgCode, isMainOrg, Roles.Research, rndUser, rndPwd));
 
         // Subscription & Certificate Template & TrialWorkspace (gắn đúng 1 Mentor cho tổ chức)
         db.Subscriptions.Add(new Subscription
@@ -1054,18 +1061,11 @@ public static class DemoCaseStudySeeder
             dept.ManagerEmployeeId = mgrEmp.Id;
             managersByDept[deptSpec.Code] = mgrEmp;
 
-            var headPurpose = deptSpec.Code switch
-            {
-                "SALE" => "Đoạn 5: trưởng phòng Sale soạn bài, giao bài, chấm và công bố; Đoạn 6: dashboard phòng",
-                "MKT" => "Đoạn 5: trưởng phòng Marketing nhận nhiệm vụ đánh giá",
-                _ => "Trưởng phòng: dashboard phòng, nhiệm vụ đánh giá (bộ phận chưa ai đủ điều kiện)",
-            };
-            accounts.Add(new DemoSeedAccountRecord(
-                orgName, orgCode, Roles.Manager, fullName, dept.Name, pos.Name, purposePrefix + headPurpose, email, mgrPwd, ExportToCsv: true));
+            accounts.Add(CaseStudyAccount(orgName, orgCode, isMainOrg, Roles.Manager, mgrUser, mgrPwd, dept, pos));
         }
         await db.SaveChangesAsync(cancellationToken);
 
-        // Tạo 30 Employee theo kịch bản A/B/C/D
+        // Tạo nhân viên theo EmployeeTemplates
         var employees = new List<(EmployeeTemplate Template, Employee Employee, PositionSpec Position, Department Department)>();
         foreach (var tpl in EmployeeTemplates)
         {
@@ -1085,7 +1085,7 @@ public static class DemoCaseStudySeeder
                 JobPositionId = pos.Id,
                 DirectManagerId = mgr?.Id,
                 UserId = empUser.Id,
-                EmployeeCode = $"EMP-{tpl.Index:000}",
+                EmployeeCode = EmployeeCodeOf(tpl),
                 FullName = fullName,
                 WorkEmail = email,
                 Status = Statuses.Employee.Active,
@@ -1094,8 +1094,7 @@ public static class DemoCaseStudySeeder
             employeesCreated++;
             employees.Add((tpl, emp, posSpec, dept));
 
-            accounts.Add(new DemoSeedAccountRecord(
-                orgName, orgCode, Roles.Employee, fullName, dept.Name, pos.Name, purposePrefix + tpl.Purpose, email, empPwd, ExportToCsv: true));
+            accounts.Add(CaseStudyAccount(orgName, orgCode, isMainOrg, Roles.Employee, empUser, empPwd, dept, pos, tpl));
         }
         await db.SaveChangesAsync(cancellationToken);
 
@@ -1671,6 +1670,10 @@ public static class DemoCaseStudySeeder
             "Đoạn 6: tổ chức để Admin tạm ngưng rồi khôi phục"),
     };
 
+    private static DemoSeedAccountRecord EmptyOrgAccount(
+        string code, string name, string ownerEmail, string ownerName, string purpose, string password) =>
+        new(name, code, Roles.Owner, ownerName, "Ban Giám đốc", "Chủ doanh nghiệp", purpose, ownerEmail, password, ExportToCsv: true);
+
     /// <summary>A trial organization just registered: owner, framework, positions and courses; no employee, no survey.</summary>
     private static async Task<(bool Seeded, int UsersCreated)> SeedEmptyTrialOrgAsync(
         AppDbContext db,
@@ -1685,6 +1688,7 @@ public static class DemoCaseStudySeeder
     {
         if (await db.Organizations.AnyAsync(o => o.Code == code, cancellationToken))
         {
+            accounts.Add(EmptyOrgAccount(code, name, ownerEmail, ownerName, purpose, KeptPassword));
             return (false, 0);
         }
 
@@ -1694,8 +1698,7 @@ public static class DemoCaseStudySeeder
         await db.SaveChangesAsync(cancellationToken);
 
         var (owner, created, password) = await EnsureOrgUserAsync(db, passwordHasher, org.Id, ownerEmail, ownerName, Roles.Owner);
-        accounts.Add(new DemoSeedAccountRecord(name, code, Roles.Owner, owner.DisplayName, "Ban Giám đốc", "Chủ doanh nghiệp",
-            purpose, owner.Email, password, ExportToCsv: true));
+        accounts.Add(EmptyOrgAccount(code, name, ownerEmail, ownerName, purpose, password));
 
         db.TrialWorkspaces.Add(new TrialWorkspace
         {
@@ -2122,7 +2125,7 @@ public static class DemoCaseStudySeeder
         if (ownerCreated) usersCreated++;
         accounts.Add(new DemoSeedAccountRecord(
             TrialProspectOrgName, TrialProspectOrgCode, Roles.Owner, owner.DisplayName,
-            "Ban Giám đốc", "Chủ doanh nghiệp", "Đoạn 1: dùng thử, 12 nhân viên đã làm khảo sát, xem kết quả và Khung năng lực số", owner.Email, ownerPwd, ExportToCsv: true));
+            "Ban Giám đốc", "Chủ doanh nghiệp", TrialProspectOwnerPurpose, owner.Email, ownerPwd, ExportToCsv: true));
 
         // Tổ chức đang DÙNG THỬ: ConvertedAt = null, EndsAt ở tương lai, KHÔNG tạo CourseOrders và KHÔNG tạo Subscription trả phí.
         // Đã có kết quả khảo sát được công bố (ReportPublishedAt != null) để Owner xem ngay báo cáo trên /enterprise/trial.
@@ -2188,7 +2191,7 @@ public static class DemoCaseStudySeeder
             if (empCreated) usersCreated++;
             accounts.Add(new DemoSeedAccountRecord(
                 TrialProspectOrgName, TrialProspectOrgCode, Roles.Employee, fullName, dept.Name, pos.Name,
-                "Đoạn 1: nhân viên đã làm khảo sát (dùng thử), xem kết quả của mình", email, empPwd, ExportToCsv: true));
+                TrialProspectEmployeePurpose, email, empPwd, ExportToCsv: true));
 
             var emp = new Employee
             {
@@ -2219,6 +2222,9 @@ public static class DemoCaseStudySeeder
         return (true, usersCreated, employeesCreated);
     }
 
+    private const string TrialProspectOwnerPurpose = "Đoạn 1: dùng thử, 12 nhân viên đã làm khảo sát, xem kết quả và Khung năng lực số";
+    private const string TrialProspectEmployeePurpose = "Đoạn 1: nhân viên đã làm khảo sát (dùng thử), xem kết quả của mình";
+
     private static async Task CollectExistingTrialProspectForCsvAsync(
         AppDbContext db,
         Organization org,
@@ -2238,9 +2244,22 @@ public static class DemoCaseStudySeeder
         {
             accounts.Add(new DemoSeedAccountRecord(
                 TrialProspectOrgName, org.Code, Roles.Owner, owner.DisplayName,
-                "Ban Giám đốc", "Chủ doanh nghiệp", "Đoạn 1: dùng thử, 12 nhân viên đã làm khảo sát, xem kết quả và Khung năng lực số", owner.Email,
-                "(đã tồn tại — giữ nguyên mật khẩu cũ; chạy reset-seed-demo để cấp lại)", ExportToCsv: true));
+                "Ban Giám đốc", "Chủ doanh nghiệp", TrialProspectOwnerPurpose, owner.Email,
+                KeptPassword, ExportToCsv: true));
         }
+
+        var members = await (
+            from employee in db.Employees.AsNoTracking()
+            join user in db.Users.AsNoTracking() on employee.UserId equals user.Id
+            join department in db.Departments.AsNoTracking() on employee.DepartmentId equals department.Id
+            join position in db.JobPositions.AsNoTracking() on employee.JobPositionId equals position.Id
+            where employee.OrganizationId == org.Id
+            orderby user.Email
+            select new { user.DisplayName, user.Email, Department = department.Name, Position = position.Name }
+        ).ToListAsync(cancellationToken);
+        accounts.AddRange(members.Select(m => new DemoSeedAccountRecord(
+            TrialProspectOrgName, org.Code, Roles.Employee, m.DisplayName, m.Department, m.Position,
+            TrialProspectEmployeePurpose, m.Email, KeptPassword, ExportToCsv: true)));
     }
 
     private static async Task<(User User, bool Created, string Password)> EnsurePlatformUserAsync(
@@ -2261,7 +2280,7 @@ public static class DemoCaseStudySeeder
                 existing.LastLoginAt = DateTimeOffset.UtcNow.AddDays(-2);
                 await db.SaveChangesAsync();
             }
-            return (existing, false, "(đã tồn tại — giữ nguyên mật khẩu cũ; chạy reset-seed-demo để cấp lại)");
+            return (existing, false, KeptPassword);
         }
 
         var now = DateTimeOffset.UtcNow;
@@ -2289,11 +2308,14 @@ public static class DemoCaseStudySeeder
         return (user, true, password);
     }
 
+    /// <summary>
+    /// Every account of a case-study organization that already exists, as the first run exports it: the file is written
+    /// again, and an account missing from it is one nobody can sign in with.
+    /// </summary>
     private static async Task CollectExistingAccountsForCsvAsync(
         AppDbContext db,
         Organization org,
         string orgName,
-        string slug,
         bool isMainOrg,
         List<DemoSeedAccountRecord> accounts,
         CancellationToken cancellationToken)
@@ -2303,47 +2325,62 @@ public static class DemoCaseStudySeeder
             .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
             .ToListAsync(cancellationToken);
         var employees = await db.Employees.AsNoTracking()
-            .Where(e => e.OrganizationId == org.Id)
-            .ToDictionaryAsync(e => e.UserId ?? Guid.Empty, cancellationToken);
+            .Where(e => e.OrganizationId == org.Id && e.UserId != null)
+            .ToDictionaryAsync(e => e.UserId!.Value, cancellationToken);
         var departments = await db.Departments.AsNoTracking()
             .Where(d => d.OrganizationId == org.Id)
-            .ToDictionaryAsync(d => d.Id, d => d.Name, cancellationToken);
+            .ToDictionaryAsync(d => d.Id, cancellationToken);
         var positions = await db.JobPositions.AsNoTracking()
             .Where(p => p.OrganizationId == org.Id)
-            .ToDictionaryAsync(p => p.Id, p => p.Name, cancellationToken);
+            .ToDictionaryAsync(p => p.Id, cancellationToken);
 
-        foreach (var u in users.OrderBy(u => u.Email))
+        var rows = users
+            .Select(user =>
+            {
+                var roles = user.UserRoles.Select(ur => ur.Role.Code).ToList();
+                var role = ExportedRoles.FirstOrDefault(roles.Contains) ?? Roles.Employee;
+                return (User: user, Role: role, Employee: employees.GetValueOrDefault(user.Id));
+            })
+            .OrderBy(row => Array.IndexOf(ExportedRoles, row.Role))
+            .ThenBy(row => row.User.Email, StringComparer.Ordinal);
+        foreach (var (user, role, employee) in rows)
         {
-            var role = u.UserRoles.Select(ur => ur.Role?.Code).FirstOrDefault(c => c != Roles.Employee)
-                ?? u.UserRoles.Select(ur => ur.Role?.Code).FirstOrDefault()
-                ?? Roles.Employee;
-            employees.TryGetValue(u.Id, out var emp);
-            var deptName = emp != null && departments.TryGetValue(emp.DepartmentId, out var dn) ? dn : "—";
-            var posName = emp?.JobPositionId is { } pid && positions.TryGetValue(pid, out var pn) ? pn : "—";
-
-            var group = "—";
-            var export = role is Roles.Owner or Roles.Research;
-            if (role == Roles.Manager)
-            {
-                export = isMainOrg || u.Email.StartsWith("manager.acc.", StringComparison.OrdinalIgnoreCase);
-            }
-            else if (role == Roles.Employee && emp != null && int.TryParse(emp.EmployeeCode.Replace("EMP-", ""), out var idx))
-            {
-                var tpl = EmployeeTemplates.FirstOrDefault(t => t.Index == idx);
-                if (tpl != null)
-                {
-                    group = tpl.StatusGroup;
-                    export = isMainOrg ? idx is 1 or 9 or 12 or 17 or 25 : idx is 1 or 17;
-                }
-            }
-
-            if (export)
-            {
-                accounts.Add(new DemoSeedAccountRecord(
-                    orgName, org.Code, role, u.DisplayName, deptName, posName, group, u.Email,
-                    "(đã tồn tại — giữ nguyên mật khẩu cũ; chạy reset-seed-demo để cấp lại)", ExportToCsv: true));
-            }
+            var template = role == Roles.Employee && employee != null
+                ? EmployeeTemplates.FirstOrDefault(t => employee.EmployeeCode == EmployeeCodeOf(t))
+                : null;
+            accounts.Add(CaseStudyAccount(orgName, org.Code, isMainOrg, role, user, KeptPassword,
+                employee == null ? null : departments.GetValueOrDefault(employee.DepartmentId),
+                employee?.JobPositionId is { } positionId ? positions.GetValueOrDefault(positionId) : null,
+                template));
         }
+    }
+
+    /// <summary>The roles of a case-study organization, in the order the account file lists them.</summary>
+    private static readonly string[] ExportedRoles = { Roles.Owner, Roles.Research, Roles.Manager, Roles.Employee };
+
+    private static string EmployeeCodeOf(EmployeeTemplate template) => $"EMP-{template.Index:000}";
+
+    /// <summary>One line of the account file for a case-study organization: where the person sits and what the demo uses the account for.</summary>
+    private static DemoSeedAccountRecord CaseStudyAccount(
+        string orgName, string orgCode, bool isMainOrg, string role, User user, string password,
+        Department? department = null, JobPosition? position = null, EmployeeTemplate? template = null)
+    {
+        var (departmentName, positionName, purpose) = role switch
+        {
+            Roles.Owner => ("Ban Giám đốc", "Chủ doanh nghiệp",
+                "Đoạn 2, 4, 5, 6: khoảng trống, mua khóa, bật R&D, mở đợt Đánh giá sau học, báo cáo, chatbot"),
+            Roles.Research => ("Khối Nghiên cứu & Đào tạo", "Chuyên viên R&D",
+                "Đoạn 2: duyệt và sửa khóa vừa mua, AI gợi ý (R&D đang tắt, Owner bật trước)"),
+            Roles.Manager => (department?.Name ?? "—", position?.Name ?? "—", department?.Code switch
+            {
+                "SALE" => "Đoạn 5: trưởng phòng Sale soạn bài, giao bài, chấm và công bố; Đoạn 6: dashboard phòng",
+                "MKT" => "Đoạn 5: trưởng phòng Marketing nhận nhiệm vụ đánh giá",
+                _ => "Trưởng phòng: dashboard phòng, nhiệm vụ đánh giá (bộ phận chưa ai đủ điều kiện)",
+            }),
+            _ => (department?.Name ?? "—", position?.Name ?? "—", template?.Purpose ?? "Tài khoản thêm sau khi tạo dữ liệu demo"),
+        };
+        return new DemoSeedAccountRecord(orgName, orgCode, role, user.DisplayName, departmentName, positionName,
+            (isMainOrg ? string.Empty : "Tập (bản sao DEMO-MAIN): ") + purpose, user.Email, password, ExportToCsv: true);
     }
 
     private static decimal[] SplitWeightsTo100(int count)
