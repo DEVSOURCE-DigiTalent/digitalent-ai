@@ -65,7 +65,8 @@ export function PulseEmployeeLayout() {
   const trialLearning = trial && !owner && myTrial?.status === 'REVIEWED' &&
     (!overview?.hasPosition || !overview.hasTargets || Boolean(overview.awaitingFramework));
   const isWaiting = myTrial?.status === 'SUBMITTED' || gate === 'waiting';
-  const isGateActive = Boolean(gate && myTrial && !manager);
+  // A department head is held on the survey like an employee until they hand it in; after that they keep their team pages.
+  const isGateActive = Boolean(gate && myTrial && (!manager || gate === 'todo'));
   const shouldFocus = Boolean(exam || isGateActive || (!manager && pathname === PULSE_PATHS.trialTest && isWaiting));
 
   useEffect(() => {
