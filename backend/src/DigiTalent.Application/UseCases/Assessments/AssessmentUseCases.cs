@@ -1,3 +1,4 @@
+using DigiTalent.Application.Common.Authorization;
 using DigiTalent.Application.Common.Exceptions;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.Common.UseCases;
@@ -238,6 +239,10 @@ public class SubmitAttemptUseCase : IUseCase<SubmitAttemptInput, AttemptResultDt
     }
 }
 
+/// <summary>
+/// Assessment attempts of the employees the caller may see (EmployeeScope): the owner sees the organization, a manager
+/// the departments they lead and themselves, anyone else only themselves. An EmployeeId outside that scope returns no rows.
+/// </summary>
 public class GetAssessmentHistoryUseCase : IUseCase<GetAssessmentHistoryInput, GetAssessmentHistoryOutput>
 {
     private readonly IApplicationDbContext _context;
@@ -252,13 +257,14 @@ public class GetAssessmentHistoryUseCase : IUseCase<GetAssessmentHistoryInput, G
     public async Task<GetAssessmentHistoryOutput> ExecuteAsync(GetAssessmentHistoryInput input)
     {
         var organizationId = _currentUser.GetRequiredOrganizationId();
+        var employees = new EmployeeScope(_context, _currentUser).VisibleEmployees(includeSelf: true);
 
         var query =
             from att in _context.AssessmentAttempts.AsNoTracking()
             join a in _context.Assessments.AsNoTracking() on att.AssessmentId equals a.Id
             join c in _context.Courses.AsNoTracking() on a.CourseId equals c.Id
             join enr in _context.Enrollments.AsNoTracking() on att.EnrollmentId equals enr.Id
-            join emp in _context.Employees.AsNoTracking() on enr.EmployeeId equals emp.Id
+            join emp in employees.AsNoTracking() on enr.EmployeeId equals emp.Id
             where c.OrganizationId == organizationId
             select new { att, a, c, emp };
 
