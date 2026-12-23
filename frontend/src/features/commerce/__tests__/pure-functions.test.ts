@@ -24,10 +24,11 @@ describe('passwordSchema (P13, §4.10, T21)', () => {
   });
 
   it('rejects passwords longer than 72 bytes, counting accented letters by their bytes', () => {
-    expect(passwordSchema.safeParse('a'.repeat(72)).success).toBe(true);
-    expect(passwordSchema.safeParse('a'.repeat(73)).success).toBe(false);
-    expect(passwordSchema.safeParse('ệ'.repeat(24)).success).toBe(true);
-    expect(passwordSchema.safeParse('ệ'.repeat(25)).success).toBe(false);
+    expect(passwordSchema.safeParse('ab'.repeat(36)).success).toBe(true);
+    expect(passwordSchema.safeParse('ab'.repeat(36) + 'c').success).toBe(false);
+    // 'ệ' is 3 bytes in UTF-8: 23 of them + 3 letters = 72 bytes. Not one repeated letter, which counts as common.
+    expect(passwordSchema.safeParse('ệ'.repeat(23) + 'abc').success).toBe(true);
+    expect(passwordSchema.safeParse('ệ'.repeat(23) + 'abcd').success).toBe(false);
   });
 });
 
