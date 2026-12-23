@@ -172,14 +172,6 @@ route('POST', `${BASE}/grading/:assignmentId/evaluation/return`, (context) => co
   return sheetOf(data, found.campaign, found.task, found.assignment, found.employeeId, true, new Date());
 })), { permission: P.POST_ASSESSMENT_GRADE, message: 'Đã gửi lại phiếu chấm.' });
 
-route('POST', `${BASE}/grading/:assignmentId/ai-review`, (context) => {
-  const data = context.org();
-  return rule(() => {
-    paperFound(context, data);
-    throw paperRule(409, 'Bản demo chưa nối AI nên không có gợi ý. Bạn tự chọn Đạt / Chưa đạt và viết nhận xét.', 'AI_NOT_CONFIGURED', 'ai');
-  });
-}, { permission: P.POST_ASSESSMENT_GRADE });
-
 // ----- Publishing ------------------------------------------------------------------------------------------
 
 route('POST', `${BASE}/tasks/:taskId/publish`, (context) => context.update((data) => rule(() => {

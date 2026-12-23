@@ -48,13 +48,6 @@ export function sameForm(a: GradingForm, b: GradingForm): boolean {
   return a.verdict === b.verdict && a.feedback.trim() === b.feedback.trim();
 }
 
-/** Multiple choice for reference: right answers over questions, summed over the paper; null when it has none. */
-export function choiceTally(sheet: Pick<GradingSheet, 'answers'>): { correct: number; total: number } | null {
-  const counted = sheet.answers.filter((a) => a.correctCount != null);
-  if (counted.length === 0) return null;
-  return { correct: counted.reduce((sum, a) => sum + a.correctCount!, 0), total: counted.reduce((sum, a) => sum + a.questionCount, 0) };
-}
-
 // ----- Where a paper stands -------------------------------------------------------------------
 
 export const EVALUATION_STATUS: Record<EvaluationStatus, { label: string; tone: Tone }> = {
@@ -149,7 +142,7 @@ export function supportFormProblem(form: { target: SupportTarget | null; wantsCo
 
 // ----- The grading desk (SHR-09, plan §5.6) ------------------------------------------------------------------------
 
-/** What one block of the paper holds, in a few words, for "Tóm tắt bài làm" when no AI reads the paper. */
+/** What one block of the paper holds, in a few words, for "Tóm tắt bài làm". */
 export function answerFact(section: PaperSection, answer: SubmissionAnswer | undefined): { text: string; empty: boolean } {
   if (section.kind === 'MULTIPLE_CHOICE') {
     const total = answer?.questionCount || section.questions.length;

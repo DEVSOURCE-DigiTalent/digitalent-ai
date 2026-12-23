@@ -53,25 +53,11 @@
 }
 .pas-grade__blocks { display: grid; gap: 14px; min-width: 0; }
 
-.pas-ai-off { margin: 0; font-size: 12.5px; }
-.pas-ai-ask { justify-self: start; }
-.pas-gradesheet__tally { margin: 0; color: var(--po-muted, #5b6b7f); font-size: 13px; }
-.pas-gradesheet__tally b { color: var(--po-ink, #17243f); font-variant-numeric: tabular-nums; }
 
-.pas-ai { display: grid; gap: 8px; padding: 12px 14px; border: 1px solid color-mix(in srgb, #7c5cd6 30%, transparent); border-radius: 12px; background: color-mix(in srgb, #7c5cd6 7%, var(--po-surface, #fff)); }
-.pas-ai__head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 0; color: #6a4bc4; font-size: 13px; }
-html[data-theme='dark'] .pas-ai__head { color: #c3b2f5; }
-.pas-ai__summary { margin: 0; font-size: 13px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
-.pas-ai__reasons { display: grid; gap: 4px; margin: 0; padding-left: 18px; color: var(--po-muted, #5b6b7f); font-size: 12.5px; line-height: 1.5; }
-.pas-ai__foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
-.pas-ai__foot small { color: var(--po-muted, #5b6b7f); font-size: 12px; }
 
 .pas-gradesheet { gap: 0; padding: 0; overflow: hidden; }
 .pas-gradesheet > * { padding: 16px 18px; }
 .pas-gradesheet > * + * { border-top: 1px solid var(--po-line, #e0e8ee); }
-.pas-gradesheet > .pas-ai { border-right: 0; border-bottom: 0; border-left: 0; border-radius: 0; }
-.pas-gradesheet > .pas-ai:first-child { border-top: 0; }
-.pas-gradesheet__ai { display: grid; gap: 6px; }
 
 .pas-gradesheet__part { display: grid; gap: 10px; }
 .pas-gradesheet__part h2 { margin: 0; font-size: 14px; font-weight: 800; }

@@ -114,10 +114,6 @@ export function sheetOf(data: OrgData, campaign: MockPostAssessmentCampaign, tas
       approvedAt: evaluation.approvedAt ?? null,
       publishedAt: evaluation.publishedAt ?? null,
     },
-    // The mock never invents an AI reading.
-    aiReview: null,
-    aiAvailable: (a.answers ?? []).some((x) => Boolean(x.text?.trim())),
-    aiConfigured: false,
     // As the server's GradingWork.CanGrade: whoever runs the task may change a finished grade until it is published.
     canGrade: handles && running && (a.status === 'SUBMITTED' || a.status === 'GRADED') && !a.reviewerUserId && evaluation?.status !== 'AWAITING_APPROVAL',
     canApprove: handles && running && a.status === 'SUBMITTED' && evaluation?.status === 'AWAITING_APPROVAL',

@@ -1,12 +1,12 @@
+import { useRealtimeHold } from '@/hooks/use-realtime-hold';
 import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
-import { ArrowLeft, ArrowRight, Check, CircleAlert, Keyboard, Lock, MessageSquareText, PenLine, Sparkles, Undo2, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, CircleAlert, Keyboard, Lock, MessageSquareText, PenLine, Undo2, X } from 'lucide-react';
 import { Modal } from '@/components/shared';
 import { PageLoading } from '@/components/shared/LoadingState';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import {
-  useAiReview,
   useApproveEvaluation,
   useCompleteEvaluation,
   useGradingQueue,
@@ -21,7 +21,6 @@ import { AnswerContent, BlockCard, QuestionKey } from '../components/blocks';
 import { LoadError, Pill } from '../components/parts';
 import {
   answerFact,
-  choiceTally,
   EVALUATION_STATUS,
   formProblems,
   formFromSheet,
@@ -33,7 +32,7 @@ import {
   VERDICT_LABEL,
   type GradingForm,
 } from '../lib/grading';
-import { errorCode, errorText, formatDay, REASON_MIN, reasonReady } from '../lib/post-assessment';
+import { errorText, formatDay, REASON_MIN, reasonReady } from '../lib/post-assessment';
 import { deskOf, gradingPath, taskHome, type Desk } from '../lib/paths';
 import '../post-assessment.css';
 import '../post-assessment-paper.css';
@@ -42,8 +41,7 @@ import '../post-assessment-relay.css';
 
 /**
  * SHR-09 / MT-09 "Chấm bài": what one person handed in, block by block, and the grade on the right (spec §22): Đạt / Chưa
- * đạt and a comment for the employee, with the AI's reading of the paper as a suggestion. Whoever runs the task grades and
- * finishes; R&D or a mentor chosen to grade sends the grade for approval, and the person who runs the task approves it or
+ * đạt and a comment for the employee. Whoever runs the task grades and finishes; R&D or a mentor chosen to grade sends the grade for approval, and the person who runs the task approves it or
  * sends it back.
  */
 export function GradingPage() {
@@ -74,6 +72,7 @@ function Desk({ sheet, desk }: { sheet: GradingSheet; desk: Desk }) {
   const [form, setForm] = useState<GradingForm>(saved);
   const [leaveTo, setLeaveTo] = useState<string | null>(null);
   const dirty = !sameForm(form, saved);
+  useRealtimeHold(dirty);
   const mode: Mode = sheet.canGrade ? 'grade' : sheet.canApprove ? 'approve' : 'read';
   const save = useSaveEvaluation(sheet.person.assignmentId);
 
@@ -208,55 +207,6 @@ function Block({ sheet, section, number }: { sheet: GradingSheet; section: Paper
   );
 }
 
-// ----- The AI's reading ------------------------------------------------------------------------------
-
-/** A suggestion only: "Dùng nhận xét này" copies the text into the comment, the conclusion stays the grader's click. */
-function AiPanel({ sheet, onUseComment }: { sheet: GradingSheet; onUseComment: (comment: string) => void }) {
-  const ask = useAiReview(sheet.person.assignmentId);
-  const review = sheet.aiReview;
-  if (!sheet.aiAvailable && !review) return null;
-  if (!review) {
-    if (!sheet.aiConfigured) return null;
-    return (
-      <div className="pas-gradesheet__ai">
-        <button
-          type="button"
-          className="pas-btn pas-btn--ghost pas-ai-ask"
-          disabled={ask.isPending}
-          onClick={async () => {
-            try {
-              await ask.mutateAsync();
-            } catch (error) {
-              toast.error(errorCode(error) === 'AI_NOT_CONFIGURED' ? 'Chưa bật AI gợi ý.' : errorText(error, 'AI chưa trả lời được. Thử lại sau.'));
-            }
-          }}
-        >
-          <Sparkles size={15} aria-hidden="true" />{ask.isPending ? 'AI đang đọc bài…' : 'AI gợi ý kết quả'}
-        </button>
-      </div>
-    );
-  }
-  return (
-    <section className="pas-ai" aria-labelledby="pas-ai-title">
-      <p className="pas-ai__head">
-        <Sparkles size={14} aria-hidden="true" />
-        <b id="pas-ai-title">AI gợi ý</b>
-        <Pill tone={review.verdict === 'PASSED' ? 'ok' : 'bad'}>{VERDICT_LABEL[review.verdict]}</Pill>
-      </p>
-      <p className="pas-ai__summary">{review.comment}</p>
-      {review.reasons.length > 0 && (
-        <ul className="pas-ai__reasons">
-          {review.reasons.map((reason) => <li key={reason}>{reason}</li>)}
-        </ul>
-      )}
-      <div className="pas-ai__foot">
-        <small>Chỉ để tham khảo · bạn quyết định</small>
-        <button type="button" className="pas-btn pas-btn--ghost pas-btn--small" onClick={() => onUseComment(review.comment)}>Dùng nhận xét này</button>
-      </div>
-    </section>
-  );
-}
-
 // ----- The grade ------------------------------------------------------------------------------------
 
 function Sheet({ sheet, form, setForm, mode, dirty, completeRef }: {
@@ -266,7 +216,6 @@ function Sheet({ sheet, form, setForm, mode, dirty, completeRef }: {
   const editable = mode === 'grade';
   const missing = missingToComplete(form);
   const problems = formProblems(form);
-  const tally = choiceTally(sheet);
   const save = useSaveEvaluation(sheet.person.assignmentId);
   const complete = useCompleteEvaluation(sheet.person.assignmentId);
   const busy = save.isPending || complete.isPending;
@@ -297,9 +246,7 @@ function Sheet({ sheet, form, setForm, mode, dirty, completeRef }: {
 
   return (
     <div className="pas-card pas-gradesheet">
-      {sheet.aiReview && tally && <p className="pas-gradesheet__tally">Trắc nghiệm đúng <b>{tally.correct}/{tally.total}</b> câu</p>}
-      {editable && editing && <AiPanel sheet={sheet} onUseComment={(comment) => setForm((f) => ({ ...f, feedback: comment.slice(0, GRADING_LIMITS.feedback) }))} />}
-      {!sheet.aiReview && <PaperSummary sheet={sheet} />}
+      <PaperSummary sheet={sheet} />
 
       {!editing ? (
         <Concluded sheet={sheet} onEdit={editable ? () => setEditing(true) : undefined} />
@@ -372,7 +319,7 @@ function Concluded({ sheet, onEdit }: { sheet: GradingSheet; onEdit?: () => void
   );
 }
 
-/** "Tóm tắt bài làm": each block in a few words when no AI reads the paper; a line takes you to its block. */
+/** "Tóm tắt bài làm": each block in a few words; a line takes you to its block. */
 function PaperSummary({ sheet }: { sheet: GradingSheet }) {
   if (sheet.sections.length === 0) return null;
   return (
