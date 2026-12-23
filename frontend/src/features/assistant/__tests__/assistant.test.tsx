@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { toHistory, useAssistantChatStore, type AssistantEntry } from '../../../hooks/use-assistant-chat';
 import { cleanReply, sourceLabels } from '../assistant-format';
@@ -78,5 +78,95 @@ describe('AssistantWidget', () => {
     signInAsMock(MOCK_EMAILS.employee, { permissions: [] });
     renderWidget();
     expect(screen.queryByRole('button', { name: 'Mở trợ lý hỗ trợ đào tạo' })).toBeNull();
+  });
+
+  describe('tucking the button into the edge', () => {
+    const OPEN = 'Mở trợ lý hỗ trợ đào tạo';
+    const TUCK = 'Thu nút trợ lý AI vào mép';
+    const SHOW = 'Hiện nút trợ lý AI';
+    const reload = () => { cleanup(); renderWidget(); };
+    const dock = () => document.querySelector<HTMLElement>('.as-dock')!;
+
+    beforeEach(() => {
+      // jsdom has no PointerEvent, so the kind of pointer would be lost.
+      vi.stubGlobal('PointerEvent', class extends MouseEvent {
+        readonly pointerType: string;
+        constructor(type: string, options: MouseEventInit & { pointerType?: string } = {}) {
+          super(type, options);
+          this.pointerType = options.pointerType ?? '';
+        }
+      });
+    });
+
+    afterEach(() => {
+      localStorage.clear();
+      vi.unstubAllGlobals();
+    });
+
+    it('goes in, stays in after a reload and comes back out', () => {
+      signInAsMock(MOCK_EMAILS.employee);
+      renderWidget();
+      fireEvent.click(screen.getByRole('button', { name: TUCK }));
+      expect(dock()).toHaveAttribute('data-tucked', 'true');
+      expect(screen.queryByRole('button', { name: OPEN })).toBeNull();
+
+      reload();
+      expect(dock()).toHaveAttribute('data-tucked', 'true');
+      fireEvent.click(screen.getByRole('button', { name: SHOW }));
+      expect(screen.getByRole('button', { name: OPEN })).toBeInTheDocument();
+
+      reload();
+      expect(dock()).not.toHaveAttribute('data-tucked');
+    });
+
+    it('comes out while the mouse is on it, so one click opens the chat, and is tucked again afterwards', () => {
+      signInAsMock(MOCK_EMAILS.employee);
+      renderWidget();
+      fireEvent.click(screen.getByRole('button', { name: TUCK }));
+      fireEvent.pointerEnter(dock(), { pointerType: 'touch' });
+      expect(screen.queryByRole('button', { name: OPEN })).toBeNull();
+      fireEvent.pointerEnter(dock(), { pointerType: 'mouse' });
+      fireEvent.click(screen.getByRole('button', { name: OPEN }));
+      expect(screen.getByRole('dialog', { name: 'Trợ lý AI DigiTalent' })).toBeInTheDocument();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Đóng trợ lý' }));
+      expect(dock()).toHaveAttribute('data-tucked', 'true');
+      expect(screen.queryByRole('button', { name: OPEN })).toBeNull();
+    });
+
+    it('gives the keyboard back to what opens the chat once the chat is closed, and leaves it alone before', () => {
+      signInAsMock(MOCK_EMAILS.employee);
+      renderWidget();
+      expect(document.body).toHaveFocus();
+      fireEvent.click(screen.getByRole('button', { name: OPEN }));
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      expect(screen.getByRole('button', { name: OPEN })).toHaveFocus();
+
+      fireEvent.click(screen.getByRole('button', { name: TUCK }));
+      fireEvent.pointerEnter(dock(), { pointerType: 'mouse' });
+      fireEvent.click(screen.getByRole('button', { name: OPEN }));
+      fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+      expect(screen.getByRole('button', { name: SHOW })).toHaveFocus();
+    });
+
+    it('remembers the choice for each account on its own', () => {
+      signInAsMock(MOCK_EMAILS.employee);
+      renderWidget();
+      fireEvent.click(screen.getByRole('button', { name: TUCK }));
+      cleanup();
+      signInAsMock(MOCK_EMAILS.manager);
+      renderWidget();
+      expect(dock()).not.toHaveAttribute('data-tucked');
+    });
+
+    it('starts tucked on a phone until the person decides', () => {
+      vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('520px') }));
+      signInAsMock(MOCK_EMAILS.employee);
+      renderWidget();
+      expect(dock()).toHaveAttribute('data-tucked', 'true');
+      fireEvent.click(screen.getByRole('button', { name: SHOW }));
+      reload();
+      expect(dock()).not.toHaveAttribute('data-tucked');
+    });
   });
 });

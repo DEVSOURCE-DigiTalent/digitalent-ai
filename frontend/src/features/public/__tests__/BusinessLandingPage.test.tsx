@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { render, screen, fireEvent, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { PulseBusinessLandingPage } from '../pulse-landing/PulseBusinessLandingPage';
@@ -82,6 +82,20 @@ describe('Pulse enterprise landing page', () => {
     fireEvent.click(within(nav).getByRole('button', { name: 'Đăng ký' }));
 
     expect(screen.getByText('ĐĂNG KÝ TRẢI NGHIỆM')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Khởi tạo phiên trải nghiệm/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Thông tin doanh nghiệp' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Tiếp tục' })).toBeInTheDocument();
+  });
+
+  it('keeps the arrow keys of the sign-up form to the form', async () => {
+    renderBusiness();
+    const nav = screen.getByRole('navigation', { name: 'Điều hướng phân khu' });
+    fireEvent.click(within(nav).getByRole('button', { name: 'Đăng ký' }));
+    const section = document.getElementById('dang-ky')!;
+    await waitFor(() => expect(section).toHaveClass('is-settled'));
+
+    // fireEvent answers false once the page has taken the key to turn the section.
+    expect(fireEvent.keyDown(screen.getByLabelText('Email công việc'), { key: 'ArrowUp' })).toBe(true);
+    expect(fireEvent.keyDown(screen.getByRole('button', { name: 'Quy mô' }), { key: 'PageUp' })).toBe(true);
+    expect(fireEvent.keyDown(document.body, { key: 'ArrowUp' })).toBe(false);
   });
 });

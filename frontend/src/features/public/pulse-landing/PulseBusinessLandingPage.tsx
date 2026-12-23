@@ -37,6 +37,7 @@ import { Scene5ArchitectureModal } from './Scene5ArchitectureModal';
 import { Scene6ArchitectureDiagram } from './Scene6ArchitectureDiagram';
 import { Scene6RotatingWheel } from './Scene6RotatingWheel';
 import { Scene7RegistrationCta } from './Scene7RegistrationCta';
+import { isListScroll, isTyping } from './scene-input';
 import './pulse-bright-landing.css';
 
 // 6 Operational Steps of DigiTalent AI (Scene 3 Frosted Glass Image Slabs)
@@ -1229,6 +1230,7 @@ export function PulseBusinessLandingPage() {
     };
 
     const handleWheel = (e: WheelEvent) => {
+      if (isListScroll(e.target)) return;
       if (scene3ZoomedStepRef.current !== null || zoomedProductIdxRef.current !== null) {
         e.preventDefault();
         return;
@@ -1416,6 +1418,7 @@ export function PulseBusinessLandingPage() {
     };
 
     const handleTouchEnd = (e: TouchEvent) => {
+      if (isListScroll(e.target)) return;
       if (scene3ZoomedStepRef.current !== null || zoomedProductIdxRef.current !== null) return;
       if (window.scrollY > 20 || isAnimatingRef.current) return;
       const touchEndY = e.changedTouches[0].clientY;
@@ -1515,7 +1518,7 @@ export function PulseBusinessLandingPage() {
         }
         return;
       }
-      if (window.scrollY > 20 || isAnimatingRef.current) return;
+      if (window.scrollY > 20 || isAnimatingRef.current || isTyping(e.target)) return;
       if (['ArrowDown', 'PageDown', ' '].includes(e.key)) {
         if (currentSceneRef.current === 1) {
           e.preventDefault();

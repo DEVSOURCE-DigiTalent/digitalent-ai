@@ -1,6 +1,6 @@
 ﻿/* AI assistant widget (classes as-*): works on the enterprise shell (light/dark "Mực & Giấy") and the light Pulse portal. */
 
-.as-fab,
+.as-dock,
 .as-panel {
   --as-bg: #ffffff;
   --as-canvas: #f7f8fd;
@@ -22,7 +22,7 @@
   font-family: inherit;
 }
 
-html.ent-theme[data-theme='dark'] .as-fab,
+html.ent-theme[data-theme='dark'] .as-dock,
 html.ent-theme[data-theme='dark'] .as-panel {
   --as-bg: #11151e;
   --as-canvas: #0c0e12;
@@ -35,6 +35,7 @@ html.ent-theme[data-theme='dark'] .as-panel {
   --as-accent: #f5ca65;
   --as-accent-2: #e5a93c;
   --as-accent-fg: #0c0e12;
+  --as-grad: linear-gradient(135deg, #f5ca65 0%, #e5a93c 100%);
   --as-ok: #7fc48c;
   --as-bad: #ee8e80;
   --as-bad-soft: rgba(238, 142, 128, 0.14);
@@ -42,44 +43,62 @@ html.ent-theme[data-theme='dark'] .as-panel {
   --as-card-shadow: none;
 }
 
-/* ---------- Launcher ---------- */
-.as-fab {
+/* ---------- Launcher: a tab on the screen edge that slides the button in and out ---------- */
+.as-dock {
   position: fixed;
-  right: 24px;
+  right: 0;
   bottom: 24px;
   z-index: 45;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 8px;
-  height: 52px;
-  padding: 0 20px 0 16px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--as-grad);
-  color: var(--as-accent-fg);
-  font: inherit;
-  font-size: 14px;
-  font-weight: 600;
-  box-shadow: var(--as-shadow);
-  cursor: pointer;
-  transition: transform 0.18s ease, box-shadow 0.18s ease;
-}
-.as-fab.as-fab-compact { width: 48px; height: 48px; padding: 0; justify-content: center; border-radius: 50%; }
-.as-fab::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  box-shadow: 0 0 0 0 color-mix(in srgb, var(--as-accent) 45%, transparent);
-  animation: as-ring 2.8s ease-out infinite;
+  gap: 4px;
+  /* The box is wider than what is drawn once the button is in: the page under it must stay clickable. */
   pointer-events: none;
 }
-.as-fab:hover { transform: translateY(-2px); }
-.as-fab:focus-visible { outline: 3px solid color-mix(in srgb, var(--as-accent) 45%, transparent); outline-offset: 3px; }
-@keyframes as-ring {
-  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--as-accent) 40%, transparent); }
-  70%, 100% { box-shadow: 0 0 0 14px transparent; }
+.as-dock[data-peek] { pointer-events: auto; }
+.as-fab,
+.as-dock-tab {
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
 }
+.as-fab {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  background: var(--as-grad);
+  color: var(--as-accent-fg);
+  box-shadow: var(--as-shadow);
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.16s ease, visibility 0s;
+}
+.as-fab:hover { transform: translateY(-2px); }
+.as-dock[data-tucked]:not([data-peek]) .as-fab {
+  transform: translateX(34px) scale(0.6);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 0.2s ease-in, opacity 0.16s ease, visibility 0s linear 0.2s;
+}
+.as-dock-tab {
+  position: relative;
+  width: 22px;
+  height: 44px;
+  border-radius: 11px 0 0 11px;
+  background: var(--as-raised);
+  color: var(--as-fg-2);
+  box-shadow: inset 0 0 0 1px var(--as-line), var(--as-card-shadow);
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+/* The finger gets a larger target than the 22 px that are drawn. */
+.as-dock-tab::before { content: ''; position: absolute; inset: -4px 0 -4px -8px; }
+.as-dock-tab:hover { color: var(--as-accent); }
+.as-dock[data-tucked]:not([data-peek]) .as-dock-tab { background: var(--as-grad); color: var(--as-accent-fg); box-shadow: var(--as-shadow); }
+.as-fab:focus-visible,
+.as-dock-tab:focus-visible { outline: 3px solid color-mix(in srgb, var(--as-accent) 55%, transparent); outline-offset: 2px; }
 
 /* ---------- Panel ---------- */
 .as-panel {
@@ -107,8 +126,7 @@ html.ent-theme[data-theme='dark'] .as-panel {
 
 @media (max-width: 520px) {
   .as-panel { right: 0; left: 0; bottom: 0; width: auto; height: 100dvh; border-radius: 0; border: 0; }
-  .as-fab { right: 16px; bottom: 16px; width: 52px; padding: 0; justify-content: center; }
-  .as-fab-label { display: none; }
+  .as-dock { bottom: 16px; }
 }
 
 /* Header */
@@ -408,8 +426,8 @@ html.ent-theme[data-theme='dark'] .as-panel {
 .as-hint { margin: 7px 2px 0; font-size: 11px; line-height: 1.4; color: var(--as-fg-3); text-align: center; }
 
 @media (prefers-reduced-motion: reduce) {
-  .as-panel, .as-fab::after, .as-typing span, .as-avatar-busy svg { animation: none; }
-  .as-fab, .as-suggestion, .as-send { transition: none; }
+  .as-panel, .as-typing span, .as-avatar-busy svg { animation: none; }
+  .as-fab, .as-dock[data-tucked]:not([data-peek]) .as-fab, .as-dock-tab, .as-suggestion, .as-send { transition: none; }
 }
 
 /* ---------- Markdown inside bot replies ---------- */

@@ -700,6 +700,8 @@ Kết thúc|Finish
 Đã hoàn thành bài đánh giá|Assessment complete
 Trợ lý AI|AI assistant
 Mở trợ lý hỗ trợ đào tạo|Open learning assistant
+Hiện nút trợ lý AI|Show the AI assistant button
+Thu nút trợ lý AI vào mép|Tuck the AI assistant button away
 Không thể tải thông tin tổng quan doanh nghiệp|Unable to load the business overview
 Đang tải tổng quan|Loading overview
 Đang tải dữ liệu|Loading data

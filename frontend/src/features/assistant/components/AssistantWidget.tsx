@@ -20,11 +20,13 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useAssistantChat } from '../../../hooks/use-assistant-chat';
+import { useAssistantDock } from '../../../hooks/use-assistant-dock';
 import { useCurrentUser } from '../../../hooks/use-current-user';
 import { PERMISSIONS, usePermission } from '../../../hooks/use-permission';
 import { ROLES } from '../../../lib/roles';
 import { ASSISTANT_MAX_LENGTH } from '../../../services/assistant.service';
 import { cleanReply, formatTime, sourceLabels } from '../assistant-format';
+import { AssistantLauncher } from './AssistantLauncher';
 import { AssistantMarkdown } from './AssistantMarkdown';
 import '../assistant.css';
 
@@ -85,7 +87,9 @@ export function AssistantWidget() {
   const { can, is } = usePermission();
   const fullName = useCurrentUser((s) => s.user?.fullName);
   const chat = useAssistantChat();
+  const { tucked, setTucked } = useAssistantDock();
   const [draft, setDraft] = useState('');
+  const [justClosed, setJustClosed] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -104,6 +108,11 @@ export function AssistantWidget() {
   const role = is(ROLES.OWNER) ? ROLES.OWNER : is(ROLES.MANAGER) ? ROLES.MANAGER : ROLES.EMPLOYEE;
   const suggestions = SUGGESTIONS[role] ?? SUGGESTIONS[ROLES.EMPLOYEE];
   const name = givenName(fullName);
+
+  const close = () => {
+    setJustClosed(true);
+    setOpen(false);
+  };
 
   const submit = (text: string) => {
     if (!text.trim() || pending) return;
@@ -125,15 +134,12 @@ export function AssistantWidget() {
 
   if (!open) {
     return (
-      <button
-        type="button"
-        className="as-fab as-fab-compact"
-        onClick={() => setOpen(true)}
-        aria-label={translateUi("Mở trợ lý hỗ trợ đào tạo")}
-        title={translateUi("Trợ lý AI")}
-      >
-        <Bot size={22} aria-hidden="true" />
-      </button>
+      <AssistantLauncher
+        tucked={tucked}
+        onTuckedChange={setTucked}
+        onOpen={() => setOpen(true)}
+        takeFocus={justClosed}
+      />
     );
   }
 
@@ -143,7 +149,7 @@ export function AssistantWidget() {
       role="dialog"
       aria-label="Trợ lý AI DigiTalent"
       onKeyDown={(event) => {
-        if (event.key === 'Escape') setOpen(false);
+        if (event.key === 'Escape') close();
       }}
     >
       <header className="as-head">
@@ -169,7 +175,7 @@ export function AssistantWidget() {
             <MessageSquarePlus size={17} />
           </button>
         )}
-        <button type="button" className="as-icon-btn" onClick={() => setOpen(false)} aria-label="Đóng trợ lý" title="Đóng (Esc)">
+        <button type="button" className="as-icon-btn" onClick={close} aria-label="Đóng trợ lý" title="Đóng (Esc)">
           <X size={18} />
         </button>
       </header>
