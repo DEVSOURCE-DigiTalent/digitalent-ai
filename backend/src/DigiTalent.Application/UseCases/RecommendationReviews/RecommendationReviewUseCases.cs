@@ -22,9 +22,7 @@ public class GetRecommendationReviewsUseCase : IUseCase<GetRecommendationReviews
     public async Task<GetRecommendationReviewsOutput> ExecuteAsync(GetRecommendationReviewsInput input)
     {
         var orgId = _currentUser.GetRequiredOrganizationId();
-        var employees = _currentUser.IsDepartmentManager && !_currentUser.IsAdmin
-            ? new EmployeeScope(_context, _currentUser).VisibleEmployees()
-            : _context.Employees;
+        var employees = new EmployeeScope(_context, _currentUser).VisibleEmployees(includeSelf: true);
 
         var query =
             from rr in _context.RecommendationReviews.AsNoTracking()
@@ -174,8 +172,7 @@ public class DismissReviewUseCase : IUseCase<DismissReviewInput, ReviewActionOut
 
     public async Task<ReviewActionOutput> ExecuteAsync(DismissReviewInput input)
     {
-        if (_currentUser.IsDepartmentManager && !_currentUser.IsAdmin)
-            await new EmployeeScope(_context, _currentUser).GetVisibleEmployeeAsync(input.EmployeeId);
+        await new EmployeeScope(_context, _currentUser).GetVisibleEmployeeAsync(input.EmployeeId, includeSelf: true);
 
         var orgId = _currentUser.GetRequiredOrganizationId();
         var userId = _currentUser.UserId ?? throw new ForbiddenException("User not authenticated.");
@@ -214,8 +211,7 @@ public class ReopenReviewUseCase : IUseCase<ReopenReviewInput, ReviewActionOutpu
 
     public async Task<ReviewActionOutput> ExecuteAsync(ReopenReviewInput input)
     {
-        if (_currentUser.IsDepartmentManager && !_currentUser.IsAdmin)
-            await new EmployeeScope(_context, _currentUser).GetVisibleEmployeeAsync(input.EmployeeId);
+        await new EmployeeScope(_context, _currentUser).GetVisibleEmployeeAsync(input.EmployeeId, includeSelf: true);
 
         var orgId = _currentUser.GetRequiredOrganizationId();
 

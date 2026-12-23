@@ -141,6 +141,8 @@ internal sealed class SkillGapTestWorld
 
     public ICurrentUser EmployeeSelf(Employee employee) => CurrentUser(employeeId: employee.Id, departmentId: employee.DepartmentId);
 
+    public ICurrentUser MemberWithoutEmployeeProfile() => CurrentUser();
+
     private ICurrentUser CurrentUser(bool isAdmin = false, bool isDepartmentManager = false, Guid? departmentId = null, Guid? employeeId = null)
     {
         var mock = new Mock<ICurrentUser>();
