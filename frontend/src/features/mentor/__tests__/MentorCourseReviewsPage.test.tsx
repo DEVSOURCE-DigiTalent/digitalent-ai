@@ -1228,4 +1228,36 @@ describe('MentorReviewWorkbench Split View (Phương án 1)', () => {
       );
     });
   });
+
+  it('keeps the submission being graded open when a newer one arrives', async () => {
+    const queueOf = (...items: PulseFinalReviewItem[]): PulseFinalReviewQueue => ({
+      pendingCount: items.length, preAssessmentCount: 0, retryCount: 0, deadlineMissedCount: 0, flaggedCount: 0, reviewedCount: 0,
+      criteria: [{ number: '1', title: 'Nguồn có thể truy vết', description: 'Nêu rõ nguồn số liệu.' }],
+      items,
+    });
+    const open = makeItem({ submissionId: 'sub-open', employeeName: 'Lê Hoàng Long' });
+    const newer = makeItem({
+      submissionId: 'sub-newer',
+      employeeName: 'Phạm Thu Trang',
+      attempts: [{ submissionId: 'sub-newer', attemptNo: 1, evidenceText: 'Bài mới gửi', submittedAt: '2026-11-06T09:00:00.000Z' }],
+    });
+    const getQueue = vi.spyOn(pulseReviewService, 'getQueue')
+      .mockResolvedValue({ data: { success: true, message: 'OK', data: queueOf(open) } } as never);
+
+    renderWorkbenchRoutes('/mentor/course-reviews');
+    const openName = () => within(screen.getByRole('region', { name: 'Thông tin nhân viên và điều hướng hàng chờ' })).getByRole('heading').textContent;
+    await screen.findByRole('region', { name: 'Thông tin nhân viên và điều hướng hàng chờ' });
+    const comment = await screen.findByPlaceholderText(/Nêu cụ thể điểm đã đạt/);
+    fireEvent.change(comment, { target: { value: 'Đang viết dở nhận xét cho bài này.' } });
+
+    // what a realtime reload does: the same queue, now with a newer submission in front
+    getQueue.mockResolvedValue({ data: { success: true, message: 'OK', data: queueOf(open, newer) } } as never);
+    fireEvent.click(screen.getByRole('button', { name: /Làm mới/ }));
+    const list = await screen.findByRole('list', { name: 'Danh sách bài nộp' });
+    await waitFor(() => expect(within(list).getByText('Phạm Thu Trang')).toBeInTheDocument());
+
+    expect(openName()).toContain('Lê Hoàng Long');
+    expect((screen.getByPlaceholderText(/Nêu cụ thể điểm đã đạt/) as HTMLTextAreaElement).value)
+      .toBe('Đang viết dở nhận xét cho bài này.');
+  });
 });

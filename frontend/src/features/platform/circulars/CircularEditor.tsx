@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AxiosError } from 'axios';
 import { AlertTriangle, Archive, CopyPlus, FileUp, RotateCcw, Send, Star } from 'lucide-react';
 import { toast } from 'sonner';
@@ -22,6 +22,7 @@ import { ConfirmBox } from './ConfirmBox';
 import { DownloadMenu, type DownloadKind } from './DownloadMenu';
 import { printHtml } from '@/lib/print-html';
 import { CourseLevelsEditor, FrameworkEditor, type FrameworkSelection } from './FrameworkEditor';
+import { useRealtimeHold } from '@/hooks/use-realtime-hold';
 
 interface Draft {
   documentNumber: string;
@@ -85,7 +86,9 @@ export function CircularEditor({
   const action = useCircularAction();
   const server = detail.data;
   const [draft, setDraft] = useState<Draft | null>(null);
-  const [loaded, setLoaded] = useState<number | null>(null);
+  // The server version the draft was taken from: what counts as unsaved is measured against it, so a save made
+  // elsewhere does not look like an edit made here.
+  const [loaded, setLoaded] = useState<{ revision: number; draft: Draft } | null>(null);
   const [tab, setTab] = useState<Tab>('framework');
   const [selection, setSelection] = useState<FrameworkSelection | null>(null);
   const [pending, setPending] = useState<Pending>(null);
@@ -93,14 +96,16 @@ export function CircularEditor({
   const [downloading, setDownloading] = useState<DownloadKind | null>(null);
   const picker = useRef<HTMLInputElement>(null);
 
-  const dirty = Boolean(server && draft && comparable(draft) !== comparable(draftOf(server)));
+  const take = useCallback((circular: CircularDetail) => {
+    setDraft(draftOf(circular));
+    setLoaded({ revision: circular.revision, draft: draftOf(circular) });
+  }, []);
+  const dirty = Boolean(draft && loaded && comparable(draft) !== comparable(loaded.draft));
+  useRealtimeHold(dirty);
   // A newer version from the server (another tab, a publish) replaces the draft only when nothing is being edited.
   useEffect(() => {
-    if (server && (draft === null || (server.revision !== loaded && !dirty))) {
-      setDraft(draftOf(server));
-      setLoaded(server.revision);
-    }
-  }, [server, draft, loaded, dirty]);
+    if (server && (draft === null || (server.revision !== loaded?.revision && !dirty))) take(server);
+  }, [server, draft, loaded, dirty, take]);
   useEffect(() => { onDirtyChange(dirty); }, [dirty, onDirtyChange]);
   useEffect(() => () => onDirtyChange(false), [onDirtyChange]);
 
@@ -125,13 +130,13 @@ export function CircularEditor({
   const change = (update: (content: CircularContent) => CircularContent) => setDraft((d) => (d ? { ...d, content: update(d.content) } : d));
   const reload = async () => {
     const fresh = await detail.refetch();
-    if (fresh.data) { setDraft(draftOf(fresh.data)); setLoaded(fresh.data.revision); }
+    if (fresh.data) take(fresh.data);
   };
 
   const save = async () => {
     try {
       const saved = await action.mutateAsync(() => platformCircularsService.update(id, {
-        revision: server.revision,
+        revision: loaded?.revision ?? server.revision,
         documentNumber: draft.documentNumber.trim(),
         title: draft.title.trim(),
         issuer: draft.issuer.trim() || null,
@@ -140,8 +145,7 @@ export function CircularEditor({
         changeNote: draft.changeNote.trim() || null,
         content: draft.content,
       }));
-      setDraft(draftOf(saved));
-      setLoaded(saved.revision);
+      take(saved);
       toast.success(published ? 'Đã lưu. Từ lần quét sau, AI của các công ty dùng nội dung mới.' : 'Đã lưu thông tư.');
     } catch (err) {
       if (codeOf(err) === 'CIRCULAR_REVISION_CHANGED') {
@@ -383,7 +387,7 @@ export function CircularEditor({
               : infoMissing ? 'Nhập số hiệu và tên thông tư.'
                 : published ? 'Thay đổi áp dụng ngay khi lưu.' : 'Có thay đổi chưa lưu.'}
           </span>
-          <button type="button" className="btn btn-ghost btn-small" onClick={() => setDraft(draftOf(server))} disabled={action.isPending}>Bỏ thay đổi</button>
+          <button type="button" className="btn btn-ghost btn-small" onClick={() => take(server)} disabled={action.isPending}>Bỏ thay đổi</button>
           <button type="button" className="btn btn-primary btn-small" onClick={() => void save()} disabled={!canSave}>
             {action.isPending ? 'Đang lưu…' : 'Lưu'}
           </button>

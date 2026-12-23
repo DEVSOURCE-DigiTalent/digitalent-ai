@@ -1,5 +1,6 @@
 using DigiTalent.Application.Common.Events;
 using DigiTalent.Application.Common.Interfaces;
+using DigiTalent.Application.Common.Realtime;
 using DigiTalent.Application.UseCases.Reports.GetCourseProgress;
 using DigiTalent.Application.UseCases.Reports.GetLearningActivity;
 using DigiTalent.Application.UseCases.ReportStudio;
@@ -9,10 +10,12 @@ using DigiTalent.Infrastructure.Auth;
 using DigiTalent.Infrastructure.FileStorage;
 using DigiTalent.Infrastructure.Invitations;
 using DigiTalent.Infrastructure.Persistence;
+using DigiTalent.Infrastructure.Realtime;
 using DigiTalent.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace DigiTalent.Infrastructure;
 
@@ -38,6 +41,12 @@ public static class DependencyInjection
         services.AddScoped<IDomainEventDispatcher, DomainEventDispatcher>();
         services.AddScoped<AfterCommitQueue>();
         services.AddScoped<IAfterCommitQueue>(provider => provider.GetRequiredService<AfterCommitQueue>());
+
+        // Realtime: AppDbContext báo dòng vừa lưu, bộ phát gộp rồi gửi tín hiệu (IRealtimeSignalSender nằm ở Api)
+        // Mặc định không gửi đi đâu; Api đăng ký bộ gửi qua hub đè lên.
+        services.TryAddSingleton<IRealtimeSignalSender, NoRealtimeSignalSender>();
+        services.AddSingleton<RealtimeBroadcaster>();
+        services.AddScoped<IDataChangeSink, DataChangeSink>();
 
         // Đăng nhập: tạo token + mã hóa mật khẩu
         var jwtSettings = configuration.GetSection("Jwt").Get<JwtSettings>() ?? new JwtSettings();

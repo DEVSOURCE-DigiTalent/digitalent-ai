@@ -33,6 +33,7 @@ builder.Services.AddSwaggerWithJwt();
 builder.Services.AddSignalR();
 builder.Services.AddSingleton<Microsoft.AspNetCore.SignalR.IUserIdProvider, DigiTalent.Api.Hubs.SubClaimUserIdProvider>(); // user id = claim "sub"
 builder.Services.AddScoped<INotificationSender, DigiTalent.Api.Services.SignalRNotificationSender>();
+builder.Services.AddSingleton<DigiTalent.Application.Common.Realtime.IRealtimeSignalSender, DigiTalent.Api.Services.SignalRSignalSender>();
 
 // Cho phép frontend gọi API. Nhiều địa chỉ thì ngăn cách bằng dấu phẩy.
 var allowedOrigins = (builder.Configuration["AllowedOrigins"] ?? "http://localhost:5173")

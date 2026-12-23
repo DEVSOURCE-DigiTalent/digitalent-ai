@@ -1,3 +1,4 @@
+import { isRefreshBlocked } from '@/lib/realtime/blockers';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -160,13 +161,17 @@ describe('Câu hỏi ôn tập mô đun (§9.2)', () => {
     renderModule();
     fireEvent.click(await screen.findByRole('button', { name: /Bắt đầu bài kiểm tra/ }));
     expect(await screen.findByText(/Trả lời đúng từ \d+ câu \(80%\) để hoàn thành mô-đun/)).toBeTruthy();
+    expect(isRefreshBlocked()).toBe(false);
     answerAll(['q1', 'q2']);
+    // chosen answers would be lost if the quiz were replaced under the learner
+    expect(isRefreshBlocked()).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: /Nộp bài kiểm tra \(2\/2 câu\)/ }));
 
     await waitFor(() =>
       expect(submit).toHaveBeenCalledWith('course-1', 'mod-1', [{ questionId: 'q1', optionId: 'q1-a' }, { questionId: 'q2', optionId: 'q2-a' }], 1),
     );
     expect(await screen.findByRole('heading', { name: 'Xem lại nội dung cần củng cố' })).toBeTruthy();
+    expect(isRefreshBlocked()).toBe(false);
     expect(screen.getByText(/Lần làm thứ 1 chưa đạt \(đúng 1\/2 câu\)/)).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Xem lại phần này →' })).toBeTruthy();
     expect(screen.queryAllByRole('radio')).toHaveLength(0);

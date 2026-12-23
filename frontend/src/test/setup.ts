@@ -12,12 +12,14 @@ configure({ asyncUtilTimeout: 10000 });
 // jsdom does not implement scrolling, which the onboarding spotlight uses on mount.
 Element.prototype.scrollIntoView = vi.fn();
 
-// MainLayout mở kết nối SignalR (useNotificationHub). Trong test không có server → dùng kết nối "câm"
+// Ứng dụng mở kết nối SignalR (useRealtimeSync). Trong test không có server → dùng kết nối "câm"
 // để không gọi mạng / in lỗi negotiation. Test của hook tự ghi đè HubConnectionBuilder.
 vi.mock('@microsoft/signalr', () => {
   const connection = {
     on: vi.fn(),
     off: vi.fn(),
+    onreconnected: vi.fn(),
+    onclose: vi.fn(),
     start: vi.fn(() => Promise.resolve()),
     stop: vi.fn(() => Promise.resolve()),
   };

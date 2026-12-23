@@ -1,3 +1,4 @@
+import { isRefreshBlocked } from '@/lib/realtime/blockers';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -142,6 +143,8 @@ describe('Kiểm tra đầu vào (EM-15)', () => {
 
     // Một câu mỗi lần: chọn rồi sang câu sau; câu cuối có nút xem lại & nộp.
     expect(await screen.findByText('Câu hỏi q1')).toBeTruthy();
+    // the clock is running: no reload while the questions are being answered
+    expect(isRefreshBlocked()).toBe(true);
     ids.forEach((id, i) => {
       fireEvent.click(screen.getByLabelText(`Phương án A của ${id}`));
       if (i < ids.length - 1) fireEvent.click(screen.getByRole('button', { name: 'Câu sau' }));
@@ -161,6 +164,7 @@ describe('Kiểm tra đầu vào (EM-15)', () => {
     expect(answers).toContainEqual({ questionId: 'q1', optionId: 'q1-a' });
 
     expect(await screen.findByText('Chúc mừng! Bạn được bỏ qua phần học')).toBeTruthy();
+    expect(isRefreshBlocked()).toBe(false);
     const finalLink = screen.getByRole('link', { name: /Làm bài đánh giá cuối khóa/ });
     expect(finalLink.getAttribute('href')).toBe(PULSE_PATHS.final('course-1'));
   });

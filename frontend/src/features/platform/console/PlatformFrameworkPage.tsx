@@ -38,6 +38,7 @@ import {
   AlertCircle,
   GraduationCap,
 } from 'lucide-react';
+import { useRealtimeHold } from '@/hooks/use-realtime-hold';
 
 const DESCRIPTION_MIN = 10;
 
@@ -759,6 +760,7 @@ function DomainEditForm({
   const [name, setName] = useState(d.name);
   const [description, setDescription] = useState(d.draftDescription);
   const dirty = name.trim() !== d.name || description.trim() !== d.draftDescription;
+  useRealtimeHold(dirty);
   const valid = name.trim().length >= 2;
 
   const submit = (e: FormEvent) => {

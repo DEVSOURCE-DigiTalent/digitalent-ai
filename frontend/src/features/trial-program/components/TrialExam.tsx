@@ -1,3 +1,4 @@
+import { useRealtimeHold } from '@/hooks/use-realtime-hold';
 import { useContext, useEffect, useState, useSyncExternalStore } from 'react';
 import { Link, UNSAFE_DataRouterContext } from 'react-router-dom';
 import {
@@ -89,6 +90,7 @@ export function TrialExam({ organizationName, deadline, choiceCount, domainCount
   const elapsed = snapshot.startedAt ? Math.max(0, now - snapshot.startedAt) : 0;
   const dataRouter = useContext(UNSAFE_DataRouterContext);
   const busy = recording || stage === 'submitting';
+  useRealtimeHold(busy || stage === 'work');
 
   useEffect(() => {
     if (!busy) return;

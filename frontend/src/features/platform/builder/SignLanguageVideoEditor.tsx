@@ -41,6 +41,7 @@ import { TranscriptEditor } from './TranscriptEditor';
 import { SignAvatarProgress, SignRenderProgress, SignWorkflowSteps, type AvatarRun } from './SignVideoProgress';
 import { SignVideoSettingsDialog } from './SignVideoSettingsDialog';
 import './sign-video.css';
+import { useRealtimeHold } from '@/hooks/use-realtime-hold';
 
 /** Messages of the sign-video API errors, by machine code (403 has no code: the permission filter answers it). */
 function signErrorMessage(err: unknown) {
@@ -96,6 +97,7 @@ export function SignLanguageVideoEditor({ asset, videoRef }: { asset: PlatformAs
   const [dirtyItems, setDirtyItems] = useState<Set<number>>(new Set());
   const [dirtyReview, setDirtyReview] = useState<Set<number>>(new Set());
   const dirty = dirtyItems.size + dirtyReview.size > 0;
+  useRealtimeHold(dirty);
   const previousStatus = useRef<string | undefined>(undefined);
 
   // The server map replaces the local copy unless the admin has unsaved edits.

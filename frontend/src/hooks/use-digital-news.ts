@@ -34,6 +34,8 @@ export function useNewsAiInsight(days: number, focus: string | null, enabled = t
     gcTime: 30 * 60_000,
     retry: false,
     refetchOnWindowFocus: false,
+    // A change in the news must not start another AI analysis by itself.
+    meta: { realtime: false },
   });
 }
 

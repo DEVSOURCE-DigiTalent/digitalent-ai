@@ -15,7 +15,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { usePulseCourse } from '@/hooks/use-pulse';
-import type { PulseCourseDetail } from '@/services/pulse.service';
+import type { PulseCourseDetail, PulseFinalStatus } from '@/services/pulse.service';
 import { LoadError, PageSkeleton } from '../components/ui';
 import { pad2, pulseErrorMessage } from '../lib/labels';
 import { PULSE_PATHS } from '../lib/paths';
@@ -36,6 +36,15 @@ function toSentenceCase(str: string): string {
   const lower = trimmed.toLowerCase();
   return lower.charAt(0).toUpperCase() + lower.slice(1);
 }
+
+/** A final that was sent: the server still says the next step is FINAL, so the page reads where the paper stands. */
+const HELP_AFTER_FINAL = { badge: 'Cần hỗ trợ', hint: 'Bài cuối khóa cần hỗ trợ', text: 'Người hướng dẫn sẽ sắp xếp hỗ trợ trước khi lộ trình tiếp tục.', link: 'Xem nhận xét' };
+const FINAL_SENT: Partial<Record<PulseFinalStatus, typeof HELP_AFTER_FINAL>> = {
+  PENDING: { badge: 'Chờ chấm', hint: 'Đã nộp bài cuối khóa', text: 'Bài đánh giá cuối khóa đã nộp và đang chờ chấm. Kết quả và nhận xét hiện ở đây khi chấm xong.', link: 'Xem bài đã nộp' },
+  RETRY_WAIT: { badge: 'Chờ lần nộp cuối', hint: 'Chờ mở lần nộp cuối', text: 'Lần nộp đầu chưa đạt. Xem nhận xét và chờ mở lần nộp cuối.', link: 'Xem nhận xét' },
+  FLAGGED: HELP_AFTER_FINAL,
+  DEADLINE_MISSED: HELP_AFTER_FINAL,
+};
 
 /**
  * PulseCoursePage — Chi tiết Khóa học & Đề cương
@@ -71,7 +80,9 @@ function CourseView({ detail }: { detail: PulseCourseDetail }) {
   const inReview = Boolean(course.reviewPendingSince) && !approved;
   const canPreAssess = !inReview && (course.preStatus === 'REQUIRED' || detail.nextAction === 'PRE_ASSESSMENT');
   const isPrePending = course.preStatus === 'PENDING' || detail.nextAction === 'PRE_REVIEW';
-  const isFinalReady = detail.nextAction === 'FINAL' || (!approved && passed === modules.length && modules.length > 0);
+  const finalSent = approved ? undefined : FINAL_SENT[course.finalStatus];
+  const isFinalReady = !finalSent
+    && (detail.nextAction === 'FINAL' || (!approved && passed === modules.length && modules.length > 0));
   // Bài kiểm tra vượt học: đạt thì mọi mô-đun tính là đã qua và bài cuối khóa mở.
   const skip = detail.skipTest;
   const skipPassed = skip?.status === 'PASSED';
@@ -132,6 +143,8 @@ function CourseView({ detail }: { detail: PulseCourseDetail }) {
               <span className="pu-c-prog-hint">
                 {approved
                   ? 'Đã hoàn tất toàn bộ khóa học'
+                  : finalSent
+                  ? finalSent.hint
                   : isFinalReady
                   ? 'Đã sẵn sàng làm bài đánh giá cuối khóa'
                   : 'Đạt bài kiểm tra từng mô-đun để mở khóa bài đánh giá'}
@@ -210,6 +223,19 @@ function CourseView({ detail }: { detail: PulseCourseDetail }) {
                 <div className="pu-c-action-btns">
                   <Link to={preAssessmentPath} className="pu-c-btn-secondary">
                     <span>Xem lại bài đã nộp</span>
+                  </Link>
+                </div>
+              </div>
+            ) : finalSent ? (
+              <div className="pu-c-action-waiting">
+                <div className="pu-c-act-head">
+                  <span className="pu-c-act-kicker">Chặng cuối</span>
+                  <span className="pu-c-act-badge waiting">{finalSent.badge}</span>
+                </div>
+                <p className="pu-c-action-text">{finalSent.text}</p>
+                <div className="pu-c-action-btns">
+                  <Link to={PULSE_PATHS.final(course.courseId)} className="pu-c-btn-secondary">
+                    <span>{finalSent.link}</span>
                   </Link>
                 </div>
               </div>
@@ -414,7 +440,7 @@ function CourseView({ detail }: { detail: PulseCourseDetail }) {
           {/* Chặng Đích: Kỳ thi cuối khóa (Final Milestone Node) */}
           <div
             className={`pu-c-timeline-step final-milestone ${
-              approved ? 'passed' : isFinalReady ? 'current' : 'pending'
+              approved ? 'passed' : isFinalReady || finalSent ? 'current' : 'pending'
             }`}
           >
             <div className="pu-c-step-track">
@@ -429,13 +455,18 @@ function CourseView({ detail }: { detail: PulseCourseDetail }) {
                   <span className="pu-c-card-kicker milestone">Chặng đích cuối khóa</span>
                   <span
                     className={`pu-c-step-status ${
-                      approved ? 'passed' : isFinalReady ? 'current' : 'locked'
+                      approved ? 'passed' : isFinalReady || finalSent ? 'current' : 'locked'
                     }`}
                   >
                     {approved ? (
                       <>
                         <Check size={11} strokeWidth={3} />
                         <span>Đã công nhận năng lực</span>
+                      </>
+                    ) : finalSent ? (
+                      <>
+                        <Clock size={11} />
+                        <span>{finalSent.badge}</span>
                       </>
                     ) : isFinalReady ? (
                       <>
@@ -488,6 +519,10 @@ function CourseView({ detail }: { detail: PulseCourseDetail }) {
                     className="pu-c-step-btn outline"
                   >
                     <span>Xem kết quả đánh giá</span>
+                  </Link>
+                ) : finalSent ? (
+                  <Link to={PULSE_PATHS.final(course.courseId)} className="pu-c-step-btn outline">
+                    <span>{finalSent.link}</span>
                   </Link>
                 ) : isFinalReady ? (
                   <Link

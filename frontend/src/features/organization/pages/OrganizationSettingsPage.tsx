@@ -1,3 +1,4 @@
+import { useRealtimeHold } from '@/hooks/use-realtime-hold';
 import { translateUi, useUiLanguage } from '@/lib/i18n';
 import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
@@ -35,6 +36,7 @@ export function OrganizationSettingsPage(){
     }
   };
   const {register,handleSubmit,reset,formState:{errors,isDirty}}=useForm<FormValues>({resolver:zodResolver(schema)});
+  useRealtimeHold(isDirty);
   useEffect(()=>{if(data)reset({name:data.name,industry:data.industry,size:data.size,timezone:data.timezone});},[data,reset]);
   const onSubmit=handleSubmit(async values=>{try{const parsed=schema.parse(values);await save.mutateAsync({...parsed,defaultAssignmentDays:data?.defaultAssignmentDays??30});reset(parsed);toast.success(translateUi('Đã lưu cài đặt tổ chức.'));}catch(error){toast.error(apiErrorMessage(error,'Không lưu được cài đặt tổ chức.'));}});
   return <AccountWorkspace title={translateUi("Cài đặt tổ chức")} section="organization">

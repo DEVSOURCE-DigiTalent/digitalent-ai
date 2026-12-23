@@ -6,6 +6,7 @@ import { shouldRetryQuery } from '@/lib/query-retry';
 import { router } from './router';
 import { AppLoadingScreen } from '@/components/shared/LoadingState';
 import { LanguageEffects } from '@/lib/i18n';
+import { RealtimeSync } from '@/components/shared/RealtimeSync';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -45,6 +46,7 @@ export function AppProviders() {
         <RouterProvider router={router} />
       </Suspense>
       <ThemedToaster />
+      <RealtimeSync />
     </QueryClientProvider>
   );
 }

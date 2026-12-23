@@ -1,3 +1,4 @@
+import { useRealtimeHold } from '@/hooks/use-realtime-hold';
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, UNSAFE_DataRouterContext, useBlocker, useParams } from 'react-router-dom';
 import { toast } from 'sonner';
@@ -116,6 +117,8 @@ const clock = (at: number) => new Date(at).toLocaleTimeString('vi-VN', { hour: '
 function Workspace({ paper }: { paper: MyPaperDetail }) {
   const userId = useCurrentUser((s) => s.user?.id);
   const key = draftKey(userId, paper.id);
+  // Mounted only while the paper is being answered: nothing is reloaded under the writer.
+  useRealtimeHold(true);
   const [draft, setDraft] = useState<AnswerDraft>(() => readDraft(key) ?? emptyDraft());
   const [kept, setKept] = useState(true);
   const [savedAt, setSavedAt] = useState<number | null>(null);

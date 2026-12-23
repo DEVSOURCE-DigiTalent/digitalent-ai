@@ -2,6 +2,7 @@ import { translateUi, useUiLanguage } from '@/lib/i18n';
 import { useState, useEffect } from 'react';
 import { UserRound, Mail, Phone, Briefcase, Save, CheckCircle2, ShieldCheck } from 'lucide-react';
 import { useUserProfile, useUpdateUserProfile } from '@/hooks/use-platform';
+import { useRealtimeHold } from '@/hooks/use-realtime-hold';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { ROLE_LABELS, type Role } from '@/lib/roles';
 import { apiErrorMessage } from '@/lib/utils';
@@ -21,6 +22,7 @@ export function AccountProfilePage() {
   const [error,setError]=useState('');
   useEffect(()=>{if(profile){setFullName(profile.fullName??'');setPhone(profile.phone??'');setJobTitle(profile.jobTitle??'');}},[profile]);
   const dirty=Boolean(profile && (fullName.trim()!==profile.fullName || phone.trim()!==(profile.phone??'') || jobTitle.trim()!==(profile.jobTitle??'')));
+  useRealtimeHold(dirty);
   const save=async(e:React.FormEvent)=>{
     e.preventDefault();setError('');setSaved(false);
     if(!fullName.trim()){setError('Vui lòng nhập họ và tên.');return;}

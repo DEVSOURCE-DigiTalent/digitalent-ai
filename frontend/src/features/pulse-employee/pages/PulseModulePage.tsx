@@ -1,3 +1,4 @@
+import { useRealtimeHold } from '@/hooks/use-realtime-hold';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import {
@@ -789,6 +790,8 @@ function QuizForm({
   const submit = useSubmitPulseModuleQuiz();
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [result, setResult] = useState<PulseQuizResult | null>(null);
+  // Chosen but not yet sent: a reload could hand out another set of questions and drop them.
+  useRealtimeHold(!result && Object.keys(answers).length > 0);
   const questions = quiz.questions;
   const answered = questions.filter((q) => answers[q.questionId]).length;
 

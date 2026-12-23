@@ -1,3 +1,4 @@
+import { isRefreshBlocked } from '@/lib/realtime/blockers';
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -759,6 +760,29 @@ describe('PulseFinalPage', () => {
     });
     expect(submitBtn.disabled).toBe(false);
     expect(screen.queryByText(/Chưa nộp được/)).toBeNull();
+  });
+
+  it('holds reloads while the final is being written, and shows the decision once the reviewer gives it', async () => {
+    window.history.replaceState(null, '', '/enterprise/me/courses/course-1/final?stage=work');
+    const getFinal = vi.spyOn(pulseService, 'getFinal').mockResolvedValue(ok(final({ canSubmit: true, choiceCount: 0 })));
+    const view = renderAt('/enterprise/me/courses/course-1/final?stage=work', <PulseFinalPage />);
+    await screen.findByLabelText('Bài làm của bạn');
+    expect(isRefreshBlocked()).toBe(true);
+
+    getFinal.mockResolvedValue(ok(final({
+      status: 'FLAGGED',
+      canSubmit: false,
+      attempts: [{ submissionId: 's1', attemptNo: 1, evidenceText: 'Lần một', submittedAt: '2026-10-01T08:00:00Z', decision: 'NOT_YET', decisionReason: 'Thiếu nguồn rõ ràng.' }],
+    })));
+    act(() => focusManager.setFocused(false));
+    act(() => focusManager.setFocused(true));
+    focusManager.setFocused(undefined);
+
+    expect(await screen.findByText(/Thiếu nguồn rõ ràng/)).toBeTruthy();
+    expect(screen.queryByLabelText('Bài làm của bạn')).toBeNull();
+    view.unmount();
+    expect(isRefreshBlocked()).toBe(false);
+    window.history.replaceState(null, '', '/');
   });
 
   it('keeps the essay being written through a failed reload and a page reload', async () => {
