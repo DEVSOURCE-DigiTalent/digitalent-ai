@@ -5,6 +5,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace DigiTalent.Application.UseCases.Certificates;
 
+/// <summary>
+/// Certificates of the employees the caller may see (EmployeeScope): the owner sees the organization, a manager the
+/// departments they lead and themselves, anyone else only themselves. An EmployeeId outside that scope returns no rows.
+/// Without EmployeeId, a caller with an employee profile who is not the owner gets their own certificates.
+/// </summary>
 public class GetCertificatesUseCase : IUseCase<GetCertificatesInput, GetCertificatesOutput>
 {
     private readonly IApplicationDbContext _context;
@@ -18,11 +23,7 @@ public class GetCertificatesUseCase : IUseCase<GetCertificatesInput, GetCertific
 
     public async Task<GetCertificatesOutput> ExecuteAsync(GetCertificatesInput input)
     {
-        var organizationId = _currentUser.GetRequiredOrganizationId();
-        var manager = _currentUser.IsDepartmentManager && !_currentUser.IsAdmin;
-        var employees = manager
-            ? new EmployeeScope(_context, _currentUser).VisibleEmployees(includeSelf: true)
-            : _context.Employees.Where(e => e.OrganizationId == organizationId);
+        var employees = new EmployeeScope(_context, _currentUser).VisibleEmployees(includeSelf: true);
 
         var query =
             from cert in _context.Certificates.AsNoTracking()
