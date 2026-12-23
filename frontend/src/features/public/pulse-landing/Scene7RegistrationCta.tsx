@@ -1,33 +1,76 @@
 import { memo, useState, useRef, useEffect, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import { ArrowRight, CheckCircle2, Clock, Shield, Sparkles, Users2 } from 'lucide-react';
+import { TrialCompanyFields } from '@/features/experience/enterprise-trial/TrialCompanyFields';
+import { TrialRegisterStepper } from '@/features/experience/enterprise-trial/TrialRegisterStepper';
 import {
-  ArrowRight,
-  Building2,
-  Check,
-  CheckCircle2,
-  Clock,
-  Mail,
-  Shield,
-  Sparkles,
-  User,
-  Users2,
-} from 'lucide-react';
+  EMPTY_TRIAL_COMPANY,
+  firstTrialCompanyError,
+  trialCompanyErrors,
+  trialCompanyState,
+  type TrialCompany,
+  type TrialCompanyErrors,
+} from '@/features/experience/enterprise-trial/trial-company';
+import './pulse-auth.css';
 import './Scene7RegistrationCta.css';
 
 export interface Scene7RegistrationCtaProps {
   id?: string;
 }
 
+/** Keeps the field ids apart from the other forms of the landing page. */
+const FIELD_PREFIX = 'landing-';
+
+/** Step 1 of the trial sign-up (`/business/try`), which goes on from step 2 with what was typed here. */
+function TrialCompanyPanel() {
+  const navigate = useNavigate();
+  const [company, setCompany] = useState<TrialCompany>(EMPTY_TRIAL_COMPANY);
+  const [errors, setErrors] = useState<TrialCompanyErrors>({});
+
+  const handleChange = (changes: Partial<TrialCompany>) => {
+    setCompany((prev) => ({ ...prev, ...changes }));
+    setErrors((prev) => Object.fromEntries(Object.entries(prev).filter(([field]) => !(field in changes))));
+  };
+
+  const handleSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    const found = trialCompanyErrors(company);
+    setErrors(found);
+    const firstError = firstTrialCompanyError(found);
+    if (firstError) {
+      document.getElementById(FIELD_PREFIX + firstError)?.focus();
+      return;
+    }
+    navigate('/business/try', { state: trialCompanyState(company) });
+  };
+
+  return (
+    <div className="scene7-card">
+      <TrialRegisterStepper step={1} />
+      <div className="pulse-auth-heading-area pulse-auth-heading-area--register">
+        <h3 className="pulse-auth-main-title">Thông tin doanh nghiệp</h3>
+        <p className="pulse-auth-lead-subtitle">
+          Điền thông tin cơ bản để mở không gian dùng thử doanh nghiệp.
+        </p>
+      </div>
+      <form className="pulse-auth-fields" noValidate onSubmit={handleSubmit}>
+        <TrialCompanyFields company={company} errors={errors} onChange={handleChange} idPrefix={FIELD_PREFIX} tone="glass" />
+        <button type="submit" className="pulse-auth-primary">
+          Tiếp tục <ArrowRight size={17} aria-hidden="true" />
+        </button>
+      </form>
+      <div className="pulse-auth-card-footer pulse-auth-card-footer--inline">
+        <p>
+          Đã có tài khoản? <Link to="/login">Đăng nhập</Link>
+        </p>
+      </div>
+    </div>
+  );
+}
+
 export const Scene7RegistrationCta = memo(function Scene7RegistrationCta({
   id = 'dang-ky',
 }: Scene7RegistrationCtaProps) {
-  const navigate = useNavigate();
-  const [companyName, setCompanyName] = useState('');
-  const [contactName, setContactName] = useState('');
-  const [workEmail, setWorkEmail] = useState('');
-  const [teamSize, setTeamSize] = useState('50-200');
-  const [primaryInterest, setPrimaryInterest] = useState('assessment');
-  const [isSubmitted, setIsSubmitted] = useState(false);
   const [isVideoLoaded, setIsVideoLoaded] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -51,20 +94,6 @@ export const Scene7RegistrationCta = memo(function Scene7RegistrationCta({
       video.removeEventListener('canplay', handleCanPlay);
     };
   }, []);
-
-  const handleSubmit = (e: FormEvent) => {
-    e.preventDefault();
-    if (!workEmail.trim()) return;
-
-    setIsSubmitted(true);
-    setTimeout(() => {
-      navigate(
-        `/business/try?email=${encodeURIComponent(workEmail.trim())}&company=${encodeURIComponent(
-          companyName.trim()
-        )}&name=${encodeURIComponent(contactName.trim())}`
-      );
-    }, 1200);
-  };
 
   return (
     <section id={id} className="scene7-section" aria-label="Khởi tạo phiên trải nghiệm doanh nghiệp">
@@ -160,140 +189,9 @@ export const Scene7RegistrationCta = memo(function Scene7RegistrationCta({
           {/* Center Vista Spacer: Giữ thoáng tầm nhìn bàn làm việc và màn hình DigiTalent AI */}
           <div className="scene7-center-gap" aria-hidden="true" />
 
-          {/* Right Wing: Thẻ Card Trong Suốt (Transparent Frosted Glass Card) */}
+          {/* Right Wing: bước 1 của trang đăng ký dùng thử */}
           <div className="scene7-right-wing">
-            <div className="scene7-frosted-card">
-              <div className="scene7-card-glow-edge" aria-hidden="true" />
-
-              <div className="scene7-form-header">
-                <div className="scene7-form-title-group">
-                  <h3 className="scene7-form-title">Thông tin đăng ký</h3>
-                  <p className="scene7-form-subtitle">
-                    Khai báo thông tin để nhận quyền truy cập không gian làm việc thử nghiệm
-                  </p>
-                </div>
-                <div className="scene7-status-pill">
-                  <span className="scene7-status-glow-dot" />
-                  <span className="scene7-status-label">Sẵn sàng kích hoạt</span>
-                </div>
-              </div>
-
-              {isSubmitted ? (
-                <div className="scene7-success-state" role="status" aria-live="polite">
-                  <div className="scene7-success-icon-wrap">
-                    <Check size={30} />
-                  </div>
-                  <h4 className="scene7-success-title">Yêu cầu đã được tiếp nhận</h4>
-                  <p className="scene7-success-desc">
-                    Hệ thống đang chuẩn bị dữ liệu và chuyển tiếp bạn đến không gian trải nghiệm...
-                  </p>
-                  <div className="scene7-success-progress-bar">
-                    <div className="scene7-success-progress-fill" />
-                  </div>
-                </div>
-              ) : (
-                <form onSubmit={handleSubmit} className="scene7-form">
-                  <div className="scene7-field">
-                    <label htmlFor="scene7-org-name" className="scene7-label">
-                      Tên tổ chức / Doanh nghiệp <span className="scene7-required">*</span>
-                    </label>
-                    <div className="scene7-input-wrapper">
-                      <Building2 size={15} className="scene7-input-icon" />
-                      <input
-                        id="scene7-org-name"
-                        type="text"
-                        required
-                        placeholder="VD: Tập đoàn Công nghệ ABC"
-                        value={companyName}
-                        onChange={(e) => setCompanyName(e.target.value)}
-                        className="scene7-glass-input has-icon"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="scene7-field">
-                    <label htmlFor="scene7-contact-name" className="scene7-label">
-                      Họ và tên người liên hệ <span className="scene7-required">*</span>
-                    </label>
-                    <div className="scene7-input-wrapper">
-                      <User size={15} className="scene7-input-icon" />
-                      <input
-                        id="scene7-contact-name"
-                        type="text"
-                        required
-                        placeholder="VD: Nguyễn Văn A"
-                        value={contactName}
-                        onChange={(e) => setContactName(e.target.value)}
-                        className="scene7-glass-input has-icon"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="scene7-field">
-                    <label htmlFor="scene7-work-email" className="scene7-label">
-                      Email công việc (Work Email) <span className="scene7-required">*</span>
-                    </label>
-                    <div className="scene7-input-wrapper">
-                      <Mail size={15} className="scene7-input-icon" />
-                      <input
-                        id="scene7-work-email"
-                        type="email"
-                        required
-                        placeholder="ten@doanhnghiep.com"
-                        value={workEmail}
-                        onChange={(e) => setWorkEmail(e.target.value)}
-                        className="scene7-glass-input has-icon"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="scene7-fields-row">
-                    <div className="scene7-field">
-                      <label htmlFor="scene7-team-size" className="scene7-label">
-                        Quy mô nhân sự
-                      </label>
-                      <select
-                        id="scene7-team-size"
-                        value={teamSize}
-                        onChange={(e) => setTeamSize(e.target.value)}
-                        className="scene7-glass-select"
-                      >
-                        <option value="under-50">Dưới 50 nhân sự</option>
-                        <option value="50-200">50 - 200 nhân sự</option>
-                        <option value="200-500">200 - 500 nhân sự</option>
-                        <option value="over-500">Trên 500 nhân sự</option>
-                      </select>
-                    </div>
-
-                    <div className="scene7-field">
-                      <label htmlFor="scene7-interest" className="scene7-label">
-                        Nhu cầu trọng tâm
-                      </label>
-                      <select
-                        id="scene7-interest"
-                        value={primaryInterest}
-                        onChange={(e) => setPrimaryInterest(e.target.value)}
-                        className="scene7-glass-select"
-                      >
-                        <option value="assessment">Khảo thí &amp; Đánh giá</option>
-                        <option value="training">Lộ trình đào tạo chuẩn</option>
-                        <option value="consulting">Tham vấn chiến lược</option>
-                      </select>
-                    </div>
-                  </div>
-
-                  <button type="submit" className="scene7-submit-btn">
-                    <span>Khởi tạo phiên trải nghiệm</span>
-                    <ArrowRight size={17} className="scene7-submit-icon" />
-                  </button>
-
-                  <div className="scene7-form-footer-note">
-                    <Shield size={13} className="scene7-footer-shield" />
-                    <span>Cam kết bảo mật thông tin theo tiêu chuẩn doanh nghiệp. Không phát sinh chi phí.</span>
-                  </div>
-                </form>
-              )}
-            </div>
+            <TrialCompanyPanel />
           </div>
         </div>
       </div>

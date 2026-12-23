@@ -1,6 +1,6 @@
 /* ═══════════════════════════════════════════════════════════════════════════════
    SCENE 7: KHỞI TẠO PHIÊN TRẢI NGHIỆM DOANH NGHIỆP (REGISTRATION CTA)
-   Panoramic Mountaintop Workspace · Direct Typography & Frosted Glass Form
+   Panoramic Mountaintop Workspace · Direct Typography & Trial Sign-up Card
    ═══════════════════════════════════════════════════════════════════════════════ */
 
 .scene7-section {
@@ -277,304 +277,147 @@
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
-   RIGHT WING: THẺ FORM TRONG SUỐT (TRANSPARENT FROSTED GLASS CARD)
+   RIGHT WING: BƯỚC 1 CỦA TRANG ĐĂNG KÝ DÙNG THỬ, TRÊN NỀN KÍNH
+   Cùng trường, thanh bước và nút với /business/try (pulse-auth.css), đổi màu cho nền ảnh.
    ───────────────────────────────────────────────────────────────────────────── */
-.scene7-frosted-card {
+.scene7-card,
+.pulse-auth-select-menu--glass {
+  --s7-fg: #ffffff;
+  --s7-fg-2: #dbe4f0;
+  --s7-line: rgba(255, 255, 255, 0.2);
+  --s7-field: rgba(11, 19, 36, 0.5);
+  --s7-accent: #38bdf8;
+  --s7-bad: #ffc9c2;
+}
+.scene7-card {
+  container-type: inline-size;
   position: relative;
-  background: linear-gradient(
-    145deg,
-    rgba(15, 23, 42, 0.65) 0%,
-    rgba(26, 36, 56, 0.58) 100%
-  );
-  backdrop-filter: blur(32px) saturate(180%);
+  padding: 26px 28px 22px;
+  background: linear-gradient(145deg, rgba(15, 23, 42, 0.65) 0%, rgba(26, 36, 56, 0.58) 100%);
   -webkit-backdrop-filter: blur(32px) saturate(180%);
+  backdrop-filter: blur(32px) saturate(180%);
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: 26px;
-  padding: 30px 30px 26px;
   box-shadow:
     0 32px 64px rgba(0, 0, 0, 0.45),
     0 8px 24px rgba(0, 0, 0, 0.25),
     inset 0 1px 0 rgba(255, 255, 255, 0.24);
-  display: flex;
-  flex-direction: column;
-  transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease;
-  overflow: hidden;
+  color: var(--s7-fg);
+  font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
 }
 
-.scene7-frosted-card:hover {
-  transform: translateY(-2px);
-  border-color: rgba(255, 255, 255, 0.26);
-  box-shadow:
-    0 36px 72px rgba(0, 0, 0, 0.5),
-    0 12px 28px rgba(0, 0, 0, 0.28),
-    inset 0 1px 0 rgba(255, 255, 255, 0.32);
+/* Steps */
+.scene7-card .pulse-auth-stepper-item {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.12);
+  color: var(--s7-fg-2);
 }
-
-.scene7-card-glow-edge {
-  position: absolute;
-  top: 0;
-  left: 20%;
-  right: 20%;
-  height: 1px;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(56, 189, 248, 0.7) 50%,
-    transparent 100%
-  );
+.scene7-card .pulse-auth-stepper-num { background: rgba(255, 255, 255, 0.16); color: var(--s7-fg); }
+.scene7-card .pulse-auth-stepper-item--active {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: rgba(56, 189, 248, 0.6);
+  color: var(--s7-fg);
 }
+.scene7-card .pulse-auth-stepper-item--active .pulse-auth-stepper-num { background: #2563eb; }
 
-.scene7-form-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 16px;
-  padding-bottom: 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-}
-
-.scene7-form-title {
-  font-size: 1.25rem;
+/* Heading */
+.scene7-card .pulse-auth-main-title {
+  margin: 0 0 5px;
+  color: var(--s7-fg);
+  font-size: clamp(22px, 2.2vw, 25px);
   font-weight: 800;
   letter-spacing: -0.02em;
-  color: #ffffff;
-  margin: 0 0 3px 0;
 }
+.scene7-card .pulse-auth-lead-subtitle { margin: 0; max-width: none; color: var(--s7-fg-2); font-size: 13.5px; }
 
-.scene7-form-subtitle {
-  font-size: 0.78rem;
-  line-height: 1.4;
-  color: #94a3b8;
-  margin: 0;
-}
-
-.scene7-status-pill {
-  flex-shrink: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 9999px;
-  background: rgba(34, 197, 94, 0.15);
-  border: 1px solid rgba(74, 222, 128, 0.35);
-  box-shadow: 0 0 12px rgba(34, 197, 94, 0.2);
-}
-
-.scene7-status-glow-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: #4ade80;
-  box-shadow: 0 0 8px #4ade80;
-}
-
-.scene7-status-label {
-  font-size: 0.7rem;
-  font-weight: 700;
-  color: #86efac;
-}
-
-/* Glass Form Fields with Icons */
-.scene7-form {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.scene7-field {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.scene7-label {
-  font-size: 0.78rem;
-  font-weight: 600;
-  color: #e2e8f0;
-  letter-spacing: -0.01em;
-}
-
-.scene7-required {
-  color: #f87171;
-  font-weight: 700;
-}
-
-.scene7-input-wrapper {
-  position: relative;
-  display: flex;
-  align-items: center;
-  width: 100%;
-}
-
-.scene7-input-icon {
-  position: absolute;
-  left: 12px;
-  color: #94a3b8;
-  pointer-events: none;
-  transition: color 0.2s ease;
-}
-
-.scene7-glass-input:focus ~ .scene7-input-icon,
-.scene7-input-wrapper:focus-within .scene7-input-icon {
-  color: #38bdf8;
-}
-
-.scene7-glass-input,
-.scene7-glass-select {
-  width: 100%;
-  padding: 9px 13px;
-  background: rgba(15, 23, 42, 0.55);
-  border: 1.5px solid rgba(255, 255, 255, 0.16);
-  border-radius: 11px;
-  font-size: 0.88rem;
+/* Fields (!important: pulse-auth.css paints its inputs that way) */
+.scene7-card .pulse-auth-fields,
+.scene7-card .pulse-auth-fields-two { gap: 14px; }
+.scene7-card .pulse-auth-field label { color: #eef3fa !important; font-size: 13px; font-weight: 600; }
+.scene7-card .pulse-auth-field input:not([type='checkbox']):not([type='radio']),
+.scene7-card .pulse-auth-select-trigger {
+  min-height: 46px !important;
+  padding: 10px 14px;
+  background: var(--s7-field) !important;
+  border: 1.5px solid var(--s7-line) !important;
+  border-radius: 11px !important;
+  color: var(--s7-fg) !important;
+  font-size: 14px;
   font-weight: 500;
-  color: #ffffff;
+  box-shadow: none !important;
+  transition: border-color 120ms ease-out, box-shadow 120ms ease-out, background-color 120ms ease-out;
+}
+.scene7-card .pulse-auth-field input::placeholder,
+.scene7-card .pulse-auth-select-trigger--placeholder { color: #b6c3d6 !important; font-weight: 400; opacity: 1; }
+.scene7-card .pulse-auth-field input:not([type='checkbox']):not([type='radio']):hover,
+.scene7-card .pulse-auth-select-trigger:hover:not(.pulse-auth-select-trigger--open) { border-color: rgba(255, 255, 255, 0.42) !important; }
+.scene7-card .pulse-auth-field input[aria-invalid='true']:not([type='checkbox']):not([type='radio']),
+.scene7-card .pulse-auth-select-trigger[aria-invalid='true']:not(.pulse-auth-select-trigger--open) {
+  border-color: #f87171 !important;
+  box-shadow: 0 0 0 3px rgba(248, 113, 113, 0.18) !important;
+}
+.scene7-card .pulse-auth-field input:not([type='checkbox']):not([type='radio']):not([type='hidden']):focus,
+.scene7-card .pulse-auth-select-trigger.pulse-auth-select-trigger--open,
+.scene7-card .pulse-auth-select-trigger[id]:focus-visible {
   outline: none;
-  box-sizing: border-box;
-  transition: all 0.2s ease;
+  background: rgba(11, 19, 36, 0.78) !important;
+  border-color: var(--s7-accent) !important;
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.25) !important;
 }
-
-.scene7-glass-input.has-icon {
-  padding-left: 36px;
+.scene7-card input:-webkit-autofill,
+.scene7-card input:-webkit-autofill:hover,
+.scene7-card input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #ffffff;
+  caret-color: #ffffff;
+  /* The browser paints its own pale fill: hold it back so the field stays glass. */
+  transition: background-color 9999s ease-out 0s !important;
 }
+.scene7-card .pulse-auth-select-chevron { color: var(--s7-fg-2); }
+.scene7-card .pulse-auth-select-chevron--open { color: var(--s7-accent); }
+.scene7-card .pulse-auth-inline-error { margin: 2px 0 0; color: var(--s7-bad); font-size: 12px; font-weight: 600; }
 
-.scene7-glass-input::placeholder {
-  color: rgba(148, 163, 184, 0.7);
-  font-weight: 400;
-}
-
-.scene7-glass-input:focus,
-.scene7-glass-select:focus {
-  border-color: #38bdf8;
-  background: rgba(15, 23, 42, 0.82);
-  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.22);
-}
-
-.scene7-glass-select option {
-  background: #0f172a;
-  color: #ffffff;
-}
-
-.scene7-fields-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-/* Submit Action Button */
-.scene7-submit-btn {
+/* Action and sign-in link */
+.scene7-card .pulse-auth-primary {
+  min-height: 48px;
   margin-top: 4px;
-  width: 100%;
-  padding: 12px 18px;
-  background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 60%, #0ea5e9 100%);
-  color: #ffffff;
+  background: #2563eb;
   border: 1px solid rgba(255, 255, 255, 0.22);
   border-radius: 11px;
-  font-size: 0.94rem;
-  font-weight: 700;
-  letter-spacing: -0.01em;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 9px;
-  cursor: pointer;
-  box-shadow:
-    0 10px 26px rgba(37, 99, 235, 0.42),
-    inset 0 1px 0 rgba(255, 255, 255, 0.28);
-  transition: all 0.2s ease;
-}
-
-.scene7-submit-btn:hover {
-  background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 60%, #0284c7 100%);
-  transform: translateY(-1px);
-  box-shadow:
-    0 14px 30px rgba(37, 99, 235, 0.52),
-    inset 0 1px 0 rgba(255, 255, 255, 0.35);
-}
-
-.scene7-submit-btn:active {
-  transform: translateY(0);
-}
-
-.scene7-submit-icon {
-  transition: transform 0.2s ease;
-}
-
-.scene7-submit-btn:hover .scene7-submit-icon {
-  transform: translateX(4px);
-}
-
-.scene7-form-footer-note {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-size: 0.71rem;
-  color: #94a3b8;
-  text-align: center;
-  margin-top: 2px;
-}
-
-.scene7-footer-shield {
-  color: #34d399;
-  flex-shrink: 0;
-}
-
-/* Success State */
-.scene7-success-state {
-  padding: 34px 16px;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-}
-
-.scene7-success-icon-wrap {
-  width: 58px;
-  height: 58px;
-  border-radius: 50%;
-  background: rgba(34, 197, 94, 0.2);
-  border: 1px solid rgba(74, 222, 128, 0.4);
-  color: #4ade80;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  margin-bottom: 14px;
-  box-shadow: 0 0 20px rgba(34, 197, 94, 0.3);
-  animation: scene7SuccessBounce 0.5s cubic-bezier(0.175, 0.885, 0.32, 1.275);
-}
-
-.scene7-success-title {
-  font-size: 1.3rem;
-  font-weight: 800;
   color: #ffffff;
-  margin: 0 0 6px 0;
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: 0 10px 26px rgba(37, 99, 235, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.28);
 }
+.scene7-card .pulse-auth-primary::before { display: none; }
+.scene7-card .pulse-auth-primary:hover { background: #1d4ed8; }
+.scene7-card .pulse-auth-primary:focus-visible,
+.scene7-card .pulse-auth-card-footer a:focus-visible { outline: 2px solid var(--s7-accent); outline-offset: 3px; }
+.scene7-card .pulse-auth-card-footer { margin-top: 14px; padding-top: 0; border-top: 0; }
+.scene7-card .pulse-auth-card-footer p { color: var(--s7-fg-2); font-size: 13.5px; font-weight: 500; }
+.scene7-card .pulse-auth-card-footer a { color: #7dd3fc; font-weight: 650; }
+.scene7-card .pulse-auth-card-footer a:hover { color: #ffffff; }
 
-.scene7-success-desc {
-  font-size: 0.86rem;
-  line-height: 1.55;
-  color: #cbd5e1;
-  max-width: 350px;
-  margin: 0 0 18px 0;
+/* The list of a select, drawn on <body>: nearly solid so the fields under it do not show through */
+.pulse-auth-select-menu--glass {
+  background: rgba(15, 23, 42, 0.94);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+  border-color: var(--s7-line);
+  box-shadow: 0 20px 44px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
 }
+.pulse-auth-select-menu--glass .pulse-auth-select-divider { background: rgba(255, 255, 255, 0.14); }
+.pulse-auth-select-menu--glass .pulse-auth-select-option { color: #e6edf7; }
+.pulse-auth-select-menu--glass .pulse-auth-select-option:hover,
+.pulse-auth-select-menu--glass .pulse-auth-select-option--active { background: rgba(255, 255, 255, 0.1); color: #ffffff; }
+.pulse-auth-select-menu--glass .pulse-auth-select-option--selected { background: rgba(56, 189, 248, 0.2); color: #ffffff; }
+.pulse-auth-select-menu--glass .pulse-auth-select-check { color: var(--s7-accent); }
 
-.scene7-success-progress-bar {
-  width: 100%;
-  max-width: 230px;
-  height: 5px;
-  background: rgba(255, 255, 255, 0.12);
-  border-radius: 9999px;
-  overflow: hidden;
+@container (max-width: 380px) {
+  .scene7-card .pulse-auth-fields-two { grid-template-columns: 1fr; }
 }
-
-.scene7-success-progress-fill {
-  width: 100%;
-  height: 100%;
-  background: linear-gradient(90deg, #38bdf8 0%, #2563eb 100%);
-  border-radius: 9999px;
-  animation: scene7ProgressFill 1.2s ease forwards;
+@media (prefers-reduced-transparency: reduce) {
+  .scene7-card, .pulse-auth-select-menu--glass { background: #17213a; -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 
 /* ─────────────────────────────────────────────────────────────────────────────
@@ -591,26 +434,6 @@
   }
 }
 
-@keyframes scene7SuccessBounce {
-  0% {
-    transform: scale(0.6);
-    opacity: 0;
-  }
-  100% {
-    transform: scale(1);
-    opacity: 1;
-  }
-}
-
-@keyframes scene7ProgressFill {
-  0% {
-    transform: translateX(-100%);
-  }
-  100% {
-    transform: translateX(0);
-  }
-}
-
 /* ─────────────────────────────────────────────────────────────────────────────
    RESPONSIVE ADAPTATIONS
    ───────────────────────────────────────────────────────────────────────────── */
@@ -624,8 +447,8 @@
     font-size: 1.95rem;
   }
 
-  .scene7-frosted-card {
-    padding: 24px 22px;
+  .scene7-card {
+    padding: 24px 22px 20px;
   }
 }
 
@@ -676,13 +499,8 @@
     align-items: flex-start;
   }
 
-  .scene7-frosted-card {
-    padding: 20px 16px;
+  .scene7-card {
+    padding: 20px 18px 18px;
     border-radius: 20px;
-  }
-
-  .scene7-fields-row {
-    grid-template-columns: 1fr;
-    gap: 12px;
   }
 }

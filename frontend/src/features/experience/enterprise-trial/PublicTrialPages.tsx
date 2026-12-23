@@ -1,19 +1,17 @@
 import {
   useState,
   useEffect,
-  useLayoutEffect,
   useRef,
   type FormEvent,
   type KeyboardEvent,
   type ClipboardEvent,
 } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query';
 import {
   ArrowLeft,
   ArrowRight,
   Check,
-  ChevronDown,
   Clock3,
   Eye,
   EyeOff,
@@ -28,7 +26,6 @@ import {
   enterpriseTrialService as service,
   type TrialAccountDto,
   type TrialRegistrationDto,
-  type TrialRegistrationRequest,
 } from '@/services/enterprise-trial.service';
 import { useCurrentUser } from '@/hooks/use-current-user';
 import { getHomePath } from '@/lib/navigation';
@@ -37,6 +34,16 @@ import {
   TrialWorkspaceLoadingScreen,
   type TrialLoadingStage,
 } from './TrialWorkspaceLoadingScreen';
+import { TrialCompanyFields } from './TrialCompanyFields';
+import { TrialRegisterStepper, type RegisterStep } from './TrialRegisterStepper';
+import {
+  OTHER_INDUSTRY,
+  firstTrialCompanyError,
+  readTrialCompany,
+  trialCompanyErrors,
+  type TrialCompany,
+  type TrialCompanyErrors,
+} from './trial-company';
 import { data, message, safeDevelopmentPath } from './trial-ui';
 
 let preloadedMarkImage: HTMLImageElement | null = null;
@@ -54,51 +61,16 @@ function usePreloadPulseMark() {
   }, []);
 }
 
-const industries = [
-  { value: 'Công nghệ thông tin', label: 'Công nghệ thông tin' },
-  { value: 'Tài chính, Ngân hàng', label: 'Tài chính, Ngân hàng' },
-  { value: 'Sản xuất', label: 'Sản xuất' },
-  { value: 'Thương mại, Bán lẻ', label: 'Thương mại, Bán lẻ' },
-  { value: 'Giáo dục', label: 'Giáo dục' },
-  { value: 'Y tế', label: 'Y tế' },
-  { value: 'Logistics, Vận tải', label: 'Logistics, Vận tải' },
-  { value: 'Xây dựng, Bất động sản', label: 'Xây dựng, Bất động sản' },
-  { value: 'Dịch vụ', label: 'Dịch vụ' },
-  { value: 'Hành chính công', label: 'Hành chính công' },
-  { value: 'Khác', label: 'Khác' },
-];
-
-const sizes = [
-  { value: '1-20', label: '1-20 nhân sự' },
-  { value: '21-100', label: '21-100 nhân sự' },
-  { value: '101-500', label: '101-500 nhân sự' },
-  { value: '500+', label: '500+ nhân sự' },
-];
 const MIN_PASSWORD_LENGTH = 8;
 const MAX_PASSWORD_LENGTH = 72;
 const OTP_LENGTH = 6;
 const RESEND_COOLDOWN_SECONDS = 60;
-const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-type RegisterStep = 1 | 2 | 3;
-
-interface StepFieldErrors {
-  organizationName?: string;
-  ownerName?: string;
-  email?: string;
-  industry?: string;
-  customIndustry?: string;
-  size?: string;
+interface StepFieldErrors extends TrialCompanyErrors {
   password?: string;
   confirmPassword?: string;
   acceptedTerms?: string;
 }
-
-const REGISTER_STEPS: readonly { step: RegisterStep; label: string }[] = [
-  { step: 1, label: 'Thông tin' },
-  { step: 2, label: 'Mật khẩu' },
-  { step: 3, label: 'Xác minh' },
-];
 
 type PasswordStrengthTone = 'idle' | 'weak' | 'fair' | 'good' | 'strong';
 
@@ -479,236 +451,6 @@ function OtpDigitGrid({
   );
 }
 
-interface CustomSelectOption {
-  value: string;
-  label: string;
-  dividerBefore?: boolean;
-}
-
-interface PulseAuthSelectProps {
-  id: string;
-  label: string;
-  placeholder: string;
-  value: string;
-  options: CustomSelectOption[];
-  invalid?: boolean;
-  onChange: (value: string) => void;
-}
-
-interface MenuPosition {
-  left: number;
-  width: number;
-  top?: number;
-  bottom?: number;
-  maxHeight: number;
-  openUpward: boolean;
-}
-
-function PulseAuthSelect({
-  id,
-  label,
-  placeholder,
-  value,
-  options,
-  invalid = false,
-  onChange,
-}: PulseAuthSelectProps) {
-  const [open, setOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(-1);
-  const [menuPos, setMenuPos] = useState<MenuPosition | null>(null);
-  const rootRef = useRef<HTMLDivElement | null>(null);
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
-
-  const selectedOption = options.find((opt) => opt.value === value);
-
-  const updateMenuPosition = () => {
-    const trigger = triggerRef.current;
-    if (!trigger) return;
-    const rect = trigger.getBoundingClientRect();
-    const gap = 6;
-    const viewportPadding = 12;
-    const spaceBelow = window.innerHeight - rect.bottom - gap - viewportPadding;
-    const spaceAbove = rect.top - gap - viewportPadding;
-    const estimatedHeight = Math.min(options.length * 40 + 16, 280);
-    const openUpward = spaceBelow < estimatedHeight && spaceAbove > spaceBelow;
-    const maxHeight = Math.max(140, Math.min(280, openUpward ? spaceAbove : spaceBelow));
-
-    setMenuPos({
-      left: rect.left,
-      width: rect.width,
-      top: openUpward ? undefined : rect.bottom + gap,
-      bottom: openUpward ? window.innerHeight - rect.top + gap : undefined,
-      maxHeight,
-      openUpward,
-    });
-  };
-
-  useLayoutEffect(() => {
-    if (!open) {
-      setMenuPos(null);
-      setActiveIndex(-1);
-      return;
-    }
-    const idx = options.findIndex((opt) => opt.value === value);
-    setActiveIndex(idx >= 0 ? idx : 0);
-    updateMenuPosition();
-    requestAnimationFrame(() => menuRef.current?.focus());
-
-    const handleReposition = () => updateMenuPosition();
-    window.addEventListener('resize', handleReposition);
-    window.addEventListener('scroll', handleReposition, true);
-    return () => {
-      window.removeEventListener('resize', handleReposition);
-      window.removeEventListener('scroll', handleReposition, true);
-    };
-    // Cố ý chỉ chạy khi mở/đóng hoặc đổi số lựa chọn: thêm `value`, `options`, `updateMenuPosition` (đổi mỗi lần vẽ)
-    // sẽ định vị lại và chuyển tiêu điểm vào menu sau mỗi lần chọn.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, options.length]);
-
-  useEffect(() => {
-    if (!open) return;
-    const handlePointerDown = (event: MouseEvent) => {
-      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
-        setOpen(false);
-      }
-    };
-    const handleKeyDown = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
-    document.addEventListener('mousedown', handlePointerDown);
-    document.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
-      document.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [open]);
-
-  const handleTriggerKeyDown = (e: KeyboardEvent<HTMLButtonElement>) => {
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      setOpen((prev) => !prev);
-    }
-  };
-
-  const handleListKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (options.length === 0) return;
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setActiveIndex((prev) => (prev + 1) % options.length);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setActiveIndex((prev) => (prev <= 0 ? options.length - 1 : prev - 1));
-    } else if (e.key === 'Enter' && activeIndex >= 0 && options[activeIndex]) {
-      e.preventDefault();
-      onChange(options[activeIndex].value);
-      setOpen(false);
-      triggerRef.current?.focus();
-    } else if (e.key === 'Tab') {
-      setOpen(false);
-    }
-  };
-
-  return (
-    <div ref={rootRef} className="pulse-auth-select">
-      <button
-        ref={triggerRef}
-        id={id}
-        type="button"
-        className={`pulse-auth-select-trigger${open ? ' pulse-auth-select-trigger--open' : ''}${
-          !selectedOption ? ' pulse-auth-select-trigger--placeholder' : ''
-        }`}
-        aria-label={label}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={`${id}-listbox`}
-        aria-invalid={invalid ? true : undefined}
-        onClick={() => setOpen((prev) => !prev)}
-        onKeyDown={handleTriggerKeyDown}
-      >
-        <span className="pulse-auth-select-value">
-          {selectedOption ? selectedOption.label : placeholder}
-        </span>
-        <ChevronDown
-          size={16}
-          className={`pulse-auth-select-chevron${open ? ' pulse-auth-select-chevron--open' : ''}`}
-          aria-hidden="true"
-        />
-      </button>
-
-      {open && (
-        <div
-          ref={menuRef}
-          id={`${id}-listbox`}
-          role="listbox"
-          tabIndex={-1}
-          aria-label={label}
-          className={`pulse-auth-select-menu${
-            menuPos?.openUpward ? ' pulse-auth-select-menu--up' : ''
-          }`}
-          style={
-            menuPos
-              ? {
-                  position: 'fixed',
-                  left: `${menuPos.left}px`,
-                  width: `${menuPos.width}px`,
-                  top: menuPos.top !== undefined ? `${menuPos.top}px` : undefined,
-                  bottom: menuPos.bottom !== undefined ? `${menuPos.bottom}px` : undefined,
-                }
-              : undefined
-          }
-          onKeyDown={handleListKeyDown}
-        >
-          <div
-            className="pulse-auth-select-options"
-            style={menuPos ? { maxHeight: `${menuPos.maxHeight}px` } : undefined}
-          >
-            {options.map((option, index) => {
-              const isSelected = option.value === value;
-              const isActive = index === activeIndex;
-              return (
-                <div key={option.value}>
-                  {option.dividerBefore && (
-                    <div className="pulse-auth-select-divider" role="separator" />
-                  )}
-                  <button
-                    type="button"
-                    role="option"
-                    aria-selected={isSelected}
-                    className={`pulse-auth-select-option${
-                      isSelected ? ' pulse-auth-select-option--selected' : ''
-                    }${isActive ? ' pulse-auth-select-option--active' : ''}`}
-                    onMouseEnter={() => setActiveIndex(index)}
-                    onClick={() => {
-                      onChange(option.value);
-                      setOpen(false);
-                      triggerRef.current?.focus();
-                    }}
-                  >
-                    <span className="pulse-auth-select-option-label">{option.label}</span>
-                    {isSelected && (
-                      <Check
-                        size={15}
-                        strokeWidth={2.5}
-                        className="pulse-auth-select-check"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
-
 export function TrialRegisterPage() {
   const navigate = useNavigate();
   const cache = useQueryClient();
@@ -719,19 +461,15 @@ export function TrialRegisterPage() {
     refetchOnMount: 'always',
   });
 
-  const [step, setStep] = useState<RegisterStep>(1);
-  const [form, setForm] = useState<TrialRegistrationRequest>({
-    organizationName: '',
-    ownerName: '',
-    email: '',
-    password: '',
-    industry: '',
-    size: '',
-    goal: 'competency-assessment',
-    acceptedTerms: false,
-  });
+  const { state: routeState } = useLocation();
+  // The landing page asks for the same company details: complete ones go straight on to the password.
+  const [company, setCompany] = useState<TrialCompany>(() => readTrialCompany(routeState));
+  const [step, setStep] = useState<RegisterStep>(() =>
+    firstTrialCompanyError(trialCompanyErrors(company)) ? 1 : 2,
+  );
+  const [password, setPassword] = useState('');
+  const [acceptedTerms, setAcceptedTerms] = useState(false);
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [customIndustry, setCustomIndustry] = useState('');
   const [showTermsModal, setShowTermsModal] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -775,7 +513,7 @@ export function TrialRegisterPage() {
       handoffTimersRef.current.push(id);
     });
 
-  const trimmedEmail = form.email.trim();
+  const trimmedEmail = company.email.trim();
   const otpCode = digits.join('');
   const canRegister = readiness.data?.canRegister === true;
 
@@ -795,31 +533,31 @@ export function TrialRegisterPage() {
     }
   }, [step, enteringWorkspace]);
 
-  const clearFieldError = (key: keyof StepFieldErrors) => {
-    setFieldErrors((prev) => {
-      if (!prev[key]) return prev;
-      const next = { ...prev };
-      delete next[key];
-      return next;
-    });
+  const clearFieldErrors = (keys: readonly string[]) => {
+    setFieldErrors((prev) =>
+      keys.some((key) => key in prev)
+        ? Object.fromEntries(Object.entries(prev).filter(([key]) => !keys.includes(key)))
+        : prev,
+    );
   };
 
-  const update = (key: keyof TrialRegistrationRequest, value: string | boolean) => {
-    setForm((prev) => ({ ...prev, [key]: value }));
-    if (key in fieldErrors) {
-      clearFieldError(key as keyof StepFieldErrors);
-    }
+  const updateCompany = (changes: Partial<TrialCompany>) => {
+    setCompany((prev) => ({ ...prev, ...changes }));
+    clearFieldErrors(Object.keys(changes));
   };
 
   const register = useMutation({
     mutationFn: () =>
       data(
         service.register({
-          ...form,
-          organizationName: form.organizationName.trim(),
-          ownerName: form.ownerName.trim(),
+          organizationName: company.organizationName.trim(),
+          ownerName: company.ownerName.trim(),
           email: trimmedEmail,
-          industry: form.industry === 'Khác' ? customIndustry.trim() : form.industry,
+          password,
+          industry: company.industry === OTHER_INDUSTRY ? company.customIndustry.trim() : company.industry,
+          size: company.size,
+          goal: 'competency-assessment',
+          acceptedTerms,
         }),
       ),
     onSuccess: (value) => {
@@ -855,7 +593,7 @@ export function TrialRegisterPage() {
 
       let verifiedAccount = account;
       if (!verifiedAccount) {
-        verifiedAccount = await data(service.verifyCode(trimmedEmail, otpCode, form.password));
+        verifiedAccount = await data(service.verifyCode(trimmedEmail, otpCode, password));
         if (!isMountedRef.current) return;
         setAccount(verifiedAccount);
       }
@@ -869,7 +607,7 @@ export function TrialRegisterPage() {
       }
 
       setLoadingStage(1);
-      const user = await establishTrialSession(verifiedAccount, cache, form.password);
+      const user = await establishTrialSession(verifiedAccount, cache, password);
       if (!isMountedRef.current) return;
 
       if (!isTestEnv) {
@@ -885,7 +623,7 @@ export function TrialRegisterPage() {
         if (!isMountedRef.current) return;
       }
 
-      setForm((prev) => ({ ...prev, password: '' }));
+      setPassword('');
       setConfirmPassword('');
       navigate(getHomePath(user), { replace: true });
     },
@@ -902,32 +640,11 @@ export function TrialRegisterPage() {
   const handleStep1Submit = (event: FormEvent) => {
     event.preventDefault();
     if (!canRegister) return;
-    const errors: StepFieldErrors = {};
-    if (!form.organizationName.trim()) errors.organizationName = 'Nhập tên doanh nghiệp.';
-    if (!form.ownerName.trim()) errors.ownerName = 'Nhập họ và tên người liên hệ.';
-    if (!trimmedEmail) errors.email = 'Nhập email công việc.';
-    else if (!EMAIL_PATTERN.test(trimmedEmail))
-      errors.email = 'Email công việc chưa đúng định dạng.';
-    if (!form.industry) errors.industry = 'Chọn ngành hoạt động.';
-    if (form.industry === 'Khác' && !customIndustry.trim()) {
-      errors.customIndustry = 'Nhập tên ngành hoạt động của doanh nghiệp.';
-    }
-    if (!form.size) errors.size = 'Chọn quy mô nhân sự.';
-
+    const errors = trialCompanyErrors(company);
     setFieldErrors(errors);
-    if (Object.keys(errors).length > 0) {
-      const firstId = errors.organizationName
-        ? 'organizationName'
-        : errors.ownerName
-          ? 'ownerName'
-          : errors.email
-            ? 'email'
-            : errors.industry
-              ? 'industry'
-              : errors.customIndustry
-                ? 'customIndustry'
-                : 'size';
-      document.getElementById(firstId)?.focus();
+    const firstError = firstTrialCompanyError(errors);
+    if (firstError) {
+      document.getElementById(firstError)?.focus();
       return;
     }
 
@@ -937,22 +654,22 @@ export function TrialRegisterPage() {
 
   const handleStep2Submit = (event: FormEvent) => {
     event.preventDefault();
-    if (!canRegister || register.isPending || !form.acceptedTerms) return;
+    if (!canRegister || register.isPending || !acceptedTerms) return;
     const errors: StepFieldErrors = {};
-    const passwordEval = evaluatePasswordStrength(form.password, trimmedEmail);
+    const passwordEval = evaluatePasswordStrength(password, trimmedEmail);
 
-    if (!form.password) errors.password = 'Nhập mật khẩu cho tài khoản.';
-    else if (!form.password.trim()) errors.password = 'Mật khẩu không được chỉ chứa khoảng trắng.';
+    if (!password) errors.password = 'Nhập mật khẩu cho tài khoản.';
+    else if (!password.trim()) errors.password = 'Mật khẩu không được chỉ chứa khoảng trắng.';
     else if (
-      form.password.length < MIN_PASSWORD_LENGTH ||
-      form.password.length > MAX_PASSWORD_LENGTH
+      password.length < MIN_PASSWORD_LENGTH ||
+      password.length > MAX_PASSWORD_LENGTH
     )
       errors.password = `Mật khẩu cần từ ${MIN_PASSWORD_LENGTH} đến ${MAX_PASSWORD_LENGTH} ký tự.`;
     else if (passwordEval.isCommon)
       errors.password = 'Mật khẩu quá phổ biến, vui lòng chọn mật khẩu an toàn hơn.';
 
     if (!confirmPassword) errors.confirmPassword = 'Nhập lại mật khẩu để xác nhận.';
-    else if (confirmPassword !== form.password)
+    else if (confirmPassword !== password)
       errors.confirmPassword = 'Mật khẩu xác nhận chưa khớp.';
 
     setFieldErrors(errors);
@@ -971,6 +688,11 @@ export function TrialRegisterPage() {
     verifyOtp.mutate();
   };
 
+  const backToCompany = () => {
+    register.reset();
+    setStep(1);
+  };
+
   const handleUseAnotherEmail = () => {
     setStep(1);
     setResult(null);
@@ -982,7 +704,7 @@ export function TrialRegisterPage() {
     setEnteringWorkspace(false);
     setLoadingStage(0);
     setFieldErrors({});
-    setForm((prev) => ({ ...prev, password: '' }));
+    setPassword('');
     setConfirmPassword('');
     register.reset();
     verifyOtp.reset();
@@ -1020,51 +742,6 @@ export function TrialRegisterPage() {
     (step === 2 ? register.error : null) ||
     (step === 3 ? verifyOtp.error || resend.error || sessionError : null);
 
-  const stepperHeader = (
-    <nav aria-label="Tiến trình tạo tài khoản dùng thử">
-      <ol className="pulse-auth-stepper">
-        {REGISTER_STEPS.map((item) => {
-          const isCurrent = step === item.step;
-          const isDone = step > item.step;
-          const canJumpBack = step === 2 && item.step === 1 && !register.isPending;
-
-          return (
-            <li
-              key={item.step}
-              className={`pulse-auth-stepper-item${
-                isCurrent ? ' pulse-auth-stepper-item--active' : ''
-              }${isDone ? ' pulse-auth-stepper-item--done' : ''}`}
-              aria-current={isCurrent ? 'step' : undefined}
-            >
-              {canJumpBack ? (
-                <button
-                  type="button"
-                  className="pulse-auth-stepper-cell"
-                  onClick={() => {
-                    register.reset();
-                    setStep(1);
-                  }}
-                >
-                  <span className="pulse-auth-stepper-num" aria-hidden="true">
-                    <Check size={12} strokeWidth={2.8} />
-                  </span>
-                  <span className="pulse-auth-stepper-label">{item.label}</span>
-                </button>
-              ) : (
-                <div className="pulse-auth-stepper-cell">
-                  <span className="pulse-auth-stepper-num" aria-hidden="true">
-                    {isDone ? <Check size={12} strokeWidth={2.8} /> : item.step}
-                  </span>
-                  <span className="pulse-auth-stepper-label">{item.label}</span>
-                </div>
-              )}
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
-  );
-
   return (
     <PulseAuthLayout
       mode="register"
@@ -1073,7 +750,12 @@ export function TrialRegisterPage() {
       eyebrow="Dùng thử doanh nghiệp"
       asideTitle={'Khởi tạo không gian dùng\u00A0thử cho doanh nghiệp'}
       asideText="Thiết lập không gian đánh giá năng lực số và theo dõi lộ trình đào tạo cho đội ngũ."
-      headerSlot={stepperHeader}
+      headerSlot={
+        <TrialRegisterStepper
+          step={step}
+          onBackToFirst={step === 2 && !register.isPending ? backToCompany : undefined}
+        />
+      }
       title={stepHeadings[step].title}
       subtitle={stepHeadings[step].subtitle}
       footer={
@@ -1108,136 +790,12 @@ export function TrialRegisterPage() {
 
         {step === 1 && (
           <form className="pulse-auth-fields" noValidate onSubmit={handleStep1Submit}>
-            <div className="pulse-auth-field">
-              <label htmlFor="organizationName">Tên doanh nghiệp</label>
-              <input
-                ref={orgInputRef}
-                id="organizationName"
-                required
-                maxLength={200}
-                autoComplete="organization"
-                placeholder="Công ty Sao Bắc"
-                aria-invalid={fieldErrors.organizationName ? true : undefined}
-                value={form.organizationName}
-                onChange={(e) => update('organizationName', e.target.value)}
-              />
-              {fieldErrors.organizationName && (
-                <p role="alert" className="pulse-auth-inline-error">
-                  {fieldErrors.organizationName}
-                </p>
-              )}
-            </div>
-
-            <div className="pulse-auth-fields-two">
-              <div className="pulse-auth-field">
-                <label htmlFor="ownerName">Người liên hệ</label>
-                <input
-                  id="ownerName"
-                  required
-                  maxLength={200}
-                  autoComplete="name"
-                  placeholder="Họ và tên"
-                  aria-invalid={fieldErrors.ownerName ? true : undefined}
-                  value={form.ownerName}
-                  onChange={(e) => update('ownerName', e.target.value)}
-                />
-                {fieldErrors.ownerName && (
-                  <p role="alert" className="pulse-auth-inline-error">
-                    {fieldErrors.ownerName}
-                  </p>
-                )}
-              </div>
-
-              <div className="pulse-auth-field">
-                <label htmlFor="email">Email công việc</label>
-                <input
-                  id="email"
-                  type="email"
-                  required
-                  maxLength={200}
-                  autoComplete="email"
-                  placeholder="ten@doanhnghiep.vn"
-                  aria-invalid={fieldErrors.email ? true : undefined}
-                  value={form.email}
-                  onChange={(e) => update('email', e.target.value)}
-                />
-                {fieldErrors.email && (
-                  <p role="alert" className="pulse-auth-inline-error">
-                    {fieldErrors.email}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="pulse-auth-fields-two">
-              <div className="pulse-auth-field">
-                <label htmlFor="industry">Ngành</label>
-                <PulseAuthSelect
-                  id="industry"
-                  label="Ngành"
-                  placeholder="Chọn ngành"
-                  value={form.industry}
-                  invalid={Boolean(fieldErrors.industry)}
-                  options={industries.map((item) => ({
-                    ...item,
-                    dividerBefore: item.value === 'Khác',
-                  }))}
-                  onChange={(nextIndustry) => {
-                    update('industry', nextIndustry);
-                    if (nextIndustry !== 'Khác') {
-                      setCustomIndustry('');
-                      clearFieldError('customIndustry');
-                    }
-                  }}
-                />
-                {fieldErrors.industry && (
-                  <p role="alert" className="pulse-auth-inline-error">
-                    {fieldErrors.industry}
-                  </p>
-                )}
-              </div>
-
-              <div className="pulse-auth-field">
-                <label htmlFor="size">Quy mô</label>
-                <PulseAuthSelect
-                  id="size"
-                  label="Quy mô"
-                  placeholder="Chọn quy mô"
-                  value={form.size}
-                  invalid={Boolean(fieldErrors.size)}
-                  options={sizes}
-                  onChange={(nextSize) => update('size', nextSize)}
-                />
-                {fieldErrors.size && (
-                  <p role="alert" className="pulse-auth-inline-error">
-                    {fieldErrors.size}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {form.industry === 'Khác' && (
-              <div className="pulse-auth-field">
-                <label htmlFor="customIndustry">Ngành nghề cụ thể</label>
-                <input
-                  id="customIndustry"
-                  required
-                  maxLength={60}
-                  placeholder="Nhập tên ngành nghề hoạt động"
-                  aria-invalid={fieldErrors.customIndustry ? true : undefined}
-                  value={customIndustry}
-                  onChange={(e) => {
-                    setCustomIndustry(e.target.value);
-                    clearFieldError('customIndustry');
-                  }}
-                />
-                {fieldErrors.customIndustry && (
-                  <p role="alert" className="pulse-auth-inline-error">
-                    {fieldErrors.customIndustry}
-                  </p>
-                )}
-              </div>
-            )}
+            <TrialCompanyFields
+              company={company}
+              errors={fieldErrors}
+              onChange={updateCompany}
+              firstInputRef={orgInputRef}
+            />
 
             <button type="submit" className="pulse-auth-primary" disabled={!canRegister}>
               Tiếp tục <ArrowRight size={17} aria-hidden="true" />
@@ -1249,16 +807,13 @@ export function TrialRegisterPage() {
           <form className="pulse-auth-fields" noValidate onSubmit={handleStep2Submit}>
             <div className="pulse-auth-step-summary">
               <div className="pulse-auth-step-summary-meta">
-                <strong>{form.organizationName.trim()}</strong> · <span>{trimmedEmail}</span>
+                <strong>{company.organizationName.trim()}</strong> · <span>{trimmedEmail}</span>
               </div>
               <button
                 type="button"
                 className="pulse-auth-text-btn"
                 disabled={register.isPending}
-                onClick={() => {
-                  register.reset();
-                  setStep(1);
-                }}
+                onClick={backToCompany}
               >
                 Sửa
               </button>
@@ -1277,8 +832,11 @@ export function TrialRegisterPage() {
                   autoComplete="new-password"
                   placeholder={`Từ ${MIN_PASSWORD_LENGTH} đến ${MAX_PASSWORD_LENGTH} ký tự`}
                   aria-invalid={fieldErrors.password ? true : undefined}
-                  value={form.password}
-                  onChange={(e) => update('password', e.target.value)}
+                  value={password}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    clearFieldErrors(['password']);
+                  }}
                 />
                 <button
                   type="button"
@@ -1293,7 +851,7 @@ export function TrialRegisterPage() {
                   )}
                 </button>
               </div>
-              <TrialPasswordStrengthMeter password={form.password} email={trimmedEmail} />
+              <TrialPasswordStrengthMeter password={password} email={trimmedEmail} />
               {fieldErrors.password && (
                 <p role="alert" className="pulse-auth-inline-error">
                   {fieldErrors.password}
@@ -1316,7 +874,7 @@ export function TrialRegisterPage() {
                   value={confirmPassword}
                   onChange={(e) => {
                     setConfirmPassword(e.target.value);
-                    clearFieldError('confirmPassword');
+                    clearFieldErrors(['confirmPassword']);
                   }}
                 />
                 <button
@@ -1338,7 +896,7 @@ export function TrialRegisterPage() {
                 <p role="alert" className="pulse-auth-inline-error">
                   {fieldErrors.confirmPassword}
                 </p>
-              ) : confirmPassword.length > 0 && confirmPassword === form.password ? (
+              ) : confirmPassword.length > 0 && confirmPassword === password ? (
                 <span className="pulse-auth-password-status pulse-auth-password-status--ok">
                   Mật khẩu khớp.
                 </span>
@@ -1350,8 +908,8 @@ export function TrialRegisterPage() {
                 <input
                   id="acceptedTerms"
                   type="checkbox"
-                  checked={form.acceptedTerms}
-                  onChange={(e) => update('acceptedTerms', e.target.checked)}
+                  checked={acceptedTerms}
+                  onChange={(e) => setAcceptedTerms(e.target.checked)}
                 />
                 <span>
                   <label htmlFor="acceptedTerms">Tôi đồng ý </label>
@@ -1377,10 +935,7 @@ export function TrialRegisterPage() {
                 type="button"
                 className="pulse-auth-secondary"
                 disabled={register.isPending}
-                onClick={() => {
-                  register.reset();
-                  setStep(1);
-                }}
+                onClick={backToCompany}
               >
                 <ArrowLeft size={16} aria-hidden="true" />
                 Quay lại
@@ -1389,7 +944,7 @@ export function TrialRegisterPage() {
               <button
                 type="submit"
                 className="pulse-auth-primary"
-                disabled={!canRegister || register.isPending || !form.acceptedTerms}
+                disabled={!canRegister || register.isPending || !acceptedTerms}
               >
                 {register.isPending && (
                   <Loader2 size={17} className="animate-spin" aria-hidden="true" />
@@ -1515,7 +1070,7 @@ export function TrialRegisterPage() {
         open={showTermsModal}
         onClose={() => setShowTermsModal(false)}
         onAccept={() => {
-          update('acceptedTerms', true);
+          setAcceptedTerms(true);
           setShowTermsModal(false);
         }}
       />

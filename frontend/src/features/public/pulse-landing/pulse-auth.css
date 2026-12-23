@@ -1981,7 +1981,8 @@ select:-webkit-autofill {
   box-shadow: 0 0 0 3.5px rgba(37, 99, 235, 0.14) !important;
 }
 
-.pulse-auth-container--light .pulse-auth-field input[aria-invalid='true'],
+/* The two :not() keep this above the plain and hover rules of the inputs; a focused field keeps its blue ring. */
+.pulse-auth-container--light .pulse-auth-field input[aria-invalid='true']:not([type='checkbox']):not([type='radio']):not(:focus),
 .pulse-auth-container--light .pulse-auth-field select[aria-invalid='true'] {
   border-color: #dc2626 !important;
   box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.1) !important;
