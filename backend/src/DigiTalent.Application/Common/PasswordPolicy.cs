@@ -6,7 +6,8 @@ namespace DigiTalent.Application.Common;
 
 /// <summary>
 /// Luật mật khẩu duy nhất của nền tảng, dùng ở lời mời, đặt lại, đổi mật khẩu, đăng ký doanh nghiệp dùng thử
-/// và đăng ký cá nhân: ít nhất 8 ký tự, tối đa 72 BYTE UTF-8, không phải mật khẩu quá phổ biến, không trùng email.
+/// và đăng ký cá nhân: ít nhất 8 ký tự, tối đa 72 BYTE UTF-8, không phải mật khẩu quá phổ biến hay chỉ lặp một ký tự
+/// ("aaaaaaaa"), không trùng email.
 /// Giới hạn tính theo byte vì BCrypt chỉ đọc 72 byte đầu: chữ có dấu chiếm 2 đến 3 byte, một mật khẩu 30 chữ "ế"
 /// dài 90 byte và 18 ký tự cuối sẽ không được kiểm tra khi đăng nhập. Đăng nhập không áp luật này.
 /// Danh sách mật khẩu phổ biến nằm ở <c>common-passwords.json</c> (nhúng vào assembly); bản sao của frontend ở
@@ -29,8 +30,19 @@ public static class PasswordPolicy
         && password.Trim().Length >= MinLength
         && Encoding.UTF8.GetByteCount(password) <= MaxBytes;
 
-    public static bool IsCommon(string? password) =>
-        password != null && CommonPasswords.Value.Contains(password.Trim());
+    /// <summary>Có trong danh sách mật khẩu phổ biến, hoặc chỉ là một ký tự lặp lại (không phân biệt hoa thường).</summary>
+    public static bool IsCommon(string? password)
+    {
+        if (password == null) return false;
+        var trimmed = password.Trim();
+        return CommonPasswords.Value.Contains(trimmed) || IsOneRepeatedCharacter(trimmed);
+    }
+
+    private static bool IsOneRepeatedCharacter(string trimmed)
+    {
+        var lower = trimmed.ToLowerInvariant();
+        return lower.Length > 0 && lower.All(c => c == lower[0]);
+    }
 
     public static bool IsSameAsEmail(string? password, string? email) =>
         !string.IsNullOrWhiteSpace(password) && !string.IsNullOrWhiteSpace(email)

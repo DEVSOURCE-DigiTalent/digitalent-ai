@@ -10,7 +10,8 @@ using System.Text;
 
 namespace DigiTalent.Application.UseCases.Auth;
 
-internal static class PasswordResetTokenHasher
+/// <summary>Only the SHA-256 of a reset link's token is stored, so a copy of the table cannot open any link.</summary>
+public static class PasswordResetTokenHasher
 {
     public static string Hash(string token) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(token)));
 }
@@ -32,8 +33,7 @@ public class ValidateResetTokenUseCase : IUseCase<ValidateResetTokenInput, bool>
         var rawToken = input.Token.Trim();
         var tokenHash = PasswordResetTokenHasher.Hash(rawToken);
         var tokenRecord = await _context.PasswordResetTokens
-            .FirstOrDefaultAsync(t => (t.TokenHash == tokenHash || t.TokenHash == rawToken)
-                && t.Purpose == TokenPurpose.ResetPassword);
+            .FirstOrDefaultAsync(t => t.TokenHash == tokenHash && t.Purpose == TokenPurpose.ResetPassword);
 
         if (tokenRecord == null || tokenRecord.UsedAt != null || tokenRecord.ExpiresAt < DateTimeOffset.UtcNow)
         {
@@ -66,8 +66,7 @@ public class ResetPasswordUseCase : IUseCase<ResetPasswordInput, bool>
         var tokenHash = PasswordResetTokenHasher.Hash(rawToken);
         var tokenRecord = await _context.PasswordResetTokens
             .Include(t => t.User)
-            .FirstOrDefaultAsync(t => (t.TokenHash == tokenHash || t.TokenHash == rawToken)
-                && t.Purpose == TokenPurpose.ResetPassword);
+            .FirstOrDefaultAsync(t => t.TokenHash == tokenHash && t.Purpose == TokenPurpose.ResetPassword);
 
         var now = DateTimeOffset.UtcNow;
         if (tokenRecord == null || tokenRecord.UsedAt != null || tokenRecord.ExpiresAt < now)
