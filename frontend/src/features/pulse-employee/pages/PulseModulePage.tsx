@@ -484,7 +484,7 @@ function ModuleView({ detail }: { detail: PulseModuleDetail }) {
                         <div>
                           <h4>Hoàn thành nội dung giáo trình chương {pad2(module.index + 1)}</h4>
                           <p>
-                            Bạn đã nghiên cứu toàn bộ lý thuyết, tình huống thực tế và cẩm nang tác nghiệp. Hãy làm bài kiểm tra gồm {detail.quiz?.questions.length ?? 3} câu trắc nghiệm để hoàn tất mô-đun và mở khóa bài tiếp theo.
+                            Bạn đã nghiên cứu toàn bộ lý thuyết, tình huống thực tế và cẩm nang tác nghiệp. Hãy làm bài kiểm tra{detail.quiz ? ` gồm ${detail.quiz.questions.length} câu` : ''} trắc nghiệm để hoàn tất mô-đun và mở khóa bài tiếp theo.
                           </p>
                         </div>
                       </div>
@@ -497,7 +497,7 @@ function ModuleView({ detail }: { detail: PulseModuleDetail }) {
                           window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
                       >
-                        <span>Bắt đầu bài kiểm tra ({detail.quiz?.questions.length ?? 3} câu trắc nghiệm)</span>
+                        <span>Bắt đầu bài kiểm tra{detail.quiz ? ` (${detail.quiz.questions.length} câu trắc nghiệm)` : ''}</span>
                         <ArrowRight size={15} />
                       </button>
                     </div>

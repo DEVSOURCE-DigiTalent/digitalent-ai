@@ -2,6 +2,7 @@ import { MainLayout } from '../../components/layout/MainLayout';
 import { AuthGuard } from '../../components/guards/AuthGuard';
 import { RequireOnboarded } from '../../components/guards/RequireOnboarded';
 import { RequireWorkspace } from '../../components/guards/RequireWorkspace';
+import { ManagerSurveyGate } from '../../components/guards/ManagerSurveyGate';
 import { ENTERPRISE_PORTAL } from '../../lib/portals';
 import { WORKSPACES } from '../../lib/roles';
 
@@ -24,11 +25,13 @@ export function EnterpriseLayout() {
     <AuthGuard>
       <RequireWorkspace workspace={WORKSPACES.ENTERPRISE}>
         <RequireOnboarded>
-          <div data-testid="enterprise-layout">
-            <MainLayout portal={ENTERPRISE_PORTAL} sidebarConfig={sidebar} isUnpaid={isUnpaid} />
-            {!isUnpaid && <AssistantWidget />}
-            {sidebar !== RND_SIDEBAR && <RoleTutorialContainer />}
-          </div>
+          <ManagerSurveyGate>
+            <div data-testid="enterprise-layout">
+              <MainLayout portal={ENTERPRISE_PORTAL} sidebarConfig={sidebar} isUnpaid={isUnpaid} />
+              {!isUnpaid && <AssistantWidget />}
+              {sidebar !== RND_SIDEBAR && <RoleTutorialContainer />}
+            </div>
+          </ManagerSurveyGate>
         </RequireOnboarded>
       </RequireWorkspace>
     </AuthGuard>
