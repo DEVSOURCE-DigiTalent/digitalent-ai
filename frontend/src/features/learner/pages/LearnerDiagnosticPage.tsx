@@ -19,6 +19,7 @@ import {
 import { InlineTip } from '../components/InlineTip';
 import { errorMessage, planErrorOf } from '../utils/error-message';
 import { formatDate } from '../utils/format';
+import { useRealtimeHold } from '@/hooks/use-realtime-hold';
 
 type Mode = 'intro' | 'quiz' | 'result';
 
@@ -125,6 +126,7 @@ function Quiz({ questions: bank, access, previousCompletedAt, onCancel, onDone }
   const domainsDone = plan.data?.domainsDone ?? 0;
   const dataRouter = useContext(UNSAFE_DataRouterContext);
   const dirty = answered > 0 && !submit.isSuccess;
+  useRealtimeHold(dirty);
   useEffect(() => {
     if (!dirty) return;
     const preventUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };

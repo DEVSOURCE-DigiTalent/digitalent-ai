@@ -1,10 +1,27 @@
 import { useEffect, useRef } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { coursePaymentService, type CoursePayment, type CreateCoursePaymentRequest } from '@/services/course-payment.service';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  coursePaymentService, type CoursePayment, type CoursePaymentFilter, type CreateCoursePaymentRequest,
+} from '@/services/course-payment.service';
 import { useRefreshLearningData } from './use-assignments';
 import { useRefreshSession } from './use-refresh-session';
 
 export const COURSE_PAYMENTS_KEY = ['course-payments'] as const;
+
+const HISTORY_KEY = [...COURSE_PAYMENTS_KEY, 'history'] as const;
+
+export const PAYMENT_HISTORY_PAGE_SIZE = 10;
+
+/** The organization's payments, newest first. */
+export function useCoursePaymentHistory(status: CoursePaymentFilter | undefined, pageIndex: number) {
+  return useQuery({
+    queryKey: [...HISTORY_KEY, status ?? 'ALL', pageIndex],
+    queryFn: () => coursePaymentService.history({ status, pageIndex, pageSize: PAYMENT_HISTORY_PAGE_SIZE }),
+    placeholderData: keepPreviousData,
+    // Opened again, it shows what happened meanwhile (a waiting payment may be paid or expired).
+    staleTime: 0,
+  });
+}
 
 /** How often the checkout page asks while the transfer has not arrived (the server asks payOS each time). */
 export const PAYMENT_POLL_MS = 3000;

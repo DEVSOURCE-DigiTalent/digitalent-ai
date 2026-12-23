@@ -217,6 +217,14 @@ export const OWNER_SCREENS: ScreenDef[] = [
     priority: 'P0',
   },
   {
+    id: 'OW-53',
+    title: 'Lịch sử thanh toán',
+    path: '/enterprise/courses/payments',
+    roles: OWNER_ROLES,
+    permission: P.COURSE_CREATE,
+    priority: 'P0',
+  },
+  {
     // A course version DigiTalent published waits here until the company applies it or keeps its version.
     id: 'OW-COURSE-UPDATES',
     title: 'Cập nhật khóa học',

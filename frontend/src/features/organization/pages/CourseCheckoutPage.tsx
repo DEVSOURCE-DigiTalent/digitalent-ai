@@ -124,7 +124,6 @@ export function CourseCheckoutPage() {
     roleTitle: 'Đại diện Doanh nghiệp',
     phone: '',
     email: '',
-    needInvoice: true,
   });
 
   // Lỗi hiện dưới từng ô sau khi bấm gửi, rồi cập nhật theo lúc gõ.
@@ -636,18 +635,6 @@ export function CourseCheckoutPage() {
                     />
                     {buyerError('email')}
                   </div>
-                </div>
-
-                <div className="pt-1">
-                  <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-700 font-semibold select-none">
-                    <input
-                      type="checkbox"
-                      checked={customerInfo.needInvoice}
-                      onChange={(e) => setCustomerInfo({ ...customerInfo, needInvoice: e.target.checked })}
-                      className="size-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-                    />
-                    <span>Yêu cầu xuất Hóa đơn điện tử VAT (Hóa đơn GTGT) cho doanh nghiệp</span>
-                  </label>
                 </div>
               </div>
 

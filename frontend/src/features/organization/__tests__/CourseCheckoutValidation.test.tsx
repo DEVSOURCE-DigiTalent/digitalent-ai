@@ -45,6 +45,12 @@ describe('Checkout buyer form validation', () => {
     mocks.toastError.mockReset();
   });
 
+  it('does not ask whether to issue a VAT invoice', async () => {
+    renderPage();
+    await screen.findByLabelText(/Số điện thoại liên hệ/);
+    expect(screen.queryByText(/Hóa đơn điện tử VAT/)).not.toBeInTheDocument();
+  });
+
   it('shows the error under the phone field, marks it invalid and does not create a payment', async () => {
     renderPage();
     const phone = await screen.findByLabelText(/Số điện thoại liên hệ/);

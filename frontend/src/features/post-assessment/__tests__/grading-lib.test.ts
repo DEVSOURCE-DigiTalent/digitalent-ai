@@ -5,7 +5,6 @@ import {
   activeGraders,
   answerFact,
   gradeDots,
-  choiceTally,
   feedbackReady,
   formFromSheet,
   formProblems,
@@ -52,11 +51,6 @@ describe('a grade being written', () => {
     expect(inputOf(sheet({}), { verdict: 'PASSED', feedback: '  Đúng hạn, rõ ràng. ' })).toEqual({ revision: 3, verdict: 'PASSED', feedback: 'Đúng hạn, rõ ràng.' });
     expect(sameForm({ verdict: 'PASSED', feedback: 'Tốt ' }, { verdict: 'PASSED', feedback: ' Tốt' })).toBe(true);
     expect(sameForm({ verdict: 'PASSED', feedback: 'Tốt' }, { verdict: 'FAILED', feedback: 'Tốt' })).toBe(false);
-  });
-
-  it('adds up the right answers of the choice blocks only', () => {
-    expect(choiceTally(sheet())).toEqual({ correct: 4, total: 6 });
-    expect(choiceTally({ answers: [{ correctCount: null, questionCount: 0 }] } as unknown as GradingSheet)).toBeNull();
   });
 
   it('says where a paper stands without a score', () => {

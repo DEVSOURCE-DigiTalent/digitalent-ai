@@ -1,3 +1,4 @@
+import { useRealtimeHold } from '@/hooks/use-realtime-hold';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import {
   AlarmClock,
@@ -36,6 +37,7 @@ export function SkipTestRunner({ courseId, test, attempt, submitting, submitErro
   submitError: string | null;
   onSubmit: (answers: { questionId: string; optionId: string }[]) => void;
 }) {
+  useRealtimeHold(true);
   const questions = attempt.questions;
   const total = questions.length;
   const single = test.maxAttempts === 1;

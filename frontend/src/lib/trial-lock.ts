@@ -14,8 +14,8 @@ export const TRIAL_LOCKED_SCREEN_IDS: ReadonlySet<string> = new Set([
   ...OWNER_SIDEBAR.flatMap((entry) => [entry, ...(entry.items ?? [])])
     .filter((entry) => entry.screenId && !entry.trial)
     .flatMap((entry) => [entry.screenId!, ...(entry.activeFor ?? [])]),
-  // Owner pages without a menu entry, still closed during the trial: cycle report, notification centre.
-  'OW-40', 'SHR-03',
+  // Owner pages without a menu entry, still closed during the trial: cycle report, notification centre, certificates.
+  'OW-40', 'SHR-03', 'OW-46', 'OW-47',
 ]);
 
 /** Where a locked owner is sent instead. */

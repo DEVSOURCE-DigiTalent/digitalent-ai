@@ -39,15 +39,6 @@ export interface GradingEvaluation {
   publishedAt?: string | null;
 }
 
-/** The AI's reading of the whole paper: a suggestion only, the grader decides. */
-export interface GradingAiReview {
-  verdict: Verdict;
-  comment: string;
-  reasons: string[];
-  model?: string | null;
-  reviewedAt?: string | null;
-}
-
 export interface GradingSheet {
   person: GradingPerson;
   taskId: string;
@@ -60,10 +51,6 @@ export interface GradingSheet {
   sections: PaperSection[];
   answers: SubmissionAnswer[];
   evaluation?: GradingEvaluation | null;
-  aiReview?: GradingAiReview | null;
-  /** The paper has an answer written in words: the AI may read it (files and recordings are never sent). */
-  aiAvailable: boolean;
-  aiConfigured: boolean;
   canGrade: boolean;
   canApprove: boolean;
   /** The caller runs the task. */
@@ -293,8 +280,6 @@ export const gradingService = {
     unwrap<GradingSheet>(apiClient.post(`${BASE}/grading/${assignmentId}/evaluation/approve`, { revision })),
   sendBack: (assignmentId: string, note: string, revision?: number) =>
     unwrap<GradingSheet>(apiClient.post(`${BASE}/grading/${assignmentId}/evaluation/return`, { note, revision })),
-  aiReview: (assignmentId: string) =>
-    unwrap<GradingAiReview>(apiClient.post(`${BASE}/grading/${assignmentId}/ai-review`, undefined, { timeout: 150_000 })),
 
   publish: (taskId: string) => unwrap<PublishResult>(apiClient.post(`${BASE}/tasks/${taskId}/publish`)),
   skip: (taskId: string, reason: string) => unwrap<TaskDetail>(apiClient.post(`${BASE}/tasks/${taskId}/skip`, { reason })),

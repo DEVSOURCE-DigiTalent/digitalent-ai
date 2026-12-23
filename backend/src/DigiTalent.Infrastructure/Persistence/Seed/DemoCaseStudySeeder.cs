@@ -6,6 +6,7 @@ using DigiTalent.Application.Common.Email;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Application.Services.Intelligence.SkillGap;
 using DigiTalent.Application.UseCases.Me;
+using DigiTalent.Application.UseCases.PostAssessment;
 using DigiTalent.Application.UseCases.Pulse;
 using DigiTalent.Application.UseCases.TrialProgram;
 using DigiTalent.Domain.Constants;
@@ -13,6 +14,7 @@ using DigiTalent.Domain.Constants.Authorization;
 using DigiTalent.Domain.Entities;
 using DigiTalent.Infrastructure.Services;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace DigiTalent.Infrastructure.Persistence.Seed;
@@ -56,17 +58,28 @@ public static class DemoCaseStudySeeder
     public const string PlatformAdminEmail = "platform-admin" + DemoEmailDomain;
     public const string MentorEmail = "mentor" + DemoEmailDomain;
 
+    /// <summary>Stands for the password of an account that already existed; the exported file keeps the one it had.</summary>
+    private const string KeptPassword = "(đã tồn tại — giữ nguyên mật khẩu cũ; chạy reset-seed-demo để cấp lại)";
+
     private static readonly string[] PurchasedIntermediateCodes = { "M1-I", "M2-I", "M4-I" };
 
-    private sealed record DepartmentSpec(string Code, string Name, int[] DomainCeilings, string ManagerPositionCode);
+    /// <summary>A department; <paramref name="HeadPositionCode"/> null = no head (the owner handles its post-learning task).</summary>
+    private sealed record DepartmentSpec(string Code, string Name, string Slug, int[] DomainCeilings, string? HeadPositionCode);
     private sealed record PositionSpec(string Code, string Name, string[] CompetencyCodes, Dictionary<int, int> DomainLevels);
-    private sealed record EmployeeTemplate(int Index, string DepartmentCode, string PositionCode, string StatusGroup, string SubState);
+
+    /// <summary>
+    /// One employee of a case-study organization. <paramref name="Domain"/> = the domain of the course the state is about
+    /// (null = taken from the gap rule); <paramref name="Purpose"/> = what the demo uses the account for (exported).
+    /// </summary>
+    private sealed record EmployeeTemplate(
+        int Index, string DepartmentCode, string PositionCode, string StatusGroup, string SubState, string Purpose, int? Domain = null);
 
     private static readonly DepartmentSpec[] DepartmentSpecs =
     {
-        new("ACC", "Kế toán", new[] { 2, 2, 1, 2, 1, 1 }, "CEO"),
-        new("BIZ_OPS", "Kinh doanh / Vận hành", new[] { 2, 2, 1, 2, 1, 1 }, "SALES_CRM"),
-        new("HR_ADMIN", "Hành chính – Nhân sự", new[] { 1, 2, 1, 2, 1, 1 }, "HR"),
+        new("SALE", "Kinh doanh (Sale)", "sale", new[] { 2, 2, 1, 2, 1, 1 }, "SALES_CRM"),
+        new("MKT", "Marketing", "mkt", new[] { 2, 2, 1, 2, 1, 1 }, "MARKETING"),
+        new("HR_ADMIN", "Hành chính – Nhân sự", "hcns", new[] { 1, 2, 1, 2, 1, 1 }, "HR"),
+        new("ACC", "Kế toán", "ketoan", new[] { 2, 2, 1, 2, 1, 1 }, HeadPositionCode: null),
     };
 
     // 5 vị trí cốt lõi: mã chuẩn hệ thống + tên hiển thị tiếng Việt theo case study; mỗi vị trí 15–18 năng lực (9..24),
@@ -90,46 +103,59 @@ public static class DemoCaseStudySeeder
             new Dictionary<int, int> { [1] = 1, [2] = 2, [3] = 1, [4] = 2, [5] = 1, [6] = 1 }),
     };
 
-    // 30 nhân viên mỗi tổ chức: 8 Nhóm A, 8 Nhóm B (3 chờ chấm, 1 trượt lần 1, 4 đang học), 8 Nhóm C, 6 Nhóm D.
+    // 38 nhân viên mỗi tổ chức, mỗi nhóm phục vụ một bước của kịch bản demo bảo vệ 24/12 (mục đích ghi vào file tài khoản).
+    // Mức vị trí: Kế toán viên / Kinh doanh / Marketing cần Trung cấp ở lĩnh vực 1, 2, 4; Hành chính – nhân sự ở 2, 4.
     private static readonly EmployeeTemplate[] EmployeeTemplates =
     {
-        // Nhóm A (8): hoàn thành toàn bộ luồng → Mentor PASSED → chứng chỉ + MET
-        new(1,  "ACC",      "ACCOUNTANT", "A", "PASSED_M1_I"),
-        new(2,  "ACC",      "ACCOUNTANT", "A", "PASSED_M4_I"),
-        new(3,  "ACC",      "CEO",        "A", "PASSED_M2_I"),
-        new(4,  "BIZ_OPS",  "SALES_CRM",  "A", "PASSED_M1_I"),
-        new(5,  "BIZ_OPS",  "MARKETING",  "A", "PASSED_M2_I"),
-        new(6,  "BIZ_OPS",  "SALES_CRM",  "A", "PASSED_M4_I"),
-        new(7,  "HR_ADMIN", "HR",         "A", "PASSED_M2_I"),
-        new(8,  "HR_ADMIN", "HR",         "A", "PASSED_M4_I"),
+        // Nhóm A (6): học xong khóa Trung cấp, Mentor chấm Đạt → chứng nhận, mức năng lực tăng
+        new(1,  "ACC",      "ACCOUNTANT", "A", "PASSED_M1_I", "Đoạn 4: nhân viên đã được Mentor chấm Đạt M1-I (thông báo, radar, chứng nhận)"),
+        new(2,  "ACC",      "ACCOUNTANT", "A", "PASSED_M4_I", "Số liệu: đã Đạt M4-I"),
+        new(3,  "HR_ADMIN", "HR",         "A", "PASSED_M2_I", "Số liệu: đã Đạt M2-I"),
+        new(4,  "SALE",     "SALES_CRM",  "A", "PASSED_M1_I", "Số liệu: đã Đạt M1-I"),
+        new(5,  "MKT",      "MARKETING",  "A", "PASSED_M2_I", "Số liệu: đã Đạt M2-I"),
+        new(6,  "HR_ADMIN", "HR",         "A", "PASSED_M4_I", "Số liệu: đã Đạt M4-I"),
 
-        // Nhóm B (8): 3 chờ chấm (LOW / MEDIUM / HIGH risk), 1 trượt lần 1 chờ thi lại, 4 đang học dở
-        new(9,  "ACC",      "ACCOUNTANT", "B", "PENDING_LOW"),
-        new(10, "BIZ_OPS",  "SALES_CRM",  "B", "PENDING_MEDIUM"),
-        new(11, "HR_ADMIN", "HR",         "B", "PENDING_HIGH"),
-        new(12, "ACC",      "ACCOUNTANT", "B", "FAILED_ONCE"),
-        new(13, "ACC",      "CEO",        "B", "IN_PROGRESS_75"),
-        new(14, "BIZ_OPS",  "MARKETING",  "B", "IN_PROGRESS_50"),
-        new(15, "BIZ_OPS",  "MARKETING",  "B", "IN_PROGRESS_25"),
-        new(16, "HR_ADMIN", "HR",         "B", "IN_PROGRESS_50"),
+        // Nhóm B: bài cuối khóa chờ chấm, trượt chờ thi lại, đang học, sẵn sàng thi, học M1-F
+        new(7,  "ACC",      "ACCOUNTANT", "B", "PENDING_LOW",    "Đoạn 4: bài cuối khóa M2-I chờ Mentor chấm, rủi ro thấp", 2),
+        new(8,  "SALE",     "SALES_CRM",  "B", "PENDING_MEDIUM", "Đoạn 4: bài cuối khóa M4-I chờ Mentor chấm, rủi ro trung bình", 4),
+        new(9,  "HR_ADMIN", "HR",         "B", "PENDING_HIGH",   "Đoạn 4: bài cuối khóa M4-I chờ Mentor chấm, rủi ro cao", 4),
+        new(10, "ACC",      "ACCOUNTANT", "B", "FAILED_ONCE",    "Đoạn 3/4: trượt bài cuối khóa M1-I lần 1, đã mở thi lại", 1),
+        new(11, "MKT",      "MARKETING",  "B", "IN_PROGRESS_25", "Đoạn 3: đang học M1-I, mô-đun sau còn khóa", 1),
+        new(12, "SALE",     "SALES_CRM",  "B", "IN_PROGRESS_50", "Đoạn 3: đang học M2-I, mô-đun sau còn khóa", 2),
+        new(13, "HR_ADMIN", "HR",         "B", "IN_PROGRESS_75", "Đoạn 3: đang học M4-I, mô-đun sau còn khóa", 4),
+        new(14, "ACC",      "ACCOUNTANT", "B", "READY_FINAL",    "Đoạn 3: qua hết mô-đun M1-I, làm Course Final (có giám sát)", 1),
+        new(15, "SALE",     "SALES_CRM",  "B", "READY_FINAL",    "Đoạn 3 dự phòng: qua hết mô-đun M2-I, làm Course Final", 2),
+        new(16, "HR_ADMIN", "HR",         "B", "READY_FINAL",    "Đoạn 3 dự phòng: qua hết mô-đun M4-I, làm Course Final", 4),
+        new(21, "SALE",     "SALES_CRM",  "B", "M1F_LEARNING",   "Đoạn 3/7: đang học M1-F mô-đun 1 (bài có video ngôn ngữ ký hiệu)", 1),
+        new(22, "MKT",      "MARKETING",  "B", "M1F_LEARNING",   "Đoạn 3/7 dự phòng: đang học M1-F mô-đun 1", 1),
 
-        // Nhóm C (8): có GAP, chưa bắt đầu học
-        new(17, "ACC",      "ACCOUNTANT", "C", "NOT_STARTED"),
-        new(18, "ACC",      "ACCOUNTANT", "C", "NOT_STARTED"),
-        new(19, "ACC",      "CEO",        "C", "NOT_STARTED"),
-        new(20, "BIZ_OPS",  "SALES_CRM",  "C", "NOT_STARTED"),
-        new(21, "BIZ_OPS",  "MARKETING",  "C", "NOT_STARTED"),
-        new(22, "BIZ_OPS",  "MARKETING",  "C", "NOT_STARTED"),
-        new(23, "HR_ADMIN", "HR",         "C", "NOT_STARTED"),
-        new(24, "HR_ADMIN", "HR",         "C", "NOT_STARTED"),
+        // Nhóm C: đã học xong khóa Cơ bản, chưa vào khóa Trung cấp → làm Confirmation Final (chỉ 1 lần mỗi người)
+        new(17, "ACC",      "ACCOUNTANT", "C", "SKIP_TEST", "Đoạn 3: Confirmation Final M1-I (chỉ làm được 1 lần)", 1),
+        new(18, "SALE",     "SALES_CRM",  "C", "SKIP_TEST", "Đoạn 3 dự phòng: Confirmation Final M1-I", 1),
+        new(19, "MKT",      "MARKETING",  "C", "SKIP_TEST", "Đoạn 3 dự phòng: Confirmation Final M2-I", 2),
+        new(20, "HR_ADMIN", "HR",         "C", "SKIP_TEST", "Đoạn 3 dự phòng: Confirmation Final M4-I", 4),
 
-        // Nhóm D (6): đạt chuẩn ngay từ khảo sát 90 câu (MET, không cần học)
-        new(25, "ACC",      "ACCOUNTANT", "D", "MET_BASELINE"),
-        new(26, "ACC",      "ACCOUNTANT", "D", "MET_BASELINE"),
-        new(27, "BIZ_OPS",  "SALES_CRM",  "D", "MET_BASELINE"),
-        new(28, "BIZ_OPS",  "MARKETING",  "D", "MET_BASELINE"),
-        new(29, "HR_ADMIN", "HR",         "D", "MET_BASELINE"),
-        new(30, "HR_ADMIN", "HR",         "D", "MET_BASELINE"),
+        // Nhóm P: Đánh giá sau học — học xong đủ khóa của vị trí (Kế toán không có trưởng phòng → Owner làm thay)
+        new(23, "SALE",     "SALES_CRM",  "P", "POST_DONE",     "Đoạn 5: Sale, học xong đủ khóa của vị trí, nhận bài đánh giá"),
+        new(24, "SALE",     "SALES_CRM",  "P", "POST_DONE",     "Đoạn 5: Sale, đủ điều kiện đánh giá"),
+        new(25, "SALE",     "SALES_CRM",  "P", "POST_DONE",     "Đoạn 5: Sale, đủ điều kiện đánh giá"),
+        new(26, "SALE",     "SALES_CRM",  "P", "POST_LEARNING", "Đoạn 5: Sale, còn 1 khóa đang học → chưa đủ điều kiện"),
+        new(27, "MKT",      "MARKETING",  "P", "POST_DONE",     "Đoạn 5: Marketing, đủ điều kiện đánh giá"),
+        new(28, "MKT",      "MARKETING",  "P", "POST_DONE",     "Đoạn 5: Marketing, đủ điều kiện đánh giá"),
+        new(29, "MKT",      "MARKETING",  "P", "POST_DONE",     "Đoạn 5: Marketing, đủ điều kiện đánh giá"),
+        new(30, "ACC",      "ACCOUNTANT", "P", "POST_DONE",     "Đoạn 5: Kế toán (không có trưởng phòng), đủ điều kiện"),
+        new(31, "ACC",      "ACCOUNTANT", "P", "POST_DONE",     "Đoạn 5: Kế toán, đủ điều kiện đánh giá"),
+        new(32, "ACC",      "ACCOUNTANT", "P", "POST_DONE",     "Đoạn 5: Kế toán, đủ điều kiện đánh giá"),
+
+        // Nhóm C: có khoảng trống, chưa học
+        new(33, "ACC",      "ACCOUNTANT", "C", "NOT_STARTED", "Số liệu: có khoảng trống, chưa bắt đầu học"),
+        new(34, "SALE",     "SALES_CRM",  "C", "NOT_STARTED", "Số liệu: có khoảng trống, chưa bắt đầu học"),
+        new(35, "HR_ADMIN", "HR",         "C", "NOT_STARTED", "Số liệu: có khoảng trống, chưa bắt đầu học"),
+
+        // Nhóm D: đạt chuẩn ngay từ khảo sát 90 câu, không cần học
+        new(36, "ACC",      "ACCOUNTANT", "D", "MET_BASELINE", "Số liệu: đạt chuẩn từ khảo sát"),
+        new(37, "MKT",      "MARKETING",  "D", "MET_BASELINE", "Số liệu: đạt chuẩn từ khảo sát"),
+        new(38, "HR_ADMIN", "HR",         "D", "MET_BASELINE", "Số liệu: đạt chuẩn từ khảo sát"),
     };
 
     private static readonly string[] LastNames =
@@ -139,13 +165,39 @@ public static class DemoCaseStudySeeder
     private static readonly string[] FirstNames =
         { "An", "Bình", "Châu", "Dũng", "Giang", "Hà", "Hải", "Hiếu", "Hùng", "Khang", "Khánh", "Linh", "Long", "My", "Nam", "Ngân", "Nhung", "Phúc", "Phương", "Quân", "Quỳnh", "Sơn", "Tâm", "Thảo", "Thịnh", "Trang", "Trí", "Trung", "Tú", "Vy", "Yến" };
 
+    /// <summary>
+    /// One password for every demo account of this run (null = a random one per account). Set only for the duration of
+    /// <see cref="SeedAsync"/>, which the CLI runs alone.
+    /// </summary>
+    private static string? _sharedPassword;
+
     public static async Task<DemoSeedResult> SeedAsync(
         AppDbContext db,
         IPasswordHasher passwordHasher,
         string csvOutputPath,
         int trialOrgCount = 10,
         CancellationToken cancellationToken = default,
-        bool includeTrialProspect = false)
+        bool includeTrialProspect = false,
+        string? sharedPassword = null)
+    {
+        _sharedPassword = string.IsNullOrWhiteSpace(sharedPassword) ? null : sharedPassword;
+        try
+        {
+            return await SeedAllAsync(db, passwordHasher, csvOutputPath, trialOrgCount, includeTrialProspect, cancellationToken);
+        }
+        finally
+        {
+            _sharedPassword = null;
+        }
+    }
+
+    private static async Task<DemoSeedResult> SeedAllAsync(
+        AppDbContext db,
+        IPasswordHasher passwordHasher,
+        string csvOutputPath,
+        int trialOrgCount,
+        bool includeTrialProspect,
+        CancellationToken cancellationToken)
     {
         if (trialOrgCount < 0) throw new ArgumentOutOfRangeException(nameof(trialOrgCount));
 
@@ -164,14 +216,14 @@ public static class DemoCaseStudySeeder
         if (adminCreated) usersCreated++;
         accounts.Add(new DemoSeedAccountRecord(
             "DigiTalent Platform", "PLATFORM", Roles.PlatformAdmin, platformAdmin.DisplayName,
-            "—", "—", "—", platformAdmin.Email, adminPwd, ExportToCsv: true));
+            "—", "—", "Đoạn 6: dashboard nền tảng, nhật ký, tạm ngưng tổ chức; xuất bản video ký hiệu", platformAdmin.Email, adminPwd, ExportToCsv: true));
 
         var (mentor, mentorCreated, mentorPwd) = await EnsurePlatformUserAsync(
             db, passwordHasher, MentorEmail, "Mentor Thẩm định Demo", Roles.Mentor);
         if (mentorCreated) usersCreated++;
         accounts.Add(new DemoSeedAccountRecord(
             "DigiTalent Platform", "PLATFORM", Roles.Mentor, mentor.DisplayName,
-            "—", "—", "—", mentor.Email, mentorPwd, ExportToCsv: true));
+            "—", "—", "Đoạn 4: chấm bài cuối khóa của mọi tổ chức demo", mentor.Email, mentorPwd, ExportToCsv: true));
 
         // 2. Tổ chức chính cho Mentor / Cô (DEMO-MAIN)
         var mainStats = await SeedOrganizationCaseStudyAsync(
@@ -202,6 +254,15 @@ public static class DemoCaseStudySeeder
             orgsSeeded += trialStats.Seeded ? 1 : 0;
             usersCreated += trialStats.UsersCreated;
             employeesCreated += trialStats.EmployeesCreated;
+            db.ChangeTracker.Clear();
+        }
+
+        // 5. Tổ chức trống: DEMO-FRESH (dự phòng đoạn 1 khi OTP không về) và DEMO-BACKUP (Admin tạm ngưng ở đoạn 6)
+        foreach (var (code, name, ownerEmail, ownerName, purpose) in EmptyOrgs)
+        {
+            var stats = await SeedEmptyTrialOrgAsync(db, passwordHasher, code, name, ownerEmail, ownerName, purpose, accounts, cancellationToken);
+            orgsSeeded += stats.Seeded ? 1 : 0;
+            usersCreated += stats.UsersCreated;
             db.ChangeTracker.Clear();
         }
 
@@ -237,7 +298,7 @@ public static class DemoCaseStudySeeder
         var newPasswords = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var user in demoUsers)
         {
-            var password = GenerateStrongPassword();
+            var password = _sharedPassword ?? GenerateStrongPassword();
             user.PasswordHash = passwordHasher.Hash(password);
             user.EmailVerifiedAt ??= now;
             user.LastLoginAt ??= now.AddDays(-2);
@@ -267,7 +328,7 @@ public static class DemoCaseStudySeeder
             .FirstOrDefaultAsync(o => o.Code == MainOrgCode, cancellationToken);
         if (mainOrg != null)
         {
-            await CollectExistingAccountsForCsvAsync(db, mainOrg, MainOrgName, "main", isMainOrg: true, accounts, cancellationToken);
+            await CollectExistingAccountsForCsvAsync(db, mainOrg, MainOrgName, isMainOrg: true, accounts, cancellationToken);
         }
 
         var orgsFound = mainOrg != null ? 1 : 0;
@@ -279,7 +340,7 @@ public static class DemoCaseStudySeeder
             if (org == null) continue;
 
             orgsFound++;
-            await CollectExistingAccountsForCsvAsync(db, org, $"Demo DN {i:00}", $"dn{i:00}", isMainOrg: false, accounts, cancellationToken);
+            await CollectExistingAccountsForCsvAsync(db, org, $"Demo DN {i:00}", isMainOrg: false, accounts, cancellationToken);
         }
 
         if (includeTrialProspect)
@@ -292,6 +353,15 @@ public static class DemoCaseStudySeeder
                 await CollectExistingTrialProspectForCsvAsync(db, prospectOrg, accounts, cancellationToken);
             }
         }
+
+        var emptyOrgCodes = EmptyOrgs.Select(o => o.Code).ToList();
+        var existingEmptyOrgs = await db.Organizations.AsNoTracking()
+            .Where(o => emptyOrgCodes.Contains(o.Code))
+            .Select(o => o.Code)
+            .ToListAsync(cancellationToken);
+        orgsFound += existingEmptyOrgs.Count;
+        accounts.AddRange(EmptyOrgs.Where(o => existingEmptyOrgs.Contains(o.Code))
+            .Select(o => EmptyOrgAccount(o.Code, o.Name, o.OwnerEmail, o.OwnerName, o.Purpose, KeptPassword)));
 
         var exported = accounts
             .Where(a => a.ExportToCsv)
@@ -349,11 +419,12 @@ public static class DemoCaseStudySeeder
         int trialOrgCount = 10,
         Action<string>? log = null,
         CancellationToken cancellationToken = default,
-        bool includeTrialProspect = false)
+        bool includeTrialProspect = false,
+        string? sharedPassword = null)
     {
         await DeleteDemoDataAsync(db, log, cancellationToken);
         db.ChangeTracker.Clear();
-        return await SeedAsync(db, passwordHasher, csvOutputPath, trialOrgCount, cancellationToken, includeTrialProspect);
+        return await SeedAsync(db, passwordHasher, csvOutputPath, trialOrgCount, cancellationToken, includeTrialProspect, sharedPassword);
     }
 
     public static async Task DeleteDemoDataAsync(AppDbContext db, Action<string>? log = null, CancellationToken cancellationToken = default)
@@ -362,10 +433,33 @@ public static class DemoCaseStudySeeder
             .Where(o => o.Code.StartsWith(DemoOrgPrefix))
             .Select(o => new { o.Id, o.Code })
             .ToListAsync(cancellationToken);
+        var demoOrgIdList = demoOrgs.Select(o => o.Id).ToList();
+        // Tài khoản demo mà dữ liệu thật còn dùng thì giữ lại: tài khoản nằm trong tổ chức ngoài DEMO-*, mentor hoặc chủ
+        // không gian dùng thử của tổ chức ngoài DEMO-*.
+        var keptUsers = (await db.TrialWorkspaces.AsNoTracking()
+                .Where(t => !demoOrgIdList.Contains(t.OrganizationId))
+                .Select(t => new { t.MentorUserId, t.OwnerUserId })
+                .ToListAsync(cancellationToken))
+            .SelectMany(t => new[] { t.MentorUserId, (Guid?)t.OwnerUserId })
+            .Where(id => id != null)
+            .Select(id => id!.Value)
+            .Distinct()
+            .ToList();
         var demoUsers = await db.Users.AsNoTracking()
             .Where(u => u.Email.ToLower().EndsWith(DemoEmailDomain))
+            .Where(u => u.OrganizationId == null || demoOrgIdList.Contains(u.OrganizationId.Value))
+            .Where(u => !keptUsers.Contains(u.Id))
             .Select(u => new { u.Id, u.Email })
             .ToListAsync(cancellationToken);
+        var keptDemoEmails = await db.Users.AsNoTracking()
+            .Where(u => u.Email.ToLower().EndsWith(DemoEmailDomain))
+            .Where(u => (u.OrganizationId != null && !demoOrgIdList.Contains(u.OrganizationId.Value)) || keptUsers.Contains(u.Id))
+            .Select(u => u.Email)
+            .ToListAsync(cancellationToken);
+        foreach (var email in keptDemoEmails)
+        {
+            log?.Invoke($"[reset-seed-demo] Giữ lại {email}: dữ liệu ngoài DEMO-* còn dùng tài khoản này.");
+        }
 
         // Guard kép bắt buộc trước khi xóa: tuyệt đối không chạm dữ liệu ngoài DEMO-* và @demo.nanglucso.pro.vn
         if (demoOrgs.Any(o => !o.Code.StartsWith(DemoOrgPrefix, StringComparison.Ordinal)))
@@ -377,11 +471,82 @@ public static class DemoCaseStudySeeder
             throw new InvalidOperationException("Safety check failed: non-demo email matched.");
         }
 
-        var orgIds = demoOrgs.Select(o => o.Id).ToList();
-        var userIds = demoUsers.Select(u => u.Id).ToList();
+        await DeleteScopeAsync(db, demoOrgs.Select(o => o.Id).ToList(), demoUsers.Select(u => u.Id).ToList(),
+            userReplacements: null, log, cancellationToken);
+    }
+
+    /// <summary>
+    /// Deletes every account whose email ends with <paramref name="emailSuffix"/> (e.g. "@gmail.com"), every organization
+    /// whose accounts all end with it, and their data. In an organization that keeps other accounts, what a deleted account
+    /// wrote stays: a required author column goes to a kept account of the same organization (owner, then manager, then
+    /// anyone), an optional one is emptied. <paramref name="confirm"/> false = only report what would be deleted.
+    /// </summary>
+    public static async Task DeleteAccountsByEmailSuffixAsync(
+        AppDbContext db, string emailSuffix, bool confirm, Action<string>? log = null, CancellationToken cancellationToken = default)
+    {
+        var suffix = emailSuffix.Trim().ToLowerInvariant();
+        if (!suffix.StartsWith('@') || !suffix.Contains('.') || suffix.Length < 4
+            || suffix.EndsWith("digitalent.ai", StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException($"Đuôi email không hợp lệ hoặc được bảo vệ: {emailSuffix}");
+        }
+
+        var users = await db.Users.AsNoTracking()
+            .Select(u => new { u.Id, u.Email, u.OrganizationId, u.CreatedAt })
+            .ToListAsync(cancellationToken);
+        var matched = users.Where(u => u.Email.ToLowerInvariant().EndsWith(suffix, StringComparison.Ordinal)).ToList();
+        var matchedIds = matched.Select(u => u.Id).ToHashSet();
+        var orgIds = users.Where(u => u.OrganizationId != null)
+            .GroupBy(u => u.OrganizationId!.Value)
+            .Where(g => g.All(u => matchedIds.Contains(u.Id)))
+            .Select(g => g.Key)
+            .ToList();
+        var orgs = await db.Organizations.AsNoTracking().Where(o => orgIds.Contains(o.Id)).Select(o => new { o.Id, o.Code }).ToListAsync(cancellationToken);
+        if (orgs.Any(o => o.Code == "DIGITALENT"))
+        {
+            throw new InvalidOperationException("Safety check failed: organization DIGITALENT matched.");
+        }
+
+        var roleRank = (await (
+                from userRole in db.UserRoles.AsNoTracking()
+                join role in db.Roles.AsNoTracking() on userRole.RoleId equals role.Id
+                select new { userRole.UserId, role.Code })
+            .ToListAsync(cancellationToken))
+            .GroupBy(r => r.UserId)
+            .ToDictionary(g => g.Key, g => g.Min(r => r.Code == Roles.Owner ? 0 : r.Code == Roles.Manager ? 1 : 2));
+        var replacements = new Dictionary<Guid, Guid>();
+        foreach (var user in matched.Where(u => u.OrganizationId != null && !orgIds.Contains(u.OrganizationId.Value)))
+        {
+            var heir = users
+                .Where(u => u.OrganizationId == user.OrganizationId && !matchedIds.Contains(u.Id))
+                .OrderBy(u => roleRank.GetValueOrDefault(u.Id, 3))
+                .ThenBy(u => u.CreatedAt)
+                .First();
+            replacements[user.Id] = heir.Id;
+            log?.Invoke($"[delete-accounts] {user.Email}: tổ chức còn người dùng khác, dữ liệu bắt buộc có người tạo chuyển sang {heir.Email}.");
+        }
+
+        log?.Invoke($"[delete-accounts] Sẽ xóa {matched.Count} tài khoản {suffix} và {orgs.Count} tổ chức: {string.Join(", ", orgs.Select(o => o.Code).OrderBy(c => c))}.");
+        if (!confirm)
+        {
+            log?.Invoke("[delete-accounts] Chưa xóa gì: thêm --confirm để xóa.");
+            return;
+        }
+        await DeleteScopeAsync(db, orgIds, matchedIds.ToList(), replacements, log, cancellationToken);
+        log?.Invoke("[delete-accounts] Đã xóa.");
+    }
+
+    private static async Task DeleteScopeAsync(
+        AppDbContext db,
+        List<Guid> orgIds,
+        List<Guid> userIds,
+        IReadOnlyDictionary<Guid, Guid>? userReplacements,
+        Action<string>? log,
+        CancellationToken cancellationToken)
+    {
         if (orgIds.Count == 0 && userIds.Count == 0)
         {
-            log?.Invoke("[reset-seed-demo] Không có dữ liệu DEMO-* hoặc @demo.nanglucso.pro.vn cần xóa.");
+            log?.Invoke("[reset-seed-demo] Không có dữ liệu cần xóa.");
             return;
         }
 
@@ -579,12 +744,12 @@ public static class DemoCaseStudySeeder
             await DeleteWhereAsync(db, db.CourseFinalSubmissions, s => finalSubIds.Contains(s.Id), existingTables, cancellationToken);
             await DeleteWhereAsync(db, db.CoursePreAssessments, p => preIds.Contains(p.Id), existingTables, cancellationToken);
 
+            await DeleteWhereAsync(db, db.TrialAssessmentDomains, d => trialAssessmentIds.Contains(d.TrialAssessmentId), existingTables, cancellationToken);
+            await DeleteWhereAsync(db, db.TrialAssessments, t => trialAssessmentIds.Contains(t.Id), existingTables, cancellationToken);
             await DeleteWhereAsync(db, db.ProctoringEvents, e => proctoringSessionIds.Contains(e.SessionId), existingTables, cancellationToken);
             await DeleteWhereAsync(db, db.ProctoringRecordings, r => proctoringSessionIds.Contains(r.SessionId), existingTables, cancellationToken);
             await DeleteWhereAsync(db, db.ProctoringSessions, s => proctoringSessionIds.Contains(s.Id), existingTables, cancellationToken);
 
-            await DeleteWhereAsync(db, db.TrialAssessmentDomains, d => trialAssessmentIds.Contains(d.TrialAssessmentId), existingTables, cancellationToken);
-            await DeleteWhereAsync(db, db.TrialAssessments, t => trialAssessmentIds.Contains(t.Id), existingTables, cancellationToken);
             await DeleteWhereAsync(db, db.PositionDiagnosticAttempts, p => orgIds.Contains(p.OrganizationId), existingTables, cancellationToken);
             await DeleteWhereAsync(db, db.TrialInvitations, i => orgIds.Contains(i.OrganizationId), existingTables, cancellationToken);
             await DeleteWhereAsync(db, db.TrialRegistrations, r => r.OrganizationId != null && orgIds.Contains(r.OrganizationId.Value), existingTables, cancellationToken);
@@ -657,10 +822,11 @@ public static class DemoCaseStudySeeder
             }
             await db.SaveChangesAsync(cancellationToken);
 
+            await DetachReferencesAsync(db, "employees", empIds, replacements: null, cancellationToken);
             await DeleteWhereAsync(db, db.Employees, e => empIds.Contains(e.Id), existingTables, cancellationToken);
             await DeleteWhereAsync(db, db.MemberInvitations, i => orgIds.Contains(i.OrganizationId), existingTables, cancellationToken);
-            await DeleteWhereAsync(db, db.Departments, d => deptIds.Contains(d.Id), existingTables, cancellationToken);
             await DeleteWhereAsync(db, db.JobPositions, p => posIds.Contains(p.Id), existingTables, cancellationToken);
+            await DeleteWhereAsync(db, db.Departments, d => deptIds.Contains(d.Id), existingTables, cancellationToken);
             await DeleteWhereAsync(db, db.JobFamilies, f => orgIds.Contains(f.OrganizationId), existingTables, cancellationToken);
             await DeleteWhereAsync(db, db.JobGrades, g => orgIds.Contains(g.OrganizationId), existingTables, cancellationToken);
 
@@ -685,9 +851,58 @@ public static class DemoCaseStudySeeder
             await DeleteWhereAsync(db, db.UserRoles, ur => userIds.Contains(ur.UserId), existingTables, cancellationToken);
             await DeleteWhereAsync(db, db.FileObjects, f => (f.OrganizationId != null && orgIds.Contains(f.OrganizationId.Value)) || (f.UploadedByUserId != null && userIds.Contains(f.UploadedByUserId.Value)), existingTables, cancellationToken);
 
+            // Dòng còn lại (vd tệp của nền tảng do tài khoản demo tải lên) giữ nguyên, chỉ gỡ tham chiếu tới tài khoản bị xóa.
+            await DetachReferencesAsync(db, "users", userIds, userReplacements, cancellationToken);
             await DeleteWhereAsync(db, db.Users, u => userIds.Contains(u.Id), existingTables, cancellationToken);
             await DeleteWhereAsync(db, db.Organizations, o => orgIds.Contains(o.Id), existingTables, cancellationToken);
         }, cancellationToken);
+    }
+
+    /// <summary>
+    /// Rows that stay but point at rows about to be deleted: an optional reference is emptied, a required one goes to the
+    /// replacement (rows without one are left, so the delete fails loudly instead of losing data).
+    /// </summary>
+    private static async Task DetachReferencesAsync(
+        AppDbContext db, string table, List<Guid> ids, IReadOnlyDictionary<Guid, Guid>? replacements, CancellationToken cancellationToken)
+    {
+        if (ids.Count == 0 || !db.Database.IsRelational())
+        {
+            return;
+        }
+        var columns = new List<(string Table, string Column, bool NotNull)>();
+        var connection = db.Database.GetDbConnection();
+        await using (var command = connection.CreateCommand())
+        {
+            command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
+            command.CommandText =
+                "SELECT c.conrelid::regclass::text, a.attname, a.attnotnull FROM pg_constraint c " +
+                "JOIN pg_attribute a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1] " +
+                "WHERE c.contype = 'f' AND array_length(c.conkey, 1) = 1 AND c.confrelid = to_regclass('" + table + "')";
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                columns.Add((reader.GetString(0), reader.GetString(1), reader.GetBoolean(2)));
+            }
+        }
+
+        var idArray = ids.ToArray();
+        foreach (var (referencing, column, notNull) in columns)
+        {
+            var quoted = "\"" + column.Replace("\"", "\"\"") + "\"";
+            if (!notNull)
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    $"UPDATE {referencing} SET {quoted} = NULL WHERE {quoted} = ANY({{0}})", new object[] { idArray }, cancellationToken);
+            }
+            else if (replacements is { Count: > 0 })
+            {
+                var from = replacements.Keys.ToArray();
+                var to = replacements.Values.ToArray();
+                await db.Database.ExecuteSqlRawAsync(
+                    $"UPDATE {referencing} AS x SET {quoted} = m.new_id FROM unnest({{0}}::uuid[], {{1}}::uuid[]) AS m(old_id, new_id) WHERE x.{quoted} = m.old_id",
+                    new object[] { from, to }, cancellationToken);
+            }
+        }
     }
 
     private static async Task DeleteWhereAsync<TEntity>(
@@ -737,7 +952,7 @@ public static class DemoCaseStudySeeder
         var existingOrg = await db.Organizations.FirstOrDefaultAsync(o => o.Code == orgCode, cancellationToken);
         if (existingOrg != null)
         {
-            await CollectExistingAccountsForCsvAsync(db, existingOrg, orgName, slug, isMainOrg, accounts, cancellationToken);
+            await CollectExistingAccountsForCsvAsync(db, existingOrg, orgName, isMainOrg, accounts, cancellationToken);
             return (false, 0, 0);
         }
 
@@ -758,12 +973,12 @@ public static class DemoCaseStudySeeder
         var (owner, ownerCreated, ownerPwd) = await EnsureOrgUserAsync(
             db, passwordHasher, org.Id, $"owner.{slug}{DemoEmailDomain}", FictionalName(orgIndex, 100), Roles.Owner);
         if (ownerCreated) usersCreated++;
-        accounts.Add(new DemoSeedAccountRecord(orgName, orgCode, Roles.Owner, owner.DisplayName, "Ban Giám đốc", "Chủ doanh nghiệp", "—", owner.Email, ownerPwd, ExportToCsv: true));
+        accounts.Add(CaseStudyAccount(orgName, orgCode, isMainOrg, Roles.Owner, owner, ownerPwd));
 
         var (rndUser, rndCreated, rndPwd) = await EnsureOrgUserAsync(
             db, passwordHasher, org.Id, $"rnd.{slug}{DemoEmailDomain}", FictionalName(orgIndex, 101), Roles.Research);
         if (rndCreated) usersCreated++;
-        accounts.Add(new DemoSeedAccountRecord(orgName, orgCode, Roles.Research, rndUser.DisplayName, "Khối Nghiên cứu & Đào tạo", "Chuyên viên R&D", "—", rndUser.Email, rndPwd, ExportToCsv: true));
+        accounts.Add(CaseStudyAccount(orgName, orgCode, isMainOrg, Roles.Research, rndUser, rndPwd));
 
         // Subscription & Certificate Template & TrialWorkspace (gắn đúng 1 Mentor cho tổ chức)
         db.Subscriptions.Add(new Subscription
@@ -815,15 +1030,15 @@ public static class DemoCaseStudySeeder
         // Mua sẵn các khóa Intermediate (M1-I, M2-I, M4-I), KHÔNG gọi PayOS; giữ M3-I, M5-I, M6-I và *-A ở trạng thái "To buy"
         await SeedPurchasedCoursesAndCeilingsAsync(db, org.Id, owner.Id, departments);
 
-        // Tạo 3 Manager (vừa là MANAGER vừa là EMPLOYEE)
+        // Trưởng phòng (vừa là MANAGER vừa là EMPLOYEE); bộ phận không có trưởng phòng (Kế toán) bỏ qua
         var managersByDept = new Dictionary<string, Employee>();
         for (var d = 0; d < DepartmentSpecs.Length; d++)
         {
             var deptSpec = DepartmentSpecs[d];
+            if (deptSpec.HeadPositionCode is not { } headPositionCode) continue;
             var dept = departments[deptSpec.Code];
-            var pos = positions[deptSpec.ManagerPositionCode];
-            var deptSlug = deptSpec.Code.ToLowerInvariant().Replace("_", "");
-            var email = $"manager.{deptSlug}.{slug}{DemoEmailDomain}";
+            var pos = positions[headPositionCode];
+            var email = $"truongphong.{deptSpec.Slug}.{slug}{DemoEmailDomain}";
             var fullName = FictionalName(orgIndex, 110 + d);
             var (mgrUser, mgrUserCreated, mgrPwd) = await EnsureOrgUserAsync(db, passwordHasher, org.Id, email, fullName, Roles.Manager);
             if (mgrUserCreated) usersCreated++;
@@ -846,20 +1061,18 @@ public static class DemoCaseStudySeeder
             dept.ManagerEmployeeId = mgrEmp.Id;
             managersByDept[deptSpec.Code] = mgrEmp;
 
-            var exportManager = isMainOrg || deptSpec.Code == "ACC";
-            accounts.Add(new DemoSeedAccountRecord(
-                orgName, orgCode, Roles.Manager, fullName, dept.Name, pos.Name, "—", email, mgrPwd, ExportToCsv: exportManager));
+            accounts.Add(CaseStudyAccount(orgName, orgCode, isMainOrg, Roles.Manager, mgrUser, mgrPwd, dept, pos));
         }
         await db.SaveChangesAsync(cancellationToken);
 
-        // Tạo 30 Employee theo kịch bản A/B/C/D
+        // Tạo nhân viên theo EmployeeTemplates
         var employees = new List<(EmployeeTemplate Template, Employee Employee, PositionSpec Position, Department Department)>();
         foreach (var tpl in EmployeeTemplates)
         {
             var dept = departments[tpl.DepartmentCode];
             var pos = positions[tpl.PositionCode];
             var posSpec = PositionSpecs.Single(p => p.Code == tpl.PositionCode);
-            var mgr = managersByDept[tpl.DepartmentCode];
+            var mgr = managersByDept.GetValueOrDefault(tpl.DepartmentCode);
             var email = $"emp{tpl.Index:00}.{slug}{DemoEmailDomain}";
             var fullName = FictionalName(orgIndex, tpl.Index);
             var (empUser, empUserCreated, empPwd) = await EnsureOrgUserAsync(db, passwordHasher, org.Id, email, fullName, Roles.Employee);
@@ -870,9 +1083,9 @@ public static class DemoCaseStudySeeder
                 OrganizationId = org.Id,
                 DepartmentId = dept.Id,
                 JobPositionId = pos.Id,
-                DirectManagerId = mgr.Id,
+                DirectManagerId = mgr?.Id,
                 UserId = empUser.Id,
-                EmployeeCode = $"EMP-{tpl.Index:000}",
+                EmployeeCode = EmployeeCodeOf(tpl),
                 FullName = fullName,
                 WorkEmail = email,
                 Status = Statuses.Employee.Active,
@@ -881,11 +1094,7 @@ public static class DemoCaseStudySeeder
             employeesCreated++;
             employees.Add((tpl, emp, posSpec, dept));
 
-            var exportEmployee = isMainOrg
-                ? tpl.Index is 1 or 9 or 12 or 17 or 25
-                : tpl.Index is 1 or 17;
-            accounts.Add(new DemoSeedAccountRecord(
-                orgName, orgCode, Roles.Employee, fullName, dept.Name, pos.Name, tpl.StatusGroup, email, empPwd, ExportToCsv: exportEmployee));
+            accounts.Add(CaseStudyAccount(orgName, orgCode, isMainOrg, Roles.Employee, empUser, empPwd, dept, pos, tpl));
         }
         await db.SaveChangesAsync(cancellationToken);
 
@@ -925,7 +1134,7 @@ public static class DemoCaseStudySeeder
         // Khảo sát 90 câu cho 3 Manager + 1 khóa tự học cho mỗi Manager
         foreach (var (deptCode, mgrEmp) in managersByDept)
         {
-            var mgrPos = PositionSpecs.Single(p => p.Code == DepartmentSpecs.Single(d => d.Code == deptCode).ManagerPositionCode);
+            var mgrPos = PositionSpecs.Single(p => p.Code == DepartmentSpecs.Single(d => d.Code == deptCode).HeadPositionCode);
             var targetLevels = mgrPos.DomainLevels;
             await SeedBaselineSurvey90Async(db, trialPaper, org.Id, mgrEmp, domains, targetLevels, isMetBaseline: true, gapDomains: Array.Empty<int>(), now.AddDays(-20));
             await SeedBaselineEvidencesFromTargetsAsync(db, mgrEmp, owner.Id, competencies, mgrPos, gapDomains: Array.Empty<int>(), now.AddDays(-20));
@@ -944,11 +1153,15 @@ public static class DemoCaseStudySeeder
         }
         await db.SaveChangesAsync(cancellationToken);
 
-        // Kịch bản trạng thái A / B / C / D cho 30 Employee
+        // Lộ trình của từng vị trí (Cơ bản → mức vị trí ở mỗi lĩnh vực), đúng luật đủ điều kiện của Đánh giá sau học
+        var positionPaths = await new PostAssessmentEligibility(db, new PostAssessmentCatalog(db, catalog))
+            .PositionPathsAsync(org.Id, positions.Values.Select(p => p.Id).ToList());
+
+        // Kịch bản trạng thái cho từng nhân viên
         foreach (var (tpl, emp, posSpec, _) in employees)
         {
             var gapDomains = GapDomainsForTemplate(tpl);
-            var isMet = tpl.StatusGroup == "D";
+            var isMet = tpl.StatusGroup is "D" or "P";
 
             // 1. Khảo sát đầu vào 90 câu (TrialAssessment + TrialAssessmentDomain + ExamChoiceAnswer)
             await SeedBaselineSurvey90Async(db, trialPaper, org.Id, emp, domains, posSpec.DomainLevels, isMet, gapDomains, now.AddDays(-20));
@@ -958,7 +1171,14 @@ public static class DemoCaseStudySeeder
             await skillGapRunService.StageRunsAsync(new[] { emp }, org.Id, Statuses.SkillGapGeneratedBy.UserRequest);
             await db.SaveChangesAsync(cancellationToken);
 
-            // 3. Kịch bản học & thi theo từng nhóm
+            // 3. Kịch bản học & thi theo từng nhóm (các trạng thái riêng của kịch bản bảo vệ đi trước)
+            var path = emp.JobPositionId is { } positionId ? positionPaths.GetValueOrDefault(positionId) ?? new List<string>() : new List<string>();
+            if (await SeedDemoStepFlowAsync(db, emp, tpl, path, publishedCourses, modulesByCourse, quizReader, owner.Id, now))
+            {
+                db.ChangeTracker.Clear();
+                continue;
+            }
+
             switch (tpl.StatusGroup)
             {
                 case "A":
@@ -984,7 +1204,8 @@ public static class DemoCaseStudySeeder
 
     private static int[] GapDomainsForTemplate(EmployeeTemplate tpl)
     {
-        if (tpl.StatusGroup == "D") return Array.Empty<int>();
+        if (tpl.StatusGroup is "D" or "P") return Array.Empty<int>();
+        if (tpl.Domain is { } domain) return new[] { domain };
         if (tpl.SubState == "PASSED_M1_I") return new[] { 1 };
         if (tpl.SubState == "PASSED_M2_I") return new[] { 2 };
         if (tpl.SubState == "PASSED_M4_I") return new[] { 4 };
@@ -1343,6 +1564,160 @@ public static class DemoCaseStudySeeder
             DueDate = assignment.DueDate,
         });
         await db.SaveChangesAsync();
+    }
+
+    /// <summary>
+    /// The states the defence script needs beyond the A/B/C/D groups; false = not one of them. A course of level 2+ is
+    /// learned after the level 1 course of its domain (the learner page locks it otherwise), so the steps that need the
+    /// Intermediate course finish the Basic one first.
+    /// </summary>
+    private static async Task<bool> SeedDemoStepFlowAsync(
+        AppDbContext db,
+        Employee emp,
+        EmployeeTemplate tpl,
+        IReadOnlyList<string> positionPath,
+        IReadOnlyDictionary<string, PulseCourseRef> courses,
+        IReadOnlyDictionary<Guid, List<PulseModuleInfo>> modulesByCourse,
+        PulseQuizReader quizReader,
+        Guid ownerUserId,
+        DateTimeOffset now)
+    {
+        var domain = tpl.Domain ?? 1;
+        switch (tpl.SubState)
+        {
+            case "SKIP_TEST":
+                // Confirmation Final: khóa Cơ bản đã xong, khóa Trung cấp chưa bắt đầu → bài đầu vào được mở
+                AddEnrollment(db, emp, courses[$"M{domain}-F"], Statuses.Enrollment.Completed, now.AddDays(-12));
+                AddEnrollment(db, emp, courses[$"M{domain}-I"], Statuses.Enrollment.NotStarted, startedAt: null);
+                await db.SaveChangesAsync();
+                return true;
+
+            case "READY_FINAL":
+            {
+                // Course Final: qua hết mô-đun khóa Trung cấp, chưa nộp bài cuối khóa
+                AddEnrollment(db, emp, courses[$"M{domain}-F"], Statuses.Enrollment.Completed, now.AddDays(-14));
+                var course = courses[$"M{domain}-I"];
+                var enrollment = AddEnrollment(db, emp, course, Statuses.Enrollment.InProgress, startedAt: now.AddDays(-9));
+                await db.SaveChangesAsync();
+                await CompleteAllModulesAsync(db, emp.Id, enrollment, modulesByCourse.GetValueOrDefault(course.CourseId) ?? new List<PulseModuleInfo>(),
+                    quizReader, now.AddDays(-1));
+                return true;
+            }
+
+            case "M1F_LEARNING":
+                // Đang học khóa Cơ bản M1-F, mô-đun 1 mở (bài có video ngôn ngữ ký hiệu)
+                AddEnrollment(db, emp, courses["M1-F"], Statuses.Enrollment.InProgress, startedAt: now.AddDays(-2));
+                await db.SaveChangesAsync();
+                return true;
+
+            case "POST_DONE":
+            case "POST_LEARNING":
+            {
+                // Đánh giá sau học: học xong đủ khóa của vị trí (hoặc còn khóa cuối đang học), mỗi khóa cách nhau 4 ngày
+                var learningLast = tpl.SubState == "POST_LEARNING" && positionPath.Count > 0;
+                var finished = learningLast ? positionPath.Take(positionPath.Count - 1).ToList() : positionPath.ToList();
+                for (var i = 0; i < finished.Count; i++)
+                {
+                    if (CourseByCode(courses, finished[i]) is { } course)
+                    {
+                        AddEnrollment(db, emp, course, Statuses.Enrollment.Completed, now.AddDays(-(5 + (finished.Count - 1 - i) * 4)));
+                    }
+                }
+                if (learningLast && CourseByCode(courses, positionPath[^1]) is { } last)
+                {
+                    var enrollment = AddEnrollment(db, emp, last, Statuses.Enrollment.InProgress, startedAt: now.AddDays(-6));
+                    enrollment.ProgressPercent = 40;
+                }
+                await db.SaveChangesAsync();
+                return true;
+            }
+
+            default:
+                return false;
+        }
+    }
+
+    private static PulseCourseRef? CourseByCode(IReadOnlyDictionary<string, PulseCourseRef> courses, string code) =>
+        courses.TryGetValue(code, out var course)
+            ? course
+            : courses.Values.FirstOrDefault(c => CourseCodes.Canonical(c.Code).Equals(CourseCodes.Canonical(code), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Adds an enrollment. <paramref name="startedAt"/> is the completion day for a COMPLETED one (started 9 days before),
+    /// the start day otherwise.
+    /// </summary>
+    private static Enrollment AddEnrollment(AppDbContext db, Employee emp, PulseCourseRef course, string status, DateTimeOffset? startedAt)
+    {
+        var completed = status == Statuses.Enrollment.Completed;
+        var enrollment = new Enrollment
+        {
+            EmployeeId = emp.Id,
+            CourseId = course.CourseId,
+            Status = status,
+            ProgressPercent = completed ? 100 : 0,
+            StartedAt = completed ? startedAt?.AddDays(-9) : startedAt,
+            CompletedAt = completed ? startedAt : null,
+        };
+        db.Enrollments.Add(enrollment);
+        return enrollment;
+    }
+
+    private static readonly (string Code, string Name, string OwnerEmail, string OwnerName, string Purpose)[] EmptyOrgs =
+    {
+        ("DEMO-FRESH", "Công ty Demo Mới Tinh", "owner.moi" + DemoEmailDomain, "Chủ DN Mới Tinh",
+            "Đoạn 1 dự phòng: tổ chức đã đăng ký, chưa có nhân viên (dùng khi OTP không về), tải file Excel và mời"),
+        ("DEMO-BACKUP", "Công ty Demo Dự phòng", "owner.backup" + DemoEmailDomain, "Chủ DN Dự phòng",
+            "Đoạn 6: tổ chức để Admin tạm ngưng rồi khôi phục"),
+    };
+
+    private static DemoSeedAccountRecord EmptyOrgAccount(
+        string code, string name, string ownerEmail, string ownerName, string purpose, string password) =>
+        new(name, code, Roles.Owner, ownerName, "Ban Giám đốc", "Chủ doanh nghiệp", purpose, ownerEmail, password, ExportToCsv: true);
+
+    /// <summary>A trial organization just registered: owner, framework, positions and courses; no employee, no survey.</summary>
+    private static async Task<(bool Seeded, int UsersCreated)> SeedEmptyTrialOrgAsync(
+        AppDbContext db,
+        IPasswordHasher passwordHasher,
+        string code,
+        string name,
+        string ownerEmail,
+        string ownerName,
+        string purpose,
+        List<DemoSeedAccountRecord> accounts,
+        CancellationToken cancellationToken)
+    {
+        if (await db.Organizations.AnyAsync(o => o.Code == code, cancellationToken))
+        {
+            accounts.Add(EmptyOrgAccount(code, name, ownerEmail, ownerName, purpose, KeptPassword));
+            return (false, 0);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var org = new Organization { Code = code, Name = name, Status = Statuses.Organization.Active, SetupCompletedAt = now.AddDays(-1) };
+        db.Organizations.Add(org);
+        await db.SaveChangesAsync(cancellationToken);
+
+        var (owner, created, password) = await EnsureOrgUserAsync(db, passwordHasher, org.Id, ownerEmail, ownerName, Roles.Owner);
+        accounts.Add(EmptyOrgAccount(code, name, ownerEmail, ownerName, purpose, password));
+
+        db.TrialWorkspaces.Add(new TrialWorkspace
+        {
+            OrganizationId = org.Id,
+            OwnerUserId = owner.Id,
+            Industry = "Dịch vụ văn phòng",
+            Size = "20",
+            Goal = "Khảo sát năng lực số ban đầu",
+            StartedAt = now.AddDays(-1),
+            EndsAt = now.AddDays(59),
+            PolicyJson = "{}",
+        });
+        await db.SaveChangesAsync(cancellationToken);
+
+        SkillGapSeeder.SeedFramework(db, org.Id);
+        await db.SaveChangesAsync(cancellationToken);
+        await SkillGapSeeder.EnsureOrganizationFrameworkAndCoursesAsync(db, org.Id, owner.Id);
+        await PulseContentSeeder.SeedAsync(db, org.Id, owner.Id);
+        return (true, created ? 1 : 0);
     }
 
     private static async Task CompleteCourseAndPassFinalAsync(
@@ -1750,7 +2125,7 @@ public static class DemoCaseStudySeeder
         if (ownerCreated) usersCreated++;
         accounts.Add(new DemoSeedAccountRecord(
             TrialProspectOrgName, TrialProspectOrgCode, Roles.Owner, owner.DisplayName,
-            "Ban Giám đốc", "Chủ doanh nghiệp", "Dùng thử (đã khảo sát)", owner.Email, ownerPwd, ExportToCsv: true));
+            "Ban Giám đốc", "Chủ doanh nghiệp", TrialProspectOwnerPurpose, owner.Email, ownerPwd, ExportToCsv: true));
 
         // Tổ chức đang DÙNG THỬ: ConvertedAt = null, EndsAt ở tương lai, KHÔNG tạo CourseOrders và KHÔNG tạo Subscription trả phí.
         // Đã có kết quả khảo sát được công bố (ReportPublishedAt != null) để Owner xem ngay báo cáo trên /enterprise/trial.
@@ -1793,10 +2168,10 @@ public static class DemoCaseStudySeeder
             (2,  "ACC",      "ACCOUNTANT", new[] { 4 }),
             (3,  "ACC",      "CEO",        new[] { 1, 4 }),
             (4,  "ACC",      "ACCOUNTANT", Array.Empty<int>()),
-            (5,  "BIZ_OPS",  "SALES_CRM",  new[] { 2, 4 }),
-            (6,  "BIZ_OPS",  "MARKETING",  new[] { 1 }),
-            (7,  "BIZ_OPS",  "SALES_CRM",  new[] { 2 }),
-            (8,  "BIZ_OPS",  "MARKETING",  Array.Empty<int>()),
+            (5,  "SALE",     "SALES_CRM",  new[] { 2, 4 }),
+            (6,  "MKT",      "MARKETING",  new[] { 1 }),
+            (7,  "SALE",     "SALES_CRM",  new[] { 2 }),
+            (8,  "MKT",      "MARKETING",  Array.Empty<int>()),
             (9,  "HR_ADMIN", "HR",         new[] { 2, 4 }),
             (10, "HR_ADMIN", "HR",         new[] { 4 }),
             (11, "HR_ADMIN", "HR",         new[] { 2 }),
@@ -1811,9 +2186,12 @@ public static class DemoCaseStudySeeder
             var email = $"emp{member.Index:00}.trial{DemoEmailDomain}";
             var fullName = FictionalName(99, member.Index);
 
-            var (empUser, empCreated, _) = await EnsureOrgUserAsync(
+            var (empUser, empCreated, empPwd) = await EnsureOrgUserAsync(
                 db, passwordHasher, org.Id, email, fullName, Roles.Employee);
             if (empCreated) usersCreated++;
+            accounts.Add(new DemoSeedAccountRecord(
+                TrialProspectOrgName, TrialProspectOrgCode, Roles.Employee, fullName, dept.Name, pos.Name,
+                TrialProspectEmployeePurpose, email, empPwd, ExportToCsv: true));
 
             var emp = new Employee
             {
@@ -1844,6 +2222,9 @@ public static class DemoCaseStudySeeder
         return (true, usersCreated, employeesCreated);
     }
 
+    private const string TrialProspectOwnerPurpose = "Đoạn 1: dùng thử, 12 nhân viên đã làm khảo sát, xem kết quả và Khung năng lực số";
+    private const string TrialProspectEmployeePurpose = "Đoạn 1: nhân viên đã làm khảo sát (dùng thử), xem kết quả của mình";
+
     private static async Task CollectExistingTrialProspectForCsvAsync(
         AppDbContext db,
         Organization org,
@@ -1863,9 +2244,22 @@ public static class DemoCaseStudySeeder
         {
             accounts.Add(new DemoSeedAccountRecord(
                 TrialProspectOrgName, org.Code, Roles.Owner, owner.DisplayName,
-                "Ban Giám đốc", "Chủ doanh nghiệp", "Dùng thử (đã khảo sát)", owner.Email,
-                "(đã tồn tại — giữ nguyên mật khẩu cũ; chạy reset-seed-demo để cấp lại)", ExportToCsv: true));
+                "Ban Giám đốc", "Chủ doanh nghiệp", TrialProspectOwnerPurpose, owner.Email,
+                KeptPassword, ExportToCsv: true));
         }
+
+        var members = await (
+            from employee in db.Employees.AsNoTracking()
+            join user in db.Users.AsNoTracking() on employee.UserId equals user.Id
+            join department in db.Departments.AsNoTracking() on employee.DepartmentId equals department.Id
+            join position in db.JobPositions.AsNoTracking() on employee.JobPositionId equals position.Id
+            where employee.OrganizationId == org.Id
+            orderby user.Email
+            select new { user.DisplayName, user.Email, Department = department.Name, Position = position.Name }
+        ).ToListAsync(cancellationToken);
+        accounts.AddRange(members.Select(m => new DemoSeedAccountRecord(
+            TrialProspectOrgName, org.Code, Roles.Employee, m.DisplayName, m.Department, m.Position,
+            TrialProspectEmployeePurpose, m.Email, KeptPassword, ExportToCsv: true)));
     }
 
     private static async Task<(User User, bool Created, string Password)> EnsurePlatformUserAsync(
@@ -1886,11 +2280,11 @@ public static class DemoCaseStudySeeder
                 existing.LastLoginAt = DateTimeOffset.UtcNow.AddDays(-2);
                 await db.SaveChangesAsync();
             }
-            return (existing, false, "(đã tồn tại — giữ nguyên mật khẩu cũ; chạy reset-seed-demo để cấp lại)");
+            return (existing, false, KeptPassword);
         }
 
         var now = DateTimeOffset.UtcNow;
-        var password = GenerateStrongPassword();
+        var password = _sharedPassword ?? GenerateStrongPassword();
         var user = new User
         {
             OrganizationId = organizationId,
@@ -1914,11 +2308,14 @@ public static class DemoCaseStudySeeder
         return (user, true, password);
     }
 
+    /// <summary>
+    /// Every account of a case-study organization that already exists, as the first run exports it: the file is written
+    /// again, and an account missing from it is one nobody can sign in with.
+    /// </summary>
     private static async Task CollectExistingAccountsForCsvAsync(
         AppDbContext db,
         Organization org,
         string orgName,
-        string slug,
         bool isMainOrg,
         List<DemoSeedAccountRecord> accounts,
         CancellationToken cancellationToken)
@@ -1928,47 +2325,62 @@ public static class DemoCaseStudySeeder
             .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
             .ToListAsync(cancellationToken);
         var employees = await db.Employees.AsNoTracking()
-            .Where(e => e.OrganizationId == org.Id)
-            .ToDictionaryAsync(e => e.UserId ?? Guid.Empty, cancellationToken);
+            .Where(e => e.OrganizationId == org.Id && e.UserId != null)
+            .ToDictionaryAsync(e => e.UserId!.Value, cancellationToken);
         var departments = await db.Departments.AsNoTracking()
             .Where(d => d.OrganizationId == org.Id)
-            .ToDictionaryAsync(d => d.Id, d => d.Name, cancellationToken);
+            .ToDictionaryAsync(d => d.Id, cancellationToken);
         var positions = await db.JobPositions.AsNoTracking()
             .Where(p => p.OrganizationId == org.Id)
-            .ToDictionaryAsync(p => p.Id, p => p.Name, cancellationToken);
+            .ToDictionaryAsync(p => p.Id, cancellationToken);
 
-        foreach (var u in users.OrderBy(u => u.Email))
+        var rows = users
+            .Select(user =>
+            {
+                var roles = user.UserRoles.Select(ur => ur.Role.Code).ToList();
+                var role = ExportedRoles.FirstOrDefault(roles.Contains) ?? Roles.Employee;
+                return (User: user, Role: role, Employee: employees.GetValueOrDefault(user.Id));
+            })
+            .OrderBy(row => Array.IndexOf(ExportedRoles, row.Role))
+            .ThenBy(row => row.User.Email, StringComparer.Ordinal);
+        foreach (var (user, role, employee) in rows)
         {
-            var role = u.UserRoles.Select(ur => ur.Role?.Code).FirstOrDefault(c => c != Roles.Employee)
-                ?? u.UserRoles.Select(ur => ur.Role?.Code).FirstOrDefault()
-                ?? Roles.Employee;
-            employees.TryGetValue(u.Id, out var emp);
-            var deptName = emp != null && departments.TryGetValue(emp.DepartmentId, out var dn) ? dn : "—";
-            var posName = emp?.JobPositionId is { } pid && positions.TryGetValue(pid, out var pn) ? pn : "—";
-
-            var group = "—";
-            var export = role is Roles.Owner or Roles.Research;
-            if (role == Roles.Manager)
-            {
-                export = isMainOrg || u.Email.StartsWith("manager.acc.", StringComparison.OrdinalIgnoreCase);
-            }
-            else if (role == Roles.Employee && emp != null && int.TryParse(emp.EmployeeCode.Replace("EMP-", ""), out var idx))
-            {
-                var tpl = EmployeeTemplates.FirstOrDefault(t => t.Index == idx);
-                if (tpl != null)
-                {
-                    group = tpl.StatusGroup;
-                    export = isMainOrg ? idx is 1 or 9 or 12 or 17 or 25 : idx is 1 or 17;
-                }
-            }
-
-            if (export)
-            {
-                accounts.Add(new DemoSeedAccountRecord(
-                    orgName, org.Code, role, u.DisplayName, deptName, posName, group, u.Email,
-                    "(đã tồn tại — giữ nguyên mật khẩu cũ; chạy reset-seed-demo để cấp lại)", ExportToCsv: true));
-            }
+            var template = role == Roles.Employee && employee != null
+                ? EmployeeTemplates.FirstOrDefault(t => employee.EmployeeCode == EmployeeCodeOf(t))
+                : null;
+            accounts.Add(CaseStudyAccount(orgName, org.Code, isMainOrg, role, user, KeptPassword,
+                employee == null ? null : departments.GetValueOrDefault(employee.DepartmentId),
+                employee?.JobPositionId is { } positionId ? positions.GetValueOrDefault(positionId) : null,
+                template));
         }
+    }
+
+    /// <summary>The roles of a case-study organization, in the order the account file lists them.</summary>
+    private static readonly string[] ExportedRoles = { Roles.Owner, Roles.Research, Roles.Manager, Roles.Employee };
+
+    private static string EmployeeCodeOf(EmployeeTemplate template) => $"EMP-{template.Index:000}";
+
+    /// <summary>One line of the account file for a case-study organization: where the person sits and what the demo uses the account for.</summary>
+    private static DemoSeedAccountRecord CaseStudyAccount(
+        string orgName, string orgCode, bool isMainOrg, string role, User user, string password,
+        Department? department = null, JobPosition? position = null, EmployeeTemplate? template = null)
+    {
+        var (departmentName, positionName, purpose) = role switch
+        {
+            Roles.Owner => ("Ban Giám đốc", "Chủ doanh nghiệp",
+                "Đoạn 2, 4, 5, 6: khoảng trống, mua khóa, bật R&D, mở đợt Đánh giá sau học, báo cáo, chatbot"),
+            Roles.Research => ("Khối Nghiên cứu & Đào tạo", "Chuyên viên R&D",
+                "Đoạn 2: duyệt và sửa khóa vừa mua, AI gợi ý (R&D đang tắt, Owner bật trước)"),
+            Roles.Manager => (department?.Name ?? "—", position?.Name ?? "—", department?.Code switch
+            {
+                "SALE" => "Đoạn 5: trưởng phòng Sale soạn bài, giao bài, chấm và công bố; Đoạn 6: dashboard phòng",
+                "MKT" => "Đoạn 5: trưởng phòng Marketing nhận nhiệm vụ đánh giá",
+                _ => "Trưởng phòng: dashboard phòng, nhiệm vụ đánh giá (bộ phận chưa ai đủ điều kiện)",
+            }),
+            _ => (department?.Name ?? "—", position?.Name ?? "—", template?.Purpose ?? "Tài khoản thêm sau khi tạo dữ liệu demo"),
+        };
+        return new DemoSeedAccountRecord(orgName, orgCode, role, user.DisplayName, departmentName, positionName,
+            (isMainOrg ? string.Empty : "Tập (bản sao DEMO-MAIN): ") + purpose, user.Email, password, ExportToCsv: true);
     }
 
     private static decimal[] SplitWeightsTo100(int count)
@@ -2033,7 +2445,7 @@ public static class DemoCaseStudySeeder
                 : value;
 
         var sb = new StringBuilder();
-        sb.AppendLine("Tổ chức,Vai trò,Họ tên,Phòng ban,Vị trí,Nhóm trạng thái (A/B/C/D),Email đăng nhập,Mật khẩu");
+        sb.AppendLine("Tổ chức,Vai trò,Họ tên,Phòng ban,Vị trí,Mục đích,Email đăng nhập,Mật khẩu");
         foreach (var r in rows)
         {
             sb.AppendLine(string.Join(",",

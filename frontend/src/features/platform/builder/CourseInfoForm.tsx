@@ -16,6 +16,7 @@ import {
   Plus,
   Check,
 } from 'lucide-react';
+import { useRealtimeHold } from '@/hooks/use-realtime-hold';
 
 const CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]{1,29}$/;
 
@@ -67,6 +68,7 @@ export function CourseInfoForm({
   const free = form.level === 1;
 
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
+  useRealtimeHold(dirty);
   const codeValid = !course.codeEditable || CODE_PATTERN.test(form.code.trim().toUpperCase());
   const priceValid = free || isPaidPriceValid(form.price);
   const valid = codeValid && form.title.trim().length >= 3 && Boolean(form.domainId) && priceValid;

@@ -42,6 +42,7 @@ import {
 } from 'lucide-react';
 import { DEFAULT_PAGE_SIZE } from '../components/paging';
 import './catalog-drafts.css';
+import { useRealtimeHold } from '@/hooks/use-realtime-hold';
 
 const CODE_PATTERN = /^[A-Z0-9][A-Z0-9-]{1,29}$/;
 
@@ -691,6 +692,7 @@ function PriceTable({
   );
   const [edits, setEdits] = useState<Record<string, Edit>>(initial);
   const changed = courses.filter((c) => edits[c.id] && (edits[c.id]!.price !== initial[c.id]?.price || edits[c.id]!.sales !== initial[c.id]?.sales));
+  useRealtimeHold(changed.length > 0);
   // A paid course costs at least MIN_PAID_PRICE (Basic is free whatever is typed).
   const priceInvalid = (c: AugmentedPlatformCourse) => !c.isFree && !isPaidPriceValid(edits[c.id]?.price ?? c.price);
   const invalid = changed.some(priceInvalid);

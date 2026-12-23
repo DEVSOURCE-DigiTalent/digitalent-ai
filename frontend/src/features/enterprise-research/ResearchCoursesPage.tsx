@@ -38,6 +38,7 @@ const two = (value: number) => String(value).padStart(2, '0');
 type Section = 'info' | 'practice' | 'final' | number;
 type EditorAction = 'apply' | 'discard' | 'unpublish';
 const EMPTY = { title: '', objective: '', practice: '' };
+const sameInfo = (a: typeof EMPTY, b: typeof EMPTY) => a.title === b.title && a.objective === b.objective && a.practice === b.practice;
 
 /** Where a problem the server reports can be fixed ("Mô đun 2: …" → module 2). */
 function problemTarget(problem: string): Section | undefined {
@@ -58,7 +59,12 @@ export function ResearchCoursesPage() {
   const wanted = params.get('course');
   // Courses just bought that wait for R&D before employees learn them; the page opens on the first one.
   const waiting = (courses.data ?? []).filter((course) => course.reviewPendingSince);
-  const selected = courses.data?.find((course) => course.code === wanted || course.courseId === wanted) ?? waiting[0] ?? courses.data?.[0];
+  // What is open stays open: with no course in the address a reload (a new purchase waiting for review)
+  // would otherwise swap the course under the writer.
+  const [shownCode, setShownCode] = useState<string>();
+  const selected = courses.data?.find((course) => course.code === wanted || course.courseId === wanted)
+    ?? courses.data?.find((course) => course.code === shownCode) ?? waiting[0] ?? courses.data?.[0];
+  if (selected && selected.code !== shownCode) setShownCode(selected.code);
   const settingsLink = isOwner && <Link className={smallButton} to="/enterprise/settings"><Settings size={14} /> Cài đặt R&D</Link>;
   const requesting = access.isPending || (open && courses.isPending);
   const failed = access.isError || (open && courses.isError);
@@ -161,7 +167,14 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
 }) {
   const [params, setParams] = useSearchParams();
   const formId = useId();
-  const [content, setContent] = useState(course.draft ?? course.applied ?? EMPTY);
+  const saved = course.draft ?? course.applied ?? EMPTY;
+  const [content, setContent] = useState(saved);
+  // The form follows what is saved (the owner watches R&D save), unless something typed is not saved yet.
+  const [copied, setCopied] = useState(saved);
+  if (!sameInfo(saved, copied)) {
+    if (sameInfo(content, copied)) setContent(saved);
+    setCopied(saved);
+  }
   const [previewIndex, setPreviewIndex] = useState<number>();
   const [editorAction, setEditorAction] = useState<EditorAction>();
   const [graceDays, setGraceDays] = useState<GraceDays>(DEFAULT_GRACE_DAYS);
@@ -199,8 +212,7 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
     : hasDraft ? 'Bản nháp chưa áp dụng' : 'Đang dùng bản chuẩn';
   // Edited = a saved draft or information typed and not saved yet. A course waiting for R&D and not edited only needs
   // approving; once edited, only applying makes sense (approving would publish the standard content instead).
-  const saved = course.draft ?? course.applied ?? EMPTY;
-  const edited = hasDraft || content.title !== saved.title || content.objective !== saved.objective || content.practice !== saved.practice;
+  const edited = hasDraft || !sameInfo(content, saved);
   const approveOnly = Boolean(course.reviewPendingSince) && !edited;
   const objective = content.objective.trim();
   // The same rules as a DigiTalent publication; the objective is checked here because the form is not saved yet.
@@ -347,7 +359,8 @@ function ResearchEditor({ course, courses, actions, readOnly }: {
         {builder && (typeof section === 'number' || section === 'final') ? (
           <CourseBuilderServiceContext.Provider value={authoring.service}>
             {typeof section === 'number' && builder.modules[section] && <ModuleEditor
-              key={builder.modules[section].moduleId} course={builder} module={builder.modules[section]} editable={!readOnly} internal
+              // A viewer has nothing to lose: rebuild when the saved content changes, the editors keep their own copies.
+              key={readOnly ? JSON.stringify(builder.modules[section]) : builder.modules[section].moduleId} course={builder} module={builder.modules[section]} editable={!readOnly} internal
               edit={(operation) => operation(builder.versionNo, builder.courseId)} onNavigate={go}
             />}
             {section === 'final' && <FinalEditor key={JSON.stringify(builder.final)} course={builder} editable={!readOnly}

@@ -5,6 +5,7 @@ using DigiTalent.Application.UseCases.Learning.Courses.CoursePayments;
 using DigiTalent.Application.UseCases.Learning.Courses.CoursePayments.CancelCoursePayment;
 using DigiTalent.Application.UseCases.Learning.Courses.CoursePayments.CreateCoursePayment;
 using DigiTalent.Application.UseCases.Learning.Courses.CoursePayments.GetCoursePayment;
+using DigiTalent.Application.UseCases.Learning.Courses.CoursePayments.GetCoursePaymentHistory;
 using DigiTalent.Domain.Constants.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -30,6 +31,17 @@ public class CoursePaymentsController : ControllerBase
         return Ok(ApiResponse<CoursePaymentDto>.Ok(result, result.Status == "PAID"
             ? "Đã mua khóa học cho doanh nghiệp."
             : "Đã tạo mã thanh toán payOS, chờ chuyển khoản."));
+    }
+
+    // GET api/v1/course-payments?status=PAID|PENDING|UNPAID&pageIndex=1&pageSize=10
+    [HttpGet]
+    [HasPermission(Permissions.Learning.Create)]
+    public async Task<ActionResult<ApiResponse<CoursePaymentHistoryDto>>> History(
+        [FromQuery] GetCoursePaymentHistoryUseCaseInput input,
+        [FromServices] IUseCase<GetCoursePaymentHistoryUseCaseInput, CoursePaymentHistoryDto> useCase)
+    {
+        var result = await useCase.ExecuteAsync(input);
+        return Ok(ApiResponse<CoursePaymentHistoryDto>.Ok(result));
     }
 
     // GET api/v1/course-payments/{id}

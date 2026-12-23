@@ -8,6 +8,7 @@ import type { CourseEdit } from './builder-types';
 import { RichTextEditor } from './RichTextEditor';
 import { GraduationCap, FileText, CheckSquare, Plus, CheckCircle2, X } from 'lucide-react';
 import { sanitizeHtml } from '@/lib/sanitize-html';
+import { useRealtimeHold } from '@/hooks/use-realtime-hold';
 
 const MAX_CRITERIA = 10;
 const TRAILING_WEIGHT = /\s*\((\d{1,3})\s*%\)$/;
@@ -39,6 +40,7 @@ export function FinalEditor({ course, editable, edit, internal = false, showWeig
   const [form, setForm] = useState(initial);
   const [saving, setSaving] = useState(false);
   const dirty = JSON.stringify(form) !== JSON.stringify(initial);
+  useRealtimeHold(dirty);
   const weights = form.weights.map(Number);
   const total = weights.reduce((sum, weight) => sum + weight, 0);
   const validWeights = !showWeights || (

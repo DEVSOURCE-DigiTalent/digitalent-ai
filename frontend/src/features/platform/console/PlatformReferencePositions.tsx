@@ -20,6 +20,7 @@ import {
   Palette,
   Cpu,
 } from 'lucide-react';
+import { useRealtimeHold } from '@/hooks/use-realtime-hold';
 
 
 const LEVEL_NAMES: Record<number, string> = {
@@ -162,6 +163,7 @@ function ReferenceMatrixView({ version, initial }: ReferenceMatrixViewProps) {
   const dirty = useMemo(() => {
     return JSON.stringify(levels) !== JSON.stringify(initial);
   }, [levels, initial]);
+  useRealtimeHold(dirty);
 
   // Overall average across the entire matrix (30 cells)
   // Count changed cells

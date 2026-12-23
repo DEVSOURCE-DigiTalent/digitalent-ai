@@ -1,9 +1,11 @@
+import { isRefreshBlocked } from '@/lib/realtime/blockers';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import apiClient from '@/services/api-client';
 import { assessmentPaperService, myAssessmentService } from '@/services/assessment-paper.service';
+import { gradingService } from '@/services/assessment-grading.service';
 import { postAssessmentService } from '@/services/post-assessment.service';
 import { resetMockDb } from '@/services/mock/mock-store';
 import { mockAdapter } from '@/services/mock/server/mock-adapter';
@@ -11,6 +13,7 @@ import { updateOrgData } from '@/services/mock/server/org-store';
 import { ACME_ORGANIZATION_ID } from '@/services/mock/server/seed-acme';
 import { MOCK_EMAILS, signInAsMock, signOut } from '@/test/session';
 import { AssessmentTaskPage } from '../pages/AssessmentTaskPage';
+import { GradingPage } from '../pages/GradingPage';
 import { MyAssessmentPage } from '../pages/MyAssessmentPage';
 import { MyAssessmentsPage } from '../pages/MyAssessmentsPage';
 import { PaperBuilderPage } from '../pages/PaperBuilderPage';
@@ -155,6 +158,8 @@ describe('Bài đánh giá — nhân viên', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Bắt đầu làm' }));
     const essay = await screen.findByLabelText('Bài làm của bạn');
+    // nothing may reload under someone who is answering
+    expect(isRefreshBlocked()).toBe(true);
 
     // nothing is sent while a part is missing: the button points to it
     fireEvent.click(screen.getByRole('button', { name: 'Nộp bài' }));
@@ -173,12 +178,36 @@ describe('Bài đánh giá — nhân viên', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Nộp bài?' });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Nộp bài' }));
     expect(await screen.findByText('Đã nộp')).toBeInTheDocument();
+    // handed in: the page follows the server again, so the result appears by itself
+    await waitFor(() => expect(isRefreshBlocked()).toBe(false));
     expect(localStorage.getItem(`dt-assessment-draft:v1:mock-employee:${assignmentId}`)).toBeNull();
 
     // the head reads it
     signInAsMock(MOCK_EMAILS.manager);
     const submission = await assessmentPaperService.submission(taskId, assignmentId);
     expect(submission.assignment.status).toBe('SUBMITTED');
+
+    // a grade not saved yet must not be replaced by a reload
+    cleanup();
+    const sheet = await gradingService.sheet(assignmentId);
+    vi.spyOn(gradingService, 'sheet').mockResolvedValue({
+      ...sheet, aiConfigured: true, aiAvailable: true, aiReview: { verdict: 'PASSED', comment: 'Bài tốt.', reasons: ['Nêu rõ nguồn'] },
+    } as typeof sheet);
+    render(
+      <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+        <MemoryRouter initialEntries={[POST_ASSESSMENT_PATHS.submission(taskId, assignmentId)]}>
+          <Routes><Route path={path('SHR-09')} element={<GradingPage />} /></Routes>
+        </MemoryRouter>
+      </QueryClientProvider>,
+    );
+    const passed = await screen.findByRole('button', { name: 'Đạt' });
+    // the grader decides alone: no AI suggestion, even on a server with AI and a paper it read before
+    expect(screen.queryByText(/AI gợi ý/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Dùng nhận xét này' })).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Tóm tắt bài làm' })).toBeInTheDocument();
+    expect(isRefreshBlocked()).toBe(false);
+    fireEvent.click(passed);
+    expect(isRefreshBlocked()).toBe(true);
   });
 
   it('keeps what was typed on the device until it is submitted', async () => {

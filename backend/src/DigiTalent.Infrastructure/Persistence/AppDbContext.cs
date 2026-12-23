@@ -1,3 +1,4 @@
+using DigiTalent.Application.Common.Realtime;
 using DigiTalent.Application.Common.Events;
 using DigiTalent.Application.Common.Interfaces;
 using DigiTalent.Domain.Common;
@@ -20,6 +21,8 @@ public class AppDbContext : DbContext, IApplicationDbContext
     private readonly IDomainEventDispatcher? _eventDispatcher;
     private readonly AfterCommitQueue? _afterCommitQueue;
     private bool _inManagedTransaction;
+    private readonly IDataChangeSink? _changeSink;
+    private readonly List<DataChange> _unpublishedChanges = new();
 
     /// <summary>Dùng cho test / công cụ: domain event bị bỏ qua (không có dispatcher).</summary>
     public AppDbContext(DbContextOptions<AppDbContext> options) : base(options)
@@ -30,10 +33,12 @@ public class AppDbContext : DbContext, IApplicationDbContext
     public AppDbContext(
         DbContextOptions<AppDbContext> options,
         IDomainEventDispatcher eventDispatcher,
-        AfterCommitQueue afterCommitQueue) : base(options)
+        AfterCommitQueue afterCommitQueue,
+        IDataChangeSink? changeSink = null) : base(options)
     {
         _eventDispatcher = eventDispatcher;
         _afterCommitQueue = afterCommitQueue;
+        _changeSink = changeSink;
     }
 
     // Auth
@@ -248,6 +253,8 @@ public class AppDbContext : DbContext, IApplicationDbContext
             _inManagedTransaction = false;
         }
 
+        PublishChanges();
+
         if (_afterCommitQueue != null)
         {
             await _afterCommitQueue.RunAsync(cancellationToken);
@@ -263,7 +270,9 @@ public class AppDbContext : DbContext, IApplicationDbContext
         if (_eventDispatcher == null)
         {
             _pendingEvents.Clear();
-            return await SaveWithTimestampsAsync(cancellationToken);
+            var plain = await SaveWithTimestampsAsync(cancellationToken);
+            PublishChanges();
+            return plain;
         }
 
         // Transaction do caller tự mở (không qua ExecuteInTransactionAsync): không biết khi nào commit
@@ -299,6 +308,7 @@ public class AppDbContext : DbContext, IApplicationDbContext
         // Trong ExecuteInTransactionAsync: đợi transaction ngoài commit rồi mới chạy
         if (!_inManagedTransaction)
         {
+            PublishChanges();
             await _afterCommitQueue!.RunAsync(cancellationToken);
         }
 
@@ -313,8 +323,42 @@ public class AppDbContext : DbContext, IApplicationDbContext
     {
         _pendingEvents.Clear();
         _afterCommitQueue?.Clear();
+        _unpublishedChanges.Clear();
         ChangeTracker.Clear();
     }
+
+    /// <summary>Báo realtime những gì vừa lưu. Chỉ gọi khi dữ liệu đã nằm trong database.</summary>
+    private void PublishChanges()
+    {
+        if (_unpublishedChanges.Count == 0)
+        {
+            return;
+        }
+
+        var changes = _unpublishedChanges.Distinct().ToArray();
+        _unpublishedChanges.Clear();
+        _changeSink?.Publish(changes);
+    }
+
+    /// <summary>Đọc trước khi lưu: sau khi lưu EF không còn biết dòng nào vừa đổi.</summary>
+    private List<DataChange>? CollectChanges()
+    {
+        if (_changeSink == null)
+        {
+            return null;
+        }
+
+        return ChangeTracker.Entries()
+            .Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted)
+            .Select(e => new DataChange(
+                e.Metadata.ClrType,
+                e.Entity is Organization organization ? organization.Id : ReadGuid(e, "OrganizationId"),
+                e.Entity is Notification notification ? notification.RecipientUserId : null))
+            .ToList();
+    }
+
+    private static Guid? ReadGuid(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry entry, string property)
+        => entry.Metadata.FindProperty(property) is null ? null : entry.CurrentValues[property] as Guid?;
 
     private async Task<int> DispatchPendingEventsAsync(CancellationToken cancellationToken)
     {
@@ -340,7 +384,7 @@ public class AppDbContext : DbContext, IApplicationDbContext
     /// Điền created_at / updated_at rồi lưu. Lỗi xung đột (DbUpdateConcurrencyException, unique violation) được giữ nguyên
     /// để use case tự xử lý nếu muốn (VD: LoginUseCase thử lại); ExceptionHandlingMiddleware đổi thành 409 (spec §6.4 E7).
     /// </summary>
-    private Task<int> SaveWithTimestampsAsync(CancellationToken cancellationToken)
+    private async Task<int> SaveWithTimestampsAsync(CancellationToken cancellationToken)
     {
         // Tự điền created_at / updated_at cho entity có 2 cột này (IHasTimestamps & BaseEntity)
         var now = DateTimeOffset.UtcNow;
@@ -358,6 +402,13 @@ public class AppDbContext : DbContext, IApplicationDbContext
             }
         }
 
-        return base.SaveChangesAsync(cancellationToken);
+        var changes = CollectChanges();
+        var saved = await base.SaveChangesAsync(cancellationToken);
+        if (changes != null)
+        {
+            _unpublishedChanges.AddRange(changes);
+        }
+
+        return saved;
     }
 }

@@ -2,9 +2,7 @@ import { translateUi, useUiLanguage } from '@/lib/i18n';
 import { useEffect } from 'react';
 import { Outlet, useLocation, Link } from 'react-router-dom';
 import { AlertTriangle } from 'lucide-react';
-import { useNotificationHub } from '@/hooks/use-notification-hub';
 import type { PortalConfig } from '@/lib/portals';
-import { USE_MOCK } from '@/services/mock/mock-config';
 import type { SidebarConfig } from '@/lib/sidebars/types';
 import { RoleSidebar } from './sidebar';
 import { Topbar } from './Topbar';
@@ -24,12 +22,6 @@ interface MainLayoutProps {
   isUnpaid?: boolean;
   /** Nội dung đặt trong khung (mặc định: trang của route con). */
   children?: React.ReactNode;
-}
-
-function RealtimeNotifications() {
-  useUiLanguage();
-  useNotificationHub();
-  return null;
 }
 
 export function MainLayout({ portal, sidebarConfig, isUnpaid = false, children }: MainLayoutProps) {
@@ -87,8 +79,6 @@ export function MainLayout({ portal, sidebarConfig, isUnpaid = false, children }
       } as React.CSSProperties}
     >
       <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-50 focus:p-2 focus:bg-ent-card focus:text-ent-fg focus:border focus:border-ent-line focus:rounded-md">{translateUi("Bỏ qua đến nội dung")}</a>
-      
-      {!USE_MOCK && <RealtimeNotifications />}
       
       {isMobileOpen && (
         <div

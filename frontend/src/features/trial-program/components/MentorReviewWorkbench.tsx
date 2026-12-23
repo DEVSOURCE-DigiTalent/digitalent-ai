@@ -513,10 +513,14 @@ export function MentorReviewWorkbench({
     return allItems.find((i) => i.submissionId === selectedSubmissionId) ?? null;
   }, [allItems, selectedSubmissionId]);
 
+  // What is open stays open: the newest submission sorts first, so a reload would otherwise swap it
+  // under the mentor and drop the scores and comment being written.
+  const [shownId, setShownId] = useState<string | null>(null);
   const activeItem = useMemo(() => {
     if (selectedSubmissionId) return explicitSelectedItem;
-    return sortedFilteredItems[0] ?? null;
-  }, [selectedSubmissionId, explicitSelectedItem, sortedFilteredItems]);
+    return sortedFilteredItems.find((item) => item.submissionId === shownId) ?? sortedFilteredItems[0] ?? null;
+  }, [selectedSubmissionId, explicitSelectedItem, sortedFilteredItems, shownId]);
+  if (activeItem && activeItem.submissionId !== shownId) setShownId(activeItem.submissionId);
 
   const activeModalCriteria = useMemo(
     () => (activeItem?.rubric && activeItem.rubric.length > 0 ? activeItem.rubric : criteriaList),

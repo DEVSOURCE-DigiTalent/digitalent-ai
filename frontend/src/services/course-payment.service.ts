@@ -42,6 +42,54 @@ export interface CoursePayment {
   reviewPendingSince?: string | null;
 }
 
+/** One payment in the history (no QR code: a waiting one is continued on the checkout page). */
+export interface CoursePaymentHistoryItem {
+  id: string;
+  orderCode: number;
+  provider: 'PAYOS' | 'NONE';
+  status: CoursePaymentStatus;
+  amount: number;
+  paidAmount?: number | null;
+  description: string;
+  lines: CoursePaymentLine[];
+  buyerName?: string | null;
+  buyerEmail?: string | null;
+  createdByName?: string | null;
+  createdAt: string;
+  expiresAt: string;
+  paidAt?: string | null;
+  cancelledAt?: string | null;
+  cancelReason?: string | null;
+}
+
+/** PAID, PENDING, or UNPAID = cancelled, expired or failed. */
+export type CoursePaymentFilter = 'PAID' | 'PENDING' | 'UNPAID';
+
+/** A page of the history; the totals cover every payment of the organization, whatever the filter. */
+export interface CoursePaymentHistory {
+  items: CoursePaymentHistoryItem[];
+  pageIndex: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
+  totalPaid: number;
+  paidCount: number;
+  pendingCount: number;
+  unpaidCount: number;
+  /** Every month with paid money, oldest first. */
+  months: CoursePaymentMonth[];
+  /** Courses the organization bought that no payment here covers (before payOS). */
+  otherCourseCodes: string[];
+}
+
+/** What one month paid for (`month` = yyyy-MM, the month the payment was made in, Vietnam time). */
+export interface CoursePaymentMonth {
+  month: string;
+  amount: number;
+  count: number;
+  courseCodes: string[];
+}
+
 export interface CreateCoursePaymentRequest {
   courseIds: string[];
   buyerName?: string;
@@ -51,6 +99,8 @@ export interface CreateCoursePaymentRequest {
 }
 
 export const coursePaymentService = {
+  history: async (params: { status?: CoursePaymentFilter; pageIndex: number; pageSize: number }) =>
+    (await apiClient.get<ApiResponse<CoursePaymentHistory>>('/course-payments', { params })).data.data!,
   create: async (request: CreateCoursePaymentRequest) =>
     (await apiClient.post<ApiResponse<CoursePayment>>('/course-payments', request)).data.data!,
   get: async (id: string) =>

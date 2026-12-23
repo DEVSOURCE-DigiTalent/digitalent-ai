@@ -26,10 +26,11 @@ export function PulseFinalPage() {
   const { data, isLoading, error, refetch } = usePulseFinal(courseId);
   const qc = useQueryClient();
   // Giữ trang làm bài sau khi nộp (dữ liệu tải lại sẽ không còn "nộp được") để nhân viên thấy màn hình đã nộp.
-  const [keepExam, setKeepExam] = useState(false);
+  // Số lần nộp đã có lúc mở trang làm bài (null = chưa mở).
+  const [openedWith, setOpenedWith] = useState<number | null>(null);
   useEffect(() => {
-    if (data?.canSubmit) setKeepExam(true);
-  }, [data?.canSubmit]);
+    if (data?.canSubmit) setOpenedWith(data.attempts.length);
+  }, [data?.canSubmit, data?.attempts.length]);
 
   const backTo = courseId ? PULSE_PATHS.course(courseId) : PULSE_PATHS.today;
   if (isLoading) {
@@ -44,7 +45,9 @@ export function PulseFinalPage() {
     );
   }
 
-  if (data.canSubmit || keepExam) {
+  // Người chấm đã quyết định bài vừa nộp: thôi giữ màn "đã nộp", hiện kết quả.
+  const decided = openedWith !== null && data.attempts.length > openedWith && Boolean(data.attempts.at(-1)?.decision);
+  if (data.canSubmit || (openedWith !== null && !decided)) {
     const attemptNo = Math.min(data.attempts.length + 1, data.maxAttempts);
     const code = data.course.code;
     const last = data.attempts[data.attempts.length - 1];

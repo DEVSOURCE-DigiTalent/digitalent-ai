@@ -327,3 +327,70 @@ it('shows the owner of a company with R&D which bought courses wait, without the
   expect(await screen.findByText(/1 khóa vừa mua chờ duyệt/)).toHaveTextContent('bấm Mở ngay');
   expect(screen.queryByRole('button', { name: 'Duyệt, dùng bản chuẩn' })).toBeNull();
 });
+
+it('keeps the course being written open when another purchase starts waiting for review', async () => {
+  const course = (courseId: string, code: string, title: string, reviewPendingSince: string | null) =>
+    ({ courseId, code, tier: 1, title, modules: ['Nguồn dữ liệu'], draft: null, applied: null, reviewPendingSince });
+  const open = course('basic-1', 'M1-F', 'Khai thác dữ liệu', null);
+  const bought = course('paid-1', 'M2-I', 'Cộng tác trung cấp', '2026-12-23T00:00:00Z');
+  let list = [open];
+  serve([]);
+  const base = vi.mocked(apiClient.get).getMockImplementation()!;
+  vi.mocked(apiClient.get).mockImplementation(async (path, config) =>
+    path.endsWith('/rnd/courses') ? { data: { data: list } } : base(path, config));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><MemoryRouter><ResearchCoursesPage /></MemoryRouter></QueryClientProvider>);
+  await screen.findByRole('heading', { name: 'Khai thác dữ liệu' });
+  const objective = () => screen.getByRole('textbox', { name: 'Mục tiêu học tập của doanh nghiệp' }) as HTMLTextAreaElement;
+  fireEvent.change(objective(), { target: { value: 'Đang soạn dở' } });
+
+  list = [bought, open];
+  await client.refetchQueries();
+  await waitFor(() => expect(screen.getAllByText(/Cộng tác trung cấp/).length).toBeGreaterThan(0));
+
+  expect(objective().value).toBe('Đang soạn dở');
+});
+
+it('shows what R&D saves while the owner is watching, and never replaces what is being typed', async () => {
+  const course = { courseId: 'basic-1', code: 'M1-F', tier: 1, title: 'Khai thác dữ liệu', modules: ['Nguồn dữ liệu'], draft: null as null | object, applied: null };
+  let list = [course];
+  serve([], { canEdit: false });
+  const base = vi.mocked(apiClient.get).getMockImplementation()!;
+  vi.mocked(apiClient.get).mockImplementation(async (path, config) =>
+    path.endsWith('/rnd/courses') ? { data: { data: list } } : base(path, config));
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><MemoryRouter><ResearchCoursesPage /></MemoryRouter></QueryClientProvider>);
+  await screen.findByRole('heading', { name: 'Khai thác dữ liệu' });
+  const objective = () => screen.getByRole('textbox', { name: 'Mục tiêu học tập của doanh nghiệp' }) as HTMLTextAreaElement;
+
+  list = [{ ...course, draft: { title: '', objective: 'R&D vừa lưu mục tiêu này', practice: '' } }];
+  await client.refetchQueries();
+  await waitFor(() => expect(objective().value).toBe('R&D vừa lưu mục tiêu này'));
+
+  fireEvent.change(objective(), { target: { value: 'Đang gõ' } });
+  list = [{ ...course, draft: { title: '', objective: 'Bản lưu khác', practice: '' } }];
+  await client.refetchQueries();
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(objective().value).toBe('Đang gõ');
+});
+
+it('shows module edits to an owner who only watches', async () => {
+  let title = 'Nguồn dữ liệu';
+  serve([], { canEdit: false });
+  const base = vi.mocked(apiClient.get).getMockImplementation()!;
+  vi.mocked(apiClient.get).mockImplementation(async (path, config) => {
+    if (!path.endsWith('/editor')) return base(path, config);
+    const course = detail();
+    course.modules[0]!.title = title;
+    return { data: { data: { course, revision: 3, hasDraft: true, hasApplied: false, problems: [] } } };
+  });
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  render(<QueryClientProvider client={client}><MemoryRouter initialEntries={['/?s=0']}><ResearchCoursesPage /></MemoryRouter></QueryClientProvider>);
+  await screen.findByDisplayValue('Nguồn dữ liệu');
+
+  title = 'Nguồn dữ liệu của công ty';
+  await client.refetchQueries();
+
+  expect(await screen.findByDisplayValue('Nguồn dữ liệu của công ty')).toBeInTheDocument();
+});
+

@@ -1,3 +1,4 @@
+import { useRealtimeHold } from '@/hooks/use-realtime-hold';
 import { useContext, useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { Link, UNSAFE_DataRouterContext, useBlocker, useNavigate } from 'react-router-dom';
 import { AlertTriangle, ArrowRight, Check, CheckCircle2, Clock3, LogOut, Mic, Monitor, MonitorOff, PenLine, ScanFace, ShieldAlert, ShieldCheck, Upload, Video, Volume2, VolumeX } from 'lucide-react';
@@ -164,6 +165,8 @@ export function ProctoredExam(props: ProctoredExamProps) {
   // Người làm bài đã xác nhận hủy: không chặn rời trang nữa (tránh hỏi lần hai bằng hộp thoại của trình duyệt).
   const [leaving, setLeaving] = useState(false);
   const busy = (recording || stage === 'submitting') && !leaving;
+  // The paper must not be reloaded while it is being answered; once sent the page follows the server again.
+  useRealtimeHold(recording || stage === 'work' || stage === 'submitting');
   const dataRouter = useContext(UNSAFE_DataRouterContext);
 
   useEffect(() => {

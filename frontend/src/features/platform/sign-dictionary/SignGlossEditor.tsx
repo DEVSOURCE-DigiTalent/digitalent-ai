@@ -1,3 +1,4 @@
+import { useRealtimeHold } from '@/hooks/use-realtime-hold';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Check, Pause, Play, ScanLine, ShieldCheck, Timer, Trash2, Upload } from 'lucide-react';
@@ -148,6 +149,11 @@ export function SignGlossEditor({ glossId, canManage, onCreated, onArchived, onC
   const uploadStart = usePhaseStart(uploadProgress !== null ? 'upload' : null);
   const extractStart = usePhaseStart(extracting?.phase ?? null);
 
+  // Before the early returns: a hook must run on every render.
+  const dirty = gloss != null
+    && JSON.stringify({ ...formOf(gloss), synonyms: gloss.synonyms ?? [] }) !== JSON.stringify({ ...form, synonyms: splitSynonyms(synonymText) });
+  useRealtimeHold(dirty);
+
   if (glossId && detail.isLoading) return <p className="pa-sd-loading">Đang tải ký hiệu…</p>;
   if (glossId && !gloss) return <p className="notice warning">Không tải được ký hiệu.</p>;
 
@@ -176,8 +182,6 @@ export function SignGlossEditor({ glossId, canManage, onCreated, onArchived, onC
   });
   // A video of a person signing enters the dictionary only with its source, licence and the owner's consent.
   const rightsRecorded = Boolean(form.sourceName?.trim() && form.licenseNote?.trim() && form.consentConfirmed);
-  const dirty = gloss != null
-    && JSON.stringify({ ...formOf(gloss), synonyms: gloss.synonyms ?? [] }) !== JSON.stringify({ ...form, synonyms: splitSynonyms(synonymText) });
   const saveInfo = async () => {
     if (!gloss) {
       const created = await run(() => signDictionaryService.create(body()), 'Đã thêm ký hiệu.', 'create');
