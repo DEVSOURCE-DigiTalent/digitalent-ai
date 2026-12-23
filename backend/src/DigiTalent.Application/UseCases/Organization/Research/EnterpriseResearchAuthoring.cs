@@ -35,7 +35,7 @@ public sealed partial class EnterpriseResearch
             source.Modules = saved.Modules;
             source.Final = saved.Final;
         }
-        return ToAuthoring(state, source, Problems(new AuthoringContent(source.Modules, source.Final), sanitizer));
+        return await ToAuthoringAsync(state, source, Problems(new AuthoringContent(source.Modules, source.Final), sanitizer), reader);
     }
 
     /// <summary>Saves R&D's draft; employees see it only once it is applied (<see cref="ApplyCompanyVersionAsync"/>).</summary>
@@ -60,7 +60,7 @@ public sealed partial class EnterpriseResearch
             await WriteAsync(orgId, AuthoringPrefix + source.Code, state);
             source.Modules = content.Modules;
             source.Final = content.Final;
-            result = ToAuthoring(state, source, Problems(content, sanitizer));
+            result = await ToAuthoringAsync(state, source, Problems(content, sanitizer), reader);
         });
         return result!;
     }
@@ -187,8 +187,13 @@ public sealed partial class EnterpriseResearch
                 var block = module.Blocks[j];
                 Check(block is not null && block.Type is "TEXT" or "VIDEO" or "PDF" or "SLIDE" or "IMAGE" &&
                     (block.BodyHtml?.Length ?? 0) <= 250000 && (block.Caption?.Length ?? 0) <= 2000 &&
-                    (block.AltText?.Length ?? 0) <= 1000 && block.Items is { Count: <= 50 } && AddId(block.BlockId));
+                    (block.AltText?.Length ?? 0) <= 1000 && block.Items is { Count: <= 50 } && AddId(block.BlockId) &&
+                    SignVideo.VideoVersion.IsValid(block.VideoVersion) &&
+                    (block.VideoVersion is null || block.Type == PlatformCatalog.BlockType.Video));
                 block.Index = j;
+                // Only the choice is kept: what the video has is read again on every answer (signed links expire).
+                if (block.VideoVersion == SignVideo.VideoVersion.Original) block.VideoVersion = null;
+                block.SignLanguage = null;
                 moduleBlocks.Add(block.BlockId);
                 if (block.BodyHtml is not null) block.BodyHtml = sanitizer.Sanitize(block.BodyHtml);
                 Check(block.Items.All(item => item is not null && item.Asset is not null && AddId(item.ItemId) && (item.Caption?.Length ?? 0) <= 2000));
@@ -228,10 +233,12 @@ public sealed partial class EnterpriseResearch
         return value is null ? new(0, null, null) : JsonSerializer.Deserialize<AuthoringState>(value, JsonOptions)!;
     }
 
-    private static ResearchAuthoringVersion ToAuthoring(AuthoringState state, PlatformCatalogCourseDetail course,
-        IReadOnlyList<string> problems)
+    private static async Task<ResearchAuthoringVersion> ToAuthoringAsync(AuthoringState state, PlatformCatalogCourseDetail course,
+        IReadOnlyList<string> problems, PlatformCourseContentReader reader)
     {
         course.Editable = true;
+        // After the state is stored: the published sign-language videos are shown, never saved.
+        await reader.AttachSignVideosAsync(course.Modules);
         return new(state.Revision, course, state.Draft is not null, state.Applied is not null, problems);
     }
 }

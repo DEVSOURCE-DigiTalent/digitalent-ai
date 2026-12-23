@@ -29,16 +29,19 @@ function saveSignPreference(on: boolean) {
  * (same time, same play state), or shows the signer track over the video in step with it. Without a sign-language
  * video it is a plain video. No text captions: the transcript only serves to make the sign-language video.
  */
-export function LessonVideo({ src, signVideo, title, className }: {
+export function LessonVideo({ src, signVideo, title, className, startOn }: {
   src: string;
   signVideo?: LessonSignVideo | null;
   title: string;
   className?: string;
+  /** How sign language starts, whatever the viewer chose before (course builder previews); default = the company's choice, else the viewer's. */
+  startOn?: boolean;
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const signRef = useRef<HTMLVideoElement>(null);
   const resume = useRef<{ time: number; paused: boolean; rate: number } | null>(null);
-  const [signOn, setSignOn] = useState(() => Boolean(signVideo) && readSignPreference());
+  // A video the company gives with sign language first starts with it on; the learner may still switch it off.
+  const [signOn, setSignOn] = useState(() => Boolean(signVideo) && (startOn ?? (Boolean(signVideo?.startsOn) || readSignPreference())));
 
   const signing = Boolean(signVideo) && signOn;
   const signSrc = signVideo ? lessonMediaUrl(signVideo.url) : null;
@@ -82,7 +85,7 @@ export function LessonVideo({ src, signVideo, title, className }: {
       resume.current = { time: video.currentTime, paused: video.paused, rate: video.playbackRate };
     }
     setSignOn((on) => {
-      saveSignPreference(!on);
+      if (startOn === undefined) saveSignPreference(!on);
       return !on;
     });
   };

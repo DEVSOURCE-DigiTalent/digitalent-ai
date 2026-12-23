@@ -47,7 +47,7 @@ public sealed partial class EnterpriseResearch
             if (prepared.Problems.Count > 0)
                 throw new BadRequestException("Chưa áp dụng được: " + string.Join(" ", prepared.Problems.Take(3))
                     + (prepared.Problems.Count > 3 ? $" (và {prepared.Problems.Count - 3} mục khác)" : ""));
-            result = await WriteApplyAsync(orgId, prepared);
+            result = await WriteApplyAsync(orgId, prepared, reader);
             await CourseRelearn.ApplyAsync(context, orgId, new[] { prepared.Source.Code }, input.GraceDays, Now());
             await ResearchReview.CloseAsync(context, orgId, new[] { prepared.Source.Code });
             await context.SaveChangesAsync();
@@ -81,7 +81,7 @@ public sealed partial class EnterpriseResearch
                     + (p.Problems.Count > 2 ? $" (và {p.Problems.Count - 2} mục khác)" : ""))));
             foreach (var course in prepared)
             {
-                await WriteApplyAsync(orgId, course);
+                await WriteApplyAsync(orgId, course, reader);
                 applied.Add(CourseCodes.Canonical(course.Source.Code));
             }
             await CourseRelearn.ApplyAsync(context, orgId, prepared.Select(p => p.Source.Code).ToList(), input.GraceDays, Now());
@@ -118,7 +118,7 @@ public sealed partial class EnterpriseResearch
     }
 
     /// <summary>Writes the new course revision and moves the course's R&amp;D state to "applied" (relearn is the caller's).</summary>
-    private async Task<ResearchAuthoringVersion> WriteApplyAsync(Guid orgId, PreparedApply prepared)
+    private async Task<ResearchAuthoringVersion> WriteApplyAsync(Guid orgId, PreparedApply prepared, PlatformCourseContentReader reader)
     {
         var source = prepared.Source;
         source.CourseId = (await WriteCompanyRevisionAsync(orgId, source, prepared.Content, prepared.Title, prepared.Outcome)).Id;
@@ -128,7 +128,7 @@ public sealed partial class EnterpriseResearch
         await WriteAsync(orgId, Key(source.Code), new ResearchCourseVersion(null, prepared.Info), prepared.InfoSetting);
         source.Modules = prepared.Content.Modules;
         source.Final = prepared.Content.Final;
-        return ToAuthoring(state, source, new List<string>());
+        return await ToAuthoringAsync(state, source, new List<string>(), reader);
     }
 
     /// <summary>Employees go back to the standard content (a new revision too); R&D keeps its version as a draft.</summary>
@@ -276,7 +276,10 @@ public sealed partial class EnterpriseResearch
             })).ToList(),
             module.Questions.Select(question => new CourseRevisionQuestion(question.Text.Trim(), question.Explanation,
                 question.IsFinalQuiz, question.BlockId,
-                question.Options.Select((option, index) => new CourseRevisionOption(option.Text.Trim(), option.IsCorrect, index + 1)).ToList())).ToList()))
+                question.Options.Select((option, index) => new CourseRevisionOption(option.Text.Trim(), option.IsCorrect, index + 1)).ToList())).ToList(),
+            // Videos the company gives employees with sign language first (resolved to the published video when read).
+            module.Blocks.Where(block => block.Type == PlatformCatalog.BlockType.Video && block.VideoVersion == SignVideo.VideoVersion.SignLanguage)
+                .Select(block => block.BlockId).ToHashSet()))
             .ToList();
         var revision = new CourseRevisionContent(title, outcome, source.Level, content.Final.Title.Trim(), content.Final.PromptHtml,
             content.Final.Criteria.Where(c => !string.IsNullOrWhiteSpace(c)).Select(c => c.Trim()).ToList(), modules);

@@ -132,6 +132,27 @@ public class PlatformCourseContentReader
         Url = _urls.ContentPath(asset.Id),
     };
 
+    /// <summary>
+    /// Company version of a course: tells each VIDEO block whether its video has a published sign-language video
+    /// (<see cref="PlatformBlockDto.SignLanguage"/>), so R&amp;D / the owner may give employees that video first.
+    /// </summary>
+    public async Task AttachSignVideosAsync(IEnumerable<PlatformModuleDto> modules)
+    {
+        var blocks = modules.SelectMany(m => m.Blocks).Where(b => b.Type == PlatformCatalog.BlockType.Video).ToList();
+        foreach (var block in blocks) block.SignLanguage = null;
+        var videoIds = blocks.Where(b => b.Asset is { Kind: PlatformCatalog.AssetKind.Video }).Select(b => b.Asset!.AssetId).Distinct().ToList();
+        var signVideos = await SignLanguageVideo.PublishedSignVideos.ForAsync(_context, _urls, videoIds);
+        foreach (var block in blocks)
+        {
+            if (block.Asset is not null && signVideos.TryGetValue(block.Asset.AssetId, out var sign))
+                block.SignLanguage = new SignLanguageVideo.LessonSignVideoDto
+                {
+                    Url = sign.Url, Mode = sign.Mode, SignLanguage = sign.SignLanguage, Region = sign.Region,
+                    StartsOn = block.VideoVersion == SignVideo.VideoVersion.SignLanguage,
+                };
+        }
+    }
+
     public static List<string> Criteria(string json)
     {
         try

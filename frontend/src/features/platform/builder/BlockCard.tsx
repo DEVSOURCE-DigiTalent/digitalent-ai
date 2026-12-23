@@ -1,5 +1,5 @@
 import { useCourseBuilderService } from './course-builder-service';
-import { ArrowDown, ArrowUp, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, HandMetal, Trash2 } from 'lucide-react';
 import { translateUi, useUiLanguage } from '@/lib/i18n';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { toast } from 'sonner';
@@ -17,6 +17,9 @@ import { BLOCK_TYPES, type CourseEdit } from './builder-types';
 import { IMAGE_ACCEPT, PDF_ACCEPT, VIDEO_ACCEPT, fileProblem, formatSize, useAssetUpload } from './use-asset-upload';
 import { CatalogLessonContent } from './CatalogLessonContent';
 import { SignLanguageVideoEditor } from './SignLanguageVideoEditor';
+import { VideoVersionChoice } from './VideoVersionChoice';
+import { chosenVersion } from './video-version';
+import { LessonVideo } from '@/features/pulse-employee/components/LessonVideo';
 
 interface BlockCardProps {
   courseCode?: string;
@@ -28,10 +31,12 @@ interface BlockCardProps {
   editing: boolean;
   onToggle: () => void;
   edit: CourseEdit;
+  /** Company version of a course (R&D / owner): a video with a sign-language video offers which one employees get. */
+  internal?: boolean;
 }
 
 /** One content block of a module: a preview card, opened in place to edit it. */
-export function BlockCard({ block, count, linkedQuestions, editable, editing, onToggle, edit, courseCode, moduleIndex }: BlockCardProps) {
+export function BlockCard({ block, count, linkedQuestions, editable, editing, onToggle, edit, courseCode, moduleIndex, internal = false }: BlockCardProps) {
   useUiLanguage();
   const service = useCourseBuilderService();
   const normalizedType = ((block?.type || 'TEXT').toUpperCase() as keyof typeof BLOCK_TYPES);
@@ -54,6 +59,9 @@ export function BlockCard({ block, count, linkedQuestions, editable, editing, on
           <strong>{translateUi(type.label)}</strong>
           <small>Khối {block.index + 1}</small>
           {linkedQuestions > 0 && <span className="pill">{linkedQuestions} câu hỏi gắn với khối này</span>}
+          {internal && block.signLanguage && chosenVersion(block) === 'SIGN_LANGUAGE' && (
+            <span className="pill pa-vv-pill"><HandMetal size={12} aria-hidden="true" />Video cho người khiếm thính</span>
+          )}
         </div>
         {editable && (
           <div className="button-row">
@@ -78,7 +86,7 @@ export function BlockCard({ block, count, linkedQuestions, editable, editing, on
           {normalizedType === 'TEXT' && <TextEditor block={block} save={save} />}
           {normalizedType === 'SLIDE' && <SlideEditor block={block} save={save} />}
           {normalizedType === 'IMAGE' && <MediaEditor block={block} kind="IMAGE" save={save} />}
-          {normalizedType === 'VIDEO' && <MediaEditor block={block} kind="VIDEO" save={save} />}
+          {normalizedType === 'VIDEO' && <MediaEditor block={block} kind="VIDEO" save={save} internal={internal} />}
           {normalizedType === 'PDF' && <PdfUploadEditor block={block} save={save} />}
         </div>
       ) : (
@@ -130,6 +138,14 @@ export function BlockPreview({ block, learner = false, courseCode, moduleIndex =
     );
   }
   if (!block.asset) return <p className="pa-empty">{type === 'IMAGE' ? 'Chưa tải ảnh.' : 'Chưa tải video.'}</p>;
+  if (type === 'VIDEO' && block.signLanguage) {
+    return (
+      <figure className="pa-media">
+        <CompanyVideo block={block} />
+        {block.caption && <figcaption>{block.caption}</figcaption>}
+      </figure>
+    );
+  }
   return (
     <figure className="pa-media">
       {type === 'IMAGE'
@@ -137,6 +153,25 @@ export function BlockPreview({ block, learner = false, courseCode, moduleIndex =
         : <video src={assetUrl(block.asset)} controls preload="metadata" />}
       {block.caption && <figcaption>{block.caption}</figcaption>}
     </figure>
+  );
+}
+
+/**
+ * The block's video as the company's employees get it: the version chosen first, with the sign-language switch.
+ * The key restarts the player when the choice changes.
+ */
+function CompanyVideo({ block }: { block: CatalogBlock }) {
+  const signFirst = chosenVersion(block) === 'SIGN_LANGUAGE';
+  if (!block.asset || !block.signLanguage) return null;
+  return (
+    <LessonVideo
+      key={`${block.asset.assetId}-${signFirst}`}
+      className="pa-company-video"
+      src={assetUrl(block.asset)}
+      signVideo={block.signLanguage}
+      startOn={signFirst}
+      title={block.caption ?? block.asset.fileName}
+    />
   );
 }
 
@@ -295,7 +330,12 @@ function SlideEditor({ block, save }: { block: CatalogBlock; save: (body: BlockI
   );
 }
 
-function MediaEditor({ block, kind, save }: { block: CatalogBlock; kind: 'IMAGE' | 'VIDEO'; save: (body: BlockInput) => Promise<CatalogCourseDetail> }) {
+function MediaEditor({ block, kind, save, internal = false }: {
+  block: CatalogBlock;
+  kind: 'IMAGE' | 'VIDEO';
+  save: (body: BlockInput) => Promise<CatalogCourseDetail>;
+  internal?: boolean;
+}) {
   useUiLanguage();
   const { upload, progress, fileName } = useAssetUpload();
   const input = useRef<HTMLInputElement>(null);
@@ -328,7 +368,9 @@ function MediaEditor({ block, kind, save }: { block: CatalogBlock; kind: 'IMAGE'
     <div className="stack">
       {block.asset ? (
         <figure className="pa-media">
-          {isImage ? <img src={assetUrl(block.asset)} alt={translateUi(block.altText ?? '')} /> : <video ref={video} src={assetUrl(block.asset)} controls preload="metadata" />}
+          {isImage ? <img src={assetUrl(block.asset)} alt={translateUi(block.altText ?? '')} />
+            : internal && block.signLanguage ? <CompanyVideo block={block} />
+              : <video ref={video} src={assetUrl(block.asset)} controls preload="metadata" />}
           <figcaption className="pa-hint">{block.asset.fileName} · {formatSize(block.asset.sizeBytes)}</figcaption>
         </figure>
       ) : (
@@ -357,7 +399,10 @@ function MediaEditor({ block, kind, save }: { block: CatalogBlock; kind: 'IMAGE'
           </label>
         )}
       </div>
-      {!isImage && block.asset && <SignLanguageVideoEditor key={`sign-${block.asset.assetId}`} asset={block.asset} videoRef={video} />}
+      {/* DigiTalent makes the sign-language video (platform console); a company only picks which video employees get. */}
+      {!isImage && block.asset && (internal
+        ? <VideoVersionChoice block={block} save={save} disabled={progress !== null} />
+        : <SignLanguageVideoEditor key={`sign-${block.asset.assetId}`} asset={block.asset} videoRef={video} />)}
       <input ref={input} type="file" accept={isImage ? IMAGE_ACCEPT : VIDEO_ACCEPT} hidden onChange={onFile} />
     </div>
   );

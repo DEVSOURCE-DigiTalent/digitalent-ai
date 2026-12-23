@@ -1,0 +1,124 @@
+/* "Nhân viên xem": original video or the video for deaf learners (company version of a course, VideoVersionChoice). */
+.pulse-ui .pa-vv {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+  container-type: inline-size;
+}
+
+.pulse-ui .pa-vv legend {
+  padding: 0;
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.pulse-ui .pa-vv-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+@container (max-width: 420px) {
+  .pulse-ui .pa-vv-options { grid-template-columns: minmax(0, 1fr); }
+}
+
+.pulse-ui .pa-vv-option {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 10px 12px;
+  border: 1px solid var(--pa-border, var(--line));
+  border-radius: 12px;
+  background: #fff;
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 120ms ease, background-color 120ms ease, box-shadow 120ms ease;
+}
+
+.pulse-ui .pa-vv-option:hover { border-color: var(--pa-accent-border, #a9d9d0); }
+
+.pulse-ui .pa-vv-option.is-chosen {
+  border-color: var(--pa-accent, #156c70);
+  background: var(--pa-accent-soft, #e3f3ef);
+  box-shadow: inset 0 0 0 1px var(--pa-accent, #156c70);
+}
+
+/* The radio stays a real input (keyboard, screen readers) drawn as a small ring at the right. */
+.pulse-ui .pa-vv-option input {
+  appearance: none;
+  order: 3;
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 0 0 0 auto;
+  border: 2px solid #b6c2d6;
+  border-radius: 50%;
+  background: #fff;
+  cursor: inherit;
+}
+
+.pulse-ui .pa-vv-option input:checked {
+  border-color: var(--pa-accent, #156c70);
+  background: radial-gradient(circle, var(--pa-accent, #156c70) 0 4px, #fff 5px);
+}
+
+.pulse-ui .pa-vv-option:has(input:focus-visible) {
+  outline: 2px solid var(--pa-accent, #156c70);
+  outline-offset: 2px;
+}
+
+.pulse-ui .pa-vv-icon {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: #eef2f8;
+  color: #475569;
+}
+
+.pulse-ui .pa-vv-option.is-chosen .pa-vv-icon {
+  background: var(--pa-accent, #156c70);
+  color: #fff;
+}
+
+.pulse-ui .pa-vv-label {
+  font-size: 13.5px;
+  font-weight: 650;
+  line-height: 1.3;
+  text-wrap: pretty;
+}
+
+.pulse-ui .pa-vv:disabled .pa-vv-option { cursor: default; opacity: 0.7; }
+.pulse-ui .pa-vv[aria-busy='true'] .pa-vv-option { cursor: progress; }
+
+.pulse-ui .pa-vv-gone {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #fff7ed;
+  color: #9a3412;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+/* The block header says what employees get when it is not the original. */
+.pulse-ui .pa-block-head .pill.pa-vv-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: var(--pa-accent-soft, #e3f3ef);
+  color: var(--pa-accent-solid, #0f4f53);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pulse-ui .pa-vv-option { transition: none; }
+}

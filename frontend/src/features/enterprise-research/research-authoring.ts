@@ -109,7 +109,12 @@ export function useResearchAuthoring(courseId: string) {
         if (input.bodyHtml !== undefined) item.bodyHtml = input.bodyHtml;
         if (input.caption !== undefined) item.caption = input.caption;
         if (input.altText !== undefined) item.altText = input.altText;
-        if (input.assetId !== undefined) item.asset = resolveAsset(course, input.assetId);
+        if (input.assetId !== undefined && input.assetId !== item.asset?.assetId) {
+          item.asset = resolveAsset(course, input.assetId);
+          item.videoVersion = null;
+          item.signLanguage = null;
+        }
+        if (input.videoVersion !== undefined) item.videoVersion = input.videoVersion;
         if (input.items !== undefined) item.items = input.items.map(({ assetId, caption }) =>
           ({ itemId: newId(), asset: resolveAsset(course, assetId), caption: caption ?? null }));
       }),

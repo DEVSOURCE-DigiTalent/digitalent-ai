@@ -24,29 +24,20 @@ public sealed class LearningContentReader(IApplicationDbContext context, IPlatfo
         if (urls == null || lessonIds.Count == 0) return new();
         var materials = await context.LearningMaterials.AsNoTracking().Where(m => lessonIds.Contains(m.LessonId) && m.ExternalUrl != null)
             .OrderBy(m => m.SortOrder).ToListAsync();
-        var references = materials.Select(m => (Material: m, AssetId: AssetId(m.ExternalUrl)))
-            .Where(m => m.AssetId.HasValue).ToList();
-        var ids = references.Select(r => r.AssetId!.Value).Distinct().ToList();
+        var references = materials.Select(m => (Material: m, Reference: SignVideo.AssetReference.Parse(m.ExternalUrl)))
+            .Where(m => m.Reference.HasValue).Select(m => (m.Material, m.Reference!.Value.AssetId, m.Reference.Value.SignLanguageFirst)).ToList();
+        var ids = references.Select(r => r.AssetId).Distinct().ToList();
         var assets = await context.PlatformAssets.AsNoTracking().Where(a => ids.Contains(a.Id)).ToDictionaryAsync(a => a.Id);
         var videoIds = assets.Values.Where(a => a.Kind == PlatformCatalog.AssetKind.Video).Select(a => a.Id).ToList();
-        var signVideos = videoIds.Count == 0
-            ? new Dictionary<Guid, LessonSignVideoDto>()
-            : (await context.PlatformSignLanguageTracks.AsNoTracking()
-                    .Where(t => videoIds.Contains(t.SourceAssetId) && t.PublishedOutputAssetId != null && t.SignLanguage == SignLanguage.Code.Vsl)
-                    .Select(t => new { t.SourceAssetId, t.PublishedOutputAssetId, t.PublishedRenderMode, t.SignLanguage, t.Region })
-                    .ToListAsync())
-                .ToDictionary(t => t.SourceAssetId, t => new LessonSignVideoDto
-                {
-                    Url = urls.ContentPath(t.PublishedOutputAssetId!.Value),
-                    Mode = t.PublishedRenderMode ?? SignVideo.RenderMode.Overlay,
-                    SignLanguage = t.SignLanguage,
-                    Region = t.Region,
-                });
-        return references.Where(r => assets.ContainsKey(r.AssetId!.Value)).GroupBy(r => r.Material.LessonId)
+        var signVideos = await PublishedSignVideos.ForAsync(context, urls, videoIds);
+        return references.Where(r => assets.ContainsKey(r.AssetId)).GroupBy(r => r.Material.LessonId)
             .ToDictionary(g => g.Key, g => g.Select(r => new LessonMediaDto
             {
-                Kind = assets[r.AssetId!.Value].Kind, Url = urls.ContentPath(r.AssetId.Value), Alt = r.Material.Title,
-                SignLanguage = signVideos.GetValueOrDefault(r.AssetId.Value),
+                Kind = assets[r.AssetId].Kind, Url = urls.ContentPath(r.AssetId), Alt = r.Material.Title,
+                // The company chose the sign-language video for this lesson (company version): it plays first.
+                SignLanguage = signVideos.GetValueOrDefault(r.AssetId) is { } sign
+                    ? new LessonSignVideoDto { Url = sign.Url, Mode = sign.Mode, SignLanguage = sign.SignLanguage, Region = sign.Region, StartsOn = r.SignLanguageFirst }
+                    : null,
             }).ToList());
     }
 
@@ -198,7 +189,4 @@ public sealed class LearningContentReader(IApplicationDbContext context, IPlatfo
         .Replace(">", "&gt;")
         .Replace("\"", "&quot;")
         .Replace("'", "&#39;");
-
-    private static Guid? AssetId(string? reference) => reference?.StartsWith("platform-asset:", StringComparison.Ordinal) == true
-        && Guid.TryParse(reference[15..], out var id) ? id : null;
 }

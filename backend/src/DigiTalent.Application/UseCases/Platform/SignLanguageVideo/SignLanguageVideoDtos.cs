@@ -1,3 +1,7 @@
+using DigiTalent.Application.Common.Interfaces;
+using DigiTalent.Domain.Constants;
+using Microsoft.EntityFrameworkCore;
+
 namespace DigiTalent.Application.UseCases.Platform.SignLanguageVideo;
 
 /// <summary>
@@ -297,4 +301,27 @@ public sealed class LessonSignVideoDto
     public string Mode { get; set; } = string.Empty;
     public string SignLanguage { get; set; } = string.Empty;
     public string Region { get; set; } = string.Empty;
+    /// <summary>The company chose this video for the lesson (company version): the player starts with sign language on.</summary>
+    public bool StartsOn { get; set; }
+}
+
+/// <summary>Published Vietnamese sign-language videos of lesson videos, by lesson video (one per video and language).</summary>
+public static class PublishedSignVideos
+{
+    public static async Task<Dictionary<Guid, LessonSignVideoDto>> ForAsync(IApplicationDbContext context, IPlatformAssetUrlSigner urls,
+        IReadOnlyCollection<Guid> videoIds)
+    {
+        if (videoIds.Count == 0) return new();
+        var tracks = await context.PlatformSignLanguageTracks.AsNoTracking()
+            .Where(t => videoIds.Contains(t.SourceAssetId) && t.PublishedOutputAssetId != null && t.SignLanguage == SignLanguage.Code.Vsl)
+            .Select(t => new { t.SourceAssetId, t.PublishedOutputAssetId, t.PublishedRenderMode, t.SignLanguage, t.Region })
+            .ToListAsync();
+        return tracks.ToDictionary(t => t.SourceAssetId, t => new LessonSignVideoDto
+        {
+            Url = urls.ContentPath(t.PublishedOutputAssetId!.Value),
+            Mode = t.PublishedRenderMode ?? SignVideo.RenderMode.Overlay,
+            SignLanguage = t.SignLanguage,
+            Region = t.Region,
+        });
+    }
 }

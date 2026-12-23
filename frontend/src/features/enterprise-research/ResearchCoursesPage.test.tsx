@@ -149,6 +149,52 @@ it('uses the shared module editor for adding, renaming and removing a module in 
   await waitFor(() => expect(course.modules).toHaveLength(0));
 });
 
+it('lets R&D give employees the sign-language video of a lesson video instead of the original', async () => {
+  const video = { assetId: 'video-1', kind: 'VIDEO' as const, fileName: 'bai-giang.mp4', contentType: 'video/mp4', sizeBytes: 1000, url: 'platform/assets/video-1/content' };
+  const course = detail();
+  course.modules[0]!.blocks = [{
+    blockId: 'block-1', index: 0, type: 'VIDEO', bodyHtml: null, asset: video, caption: 'Video bài giảng', altText: null, items: [],
+    videoVersion: null, signLanguage: { url: 'platform/assets/signed-1/content', mode: 'OVERLAY', signLanguage: 'VSL', region: 'VN', startsOn: false },
+  }];
+  let revision = 3;
+  vi.mocked(apiClient.get).mockImplementation(async (path) => ({
+    data: { data: path.endsWith('/content-ai/circulars') ? CIRCULARS : path.endsWith('/access') ? ACCESS
+      : path.endsWith('/editor') ? { course, revision, hasDraft: false, hasApplied: false, problems: [] }
+      : [{ courseId: 'basic-1', code: 'M1-F', tier: 1, title: 'Khai thác dữ liệu', modules: ['Nguồn dữ liệu'], draft: null, applied: null }] },
+  }));
+  vi.mocked(apiClient.put).mockImplementation(async (_path, input: Pick<CatalogCourseDetail, 'modules' | 'final'>) => {
+    const block = input.modules[0]!.blocks[0]!;
+    // The server keeps the choice and says again what the video has.
+    Object.assign(course, { modules: input.modules });
+    block.signLanguage = { ...block.signLanguage!, startsOn: block.videoVersion === 'SIGN_LANGUAGE' };
+    return { data: { data: { course: structuredClone(course), revision: ++revision, hasDraft: true, hasApplied: false, problems: [] } } };
+  });
+  render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <MemoryRouter initialEntries={['/?s=0']}><ResearchCoursesPage /></MemoryRouter>
+    </QueryClientProvider>,
+  );
+
+  fireEvent.click(await screen.findByRole('button', { name: 'Sửa' }));
+  const group = await screen.findByRole('group', { name: 'Nhân viên xem' });
+  expect(within(group).getByRole('radio', { name: 'Video gốc' })).toBeChecked();
+  // DigiTalent makes the sign-language video; the company only picks it (no platform editor, no platform API call).
+  expect(screen.queryByText(/Đang tải video ngôn ngữ ký hiệu/)).toBeNull();
+  expect(vi.mocked(apiClient.get).mock.calls.some(([path]) => String(path).includes('/platform/'))).toBe(false);
+
+  fireEvent.click(within(group).getByRole('radio', { name: 'Video cho người khiếm thính' }));
+
+  await waitFor(() => expect(apiClient.put).toHaveBeenCalledWith('/enterprise/rnd/courses/basic-1/editor', expect.objectContaining({
+    revision: 3,
+    modules: [expect.objectContaining({ blocks: [expect.objectContaining({ blockId: 'block-1', videoVersion: 'SIGN_LANGUAGE' })] })],
+  })));
+  expect(await within(screen.getByRole('group', { name: 'Nhân viên xem' })).findByRole('radio', { name: 'Video cho người khiếm thính' })).toBeChecked();
+  // The preview plays what employees get first.
+  expect(screen.getByRole('button', { name: /Ngôn ngữ ký hiệu: Bật/ })).toBeInTheDocument();
+  expect(screen.getByLabelText('Video bài giảng có ngôn ngữ ký hiệu: Video bài giảng').getAttribute('src')).toContain('platform/assets/signed-1/content');
+  expect(screen.getByText('Video cho người khiếm thính', { selector: '.pa-vv-pill' })).toBeInTheDocument();
+});
+
 it('stays locked until the company has bought a course; R&D asks the owner to buy one', async () => {
   serve([], {
     purchased: false, canView: false, canEdit: false,

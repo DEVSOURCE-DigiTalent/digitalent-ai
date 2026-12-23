@@ -36,7 +36,13 @@ export function CatalogLessonContent({
   const contentBody = sanitizeAdminText(doc.body.innerHTML);
   const media = pageBlocks.flatMap((part) => [
     ...(part.asset
-      ? [{ kind: part.asset.kind, url: part.asset.url, alt: sanitizeAdminText(part.altText || part.caption || title) }]
+      ? [{
+        kind: part.asset.kind,
+        url: part.asset.url,
+        alt: sanitizeAdminText(part.altText || part.caption || title),
+        // Company version: the sign-language video the company chose, so the preview opens as employees get it.
+        signLanguage: part.signLanguage ?? null,
+      }]
       : []),
     ...part.items.map((item) => ({
       kind: item.asset.kind,
