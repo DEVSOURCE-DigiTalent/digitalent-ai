@@ -336,14 +336,19 @@
 
 .ob-intro__foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
 
-/* ── 4. Checklist beside the assistant button (which sits at right 24px, 52px wide) ── */
+/* ── 4. Checklist beside the assistant button (its right edge at 26px, 48px wide) ── */
 .ob-widget {
   position: fixed;
   right: 88px;
   bottom: 24px;
   z-index: 9990;
   font-family: inherit;
+  transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
+/* The assistant button is tucked into the edge: take its place */
+body:has(.as-dock[data-tucked]:not([data-peek])) .ob-widget { transform: translateX(48px); }
+/* The open chat takes this corner */
+body:has(.as-panel) .ob-widget { visibility: hidden; }
 
 .ob-pill {
   display: inline-flex;
@@ -506,9 +511,10 @@
 .ob-checklist-footer { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px 12px; border-top: 1px solid var(--ob-line); background: #fff; }
 
 @media (max-width: 520px) {
-  .ob-widget { right: 80px; bottom: 16px; }
+  .ob-widget { right: 84px; bottom: 16px; }
   /* opened, the list is too wide beside the assistant button: it goes above it */
-  .ob-widget:has(.ob-journey, .ob-checklist-card) { right: 16px; bottom: 80px; }
+  .ob-widget:has(.ob-journey, .ob-checklist-card),
+  body:has(.as-dock[data-tucked]) .ob-widget:has(.ob-journey, .ob-checklist-card) { right: 16px; bottom: 80px; transform: none; }
   .ob-pill__label { display: none; }
   .ob-card { padding: 14px 14px 12px; }
   .ob-intro { padding: 20px 18px 16px; }
@@ -517,5 +523,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ob-spotlight-ring, .ob-card, .ob-intro, .ob-intro-backdrop, .ob-journey, .ob-checklist-card { animation: none; }
-  .ob-spotlight-ring, .ob-card, .ob-progress button, .ob-bars i, .ob-pill { transition: none; }
+  .ob-spotlight-ring, .ob-card, .ob-progress button, .ob-bars i, .ob-pill, .ob-widget { transition: none; }
 }
