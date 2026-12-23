@@ -52,6 +52,29 @@ describe('Video bài giảng có ngôn ngữ ký hiệu (người khiếm thính
     window.localStorage.removeItem('dt-sign-video');
   });
 
+  it('starts with the sign-language video when the company chose it for the lesson, and still switches back', () => {
+    window.localStorage.setItem('dt-sign-video', 'off');
+    const signVideo = { url: 'platform/assets/s1/content', mode: 'OVERLAY' as const, signLanguage: 'VSL', region: 'VN', startsOn: true };
+    const { container } = render(<LessonVideo src="/video.mp4" signVideo={signVideo} title="Bài 1" />);
+
+    expect(container.querySelector('video')!.getAttribute('src')).toContain('platform/assets/s1/content');
+    fireEvent.click(screen.getByRole('button', { name: /Ngôn ngữ ký hiệu: Bật/ }));
+    expect(container.querySelector('video')!.getAttribute('src')).toBe('/video.mp4');
+    window.localStorage.removeItem('dt-sign-video');
+  });
+
+  it('shows the company choice in the course builder whatever the viewer picked before', () => {
+    window.localStorage.setItem('dt-sign-video', 'on');
+    const signVideo = { url: 'platform/assets/s1/content', mode: 'OVERLAY' as const, signLanguage: 'VSL', region: 'VN' };
+    const { container } = render(<LessonVideo src="/video.mp4" signVideo={signVideo} title="Bài 1" startOn={false} />);
+
+    expect(container.querySelector('video')!.getAttribute('src')).toBe('/video.mp4');
+    fireEvent.click(screen.getByRole('button', { name: /Ngôn ngữ ký hiệu: Tắt/ }));
+    // A preview never changes the viewer's own choice for the lessons they learn.
+    expect(window.localStorage.getItem('dt-sign-video')).toBe('on');
+    window.localStorage.removeItem('dt-sign-video');
+  });
+
   it('passes the sign-language video of the lesson page to the player', () => {
     const { container } = render(<LessonSlide index={0} count={1} slide={{
       lessonId: 'video-2', title: 'Giới thiệu', lessonType: 'VIDEO', estimatedMinutes: 3, contentBody: 'Nội dung',

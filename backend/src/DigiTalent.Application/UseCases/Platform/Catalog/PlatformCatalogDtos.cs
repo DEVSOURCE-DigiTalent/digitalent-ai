@@ -191,6 +191,16 @@ public class PlatformBlockDto
     public string? AltText { get; set; }
     /// <summary>Images and videos of a SLIDE block, in order.</summary>
     public List<PlatformSlideItemDto> Items { get; set; } = new();
+    /// <summary>
+    /// Company version of a course only (R&amp;D / owner): which video of a VIDEO block employees get first,
+    /// <see cref="Domain.Constants.SignVideo.VideoVersion"/>; null = the original video.
+    /// </summary>
+    public string? VideoVersion { get; set; }
+    /// <summary>
+    /// Company version only, read-only: the published sign-language video of the block's video (null = none), so the
+    /// editor offers the choice. Never stored: the server fills it on every answer.
+    /// </summary>
+    public SignLanguageVideo.LessonSignVideoDto? SignLanguage { get; set; }
 }
 
 public class PlatformSlideItemDto

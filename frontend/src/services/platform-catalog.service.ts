@@ -2,6 +2,7 @@ import axios from 'axios';
 import apiClient from './api-client';
 import type { ApiResponse } from '../types/api';
 import type { CaptionCue } from '@/lib/captions';
+import type { LessonSignVideo } from '@/types/learning-content';
 
 /**
  * Platform Admin v2 — frameworks, catalog versions and the course builder. Mirrors
@@ -212,7 +213,14 @@ export interface CatalogBlock {
   caption: string | null;
   altText: string | null;
   items: { itemId: string; asset: PlatformAsset; caption: string | null }[];
+  /** Company version only: which video of a VIDEO block employees get first (null = the original). */
+  videoVersion?: VideoVersion | null;
+  /** Company version only, read-only: the published sign-language video of the block's video (null = none). */
+  signLanguage?: LessonSignVideo | null;
 }
+
+/** ORIGINAL = the lesson video as DigiTalent made it; SIGN_LANGUAGE = its published sign-language video first. */
+export type VideoVersion = 'ORIGINAL' | 'SIGN_LANGUAGE';
 
 export interface CatalogQuestion {
   questionId: string;
@@ -338,6 +346,8 @@ export interface BlockInput {
   caption?: string;
   altText?: string;
   items?: { assetId: string; caption?: string | null }[];
+  /** Company version only; null = the original video. */
+  videoVersion?: VideoVersion | null;
 }
 
 async function unwrap<T>(request: Promise<{ data: ApiResponse<T> }>): Promise<T> {

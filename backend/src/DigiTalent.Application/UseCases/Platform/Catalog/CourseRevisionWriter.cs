@@ -18,8 +18,10 @@ public sealed record CourseRevisionContent(
     string Title, string Outcome, int Level, string FinalTitle, string FinalPrompt, IReadOnlyList<string> FinalCriteria,
     IReadOnlyList<CourseRevisionModule> Modules, Guid? CatalogCourseId = null);
 
+/// <param name="SignLanguageFirst">VIDEO blocks whose video plays its published sign-language video first (company version).</param>
 public sealed record CourseRevisionModule(string Title, string QuizTitle, IReadOnlyList<PlatformModuleBlock> Blocks,
-    IReadOnlyList<PlatformSlideItem> Slides, IReadOnlyList<CourseRevisionQuestion> Questions);
+    IReadOnlyList<PlatformSlideItem> Slides, IReadOnlyList<CourseRevisionQuestion> Questions,
+    IReadOnlySet<Guid>? SignLanguageFirst = null);
 
 public sealed record CourseRevisionQuestion(string Text, string? Explanation, bool IsFinalQuiz, Guid? BlockId,
     IReadOnlyList<CourseRevisionOption> Options);
@@ -100,17 +102,19 @@ public static class CourseRevisionWriter
                     CreatedAt = now, UpdatedAt = now,
                 };
                 context.Lessons.Add(lesson);
-                var media = new List<(Guid AssetId, string? Caption)>();
+                var media = new List<(Guid AssetId, string? Caption, bool SignFirst)>();
                 foreach (var part in page)
                 {
                     lessonIds[part.Id] = (lesson.Id, order);
-                    if (part.AssetId is { } assetId) media.Add((assetId, part.AltText ?? part.Caption));
-                    media.AddRange(module.Slides.Where(s => s.BlockId == part.Id).OrderBy(s => s.SortOrder).Select(s => (s.AssetId, s.Caption)));
+                    if (part.AssetId is { } assetId)
+                        media.Add((assetId, part.AltText ?? part.Caption,
+                            part.BlockType == PlatformCatalog.BlockType.Video && module.SignLanguageFirst?.Contains(part.Id) == true));
+                    media.AddRange(module.Slides.Where(s => s.BlockId == part.Id).OrderBy(s => s.SortOrder).Select(s => (s.AssetId, s.Caption, false)));
                 }
                 foreach (var (entry, mediaIndex) in media.Select((entry, i) => (entry, i)))
                 {
                     var title = entry.Caption ?? lesson.Title;
-                    context.LearningMaterials.Add(new LearningMaterial { LessonId = lesson.Id, Title = title[..Math.Min(250, title.Length)], MaterialType = "LINK", ExternalUrl = $"platform-asset:{entry.AssetId:D}", SortOrder = mediaIndex + 1, CreatedAt = now, UpdatedAt = now });
+                    context.LearningMaterials.Add(new LearningMaterial { LessonId = lesson.Id, Title = title[..Math.Min(250, title.Length)], MaterialType = "LINK", ExternalUrl = SignVideo.AssetReference.Format(entry.AssetId, entry.SignFirst), SortOrder = mediaIndex + 1, CreatedAt = now, UpdatedAt = now });
                 }
             }
             var assessment = new Assessment { CourseId = id, ModuleId = mapped.Id, Code = $"{code}-CH{moduleIndex + 1}-QUIZ", VersionNo = 1, Title = module.QuizTitle, AssessmentType = Statuses.AssessmentType.Quiz, PassingScore = DigiTalent.Application.UseCases.Pulse.PulseRules.ModuleQuizPassPercent, Status = Statuses.Assessment.Published, CreatedByUserId = course.CreatedByUserId, CreatedAt = now, UpdatedAt = now, RowVersion = 1 };

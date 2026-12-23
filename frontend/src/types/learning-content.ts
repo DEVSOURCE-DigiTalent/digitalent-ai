@@ -15,6 +15,8 @@ export interface LessonSignVideo {
   mode: 'OVERLAY' | 'FULLSCREEN' | 'TRACK_ONLY';
   signLanguage: string;
   region: string;
+  /** The company chose this video for the lesson (company version of the course): the player starts with it on. */
+  startsOn?: boolean;
 }
 export interface CourseFinalContent { title: string; promptHtml: string; criteria: string[] }
 

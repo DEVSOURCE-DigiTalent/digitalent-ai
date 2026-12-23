@@ -52,6 +52,16 @@ describe('Cùng học liệu giữa các role', () => {
     expect(onToggle).toHaveBeenCalledOnce();
   });
 
+  it('previews a company lesson on the sign-language video the company chose', () => {
+    localStorage.removeItem('dt-sign-video');
+    const video: CatalogBlock = { ...block, type: 'VIDEO', bodyHtml: null, videoVersion: 'SIGN_LANGUAGE',
+      asset: { assetId: 'v1', kind: 'VIDEO', fileName: 'demo.mp4', contentType: 'video/mp4', sizeBytes: 50, url: 'platform/assets/v1/content' },
+      signLanguage: { url: 'platform/assets/signed-1/content', mode: 'OVERLAY', signLanguage: 'VSL', region: 'VN', startsOn: true } };
+    const { container } = render(<CatalogLessonContent block={video} courseCode="A1-F" moduleIndex={0} count={1} />);
+    expect(screen.getByRole('button', { name: /Ngôn ngữ ký hiệu: Bật/ })).toBeInTheDocument();
+    expect(container.querySelector('video')!.getAttribute('src')).toContain('signed-1');
+  });
+
   it('gives the uploaded API asset priority over the seed image', () => {
     render(<CatalogLessonContent block={{ ...block, asset: { assetId: 'asset-1', kind: 'IMAGE', fileName: 'new.png', contentType: 'image/png', sizeBytes: 30, url: 'platform/assets/asset-1/content?exp=123&sig=abc' } }} courseCode="A1-F" moduleIndex={0} count={11} />);
     expect(screen.getByRole('img').getAttribute('src')).toContain('/api/v1/platform/assets/asset-1/content?exp=123&sig=abc');

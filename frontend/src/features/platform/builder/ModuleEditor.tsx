@@ -255,6 +255,7 @@ export function ModuleEditor({
                     editing={editingId === block.blockId}
                     onToggle={() => setEditingId(editingId === block.blockId ? null : block.blockId)}
                     edit={edit}
+                    internal={internal}
                   />
                   <BlockAiNote ai={ai} block={block} editable={editable} />
                 </div>

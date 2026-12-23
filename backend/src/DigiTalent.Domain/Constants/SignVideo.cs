@@ -7,6 +7,40 @@ namespace DigiTalent.Domain.Constants;
 /// </summary>
 public static class SignVideo
 {
+    /// <summary>
+    /// Which video of a VIDEO block a company's employees get first, chosen by R&amp;D (or the owner) in the company version of
+    /// a course when the video has a published sign-language video. No schema change: kept in the company draft (JSON) and,
+    /// once applied, in the lesson material's reference (<see cref="AssetReference"/>).
+    /// </summary>
+    public static class VideoVersion
+    {
+        /// <summary>The lesson video as DigiTalent made it (the default); learners may still switch sign language on.</summary>
+        public const string Original = "ORIGINAL";
+        /// <summary>The published sign-language video plays first; learners may switch back to the original.</summary>
+        public const string SignLanguage = "SIGN_LANGUAGE";
+
+        public static bool IsValid(string? value) => value is null or Original or SignLanguage;
+    }
+
+    /// <summary>learning_materials.external_url of a platform asset: "platform-asset:{id}", "#sign-language" when it plays signed first.</summary>
+    public static class AssetReference
+    {
+        public const string Prefix = "platform-asset:";
+        public const string SignLanguageFirst = "#sign-language";
+
+        public static string Format(Guid assetId, bool signLanguageFirst = false) =>
+            $"{Prefix}{assetId:D}{(signLanguageFirst ? SignLanguageFirst : "")}";
+
+        public static (Guid AssetId, bool SignLanguageFirst)? Parse(string? reference)
+        {
+            if (reference is null || !reference.StartsWith(Prefix, StringComparison.Ordinal)) return null;
+            var value = reference[Prefix.Length..];
+            var signFirst = value.EndsWith(SignLanguageFirst, StringComparison.Ordinal);
+            if (signFirst) value = value[..^SignLanguageFirst.Length];
+            return Guid.TryParse(value, out var id) ? (id, signFirst) : null;
+        }
+    }
+
     /// <summary>platform_sign_language_tracks.render_mode — how the signing is shown to learners.</summary>
     public static class RenderMode
     {

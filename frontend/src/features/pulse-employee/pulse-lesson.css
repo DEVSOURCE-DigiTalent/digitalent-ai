@@ -2702,6 +2702,12 @@
   cursor: pointer;
 }
 
+/* The consoles reset button fonts (.pulse-ui button { font: inherit }): keep the bar's own size there too. */
+.pu-cv .pu-cv-toggle {
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .pu-cv-toggle:hover {
   border-color: #1e40af;
 }
