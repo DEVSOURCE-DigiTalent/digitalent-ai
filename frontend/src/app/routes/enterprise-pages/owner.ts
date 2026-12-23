@@ -32,6 +32,7 @@ const AuditLogPage = lazyPage(() => import('../../../features/organization/pages
 const OwnerCourseCatalogPage = lazyPage(() => import('../../../features/organization/pages/OwnerCourseCatalogPage'), 'OwnerCourseCatalogPage');
 const OwnerCourseDetailPage = lazyPage(() => import('../../../features/organization/pages/OwnerCourseDetailPage'), 'OwnerCourseDetailPage');
 const CourseCheckoutPage = lazyPage(() => import('../../../features/organization/pages/CourseCheckoutPage'), 'CourseCheckoutPage');
+const PaymentHistoryPage = lazyPage(() => import('../../../features/organization/pages/PaymentHistoryPage'), 'PaymentHistoryPage');
 const CourseUpdatesPage = lazyPage(() => import('../../../features/organization/pages/CourseUpdatesPage'), 'CourseUpdatesPage');
 const InternalCourseDetailPage = lazyPage(() => import('../../../features/courses/pages/InternalCourseDetailPage'), 'InternalCourseDetailPage');
 const OwnerCycleReportPage = lazyPage(() => import('../../../features/organization/pages/OwnerCycleReportPage'), 'OwnerCycleReportPage');
@@ -74,6 +75,7 @@ export const OWNER_PAGES: PageRegistry = {
   'OW-23': OwnerCourseCatalogPage,
   'OW-24': OwnerCourseDetailPage,
   'OW-CHECKOUT': CourseCheckoutPage,
+  'OW-53': PaymentHistoryPage,
   'OW-COURSE-UPDATES': CourseUpdatesPage,
   'OW-28': CourseAssignmentPage,
   'OW-29': RecommendationReviewPage,

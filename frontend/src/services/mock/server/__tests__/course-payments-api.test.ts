@@ -1,6 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import apiClient from '../../../api-client';
-import type { CoursePayment } from '../../../course-payment.service';
+import { coursePaymentService, type CoursePayment } from '../../../course-payment.service';
 import { resetMockDb } from '../../mock-store';
 import { mockAdapter } from '../mock-adapter';
 
@@ -48,6 +48,20 @@ describe('mock course payments (a server without a payment gateway)', () => {
       .toEqual([['A5-F', false], ['A5-I', true], ['A5-A', true]]);
 
     expect((await call<CoursePayment>('get', `/course-payments/${payment.id}`)).status).toBe('PAID');
+  });
+
+  it('lists the payments newest first, with what was paid and how many are in each group', async () => {
+    const first = await call<CoursePayment>('post', '/course-payments', { courseIds: ['crs-A5-I'] });
+    const second = await call<CoursePayment>('post', '/course-payments', { courseIds: ['crs-A5-A'], buyerName: 'Nguyễn An' });
+
+    const history = await coursePaymentService.history({ pageIndex: 1, pageSize: 10 });
+
+    expect(history.items.map((item) => item.id)).toEqual([second.id, first.id]);
+    expect([history.totalPaid, history.paidCount, history.pendingCount, history.unpaidCount]).toEqual([399000 + 699000, 2, 0, 0]);
+    expect(history.months.map((month) => [month.amount, month.count, month.courseCodes])).toEqual([[399000 + 699000, 2, ['M5-I', 'M5-A']]]);
+    expect(history.otherCourseCodes).toContain('M4-I'); // the demo organization owned it before any payment
+    expect(history.otherCourseCodes).not.toContain('M5-I');
+    expect((await coursePaymentService.history({ status: 'PENDING', pageIndex: 1, pageSize: 10 })).items).toEqual([]);
   });
 
   it('refuses a course already bought and a Basic course', async () => {

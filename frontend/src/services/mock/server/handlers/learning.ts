@@ -7,7 +7,7 @@ import { activeRequirementSet, calculateRun, currentLevels } from '../org-logic'
 import { route } from '../router';
 import type {
   AssessmentAttemptRecord, AssignmentRecord, CertificateRecord, EmployeeRecord,
-  InternalCourseRecord, OrgData,
+  InternalCourseRecord, MockCoursePayment, OrgData,
 } from '../types';
 import { recordAudit } from './audit';
 import { employeesInScope } from './structure';
@@ -138,6 +138,39 @@ route('POST', '/course-payments', ({ body, session, update }) => update((data) =
   data.coursePayments = [...(data.coursePayments ?? []), payment];
   return payment;
 }), { permission: P.COURSE_CREATE, message: 'Đã mua khóa học cho doanh nghiệp.' });
+
+/** As the server: the paid money of each month (Vietnam time), oldest first. */
+function paymentMonths(paid: MockCoursePayment[]) {
+  const months = new Map<string, { month: string; amount: number; count: number; courseCodes: string[] }>();
+  paid.forEach((payment) => {
+    const month = new Date(Date.parse(payment.createdAt) + 7 * 3_600_000).toISOString().slice(0, 7);
+    const sum = months.get(month) ?? { month, amount: 0, count: 0, courseCodes: [] };
+    months.set(month, {
+      ...sum, amount: sum.amount + (payment.paidAmount ?? 0), count: sum.count + 1,
+      courseCodes: [...new Set([...sum.courseCodes, ...payment.lines.map((line) => line.code)])],
+    });
+  });
+  return [...months.values()];
+}
+
+route('GET', '/course-payments', ({ query, org }) => {
+  const data = org();
+  const all = [...(data.coursePayments ?? [])].reverse(); // kept in the order they were made
+  const paid = all.filter((item) => item.status === 'PAID');
+  const months = paymentMonths([...paid].reverse());
+  const covered = new Set(months.flatMap((month) => month.courseCodes));
+  const bought = (data.courseOrders ?? []).map((id) => courseCodeKey(COURSES.find((course) => course.id === id)?.code));
+  // Every mock payment is PAID at once, so the other groups stay empty.
+  return {
+    ...paginate(query.status && query.status !== 'PAID' ? [] : all, pageRequest(query)),
+    totalPaid: paid.reduce((sum, item) => sum + (item.paidAmount ?? 0), 0),
+    paidCount: paid.length,
+    pendingCount: all.filter((item) => item.status === 'PENDING').length,
+    unpaidCount: all.length - paid.length - all.filter((item) => item.status === 'PENDING').length,
+    months,
+    otherCourseCodes: [...new Set(bought)].filter((code) => code && !covered.has(code)).sort(),
+  };
+}, { permission: P.COURSE_CREATE });
 
 route('GET', '/course-payments/:id', ({ params, org }) => {
   const payment = org().coursePayments?.find((item) => item.id === params.id);

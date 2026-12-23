@@ -1,5 +1,4 @@
 import {
-  Award,
   BookOpen,
   Bug,
   Compass,
@@ -10,6 +9,7 @@ import {
   TrendingUp,
   Users,
   ListChecks,
+  Receipt,
 } from 'lucide-react';
 import type { SidebarConfig } from './types';
 
@@ -19,7 +19,8 @@ import type { SidebarConfig } from './types';
  * Enterprise trial: only the survey, "Khung năng lực số", the courses, "Góp ý" and "Báo lỗi" are open, every other item
  * shows locked; the survey is a trial screen and disappears once the organization uses the platform for real.
  * "Bản tin số & AI" (SHR-06) stays open during the trial: it reads public news, nothing of the organization.
- * "Báo cáo chu kỳ" (OW-40) and "Thông báo" (SHR-03) are not in the owner menu (pages still exist: links, the bell).
+ * "Báo cáo chu kỳ" (OW-40), "Thông báo" (SHR-03) and "Chứng nhận" (OW-46) are not in the owner menu (pages still exist
+ * at their address).
  */
 export const OWNER_SIDEBAR: SidebarConfig = [
   // ── CHỦ DOANH NGHIỆP ──
@@ -31,12 +32,12 @@ export const OWNER_SIDEBAR: SidebarConfig = [
   { label: 'Khoảng trống năng lực', icon: TrendingUp, screenId: 'OW-21', activeFor: ['OW-22', 'OW-19', 'OW-20'] },
   { label: 'Đánh giá sau học', icon: ListChecks, screenId: 'OW-48', activeFor: ['OW-49', 'OW-50', 'OW-51', 'OW-52', 'SHR-08', 'SHR-09'] },
   { label: 'Khóa học', icon: BookOpen, screenId: 'OW-23', activeFor: ['OW-24', 'OW-COURSE-UPDATES', 'OW-28', 'OW-29', 'OW-30', 'OW-31', 'OW-32', 'OW-33', 'OW-34'], trial: 'open' },
+  { label: 'Lịch sử thanh toán', icon: Receipt, screenId: 'OW-53', trial: 'open' },
   // A company without R&D: the owner customises here; with R&D the owner only views what R&D did.
   { label: 'Tùy chỉnh khóa học', icon: BookOpen, screenId: 'RD-01' },
 
   // ── CÁC CÔNG CỤ KHÁC ──
   { label: 'Các công cụ khác' },
-  { label: 'Chứng nhận', icon: Award, screenId: 'OW-46', activeFor: ['OW-47'] },
   { label: 'Bản tin số & AI', icon: Newspaper, screenId: 'SHR-06', trial: 'open' },
   { label: 'Góp ý', icon: MessageSquare, screenId: 'SHR-04', trial: 'open' },
   { label: 'Báo lỗi', icon: Bug, screenId: 'SHR-05', trial: 'open' },
